@@ -1,0 +1,82 @@
+module m { val a = }
+module m { val a = (1 }
+module m { val a = 1 = 2 }
+module m { val a = {} }
+module m { val a = all { } }
+module m { val a = { ...b, ...c } }
+module m { val a = { b: 1, b: 2 } }
+module m { val a = { b::c: 1 } }
+module m { val and = 1 }
+module m { val a = s.f(1,) }
+module m { val a = f(1,) }
+module m { val a = match b { } }
+module m { val a = { invariant b = 1 b } }
+module m { type t = int }
+module m { type t }
+module m { type T = List[a] }
+module m { type T = Map[int, str] }
+module m { type T = Foo(int) }
+module m { type T = foo(int) }
+module m { type T = Foo[int] }
+module m { type T = a::B }
+module m { type T = foo }
+module m { type T = Foo[] }
+module m { var x: (int,) }
+module m { def f(a: int, b): int = 1 }
+module m { def f(a: int) = 1 }
+module m { def f(a: int, b: int): int = 1 }
+module m { val (a) = 1 }
+module m { val a = ((x)) => x }
+module m { val a = "b }
+module m { val a = 007 }
+module m { val a = 0x }
+module m { val a = 1__0 }
+module m { val a = 1 # 2 }
+module m { val a = 1 ; val b = 2 }
+module m { var x: int; }
+module m { import a( ).* }
+module m { import a.b as c }
+module m { all { } }
+module m { }
+module m { } junk
+module { }
+module m { val a = temporal a = ((), => []); a }
+module m { val a = / 0x1F }
+module m { val a = ( }
+module m { val a = -(Foo) ^ match 0x1F implies _u { | A(x) => _ } => "s t" | B => [] != "s t" | _ => 1_000 or c }.f(x' = M::n) }
+module m { val a = t" }
+module m { val a = val v: (Set[T], R[t, T]) = if - (from) "s t" else 1_000; (1_000, _u) }
+module m { val a = { a: , ().M::g, b: from } ^ def h(): int = Set c + def f(a, b) = from M::n }
+module m { val a = { ...1, b: = () } and a >= "s t" }
+module m { val a = match _u { | ( A(x) => true | B => a | _ => from } }
+module m { val a = ( = if (from) () else from }
+module m { val a =  }
+module m { val a = { c }
+module m { val a = if (() ^ - b iff _u implies _u) any { (a, 0x1F), 1[a] } else (x, y) => 0x1F._12 }
+module m { val a = any { if (match b { => | A(x) => c | B => x_1 | _ => M::n }) if (_u) Set else 0x1F else 1_000 and 0x1F, from }.f({ a: f(if (Foo) 0x1F else b, x_1[x_1]), b: { a: c[from], b: 1_000 >= Foo } }) }
+module m { val a = * true }
+module m { val a = _ { M::n } }
+module m { val a = ) 1[Set] }
+module m { val a = 1 and "s ) t".f }
+module m { val a = { a: if ((1_000, Set)) 1 == from else c leadsTo c, b: { ..."s t" >= b: 1._1 } } }
+module m { val a = } iff c }
+module m { val a = } a }
+module m { val a = x }
+module m { val a = and x_1)._1 }
+module m { val a = (from < = c) }
+module m { val a = { ( 0x1F } }
+module m { val a = 1_000 % M::n[c] != 0x1F leadsTo and != any { f(0x1F, Set), b * 1_000 } }
+module m { val a = if (f("s t" x_1, b -> "s t")) b * Set.f(c % c) else true["s t"] ^ { x_1 } }
+module m { val a = (all { _u leadsTo a[from], _u < { 1 < { M::n } }) }
+module m { val a = => _u }
+module m { val a = 1 % => c }
+module m { val a = all { ()._12, if (pure ( { a, b } = Foo; "s t") Set == () else x' = true } }
+module m { val a = _ => "s } and ((x, _, z)) => c }
+module m { val a = (Set[M::n] * { a: a, b: } }) }
+module m { val a = { Foo implies c or () }
+module m { val a = 1 == } }
+module m { val a = if (match Set { | A(x) => 1_000 | B => from | _ => "s t" } iff def f(a, b) = 0x1F; Set) and iff("s t" and true, Set == c) else _ => x_1 < x_1 % () }
+module m { val a = Set(c, } Foo) }
+module m { val a = b _u }
+module m { val a = M::n / from >= ()[_u[()]] < - x => b + a }
+module m { val a = action a = a iff x_1; * ()[-b % b] }

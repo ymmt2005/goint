@@ -294,6 +294,7 @@ A checker that misses a violation is worse than no checker. So:
 
 - **The conformance suite** in `internal/conformance/`. It is public, and says what "compatible with Quint" means:
   - Its specs cover every built-in operator that goint supports, with the rare cases, and every way to combine actions.
+  - `syntax.qnt` and `refused.txt` are for the parser: goint must read the same tree as `quint parse`, or refuse the text as Quint does.
   - `go run ./internal/conformance/gen` records what Quint gives: the value or error code from both of its evaluators
     (TypeScript and Rust), and the state counts and results of TLC. The records are checked in, so the tests need only Go.
   - **TLC decides** about states and properties of a model. **The evaluators decide** about the value of an expression.
