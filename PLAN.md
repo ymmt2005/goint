@@ -2,6 +2,8 @@
 
 Status: agreed plan. Milestone 0 works on a developer machine. Its measurement in CI is open.
 
+goint follows the latest release of Quint, which is 0.35.1 now.
+
 ## Goal
 
 Check Quint specs, and test Go code against them, with nothing but the Go toolchain.

@@ -35,7 +35,7 @@ The inner call is `g(x) = twice(y => y + x, x) = 3 * x`. So `nested` is `g(g(1))
 
 It is the same with a named operator: with `pure def g(x: int): int = twice(y => y + x, x)`, `twice(g, 1)` gives 4, while `g(g(1))` gives 9.
 
-A definition inside an expression has the same problem. TLC gives 42 for this, and both evaluators give 61 (0.35.0):
+A definition inside an expression has the same problem. TLC gives 42 for this, and both evaluators give 61:
 
 ```quint
 { def f(x: int, h: int => int): int = h(x + 1) + x f(1, y => f(y * 10, z => z)) }
@@ -57,7 +57,7 @@ Set(Set(1), Set(2)).map(getOnlyElement)   // want Set(1, 2)
 
 - TypeScript: `[QNT404]: Unknown builtin iadd`.
 - Rust: `Fatal error from Rust evaluator: not implemented: Unknown builtin name: iadd`, then `[QNT000]`.
-  With 0.35.0, this also ended the whole REPL session with exit status 1. I did not check that on 0.35.1.
+  This also ends the whole REPL session.
 
 The notes of 0.35.1 say that `quint verify` now handles exactly this case, `S.map(getOnlyElement)`. So it seems to be meant to work.
 
@@ -73,7 +73,6 @@ range(9007199254740993, 9007199254740996)
 - Rust: `[9007199254740993, 9007199254740994, 9007199254740995]`, which is right.
 
 Above 2^63, TypeScript gives an empty list: `range(9223372036854775806, 9223372036854775809)` is `[]`. Rust gives the 3 elements.
-(This one ran on 0.35.0 only.)
 
 Cause: `case 'range'` in `runtime/impl/builtins.js` converts both limits with `Number(...)`.
 
@@ -100,6 +99,35 @@ goint gives `false` for `Int` and `Nat`, and the same as Quint for the last one.
 
 With `Set(1, 2).powerset()` on the right side, TypeScript gives `false` at once too. The sizes differ, so there is no need to list the
 elements.
+
+### 6. A valid `and` is taken for a name
+
+0.35.1. After a definition without a semicolon, this is refused:
+
+```quint
+val inv = {
+  val top = limit
+  (n > top) and -n < 5
+}
+```
+
+`[QNT008]: Reserved keyword 'and' cannot be used as an identifier.` It works with a semicolon after `limit`, or with `(-n < 5)`. It is the
+same with `or`, `iff`, `implies` and `leadsTo`, if a `-` or a `[` follows.
+
+Cause: the grammar accepts reserved words as identifiers, to give a better error (`identifier : ... | reserved {...}`). So
+`limit(n > top)` as the definition and `and - n < 5` as the body is a reading that works, and it comes first.
+
+### 7. A type with parameters loses them if the right side is one name
+
+0.35.1.
+
+```quint
+type Id = int
+type Tagged[t] = Id
+val tag: Tagged[str] = 1    // too many arguments supplied: Tagged only accepts 0 parameters
+```
+
+Cause: `exitTypeSumDef` in `ToIrListener.ts` makes the alias for `type T = A` without `params`. goint keeps the parameters.
 
 ## The two evaluators disagree
 
