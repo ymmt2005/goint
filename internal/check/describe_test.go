@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// unexplained is what describe says of a step without an explanation.
+const unexplained = "the step has no explanation"
+
 // describe returns everything in a result as text.
 func describe(r *Result) string {
 	var b strings.Builder
@@ -20,6 +23,12 @@ func describe(r *Result) string {
 					fmt.Fprintf(&b, " %s = %v", traces[name].Vars[j], v)
 				}
 				b.WriteString("\n")
+				if traces[name].Steps[i] == nil {
+					b.WriteString("    " + unexplained + "\n")
+				}
+				for _, e := range traces[name].Steps[i] {
+					fmt.Fprintf(&b, "    %v %v\n", e, e.Depth)
+				}
 			}
 		}
 	}

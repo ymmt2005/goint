@@ -1,4 +1,5 @@
-// Package ir reads the flat form of a spec, as `quint compile --target=json` prints it.
+// Package ir has the flat form of a spec, which package resolve makes from the source. It can also
+// read it as `quint compile --target=json` prints it.
 package ir
 
 import (
@@ -8,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/ymmt2005/goint/internal/syntax"
 )
 
 // Spec is one module that has the definitions of all others.
@@ -37,6 +40,8 @@ type Def struct {
 
 // Expr is an expression.
 type Expr struct {
+	// Pos is the place in the source, or empty.
+	Pos syntax.Pos `json:"-"`
 	// Kind is name, bool, int, str, app, lambda or let.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
@@ -49,6 +54,13 @@ type Expr struct {
 	Params []Param `json:"params"`
 	Opdef  *Def    `json:"opdef"`
 	Expr   *Expr   `json:"expr"`
+}
+
+// Bare returns a name without the number that package resolve adds after # if the name would mean
+// two things in the program.
+func Bare(name string) string {
+	name, _, _ = strings.Cut(name, "#")
+	return name
 }
 
 // Param is a parameter of a lambda.

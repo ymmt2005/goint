@@ -67,6 +67,7 @@ func TestExamples(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Logf("%d states", r.States)
+			explained(t, r)
 			if c.Violated != "" {
 				if r.Violated[o.Invariants[0]] == nil {
 					t.Errorf("%s holds, but TLC finds a violation", c.Violated)

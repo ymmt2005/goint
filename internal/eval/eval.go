@@ -46,6 +46,8 @@ type Model struct {
 
 	defs  map[string]*def
 	count int
+	// explain makes the closures note what they do. See Explainer.
+	explain bool
 }
 
 // State has a value for each variable.
@@ -54,6 +56,10 @@ type State []value.Value
 // Compile prepares a spec. The names are the definitions to run later, such as the
 // initial action, the step and the invariants.
 func Compile(spec *ir.Spec, names ...string) (*Model, error) {
+	return compile(spec, false, names...)
+}
+
+func compile(spec *ir.Spec, explain bool, names ...string) (*Model, error) {
 	r := &resolver{vars: map[string]int{}, defs: map[string]*def{}, raw: map[string]*ir.Def{}, targets: map[*ir.Expr][]bool{}}
 	for i, v := range spec.Vars {
 		r.vars[v] = i
@@ -73,7 +79,7 @@ func Compile(spec *ir.Spec, names ...string) (*Model, error) {
 			return nil, fmt.Errorf("%s has parameters", name)
 		}
 	}
-	m := &Model{Vars: slices.Clone(spec.Vars), defs: r.defs, count: len(r.order)}
+	m := &Model{Vars: slices.Clone(spec.Vars), defs: r.defs, count: len(r.order), explain: explain}
 	for _, d := range r.order {
 		m.compile(d.body)
 	}
@@ -157,6 +163,10 @@ type Worker struct {
 	touches uint64
 
 	stop *atomic.Bool
+	// notes are what happened on the way to the current place. Only an Explainer has them.
+	notes []note
+	// path is that of the branch that an Explainer runs, or nil for all of them.
+	path map[*node]int
 }
 
 // ErrStopped is what Next, Holds and Eval return after the worker was told to stop.
@@ -220,8 +230,10 @@ func (w *Worker) in(s State, f func()) (err error) {
 			switch r := r.(type) {
 			case *value.Error:
 				err = r
+			case *Mistake:
+				err = r
 			case error:
-				if r != ErrStopped {
+				if r != ErrStopped && r != errFound {
 					panic(r)
 				}
 				err = r
@@ -244,10 +256,8 @@ func (w *Worker) Next(b *Branch, s State, yield func(State)) error {
 			set(w, f)
 		}
 		b.body.act(w, f, func() {
-			for i, v := range w.next {
-				if v == nil {
-					value.Fail("QNT502", "Variable %s not set", w.m.Vars[i])
-				}
+			if err := w.missing(); err != nil {
+				panic(err)
 			}
 			yield(w.next)
 		})
@@ -260,6 +270,14 @@ func (w *Worker) Next(b *Branch, s State, yield func(State)) error {
 		}
 	}
 	return err
+}
+
+// missing returns the mistake that the step leaves out a variable, or nil.
+func (w *Worker) missing() *value.Error {
+	if i := slices.Index(w.next, nil); i >= 0 {
+		return &value.Error{Code: "QNT502", Message: fmt.Sprintf("Variable %s not set", w.m.Vars[i])}
+	}
+	return nil
 }
 
 // Holds evaluates a property in a state.

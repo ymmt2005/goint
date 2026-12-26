@@ -140,3 +140,25 @@ func TestLimitsKeepResults(t *testing.T) {
 		}
 	}
 }
+
+// TestPrintLargeSets checks that a set of any size has a text, since a trace can show it.
+func TestPrintLargeSets(t *testing.T) {
+	big := Interval(Int(1), Int(1<<40))
+	for _, c := range []struct {
+		set  Set
+		want string
+	}{
+		{Integers, "Int"},
+		{big, "1.to(1099511627776)"},
+		{Powerset(Interval(Int(1), Int(3))), "Set(1, 2, 3).powerset()"},
+		{Product(NewSet(Int(1)), NewSet(Int(2), Int(3))), "Set((1, 2), (1, 3))"},
+		{Product(Integers, NewSet()), "Set()"},
+		{Product(Integers, NewSet(Int(2))), "tuples(Int, Set(2))"},
+		{Product(big, Product(big, Naturals)), "tuples(1.to(1099511627776), tuples(1.to(1099511627776), Nat))"},
+		{Maps(NewSet(Int(1)), Product(big, big)), "Set(1).setOfMaps(tuples(1.to(1099511627776), 1.to(1099511627776)))"},
+	} {
+		if got := c.set.String(); got != c.want {
+			t.Errorf("got %s, want %s", got, c.want)
+		}
+	}
+}

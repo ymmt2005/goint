@@ -1,6 +1,6 @@
 # goint: Quint for Go, in Go
 
-Status: agreed plan. Milestone 0 works on a developer machine. Its measurement in CI is open.
+Status: agreed plan. Milestones 0 and 1 work on a developer machine. The measurement in CI is open.
 
 goint follows the latest release of Quint, which is 0.35.1 now.
 
@@ -112,8 +112,8 @@ Compile an action to a function that calls a continuation for each way to take i
 - `nondet x = S.oneOf()` tries each element. An empty set gives no step.
 - A guard that is false gives no step.
 
-This handles actions passed as arguments, and actions inside `if`, `match` and `val`. The trace gets the name of the action
-and the `nondet` picks without extra work. The simulator uses the same code with a random choice in place of "each".
+This handles actions passed as arguments, and actions inside `if`, `match` and `val`. The names of actions and the `nondet`
+picks in a trace come from running its steps again (see milestone 1). The simulator uses the same code with a random choice in place of "each".
 
 **4. Values are canonical.**
 A set has one representation whatever built it, so `1.to(3) == Set(1, 2, 3)` holds and states can be compared.
@@ -234,12 +234,15 @@ The JSON reader stays afterwards, as a test helper: it tells a bug in the front 
 ### 1. Parsing and names
 
 - `syntax`, `resolve` with imports from files and instances, and `ir` with positions in the source.
-- goint gets its own form of the resolved program, in place of the shape of Quint's JSON.
 - Errors and counterexamples show positions, the names of actions, and the values that `nondet` picked.
 - **Done when** goint reads the `.qnt` files of the corpus and gives the same results as from Quint's IR, the AST matches Quint's on the
   upstream examples, and the upstream fixtures with errors of syntax and names are refused, with the same codes where a code exists.
 
-Done: the parser, and names with imports and instances. Open: positions in the errors of a run, and the names of actions and picks.
+Done. The evaluator still reads the shape of Quint's JSON. goint gets its own form of the program together with the types, which need it.
+
+The search notes nothing about what a step does. For a trace or an error, goint runs the steps in question again with a slower form of the
+same closures, which notes each action, each pick and each place (`internal/eval/explain.go`). If a step can happen in more than one way,
+goint shows the first one. Quint's `run --mbt` records similar data. A comparison by hand with its random traces found no difference. It is not in this repository yet.
 
 A module that is imported as it is exists once, and an instance is a copy of the module and of what it imports. Quint breaks this rule in
 some cases (`docs/quint-issues.md`, 8 to 12), and goint does not follow it there. If a name could come from two copies of a module, goint

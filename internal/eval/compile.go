@@ -34,16 +34,16 @@ func (m *Model) compile(n *node) {
 	case kNondet, kInline, kCall:
 		m.compile(n.body)
 	}
-	n.expr = m.expr(n)
+	n.expr = m.watch(n, m.expr(n))
 	if n.kind != kLit && n.kind != kLambda && n.kind != kDef && n.closed() {
 		c, e := &cell{}, n.expr
 		n.expr = func(w *Worker, f frame) value.Value { return c.get(w, f, e) }
 	}
 	if n.action {
-		n.act = m.act(n)
+		n.act = m.watchAct(n, m.act(n))
 		return
 	}
-	n.act = guard(n.expr)
+	n.act = m.guard(n)
 }
 
 func (m *Model) expr(n *node) expr {
@@ -91,7 +91,7 @@ func (m *Model) expr(n *node) expr {
 	case kNondet:
 		return choice(n)
 	case kInline:
-		set, body := setup(n), n.body.expr
+		set, body := m.setup(n), n.body.expr
 		return func(w *Worker, f frame) value.Value {
 			set(w, f)
 			return body(w, f)
@@ -124,10 +124,11 @@ func choice(n *node) expr {
 }
 
 // setup returns what comes before the body of an inline: it evaluates the arguments.
-func setup(n *node) func(w *Worker, f frame) {
+func (m *Model) setup(n *node) func(w *Worker, f frame) {
+	args := m.arguments(n)
 	return func(w *Worker, f frame) {
-		for i, a := range n.args {
-			f[n.params[i]] = a.expr(w, f)
+		for i, a := range args {
+			f[n.params[i]] = a(w, f)
 		}
 	}
 }
@@ -157,10 +158,7 @@ func (m *Model) defValue(d *def) expr {
 }
 
 func (m *Model) call(n *node) expr {
-	args := make([]expr, len(n.args))
-	for i, a := range n.args {
-		args[i] = a.expr
-	}
+	args := m.arguments(n)
 	callee := n.body
 	if callee.kind == kDef && len(callee.def.params) > 0 {
 		d := callee.def
@@ -235,7 +233,7 @@ func (m *Model) act(n *node) action {
 			body(w, f, k)
 		}
 	case kNondet:
-		s, set, body := n.slot, n.args[0].expr, n.body.act
+		s, set, body := n.slot, n.args[0].expr, m.watchPick(n)
 		return func(w *Worker, f frame, k func()) {
 			for v := range set(w, f).(value.Set).All() {
 				w.poll()
@@ -247,7 +245,7 @@ func (m *Model) act(n *node) action {
 		if n.again {
 			return entered(n.body.act)
 		}
-		set, body := setup(n), n.body.act
+		set, body := m.setup(n), n.body.act
 		return func(w *Worker, f frame, k func()) {
 			set(w, f)
 			body(w, f, k)
@@ -259,13 +257,13 @@ func (m *Model) act(n *node) action {
 		case "assign":
 			return assign(n)
 		case "actionAll":
-			return all(n.args)
+			return m.all(n.args)
 		case "actionAny":
-			return func(w *Worker, f frame, k func()) {
+			return m.watchAny(n, func(w *Worker, f frame, k func()) {
 				for _, a := range n.args {
 					a.act(w, f, k)
 				}
-			}
+			})
 		case "ite":
 			cond, then, other := n.args[0].expr, n.args[1].act, n.args[2].act
 			return func(w *Worker, f frame, k func()) {
@@ -284,10 +282,11 @@ func (m *Model) act(n *node) action {
 	}
 	// The parts only might be actions, such as a call of a parameter that turns out to be
 	// a plain condition. If one does assign to a variable, that fails.
-	return guard(n.expr)
+	return m.guard(n)
 }
 
-func guard(e expr) action {
+func (m *Model) guard(n *node) action {
+	e := m.condition(n)
 	return func(w *Worker, f frame, k func()) {
 		if truth(e(w, f)) {
 			k()
@@ -308,10 +307,7 @@ func entered(body action) action {
 // frame of its own: the continuation runs before the call is over, and it may contain the
 // same call.
 func (m *Model) callAct(n *node) action {
-	args := make([]expr, len(n.args))
-	for i, a := range n.args {
-		args[i] = a.expr
-	}
+	args := m.arguments(n)
 	callee := n.body
 	if callee.kind == kDef && len(callee.def.params) > 0 {
 		d := callee.def
@@ -366,7 +362,7 @@ func assign(n *node) action {
 }
 
 // all chains actions. Each one runs in the continuation of the one before.
-func all(parts []*node) action {
+func (m *Model) all(parts []*node) action {
 	if len(parts) == 0 {
 		return func(_ *Worker, _ frame, k func()) { k() }
 	}
@@ -374,10 +370,10 @@ func all(parts []*node) action {
 	if len(parts) == 1 {
 		return first.act
 	}
-	rest := all(parts[1:])
+	rest := m.all(parts[1:])
 	if !first.action {
 		// A guard needs no continuation, which would cost an allocation.
-		e := first.expr
+		e := m.condition(first)
 		return func(w *Worker, f frame, k func()) {
 			if truth(e(w, f)) {
 				rest(w, f, k)

@@ -199,7 +199,7 @@ func (v *Variant) Tag() string { return v.tag }
 // Value returns what the label carries.
 func (v *Variant) Value() Value { return v.val }
 
-func join(open string, vs []Value, closing string) string {
+func join[V Value](open string, vs []V, closing string) string {
 	var b strings.Builder
 	b.WriteString(open)
 	for i, v := range vs {

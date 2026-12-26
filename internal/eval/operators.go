@@ -125,6 +125,8 @@ type callback struct {
 	body   expr
 	// value gives the operator if it is no lambda.
 	value expr
+	// call is what an Explainer notes for each call. It is nil for a lambda.
+	call *node
 }
 
 func newCallback(n *node) callback {
@@ -132,14 +134,22 @@ func newCallback(n *node) callback {
 		return callback{params: n.fn.params, body: n.fn.body.expr}
 	}
 	if n.kind == kLocal && len(n.local.params) > 0 {
-		return callback{params: n.local.params, body: n.local.body.expr}
+		return callback{params: n.local.params, body: n.local.body.expr, call: callOf(n)}
 	}
-	return callback{value: n.expr}
+	return callback{value: n.expr, call: callOf(n)}
 }
 
 // ready returns a function that calls the operator. The function is only good until the
 // expression around it is done.
 func (c callback) ready(w *Worker, f frame) func(args ...value.Value) value.Value {
+	run := c.run(w, f)
+	if w.m.explain && c.call != nil {
+		return w.watchCallback(c.call, run)
+	}
+	return run
+}
+
+func (c callback) run(w *Worker, f frame) func(args ...value.Value) value.Value {
 	if c.value == nil {
 		return func(args ...value.Value) value.Value {
 			w.poll()

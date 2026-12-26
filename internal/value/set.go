@@ -356,8 +356,13 @@ type product struct{ of []Set }
 // Product returns the set of all tuples with one element of each set.
 func Product(of ...Set) Set { return &product{of} }
 
-func (s *product) Hash() uint64   { return s.Finite().Hash() }
-func (s *product) String() string { return s.Finite().String() }
+func (s *product) Hash() uint64 { return s.Finite().Hash() }
+func (s *product) String() string {
+	if f, ok := Settle(s).(*FiniteSet); ok {
+		return f.String()
+	}
+	return "tuples" + join("(", s.of, ")")
+}
 func (s *product) Has(v Value) bool {
 	for i, e := range v.(*Tuple).elems {
 		if !s.of[i].Has(e) {

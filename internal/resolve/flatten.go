@@ -302,7 +302,7 @@ func (fl *flattener) name(at place, e *syntax.Expr) string {
 }
 
 func (fl *flattener) expr(at place, e *syntax.Expr) *ir.Expr {
-	out := &ir.Expr{Kind: string(e.Kind)}
+	out := &ir.Expr{Kind: string(e.Kind), Pos: e.Pos}
 	switch e.Kind {
 	case syntax.Bool:
 		out.Value = json.RawMessage(fmt.Sprint(e.Bool))

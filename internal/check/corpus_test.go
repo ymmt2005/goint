@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/conformance"
@@ -32,6 +33,9 @@ func TestCorpus(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("%d states, depth %d", r.States, r.Depth)
+		if strings.Contains(describe(r), unexplained) {
+			t.Error("a step has no explanation")
+		}
 		if c.Want.Kind == "breaks" {
 			if r.Violated[c.Want.Inv] == nil {
 				t.Errorf("%s holds in %d states, but must break", c.Want.Inv, r.States)

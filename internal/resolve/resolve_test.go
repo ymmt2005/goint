@@ -651,7 +651,7 @@ module main { import P.*
   action init = x' = one }`, "the assumption wrong at main.qnt:1:12 is false"},
 		{`module main { var x: int
   assume zero = x == 0
-  action init = x' = 0 }`, "the assumption zero at main.qnt:2:3: [QNT502] Variable x not set"},
+  action init = x' = 0 }`, "the assumption zero at main.qnt:2:3: main.qnt:2:17: [QNT502] Variable x not set"},
 	} {
 		path := write(t, c.src)
 		p, err := Load(path)

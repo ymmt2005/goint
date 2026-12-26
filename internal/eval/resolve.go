@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/syntax"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -34,6 +35,11 @@ const (
 type node struct {
 	kind kind
 	lit  value.Value
+	// pos is the place in the source, and name what a call calls or a nondet chooses. names
+	// are those of args in a call. Only the explaining mode needs them.
+	pos   syntax.Pos
+	name  string
+	names []string
 	// slot is the number of a slot, or of a state variable.
 	slot  int
 	def   *def
@@ -77,11 +83,14 @@ type lambda struct {
 type local struct {
 	*lambda
 	slot int
+	// name is empty for a lambda that a parameter stands for.
+	name string
 }
 
 // def is a definition of the module.
 type def struct {
 	*lambda
+	name      string
 	slots     int
 	index     int
 	resolving bool
@@ -115,12 +124,12 @@ type resolver struct {
 func (r *resolver) def(name string) (*def, error) {
 	if d, ok := r.defs[name]; ok {
 		if d.resolving {
-			return nil, fmt.Errorf("%s calls itself, which Quint does not allow", name)
+			return nil, fmt.Errorf("%s calls itself, which Quint does not allow", ir.Bare(name))
 		}
 		return d, nil
 	}
 	raw := r.raw[name]
-	d := &def{resolving: true}
+	d := &def{name: name, resolving: true}
 	r.defs[name] = d
 	scope, next := r.scope, r.next
 	r.scope, r.next = map[string]binding{}, 0
@@ -137,21 +146,50 @@ func (r *resolver) def(name string) (*def, error) {
 	return d, nil
 }
 
-// defError says in which definition the error is.
+// defError says where in a spec an error is. Its fields are empty as long as nothing has noted them.
 type defError struct {
+	// name is the innermost definition, and pos the innermost place.
 	name string
+	pos  syntax.Pos
 	err  error
 }
 
-func (e *defError) Error() string { return e.name + ": " + e.err.Error() }
+func (e *defError) Error() string {
+	s := e.err.Error()
+	if e.name != "" {
+		s = ir.Bare(e.name) + ": " + s
+	}
+	if e.pos.File != nil {
+		s = fmt.Sprintf("%v: %s", e.pos, s)
+	}
+	return s
+}
 func (e *defError) Unwrap() error { return e.err }
+
+// asDefError returns the defError in an error, or one around it.
+func asDefError(err error) *defError {
+	if d := (*defError)(nil); errors.As(err, &d) {
+		return d
+	}
+	return &defError{err: err}
+}
+
+// at notes the innermost place of an error.
+func at(pos syntax.Pos, err error) error {
+	d := asDefError(err)
+	if d.pos.File == nil {
+		d.pos = pos
+	}
+	return d
+}
 
 // inside notes the innermost definition of an error.
 func inside(name string, err error) error {
-	if d := (*defError)(nil); errors.As(err, &d) {
-		return err
+	d := asDefError(err)
+	if d.name == "" {
+		d.name = name
 	}
-	return &defError{name, err}
+	return d
 }
 
 func (r *resolver) slot() int {
@@ -212,6 +250,20 @@ func (r *resolver) expr(e *ir.Expr) (*node, error) {
 }
 
 func (r *resolver) resolve(e *ir.Expr) (*node, error) {
+	n, err := r.node(e)
+	if err != nil {
+		return nil, at(e.Pos, err)
+	}
+	if n.pos.File == nil {
+		n.pos = e.Pos
+		if n.name == "" {
+			n.name = ir.Bare(e.Name + e.Opcode)
+		}
+	}
+	return n, nil
+}
+
+func (r *resolver) node(e *ir.Expr) (*node, error) {
 	switch e.Kind {
 	case "bool", "int", "str":
 		v, err := literal(e)
@@ -235,7 +287,11 @@ func (r *resolver) resolve(e *ir.Expr) (*node, error) {
 			}
 			return &node{kind: kOp, op: e.Opcode, args: args}, nil
 		}
+		called := r.called(e.Opcode)
 		if n, err := r.inline(e.Opcode, args); n != nil || err != nil {
+			if n != nil {
+				n.name = called
+			}
 			return n, err
 		}
 		callee, err := r.name(e.Opcode)
@@ -243,7 +299,12 @@ func (r *resolver) resolve(e *ir.Expr) (*node, error) {
 			return nil, err
 		}
 		callee.analyze()
-		n := &node{kind: kCall, body: callee, args: args}
+		n := &node{kind: kCall, body: callee, args: args, name: called}
+		if src := r.source(e.Opcode); src.expr != nil {
+			for _, p := range src.expr.Params {
+				n.names = append(n.names, ir.Bare(p.Name))
+			}
+		}
 		var params []int
 		switch callee.kind {
 		case kDef:
@@ -252,7 +313,7 @@ func (r *resolver) resolve(e *ir.Expr) (*node, error) {
 			params = callee.local.params
 		}
 		if len(params) > 0 && len(params) != len(args) {
-			return nil, fmt.Errorf("%s has %d parameters, and gets %d", e.Opcode, len(params), len(args))
+			return nil, fmt.Errorf("%s has %d parameters, and gets %d", ir.Bare(e.Opcode), len(params), len(args))
 		}
 		return n, nil
 	}
@@ -273,6 +334,18 @@ var maxDepth = 1 << 10
 // isOperator reports whether an argument is an operator, and not a value.
 func isOperator(n *node) bool {
 	return n.kind == kLambda || n.kind == kDef && len(n.def.params) > 0 || n.kind == kLocal && len(n.local.params) > 0
+}
+
+// called returns the name of what a call calls. If that is a parameter, it is the name of the
+// definition that the parameter stands for, if there is one.
+func (r *resolver) called(name string) string {
+	switch b := r.scope[name]; {
+	case b.def != nil:
+		name = b.def.name
+	case b.local != nil && b.local.name != "":
+		name = b.local.name
+	}
+	return ir.Bare(name)
 }
 
 // source is the text of an operator with parameters, and the names around it.
@@ -323,7 +396,7 @@ func (r *resolver) inline(name string, args []*node) (*node, error) {
 	r.depth++
 	defer func() { r.depth-- }()
 	if r.inlined > maxExpanded || r.depth > maxDepth {
-		return nil, fmt.Errorf("%s calls itself, or the spec is too large after expanding the calls with operators and actions", name)
+		return nil, fmt.Errorf("%s calls itself, or the spec is too large after expanding the calls with operators and actions", ir.Bare(name))
 	}
 
 	n := &node{kind: kInline}
@@ -343,6 +416,7 @@ func (r *resolver) inline(name string, args []*node) (*node, error) {
 			s := r.slot()
 			n.params = append(n.params, s)
 			n.args = append(n.args, a)
+			n.names = append(n.names, ir.Bare(p.Name))
 			scope[p.Name] = binding{slot: s}
 		}
 	}
@@ -466,7 +540,7 @@ func (r *resolver) let(e *ir.Expr) (*node, error) {
 	d := e.Opdef
 	if d.Qualifier == "nondet" {
 		if d.Expr.Kind != "app" || d.Expr.Opcode != "oneOf" || len(d.Expr.Args) != 1 {
-			return nil, fmt.Errorf("nondet %s must be the oneOf of a set", d.Name)
+			return nil, fmt.Errorf("nondet %s must be the oneOf of a set", ir.Bare(d.Name))
 		}
 		set, err := r.expr(d.Expr.Args[0])
 		if err != nil {
@@ -475,13 +549,13 @@ func (r *resolver) let(e *ir.Expr) (*node, error) {
 		s := r.slot()
 		defer r.bind(d.Name, binding{slot: s})()
 		body, err := r.expr(e.Expr)
-		return &node{kind: kNondet, slot: s, args: []*node{set}, body: body}, err
+		return &node{kind: kNondet, slot: s, args: []*node{set}, body: body, name: ir.Bare(d.Name)}, err
 	}
 	fn, err := r.lambda(d.Expr)
 	if err != nil {
 		return nil, err
 	}
-	l := &local{lambda: fn, slot: r.slot()}
+	l := &local{lambda: fn, slot: r.slot(), name: d.Name}
 	defer r.bind(d.Name, binding{local: l})()
 	body, err := r.expr(e.Expr)
 	return &node{kind: kLet, local: l, body: body}, err

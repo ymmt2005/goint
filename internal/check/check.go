@@ -64,12 +64,17 @@ type Trace struct {
 	Vars []string
 	// States has the values of Vars in each state.
 	States [][]value.Value
+	// Steps has what led to each state: the actions with their arguments, and what nondet
+	// chose. If a step can do so in more than one way, this is the first of them. It is nil for
+	// a state if the context ended before goint found out.
+	Steps [][]eval.Event
 }
 
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that
 // a map does not have. Run returns it for the first such state. If an invariant is false
 // in an earlier one or in the same one, it is in the Result instead.
 type SpecError struct {
+	// Err has an *eval.Mistake inside, for errors.As, if goint could tell where the mistake is.
 	Err error
 	// Trace leads to the state. It is empty if the mistake is in the initial action.
 	Trace *Trace
@@ -81,6 +86,7 @@ func (e *SpecError) Error() string {
 func (e *SpecError) Unwrap() error { return e.Err }
 
 type search struct {
+	explaining
 	model *eval.Model
 	o     Options
 	store *store
@@ -111,19 +117,18 @@ var errFull = errors.New("too many states")
 // Run searches all states of a spec. If the spec assumes something that is false, it returns
 // an error.
 func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
-	s := &search{o: o}
-	var names []string
+	s := &search{explaining: explaining{spec: spec}, o: o}
 	for _, name := range slices.Concat([]string{o.Init, o.Step}, o.Invariants, o.Observations) {
 		if err := spec.Find(name); err != nil {
 			return nil, err
 		}
-		names = append(names, name)
+		s.names = append(s.names, name)
 	}
 	for _, a := range spec.Assumptions {
-		names = append(names, a.Def)
+		s.names = append(s.names, a.Def)
 	}
 	var err error
-	if s.model, err = eval.Compile(spec, names...); err != nil {
+	if s.model, err = eval.Compile(spec, s.names...); err != nil {
 		return nil, err
 	}
 	vars := len(s.model.Vars)
@@ -136,7 +141,7 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 			Worker: s.model.Worker(&s.stop), state: make(eval.State, vars), row: make([]uint32, vars), key: make([]uint32, 0, vars+2),
 		})
 	}
-	defer context.AfterFunc(ctx, func() { s.stop.Store(true) })()
+	defer s.stopWith(ctx)()
 	for _, a := range spec.Assumptions {
 		// There is no state yet, so an assumption cannot read a variable.
 		holds, err := s.workers[0].Holds(a.Def, nil)
@@ -144,13 +149,16 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 			return nil, err
 		}
 		if err != nil {
-			return nil, fmt.Errorf("the assumption %s: %w", a.What, err)
+			return nil, fmt.Errorf("the assumption %s: %w", a.What, s.explain(err, func(x *eval.Explainer) error { return x.Property(a.Def, nil) }))
 		}
 		if !holds {
 			return nil, fmt.Errorf("the assumption %s is false", a.What)
 		}
 	}
-	return s.run(ctx)
+	r, err := s.run(ctx)
+	// This can take a while. It must not cost the search its time, so it comes last.
+	s.explainTraces()
+	return r, err
 }
 
 func (s *search) run(ctx context.Context) (*Result, error) {
@@ -164,7 +172,7 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			return nil, err
 		}
 		if err != nil {
-			return nil, &SpecError{err, &Trace{Vars: s.model.Vars}}
+			return nil, &SpecError{s.explainStep(err, s.o.Init, nil), &Trace{Vars: s.model.Vars}}
 		}
 	}
 	branches := s.model.Branches(s.o.Step)
@@ -208,7 +216,8 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			return nil, err
 		}
 		if err != nil {
-			return nil, s.specError(err, level, at)
+			t := s.trace(level[at])
+			return nil, &SpecError{s.explainStep(err, s.o.Step, t.States[len(t.States)-1]), t}
 		}
 		if level = s.store.next(len(level)); len(level) == 0 {
 			r.Complete = true
@@ -228,6 +237,15 @@ func (s *search) adder(w *worker, before eval.State, beforeRow []uint32, o origi
 		}
 		o.nth++
 	}
+}
+
+// stopWith makes the search stop when the context ends, and what follows it as well. The result
+// ends that.
+func (s *search) stopWith(ctx context.Context) func() bool {
+	return context.AfterFunc(ctx, func() {
+		s.stop.Store(true)
+		s.late.Store(true)
+	})
 }
 
 // stopped returns why the workers had to stop, if they had to.
@@ -282,9 +300,10 @@ func (s *search) each(ctx context.Context, level []ref, f func(w *worker, i int)
 	return at, err
 }
 
-// specError adds the trace to an error of each.
-func (s *search) specError(err error, level []ref, at int) *SpecError {
-	return &SpecError{err, s.trace(level[at])}
+// failure is an error of a property.
+type failure struct {
+	error
+	property string
 }
 
 // properties evaluates the invariants and the open observations in each state of a level.
@@ -310,7 +329,7 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 		for _, p := range ps {
 			got, err := w.Holds(p.name, w.state)
 			if err != nil && first == nil {
-				first = fmt.Errorf("%s: %w", p.name, err)
+				first = &failure{err, p.name}
 			}
 			if err == nil && got == p.want {
 				p.mu.Lock()
@@ -332,21 +351,13 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 	if err == nil {
 		return nil
 	}
-	mistake := s.specError(err, level, at)
+	t := s.trace(level[at])
+	f := err.(*failure)
+	err = s.explain(f.error, func(x *eval.Explainer) error { return x.Property(f.property, t.States[len(t.States)-1]) })
+	mistake := &SpecError{fmt.Errorf("%s: %w", f.property, err), t}
 	if len(r.Violated) == 0 {
 		return mistake
 	}
 	r.Mistake = mistake
 	return nil
-}
-
-func (s *search) trace(r ref) *Trace {
-	t := &Trace{Vars: s.model.Vars}
-	for ; r != noRef; r = s.store.origin(r).parent {
-		st := make(eval.State, len(s.model.Vars))
-		s.store.read(st, s.store.row(r))
-		t.States = append(t.States, st)
-	}
-	slices.Reverse(t.States)
-	return t
 }
