@@ -45,6 +45,8 @@ type node struct {
 	params []int
 	// body is the body of a let, a nondet or an inline, and what a call calls.
 	body *node
+	// again says that the body of an inline also stands in other places.
+	again bool
 
 	// action says that the expression can assign to a variable or choose a value. It is
 	// also true if that depends on an operator that is only known later. acts is false then.
@@ -261,11 +263,12 @@ func (r *resolver) resolve(e *ir.Expr) (*node, error) {
 // faster. Only tests change it.
 var maxInlined = 1 << 12
 
-// maxExpanded limits it for all calls, so that a spec cannot use up the memory.
-const (
-	maxExpanded = 1 << 20
-	maxDepth    = 1 << 10
-)
+// maxExpanded limits it for all calls, so that a spec cannot use up the memory. Only tests
+// change it.
+var maxExpanded = 1 << 20
+
+// maxDepth limits how deep such calls can be inside each other. Only tests change it.
+var maxDepth = 1 << 10
 
 // isOperator reports whether an argument is an operator, and not a value.
 func isOperator(n *node) bool {
@@ -411,6 +414,9 @@ func (r *resolver) name(name string) (*node, error) {
 		case b.def != nil:
 			return &node{kind: kDef, def: b.def}, nil
 		case b.node != nil:
+			if b.node.acts {
+				return &node{kind: kInline, body: b.node, again: true}, nil
+			}
 			return b.node, nil
 		}
 		return &node{kind: kSlot, slot: b.slot}, nil
@@ -567,9 +573,6 @@ func (n *node) analyze() {
 			n.action, n.acts = true, true
 		}
 		n.partial = n.partial || !total[n.op]
-		if at, ok := callbacks[n.op]; ok && n.args[at].kind == kSlot {
-			n.partial = true
-		}
 		if slices.ContainsFunc(n.args, func(a *node) bool { return a.kind == kLambda }) && n.op != "matchVariant" {
 			// This is a loop.
 			n.weight = min(8*n.weight, maxWeight)

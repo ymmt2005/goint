@@ -109,7 +109,8 @@ func TestDescribedSets(t *testing.T) {
 		if !Equal(c.described, listed) || !Equal(listed, c.described) || c.described.Hash() != listed.Hash() {
 			t.Errorf("%v is not equal to %v", c.described, listed)
 		}
-		if got := NewSet(slices.Collect(c.described.All())...); !Equal(got, listed) {
+		// The order counts too, since it must not matter to a spec whether a set was listed.
+		if got := slices.Collect(c.described.All()); !slices.EqualFunc(got, listed.Elems(), Equal) {
 			t.Errorf("%v yields %v, want %v", c.described, got, listed)
 		}
 		if got := c.described.Size(); got != listed.Size() {
@@ -179,7 +180,22 @@ func TestImmutable(t *testing.T) {
 }
 
 func TestTooLarge(t *testing.T) {
+	defer func(n int) { maxSize = n }(maxSize)
+	maxSize = 1000
+	big := Pow(Int(2), Int(1<<20))
+	// A set of the largest size is still found in another one.
+	full := Interval(Int(1), Int(1000))
+	if s := NewSet(full); !s.Has(full) || !Subset(s, s) {
+		t.Error("a set does not have its only element")
+	}
 	for _, f := range []func(){
+		func() { Pow(big, Int(1<<20)) },
+		func() { Mul(Pow(big, Int(40)), Pow(big, Int(40))) },
+		func() {
+			Flatten(NewSet(NewSet(ints(1)...), Interval(Int(0), Int(900)), Interval(Int(1000), Int(1900))))
+		},
+		func() { Union(Interval(Int(0), Int(900)), Interval(Int(1000), Int(1900))) },
+		func() { NewList(make([]Value, 1001)...) },
 		func() { Integers.Finite() },
 		func() { Interval(Int(0), Int(math.MaxInt64)).Finite() },
 		func() { Powerset(Interval(Int(1), Int(40))).Finite() },
@@ -194,5 +210,61 @@ func TestTooLarge(t *testing.T) {
 			}()
 			f()
 		}()
+	}
+}
+
+// TestSubset compares Subset, Equal and Has with the elements, for every pair of sets.
+func TestSubset(t *testing.T) {
+	empty, one := NewSet(), NewSet(Int(1))
+	groups := [][]Set{
+		{empty, one, NewSet(ints(0, 1, 2)...), Interval(Int(1), Int(1)), Interval(Int(0), Int(2)), Interval(Int(1), Int(5))},
+		{empty, Powerset(empty), Powerset(one), Powerset(Interval(Int(0), Int(2))), NewSet(empty, one)},
+		{empty, Product(one, one), Product(Interval(Int(0), Int(2)), one), Product(one, empty), NewSet(NewTuple(ints(1, 1)...))},
+		{empty, Maps(empty, empty), Maps(empty, one), Maps(one, one), Maps(one, Interval(Int(0), Int(2))), Maps(one, empty)},
+	}
+	for _, sets := range groups {
+		for _, a := range sets {
+			for _, b := range sets {
+				want := true
+				for _, v := range a.Finite().Elems() {
+					want = want && slices.ContainsFunc(b.Finite().Elems(), func(w Value) bool { return Equal(v, w) })
+				}
+				if got := Subset(a, b); got != want {
+					t.Errorf("Subset(%v, %v) = %v", a, b, got)
+				}
+			}
+		}
+	}
+	huge, huger := Interval(Int(1), Int(1<<40)), Interval(Int(0), Int(1<<40))
+	for _, c := range []struct {
+		a, b Set
+		want bool
+	}{
+		{Naturals, Integers, true}, {Integers, Naturals, false}, {Integers, Integers, true}, {Naturals, one, false},
+		{one, Naturals, true}, {huge, Naturals, true}, {huger, huge, false}, {huge, huger, true}, {huge, one, false},
+		{one, huge, true}, {empty, Naturals, true}, {Integers, huge, false},
+		{Maps(one, Naturals), Maps(one, Integers), true}, {Maps(one, Integers), Maps(one, Naturals), false},
+		{Maps(one, Integers), Maps(NewSet(Int(2)), Integers), false}, {Maps(empty, Integers), Maps(empty, one), true},
+		{Maps(empty, Integers), Maps(empty, one).Finite(), true},
+		{Product(huge, one), Product(huger, one), true}, {Product(huger, one), Product(huge, one), false},
+		{Product(Integers, empty), Product(one, one), true}, {Product(Integers, one), NewSet(NewTuple(ints(1, 1)...)), false},
+	} {
+		if got := Subset(c.a, c.b); got != c.want {
+			t.Errorf("Subset(%v, %v) = %v", c.a, c.b, got)
+		}
+		if got := Equal(c.a, c.b); got != (c.want && Subset(c.b, c.a)) {
+			t.Errorf("Equal(%v, %v) = %v", c.a, c.b, got)
+		}
+	}
+	if NewSet(empty, one).Has(huge) || Powerset(one).Has(huge) {
+		t.Error("a small set has a huge one")
+	}
+}
+
+// TestShapes checks that names with a comma are not taken for two names.
+func TestShapes(t *testing.T) {
+	a, b := ShapeOf("a,b"), ShapeOf("a", "b")
+	if a == b || ShapeOf("b", "a") != b || Equal(NewRecord(a, ints(1)), NewRecord(b, ints(1, 2))) {
+		t.Error("the shapes are the same")
 	}
 }

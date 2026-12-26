@@ -23,5 +23,8 @@ func describe(r *Result) string {
 			}
 		}
 	}
+	if r.Mistake != nil {
+		fmt.Fprintf(&b, "%v at %v\n", r.Mistake, r.Mistake.Trace.States)
+	}
 	return b.String()
 }

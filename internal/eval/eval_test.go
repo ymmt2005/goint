@@ -320,3 +320,175 @@ func TestAssignToParameter(t *testing.T) {
 		t.Errorf("got %v for a recursion", err)
 	}
 }
+
+func TestTooManyCalls(t *testing.T) {
+	defer func(n int) { maxExpanded = n }(maxExpanded)
+	maxExpanded = 5
+	call := app("f", lam("p", num(1)))
+	defs := map[string]*ir.Expr{"f": lam("g", num(1)), "a": app("iadd", app("iadd", call, call), app("iadd", call, call))}
+	if _, err := Compile(specOf(defs), "a"); err != nil {
+		t.Error(err)
+	}
+	defs["a"] = app("iadd", defs["a"], app("iadd", call, call))
+	if _, err := Compile(specOf(defs), "a"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestTooDeepCalls(t *testing.T) {
+	defer func(n int) { maxDepth = n }(maxDepth)
+	defs := map[string]*ir.Expr{
+		"f1": lam("g", app("f2", ref("g"))), "f2": lam("g", app("f3", ref("g"))), "f3": lam("g", app("g", num(1))),
+		"a": app("f1", lam("p", ref("p"))),
+	}
+	maxDepth = 3
+	if _, err := Compile(specOf(defs), "a"); err != nil {
+		t.Error(err)
+	}
+	maxDepth = 2
+	if _, err := Compile(specOf(defs), "a"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// TestMemo checks that a memo compares the arguments, and not only their hashes, and that it
+// does not keep a value that depends on the state.
+func TestMemo(t *testing.T) {
+	configure(t, 0, 0)
+	defer func(m uint64) { memoMask = m }(memoMask)
+	memoMask = 0
+	m, err := Compile(specOf(map[string]*ir.Expr{
+		"f": lam("p", app("iadd", ref("p"), num(1))),
+		"a": app("iadd", app("imul", num(10), app("f", num(1))), app("f", num(2))),
+		"b": ref("x"),
+		"c": app("f", ref("y")),
+	}), "a", "b", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := m.Worker(new(atomic.Bool))
+	if v, err := w.Eval("a", nil); err != nil || v.String() != "23" {
+		t.Errorf("got %v (%v)", v, err)
+	}
+
+	m.defs["f"].body.expr = m.defs["b"].body.expr
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "depends on the state") {
+			t.Errorf("got %v", r)
+		}
+	}()
+	w = m.Worker(new(atomic.Bool))
+	w.cur = State{num1, num1}
+	m.defs["c"].body.expr(w, w.push(8))
+}
+
+// TestCellIsConstant checks that a cell does not keep a value that depends on the state.
+func TestCellIsConstant(t *testing.T) {
+	m, err := Compile(specOf(map[string]*ir.Expr{"a": ref("x")}), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := m.Worker(new(atomic.Bool))
+	w.cur = State{num1, num1}
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "depends on the state") {
+			t.Errorf("got %v", r)
+		}
+	}()
+	new(cell).get(w, nil, m.defs["a"].body.expr)
+}
+
+func TestListsUpTo(t *testing.T) {
+	huge := value.Value(value.Int(1 << 40))
+	if got := allListsUpTo(value.NewSet(), huge); got.String() != "Set([])" {
+		t.Errorf("got %v", got)
+	}
+	defer func() {
+		if e, ok := recover().(*value.Error); !ok || !strings.Contains(e.Error(), "too many") {
+			t.Errorf("got %v", e)
+		}
+	}()
+	allListsUpTo(value.NewSet(num1), huge)
+}
+
+// TestExistsEvaluatesAll has cases in which an error after a hit counts. The backends of
+// Quint differ there, so the conformance suite would accept both results.
+func TestExistsEvaluatesAll(t *testing.T) {
+	spec := read(t, "operators")
+	for _, s := range settings {
+		t.Run(s.name, func(t *testing.T) {
+			configure(t, s.weight, s.maxInlined)
+			for _, name := range []string{"get", "nth", "head", "assert", "call", "named", "passed", "strict2"} {
+				name = "c_exists_" + name
+				m, err := Compile(spec, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v, err := m.Worker(new(atomic.Bool)).Eval(name, nil); err == nil {
+					t.Errorf("%s: got %v and no error", name, v)
+				}
+			}
+		})
+	}
+}
+
+// limited reports whether an error says that something is too large.
+func limited(err error) bool {
+	var e *value.Error
+	return errors.As(err, &e) && e.Code == "QNT501"
+}
+
+// TestLimitsOperators evaluates the cases of the conformance suite with small limits. They may
+// refuse a case, but not change its result.
+func TestLimitsOperators(t *testing.T) {
+	spec := read(t, "operators")
+	refused, answered := 0, 0
+	for _, d := range spec.Defs {
+		if !strings.Contains(d.Name, "c_") {
+			continue
+		}
+		m, err := Compile(spec, d.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, wantErr := m.Worker(new(atomic.Bool)).Eval(d.Name, nil)
+		want := fmt.Sprint(v, wantErr)
+		for _, limits := range [][2]int{{1 << 24, 0}, {1, 0}, {2, 1}, {3, 0}, {4, 4}, {6, 2}, {10, 3}, {30, 10}} {
+			undo := value.SetLimits(limits[0], limits[1])
+			v, err := m.Worker(new(atomic.Bool)).Eval(d.Name, nil)
+			undo()
+			if limited(err) {
+				refused++
+			} else if answered++; fmt.Sprint(v, err) != want {
+				t.Errorf("%s with the limits %v: %v (%v), want %s", d.Name, limits, v, err, want)
+			}
+		}
+	}
+	if refused < 50 || answered < 500 {
+		t.Errorf("%d answers, and %d are refused", answered, refused)
+	}
+}
+
+// TestGrowingValues has loops that double a value each time.
+func TestGrowingValues(t *testing.T) {
+	defer value.SetLimits(1000, 10)()
+	two := func(op string, second *ir.Expr) *ir.Expr {
+		l := lam("s", app(op, ref("s"), second))
+		l.Params = append(l.Params, ir.Param{Name: "i"})
+		return l
+	}
+	times := app("to", num(1), num(20))
+	for name, e := range map[string]*ir.Expr{
+		"concat": app("fold", times, app("List", num(1)), two("concat", ref("s"))),
+		"append": app("fold", app("to", num(1), num(1500)), app("List"), two("append", ref("i"))),
+		"union":  app("fold", times, app("Set"), two("union", app("to", app("imul", ref("i"), num(100)), app("imul", app("iadd", ref("i"), num(1)), num(100))))),
+	} {
+		m, err := Compile(specOf(map[string]*ir.Expr{"a": e}), "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v, err := m.Worker(new(atomic.Bool)).Eval("a", nil); !limited(err) {
+			t.Errorf("%s: got %v (%v)", name, v, err)
+		}
+	}
+}

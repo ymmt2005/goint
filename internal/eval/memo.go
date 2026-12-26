@@ -7,6 +7,9 @@ import (
 // memoWeight is the weight from which a definition is worth a memo. Only tests change it.
 var memoWeight = 16
 
+// memoMask is a mask for the hashes. Only tests change it, to get collisions.
+var memoMask = ^uint64(0)
+
 const (
 	maxWeight = 1 << 20
 	// memoSize is the number of results that a memo keeps. It is a power of 2.
@@ -65,6 +68,7 @@ func memoized(d *def, args []expr) expr {
 			m.args = make([]value.Value, memoSize*n)
 			m.results = make([]value.Value, memoSize)
 		}
+		h &= memoMask
 		at := int(h % memoSize)
 		key := m.args[at*n : (at+1)*n]
 		m.calls++

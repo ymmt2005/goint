@@ -235,6 +235,46 @@ module conditions_model {
   val low = y < 3
 }
 
+/// Actions that run twice in one step, where the second run starts before the first one is over.
+module twice_model {
+  var x: int
+  pure val pairs = Map((1, 5) -> true, (1, 6) -> true, (2, 7) -> true)
+  action both(a: bool): bool = all { a, a, x' = x + 1 }
+  // Only 3 of the 6 pairs are keys of the map.
+  action pair = { nondet i = Set(1, 2).oneOf() nondet j = (if (i == 1) Set(5, 6) else Set(7)).oneOf() pairs.get((i, j)) }
+  action init = x' = 0
+  action step = any {
+    all { x < 3, both({ nondet i = Set(1, 2).oneOf() nondet j = (if (i == 1) Set(5, 6) else Set(7)).oneOf() pairs.get((i, j)) }) },
+    all { x == 3, pair, pair, x' = 10 },
+    {
+      action here = { nondet i = Set(1, 2).oneOf() nondet j = (if (i == 1) Set(5, 6) else Set(7)).oneOf() pairs.get((i, j)) }
+      all { x == 10, here, here, x' = 20 }
+    },
+  }
+  val not20 = x != 20
+}
+
+/// A step that takes the elements of sets in their order, from definitions whose results are kept.
+module order_model {
+  var x: int
+  var s: Set[int]
+  pure def subsets(k: int): Set[Set[int]] =
+    if (k < 15000) Set(k, k + 1).union(Set(k % 7)).powerset() else Set(k, k + 1, k + 2).powerset()
+  action init = { nondet i = 0.to(19999).oneOf() all { x' = i, s' = Set() } }
+  action step = { nondet t = subsets(x).oneOf() all { x > 19900, s == Set(), s' = t, x' = 0 } }
+  val noPair = not(s.contains(19950) and s.size() == 2 or s.contains(19951) and s.size() == 1)
+}
+
+/// A property that asks for a huge set in the result of such a definition.
+module huge_mistake {
+  var x: int
+  pure def subsets(k: int): Set[Set[int]] =
+    if (k < 15000) k.to(k + 11).union(Set(k + 12, k + 13)).powerset() else Set(k, k + 1, k + 2).powerset()
+  action init = { nondet i = 0.to(19999).oneOf() x' = i }
+  action step = x' = x
+  val holds = not(1.to(1073741824).in(subsets(x)))
+}
+
 /// Levels with hundreds of states. Most have several states before them, and variables
 /// that no step reads.
 module wide_model {
@@ -268,6 +308,7 @@ module step_mistake {
   action step = all { a' = a, b' = 100 / (a % 37 - 21) }
   val early = 100 / (a - 50) != -5
   val late = 100 / (a - 50) != 5
+  val same = a != 50
 }
 
 /// The mistake is in an argument that the operator does not use.
@@ -308,6 +349,32 @@ module endless_mistake {
   action init = a' = 0
   action step = { nondet x = 1.to(1099511627776).oneOf() all { x == 0, a' = x } }
   val slow = 1.to(1099511627776).forall(x => x > a)
+}
+
+/// The same with loops of other kinds.
+module endless2_mistake {
+  var a: int
+  action init = a' = 0
+  action step = all { not({ nondet x = 1.to(1099511627776).oneOf() x > -1 and 10 / x < 0 }), a' = 1 }
+  def test(x: int): bool = x > a
+  def every(f: int => bool): bool = 1.to(1099511627776).forall(f)
+  val slow = every(test)
+}
+
+/// The same with few steps that are slow themselves.
+module endless3_mistake {
+  var a: int
+  action init = a' = 0
+  action step = { nondet x = 1.to(100000).oneOf() all { slowSum(x) == 0, a' = x } }
+  def slowSum(x: int): int = (0.to(1000000).union(Set(-x)).size())
+  val slow = 1.to(100000).forall(x => 0.to(1000000).union(Set(a - x)).size() > 0)
+}
+
+/// A choice in a condition, which fails for the second element.
+module choice_mistake {
+  var a: int
+  action init = a' = 0
+  action step = a' = if ({ nondet x = Set(1, 2).oneOf() 10 / (2 - x) > 5 }) 1 else 2
 }
 
 /// The first step leads to more states than a limit allows.

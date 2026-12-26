@@ -36,34 +36,43 @@ func TestReadRefuses(t *testing.T) {
 }
 
 func TestFind(t *testing.T) {
-	inv := func(names ...string) string {
-		for i, n := range names {
-			names[i] = name(n)
-		}
-		return def("q::inv", fmt.Sprintf(`{"kind":"app","opcode":"and","args":[%s]}`, strings.Join(names, ",")))
+	spec, err := Read(strings.NewReader(file(def("m::a::inv", body), def("m::b::inv", body), def("m::other", body), def("own", body),
+		def("q::inv", fmt.Sprintf(`{"kind":"app","opcode":"and","args":[%s,%s]}`, name("m::b::inv"), name("own"))))))
+	if err != nil {
+		t.Fatal(err)
 	}
-	two := []string{def("m::a::inv", body), def("m::b::inv", body)}
-	for _, c := range []struct {
-		title        string
-		declarations []string
-		want, err    string
-	}{
-		{"own name", append(two, def("inv", body), inv("inv")), "inv", ""},
-		{"Quint resolved it", append(two, inv("m::a::inv")), "m::a::inv", ""},
-		{"with others", append(two, def("other", body), inv("other", "m::b::inv")), "m::b::inv", ""},
-		// The one that inv stands for may be missing, since nothing uses it.
-		{"only one is left", []string{def("m::b::inv", body)}, "", "m::b::inv"},
-		{"two are left", two, "", "m::a::inv or m::b::inv"},
-		{"both are invariants", append(two, inv("m::a::inv", "m::b::inv")), "", "m::a::inv or m::b::inv"},
-		{"nothing", []string{def("x", body), inv("x")}, "", "no definition inv"},
+	for _, c := range []struct{ name, err, given string }{
+		{"own", "", "own"},
+		{"m::a::inv", "", ""},
+		{"m::b::inv", "", "m::b::inv"},
+		// Find must not guess, even if there is only one.
+		{"inv", "m::a::inv or m::b::inv", "m::b::inv"},
+		{"other", "such as m::other", ""},
+		{"nothing", "no definition nothing", ""},
 	} {
-		spec, err := Read(strings.NewReader(file(c.declarations...)))
-		if err != nil {
-			t.Fatal(err)
+		if err := spec.Find(c.name); (err == nil) != (c.err == "") || err != nil && !strings.Contains(err.Error(), c.err) {
+			t.Errorf("Find(%s): got %v, want %q", c.name, err, c.err)
 		}
-		got, err := spec.Find("inv")
-		if got != c.want || (err == nil) != (c.err == "") || err != nil && !strings.Contains(err.Error(), c.err) {
-			t.Errorf("%s: got %q and the error %v, want %q and %q", c.title, got, err, c.want, c.err)
+		if got, err := spec.Given(c.name); got != c.given || (err == nil) != (c.given != "") {
+			t.Errorf("Given(%s): got %q and %v, want %q", c.name, got, err, c.given)
 		}
+	}
+
+	spec, err = Read(strings.NewReader(file(def("m::a::inv", body), def("m::b::inv", body),
+		def("q::inv", fmt.Sprintf(`{"kind":"app","opcode":"and","args":[%s,%s]}`, name("m::a::inv"), name("m::b::inv"))))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := spec.Given("inv"); err == nil {
+		t.Errorf("got %q for a name with two meanings", got)
+	}
+
+	// A single one is not inside an and.
+	spec, err = Read(strings.NewReader(file(def("m::a::inv", body), def("m::b::inv", body), def("q::inv", name("m::a::inv")))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := spec.Given("inv"); got != "m::a::inv" {
+		t.Errorf("got %q and %v", got, err)
 	}
 }

@@ -18,13 +18,13 @@ import (
 //	suite   the first part of the name of the test
 //	name    the second part
 //	ir      the output of quint compile --target=json
-//	inv     the invariants
+//	inv     the invariants. quint compile got them with --invariant, and after them
 //	obs     the observations
 //	want    kind is holds, keeps or breaks. For the last two, inv is the only invariant
 //	states  the number of distinct states that TLC found. 0 is unknown
 func TestCorpus(t *testing.T) {
-	forCorpus(t, func(t *testing.T, c corpusCheck, spec *ir.Spec) {
-		r, err := Run(t.Context(), spec, c.options())
+	forCorpus(t, func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options) {
+		r, err := Run(t.Context(), spec, o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,11 +52,10 @@ func TestCorpus(t *testing.T) {
 // TestCorpusSameResult checks that neither the number of workers nor the skipping of
 // branches changes anything in a result, including the traces.
 func TestCorpusSameResult(t *testing.T) {
-	forCorpus(t, func(t *testing.T, c corpusCheck, spec *ir.Spec) {
+	forCorpus(t, func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options) {
 		if c.States > 100_000 {
 			t.Skip("too large for one worker")
 		}
-		o := c.options()
 		// Mutants end early, and the other models are small enough.
 		o.MaxStates = 100_000
 		want, err := Run(t.Context(), spec, o)
@@ -81,11 +80,7 @@ type corpusCheck struct {
 	States          int
 }
 
-func (c corpusCheck) options() Options {
-	return Options{Init: "q::init", Step: "q::step", Invariants: c.Inv, Observations: c.Obs}
-}
-
-func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spec)) {
+func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options)) {
 	dir := os.Getenv("GOINT_CORPUS")
 	if dir == "" {
 		t.Skip("GOINT_CORPUS is not set")
@@ -106,7 +101,12 @@ func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spe
 			if err != nil {
 				t.Fatal(err)
 			}
-			test(t, c, spec)
+			// quint compile got both, so that it keeps them.
+			c.Inv, c.Obs = given(t, spec, c.Inv), given(t, spec, c.Obs)
+			if c.Want.Inv != "" {
+				c.Want.Inv = c.Inv[0]
+			}
+			test(t, c, spec, Options{Init: "q::init", Step: "q::step", Invariants: c.Inv, Observations: c.Obs})
 		})
 	}
 }

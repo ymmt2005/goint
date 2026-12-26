@@ -39,12 +39,16 @@ func TestModels(t *testing.T) {
 				t.Errorf("%d states, complete: %v. TLC finds %d", r.States, r.Complete, want.States)
 			}
 			for _, p := range slices.Sorted(maps.Keys(want.Holds)) {
-				o.Invariants = []string{p}
+				full, err := spec.Given(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				o.Invariants = []string{full}
 				r, err := check.Run(t.Context(), spec, o)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if holds := r.Violated[p] == nil; holds != want.Holds[p] {
+				if holds := r.Violated[full] == nil; holds != want.Holds[p] {
 					t.Errorf("%s holds: %v. TLC says %v", p, holds, want.Holds[p])
 				}
 			}

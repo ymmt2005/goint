@@ -25,7 +25,7 @@ type Options struct {
 	// q::step.
 	Init, Step string
 	// Invariants must be true in every state. The search ends after the level in which
-	// one is false. See ir.Spec.Find for the names.
+	// one is false. They need full names, as in main::module::name. See ir.Spec.Given.
 	Invariants []string
 	// Observations are what some state should reach.
 	Observations []string
@@ -42,8 +42,7 @@ type Options struct {
 
 // Result is what a search found.
 type Result struct {
-	// States is the number of different states in which the search evaluated the
-	// invariants.
+	// States is the number of different states with at most Depth steps.
 	States int
 	// Depth is the number of steps to the farthest state.
 	Depth int
@@ -54,6 +53,10 @@ type Result struct {
 	Violated map[string]*Trace
 	// Reached has a shortest trace for each observation that a state reached.
 	Reached map[string]*Trace
+	// Mistake is nil, or a mistake that evaluating a property ran into in the same level as
+	// the violation, but not before it. The search did not look at every state after it, so
+	// other invariants may be false in this level, too.
+	Mistake *SpecError
 }
 
 // Trace is a run of a spec.
@@ -64,8 +67,8 @@ type Trace struct {
 }
 
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that
-// a map does not have. Run returns it for the first such state, unless an invariant is
-// false in an earlier one or in the same one.
+// a map does not have. Run returns it for the first such state. If an invariant is false
+// in an earlier one or in the same one, it is in the Result instead.
 type SpecError struct {
 	Err error
 	// Trace leads to the state. It is empty if the mistake is in the initial action.
@@ -80,8 +83,6 @@ func (e *SpecError) Unwrap() error { return e.Err }
 type search struct {
 	model *eval.Model
 	o     Options
-	// names has the full name of each definition in o.
-	names map[string]string
 	store *store
 	// done has what each branch of the step ran on. It is nil for a branch that depends on
 	// all variables.
@@ -109,15 +110,13 @@ var errFull = errors.New("too many states")
 
 // Run searches all states of a spec.
 func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
-	s := &search{o: o, names: map[string]string{}}
+	s := &search{o: o}
 	var names []string
 	for _, name := range slices.Concat([]string{o.Init, o.Step}, o.Invariants, o.Observations) {
-		full, err := spec.Find(name)
-		if err != nil {
+		if err := spec.Find(name); err != nil {
 			return nil, err
 		}
-		s.names[name] = full
-		names = append(names, full)
+		names = append(names, name)
 	}
 	var err error
 	if s.model, err = eval.Compile(spec, names...); err != nil {
@@ -139,7 +138,7 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 
 func (s *search) run(ctx context.Context) (*Result, error) {
 	r := &Result{Violated: map[string]*Trace{}, Reached: map[string]*Trace{}}
-	for i, b := range s.model.Branches(s.names[s.o.Init]) {
+	for i, b := range s.model.Branches(s.o.Init) {
 		w := s.workers[0]
 		err := w.Next(b, nil, s.adder(w, nil, nil, origin{parent: noRef, step: step{branch: uint32(i)}}))
 		if err := s.stopped(ctx); err == errFull {
@@ -151,7 +150,7 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			return nil, &SpecError{err, &Trace{Vars: s.model.Vars}}
 		}
 	}
-	branches := s.model.Branches(s.names[s.o.Step])
+	branches := s.model.Branches(s.o.Step)
 	for _, b := range branches {
 		var d *done
 		if len(b.Reads) < len(s.model.Vars) && !s.o.noSkip {
@@ -187,6 +186,9 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 		})
 		if err == errFull {
 			return r, nil
+		}
+		if err != nil && at == len(level) {
+			return nil, err
 		}
 		if err != nil {
 			return nil, s.specError(err, level, at)
@@ -235,7 +237,7 @@ func (s *search) each(ctx context.Context, level []ref, f func(w *worker, i int)
 			if end-chunk >= len(level) {
 				return
 			}
-			for i := end - chunk; i < min(end, len(level)); i++ {
+			for i := end - chunk; i < min(end, len(level)) && !s.stop.Load(); i++ {
 				s.store.read(w.state, s.store.row(level[i]))
 				if e := f(w, i); e != nil {
 					mu.Lock()
@@ -263,11 +265,8 @@ func (s *search) each(ctx context.Context, level []ref, f func(w *worker, i int)
 	return at, err
 }
 
-// specError adds the trace to an error of each, unless it says that the search had to stop.
-func (s *search) specError(err error, level []ref, at int) error {
-	if at == len(level) {
-		return err
-	}
+// specError adds the trace to an error of each.
+func (s *search) specError(err error, level []ref, at int) *SpecError {
 	return &SpecError{err, s.trace(level[at])}
 }
 
@@ -292,7 +291,7 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 	at, err := s.each(ctx, level, func(w *worker, i int) error {
 		var first error
 		for _, p := range ps {
-			got, err := w.Holds(s.names[p.name], w.state)
+			got, err := w.Holds(p.name, w.state)
 			if err != nil && first == nil {
 				first = fmt.Errorf("%s: %w", p.name, err)
 			}
@@ -313,9 +312,14 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 			p.found[p.name] = s.trace(level[p.at])
 		}
 	}
-	if err != nil && len(r.Violated) == 0 {
-		return s.specError(err, level, at)
+	if err == nil {
+		return nil
 	}
+	mistake := s.specError(err, level, at)
+	if len(r.Violated) == 0 {
+		return mistake
+	}
+	r.Mistake = mistake
 	return nil
 }
 

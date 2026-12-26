@@ -199,9 +199,10 @@ func quantifier(hit bool) builtin {
 	}}
 }
 
-// total has the operators that never fail on arguments of the right types. There is one
-// exception, which does not matter for a quantifier: a set can have too many elements to
-// put it into another value.
+// total has the operators that never fail on arguments of the right types. There are two
+// exceptions, which do not matter for a quantifier: a set can have too many elements to
+// put it into another value, and an integer can be too large for the memory. No operator
+// that calls another one is here, since that one may fail.
 var total = map[string]bool{
 	"eq": true, "neq": true, "not": true, "iff": true, "and": true, "or": true, "implies": true, "ite": true,
 	"matchVariant": true, "iadd": true, "isub": true, "imul": true, "iuminus": true,
@@ -209,11 +210,6 @@ var total = map[string]bool{
 	"Tup": true, "item": true, "variant": true, "Rec": true, "with": true, "field": true, "fieldNames": true,
 	"Set": true, "in": true, "contains": true, "Map": true, "keys": true, "put": true,
 	"List": true, "length": true, "append": true, "concat": true, "indices": true,
-}
-
-// callbacks says which argument of a built-in operator is an operator.
-var callbacks = map[string]int{
-	"exists": 1, "forall": 1, "map": 1, "filter": 1, "mapBy": 1, "select": 1, "fold": 2, "foldl": 2, "foldr": 2, "setBy": 2,
 }
 
 func fold(elems func(value.Value) []value.Value, fromRight bool) builtin {
@@ -341,10 +337,15 @@ func element(vs []value.Value, at value.Value) value.Value {
 func allListsUpTo(s, n value.Value) value.Value {
 	all := []value.Value{value.NewList()}
 	last := all
-	count := value.Value(value.Int(1))
-	for range max(0, value.Index(n)) {
+	// total is the number of elements in all lists. It also limits the number of lists.
+	count, total := value.Value(value.Int(1)), value.Value(value.Int(0))
+	for length := range max(0, value.Index(n)) {
 		count = value.Mul(count, set(s).Size())
-		value.Count(count, "The set of lists")
+		if count == value.Value(value.Int(0)) {
+			break
+		}
+		total = value.Add(total, value.Mul(count, value.Int(length+1)))
+		value.Count(total, "The set of lists")
 		var longer []value.Value
 		for _, l := range last {
 			for v := range set(s).All() {

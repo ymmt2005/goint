@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash/maphash"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -158,8 +159,9 @@ type List struct {
 	h     uint64
 }
 
-// NewList returns a list, and takes elems over.
+// NewList returns a list, and takes elems over. It fails if there are more than maxSize.
 func NewList(elems ...Value) *List {
+	Count(Int(len(elems)), "The list")
 	normalAll(elems)
 	return &List{elems, hashAll(hashList, elems)}
 }
@@ -313,7 +315,7 @@ func Compare(a, b Value) int {
 	case *Record:
 		if b, ok := b.(*Record); ok {
 			if a.shape != b.shape {
-				return strings.Compare(a.shape.key, b.shape.key)
+				return slices.Compare(a.shape.names, b.shape.names)
 			}
 			return compareAll(a.vals, b.vals)
 		}

@@ -30,6 +30,15 @@ func Sub(a, b Value) Value {
 	return FromBig(new(big.Int).Sub(toBig(a), toBig(b)))
 }
 
+// maxBits limits the size of an integer, so that a spec cannot use up the memory.
+const maxBits = 1 << 26
+
+func checkBits(n int64) {
+	if n > maxBits {
+		Fail("QNT503", "An integer with more than %d bits is too large", maxBits)
+	}
+}
+
 // Mul returns a * b.
 func Mul(a, b Value) Value {
 	if x, ok := a.(Int); ok {
@@ -40,7 +49,9 @@ func Mul(a, b Value) Value {
 			}
 		}
 	}
-	return FromBig(new(big.Int).Mul(toBig(a), toBig(b)))
+	x, y := toBig(a), toBig(b)
+	checkBits(int64(x.BitLen()) + int64(y.BitLen()))
+	return FromBig(new(big.Int).Mul(x, y))
 }
 
 // Div returns a / b, rounded towards zero as Quint does.
@@ -74,6 +85,7 @@ func Pow(a, b Value) Value {
 	case !exp.IsInt64() || exp.Int64() > 1<<20:
 		Fail("QNT503", "The exponent %v is too large", b)
 	}
+	checkBits(int64(base.BitLen()) * exp.Int64())
 	return FromBig(new(big.Int).Exp(base, exp, nil))
 }
 

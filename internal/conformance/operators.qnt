@@ -248,6 +248,38 @@ module operators {
   def c_slice_far = l.slice(0, 1099511627776)
   def c_nth_far = l[1099511627776]
 
+  def c_infinite_subset = (Nat.subseteq(Int), Int.subseteq(Int), Int.subseteq(Nat), Nat.subseteq(Set(1)), Set(1, -1).subseteq(Nat), 1.to(9).subseteq(Nat))
+  def c_infinite_maps = (Set(1).setOfMaps(Int) == Set(1).setOfMaps(Int), Set(1).setOfMaps(Nat) == Set(1).setOfMaps(Int), Set(1).setOfMaps(Int).subseteq(Set(1).setOfMaps(Int)))
+  def c_infinite_tuples = (tuples(Int, Set(1)) == tuples(Int, Set(1)), tuples(Nat, Set(1)).subseteq(tuples(Int, Set(1))))
+  def c_infinite_finite = (Int.isFinite(), Nat.isFinite())
+  def c_infinite_powerset = Int.powerset().isFinite()
+  def c_infinite_in_tuples = tuples(Int, Set(1)).subseteq(Set((1, 1)))
+  def c_infinite_in_maps = Set(1).setOfMaps(Nat).subseteq(Set(Map(1 -> 1)))
+  def c_infinite_times_none = tuples(Int, Set(1).filter(x => x > 1)).size()
+  def c_infinite_in_powerset = Int.in(Set(1).powerset())
+  def c_infinite_exclude = Set((1, 1)).exclude(tuples(Int, Set(1)))
+  def c_infinite_intersect = Set((1, 1)).intersect(tuples(Int, Set(1)))
+  def c_infinite_no_lists = Int.allListsUpTo(0)
+  def c_huge_keys = 1.to(1073741824).setOfMaps(Set(1)).size()
+  def c_infinite_one_map = Set(1).filter(x => x > 1).setOfMaps(Int).size()
+  def c_huge_in_powerset = 1.to(1073741824).in(Set(1, 2).powerset())
+  // The fields must not be taken for those of another record.
+  def c_field_comma = (Rec("a", 1, "b", 2).b, Rec("a,b", 1) == Rec("a,b", 1))
+  // An error for a later element counts, also after a hit.
+  def c_exists_get = Set(1, 2).exists(x => Map(1 -> true).get(x))
+  def c_exists_nth = Set(0, 1).exists(x => [true].nth(x))
+  def c_exists_head = Set(0, 1).exists(x => (if (x == 0) [true] else []).head())
+  def c_exists_assert = Set(1, 2).exists(x => assert(x == 1))
+  def someOf(f: int => bool): bool = Set(1, 2).exists(x => f(x))
+  def someOfNamed(f: int => bool): bool = Set(1, 2).exists(x => Set(x).exists(f))
+  def someOfPassed(f: int => bool): bool = Set(1, 2).exists(f)
+  def c_exists_passed = someOfPassed(x => 10 / (2 - x) > 5)
+  def c_exists_call = someOf(x => 10 / (2 - x) > 5)
+  def c_exists_named = someOfNamed(x => 10 / (2 - x) > 5)
+  // A definition whose results are kept, with an argument that is too large to list.
+  pure def countIn(s: Set[int], n: int): int = 0.to(9).filter(x => (x * n).in(s)).map(x => x + n).fold(0, (a, b) => a + b)
+  def c_calls_huge = countIn(1.to(1099511627776), 3) + countIn(1.to(1099511627776), 4)
+
   def c_name_map = Set(Set(1), Set(2)).map(getOnlyElement)
   def c_name_fold = [1, 2, 3].foldl(0, iadd)
   def c_name_def = Set(1, 2).map(inc)

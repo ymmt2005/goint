@@ -244,6 +244,9 @@ func (m *Model) act(n *node) action {
 			}
 		}
 	case kInline:
+		if n.again {
+			return entered(n.body.act)
+		}
 		set, body := setup(n), n.body.act
 		return func(w *Worker, f frame, k func()) {
 			set(w, f)

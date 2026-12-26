@@ -53,7 +53,10 @@ func load(t *testing.T, name string) *ir.Spec {
 
 func forModels(t *testing.T, test func(t *testing.T, spec *ir.Spec, properties []string)) {
 	for name, properties := range models(t) {
-		t.Run(name, func(t *testing.T) { test(t, load(t, name), properties) })
+		t.Run(name, func(t *testing.T) {
+			spec := load(t, name)
+			test(t, spec, given(t, spec, properties))
+		})
 	}
 }
 
@@ -102,7 +105,7 @@ func reference(t *testing.T, spec *ir.Spec) (depth map[string]int, next map[stri
 func TestSearchAgainstReference(t *testing.T) {
 	forModels(t, func(t *testing.T, spec *ir.Spec, properties []string) {
 		depth, next, states := reference(t, spec)
-		m, err := eval.Compile(spec, mustFind(t, spec, properties)...)
+		m, err := eval.Compile(spec, properties...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,13 +113,13 @@ func TestSearchAgainstReference(t *testing.T) {
 		first := map[string]int{}
 		w := m.Worker(new(atomic.Bool))
 		for _, s := range states {
-			for i, full := range mustFind(t, spec, properties) {
-				ok, err := w.Holds(full, s)
+			for _, p := range properties {
+				ok, err := w.Holds(p, s)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if d, seen := first[properties[i]]; ok && (!seen || depth[text(s)] < d) {
-					first[properties[i]] = depth[text(s)]
+				if d, seen := first[p]; ok && (!seen || depth[text(s)] < d) {
+					first[p] = depth[text(s)]
 				}
 			}
 		}
@@ -147,11 +150,12 @@ func TestSearchAgainstReference(t *testing.T) {
 	})
 }
 
-func mustFind(t *testing.T, spec *ir.Spec, names []string) []string {
+// given returns the full names of properties that quint compile got.
+func given(t *testing.T, spec *ir.Spec, names []string) []string {
 	t.Helper()
 	var out []string
 	for _, n := range names {
-		full, err := spec.Find(n)
+		full, err := spec.Given(n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -236,5 +240,47 @@ func TestLimits(t *testing.T) {
 	unknown.Invariants = []string{"small", "noSuchThing"}
 	if _, err := Run(t.Context(), spec, unknown); err == nil || !strings.Contains(err.Error(), "noSuchThing") {
 		t.Errorf("got %v for an unknown invariant", err)
+	}
+}
+
+// TestLimitsModels runs the models with small limits. They may end a search with an error,
+// but never change what it finds. Above all, no violation may disappear.
+func TestLimitsModels(t *testing.T) {
+	limited := func(err error) bool {
+		var e *value.Error
+		return errors.As(err, &e) && e.Code == "QNT501"
+	}
+	var refused, answered int
+	forModels(t, func(t *testing.T, spec *ir.Spec, properties []string) {
+		for _, asInvariants := range []bool{false, true} {
+			o := Options{Init: "q::init", Step: "q::step"}
+			if asInvariants {
+				o.Invariants = properties
+			} else {
+				o.Observations = properties
+			}
+			want, err := Run(t.Context(), spec, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, limits := range [][2]int{{1 << 24, 0}, {2, 0}, {2, 1}, {3, 0}, {5, 5}, {10, 2}} {
+				undo := value.SetLimits(limits[0], limits[1])
+				got, err := Run(t.Context(), spec, o)
+				undo()
+				if limited(err) || err == nil && got.Mistake != nil && limited(got.Mistake) {
+					refused++
+					continue
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if answered++; describe(got) != describe(want) {
+					t.Errorf("with the limits %v and %+v:\n%s\nwant:\n%s", limits, o, describe(got), describe(want))
+				}
+			}
+		}
+	})
+	if refused == 0 || answered == 0 {
+		t.Errorf("%d answers, and %d are refused", answered, refused)
 	}
 }

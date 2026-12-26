@@ -105,6 +105,14 @@
     "value": "109764000"
    }
   },
+  "c_calls_huge": {
+   "rust": {
+    "value": "153"
+   },
+   "typescript": {
+    "value": "153"
+   }
+  },
   "c_calls_once": {
    "rust": {
     "value": "Set()"
@@ -217,6 +225,62 @@
     "value": "(true, false, false)"
    }
   },
+  "c_exists_assert": {
+   "rust": {
+    "error": "QNT508"
+   },
+   "typescript": {
+    "error": "QNT508"
+   }
+  },
+  "c_exists_call": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_exists_get": {
+   "rust": {
+    "error": "QNT507"
+   },
+   "typescript": {
+    "error": "QNT507"
+   }
+  },
+  "c_exists_head": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "error": "QNT505"
+   }
+  },
+  "c_exists_named": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_exists_nth": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "error": "QNT510"
+   }
+  },
+  "c_exists_passed": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
   "c_exists_strict": {
    "rust": {
     "error": "QNT503"
@@ -239,6 +303,14 @@
    },
    "typescript": {
     "value": "(1, \"x\")"
+   }
+  },
+  "c_field_comma": {
+   "rust": {
+    "value": "(2, true)"
+   },
+   "typescript": {
+    "value": "(2, true)"
    }
   },
   "c_field_names": {
@@ -409,7 +481,23 @@
     "error": "QNT505"
    }
   },
+  "c_huge_in_powerset": {
+   "rust": {
+    "error": "crash"
+   },
+   "typescript": {
+    "value": "false"
+   }
+  },
   "c_huge_in_tuple": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_huge_keys": {
    "rust": {
     "value": "1"
    },
@@ -487,6 +575,110 @@
    },
    "typescript": {
     "value": "Set()"
+   }
+  },
+  "c_infinite_exclude": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_finite": {
+   "rust": {
+    "value": "(true, true)"
+   },
+   "typescript": {
+    "value": "(true, true)"
+   }
+  },
+  "c_infinite_in_maps": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_in_powerset": {
+   "rust": {
+    "error": "crash"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_in_tuples": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_intersect": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_maps": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_infinite_no_lists": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_one_map": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_powerset": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_infinite_subset": {
+   "rust": {
+    "value": "(true, true, false, false, false, true)"
+   },
+   "typescript": {
+    "value": "(true, true, false, false, false, true)"
+   }
+  },
+  "c_infinite_times_none": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_infinite_tuples": {
+   "rust": {
+    "value": "(true, true)"
+   },
+   "typescript": {
+    "value": "(true, true)"
    }
   },
   "c_int_eq": {

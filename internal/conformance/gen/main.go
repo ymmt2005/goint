@@ -16,6 +16,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -32,8 +33,11 @@ func main() {
 	quint := flag.String("quint", "quint", "the quint program")
 	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
 	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
-	only := flag.String("only", "", "record only the operators, or only the models, which take longer")
+	only := flag.String("only", "", "record only this part: operators or models")
 	flag.Parse()
+	var stop func()
+	interrupted, stop = signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	if err := errors.Join(record(*quint, *dir, *only), builtins(*builtin, *dir)); err != nil {
 		log.Fatal(err)
 	}
@@ -83,6 +87,9 @@ func builtins(file, dir string) error {
 	slices.Sort(names)
 	return write(filepath.Join(dir, "testdata", "builtins.json"), slices.Compact(names))
 }
+
+// interrupted ends on Ctrl-C, which does not reach Quint in its own process group.
+var interrupted = context.Background()
 
 // work is a temporary directory. Quint runs in it, since it leaves files behind.
 var work string
@@ -165,28 +172,38 @@ func shrink(b []byte) ([]byte, error) {
 }
 
 func output(quint, stdin string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(interrupted, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, quint, args...)
 	cmd.Dir = work
+	// Quint starts servers. They must not live on, however Quint ends: the next run would
+	// talk to them.
+	ownGroup(cmd)
+	defer endGroup(cmd)
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	cmd.Stdin = strings.NewReader(stdin)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	// Quint before 0.35.1 loses the end of a long output to a pipe, but not to a file.
-	f, err := os.CreateTemp(work, "output")
+	// Quint before 0.35.1 loses the end of a long output to a pipe, but not to a file. And
+	// a server that has a pipe would keep this waiting.
+	stdout, err := os.CreateTemp(work, "output")
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	cmd.Stdout = f
+	defer stdout.Close()
+	stderr, err := os.CreateTemp(work, "errors")
+	if err != nil {
+		return "", err
+	}
+	defer stderr.Close()
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	runErr := cmd.Run()
-	out, err := os.ReadFile(f.Name())
+	out, err := os.ReadFile(stdout.Name())
 	if err != nil {
 		return "", err
 	}
 	if runErr != nil {
-		return "", fmt.Errorf("quint %s: %w\n%s%s", args[0], runErr, out, stderr.Bytes())
+		errOut, _ := os.ReadFile(stderr.Name())
+		return "", fmt.Errorf("quint %s: %w\n%s%s", args[0], runErr, out, errOut)
 	}
 	return string(out), nil
 }

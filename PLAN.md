@@ -1,6 +1,6 @@
 # goint: Quint for Go, in Go
 
-Status: agreed plan. Milestone 0 works on a developer machine, and is reviewed. Its measurement in CI is open.
+Status: agreed plan. Milestone 0 works on a developer machine. Its measurement in CI is open.
 
 ## Goal
 
@@ -249,6 +249,11 @@ goint is not released as a checker after this milestone. Without types, a mistak
 ### 3. The command line for daily use
 
 - `check` with models, variants, mutants and observations; `verify`; readable counterexamples that mark what each step changed.
+- `README.md`, with a benchmark against `quint verify --backend=tlc` and a script that repeats it: time, CPU time and peak memory, summed
+  over all processes that a command starts.
+  - It uses public models whose number of states is known, such as two-phase commit, and fails if the two sides find different numbers.
+  - It also runs TLC with a small heap, since Java takes the memory that it may, and Quint allows it 8 GB.
+  - It says that this is about Quint with TLC. Apalache's own symbolic checking does something else, which goint does not replace.
 - **Done when** it replaces `quint verify --backend=tlc` in a real CI job, after running beside it for a while with equal results.
 
 ### 4. Simulation and `run` tests
@@ -304,7 +309,10 @@ A checker that misses a violation is worse than no checker. So:
   length of the shortest counterexample. This is a CI job of its own, and the only place that needs Node.js and Java.
 - **Generated specs.** Generate well-typed expressions and actions. Compare the values with Quint's evaluators, and the number of
   states with TLC. This finds differences in rare cases, such as an empty set, a missing key, or an action that is passed as an argument.
-  A first version ran by hand in milestone 0, with 320 expressions and 10 models, and found no difference. It is not in this repository yet.
+  A first version ran by hand in milestone 0, with 720 expressions and 18 models, and found no difference. It is not in this repository yet.
+- **Limits refuse, and never change a result.** goint has limits on the size of values, and compares large sets by their description. Tests
+  run random set operations, all cases of the conformance suite and its models again with tiny limits. Each result must be the same, or an
+  error that says that something is too large. Without this, a wrong shortcut for large sets once hid a violation.
 - **Properties of the search.** The result is the same with 1 and with N cores, and each step of a counterexample is
   replayed on its own.
 - **Fuzzing** of the parser: it must never panic.

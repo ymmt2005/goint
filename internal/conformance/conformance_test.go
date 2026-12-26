@@ -16,12 +16,23 @@ import (
 
 // deviations are the cases in which goint differs from Quint on purpose, and what it gives.
 var deviations = map[string]struct{ result, reason string }{
-	"c_local_nested":     {"42", "the same as c_twice_nested"},
-	"c_set_to_map_again": {"QNT501", "several values for one key: the backends of Quint and TLC take different ones"},
-	"c_huge_in_tuple":    {"QNT501", "a set inside another value must be listed, and this one is too large"},
-	"c_twice_nested":     {"9", "a nested call of an operator with an operator as its argument overwrites the parameter of the outer call in both backends of Quint. TLC gives 9 as well"},
-	"c_name_map":         {"Set(1, 2)", "the backends of Quint cannot take a built-in operator by its name, although the type checker accepts it"},
-	"c_name_fold":        {"6", "the same as c_name_map"},
+	"c_local_nested":         {"42", "the same as c_twice_nested"},
+	"c_set_to_map_again":     {"QNT501", "several values for one key: the backends of Quint and TLC take different ones"},
+	"c_huge_in_tuple":        {"QNT501", "a set inside another value must be listed, and this one is too large"},
+	"c_twice_nested":         {"9", "a nested call of an operator with an operator as its argument overwrites the parameter of the outer call in both backends of Quint. TLC gives 9 as well"},
+	"c_infinite_finite":      {"(false, false)", "the documentation of isFinite says so"},
+	"c_infinite_powerset":    {"QNT501", "it is infinite, but both backends say that it is finite"},
+	"c_infinite_one_map":     {"1", "the only map without keys. Both backends fail, since they ask for the size of Int first"},
+	"c_infinite_in_tuples":   {"false", "an infinite set is no part of a finite one. Both backends try to list it"},
+	"c_infinite_in_maps":     {"false", "the same as c_infinite_in_tuples"},
+	"c_infinite_in_powerset": {"false", "the same as c_infinite_in_tuples"},
+	"c_infinite_times_none":  {"0", "there is no tuple without a second element. Both backends ask for the size of Int first"},
+	"c_infinite_exclude":     {"Set()", "goint only asks which elements the infinite set has. Both backends try to list it"},
+	"c_infinite_intersect":   {"Set((1, 1))", "the same as c_infinite_exclude"},
+	"c_infinite_no_lists":    {"Set([])", "the only list without elements. Both backends refuse Int first"},
+	"c_huge_keys":            {"QNT501", "goint lists the keys of a map, and these are too many"},
+	"c_name_map":             {"Set(1, 2)", "the backends of Quint cannot take a built-in operator by its name, although the type checker accepts it"},
+	"c_name_fold":            {"6", "the same as c_name_map"},
 }
 
 // TestOperators compares every expression of operators.qnt with Quint. If the backends of

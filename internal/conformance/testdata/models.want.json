@@ -58,6 +58,12 @@
     "not42": true
    }
   },
+  "order_model": {
+   "states": 20399,
+   "holds": {
+    "noPair": false
+   }
+  },
   "sets_model": {
    "states": 200,
    "holds": {
@@ -71,6 +77,12 @@
     "not2": false,
     "not9": true,
     "small": true
+   }
+  },
+  "twice_model": {
+   "states": 6,
+   "holds": {
+    "not20": false
    }
   },
   "types_model": {

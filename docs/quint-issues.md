@@ -77,6 +77,30 @@ Above 2^63, TypeScript gives an empty list: `range(9223372036854775806, 92233720
 
 Cause: `case 'range'` in `runtime/impl/builtins.js` converts both limits with `Number(...)`.
 
+### 4. `isFinite` is true for infinite sets
+
+Both evaluators, against the documentation of `isFinite` in `builtin.qnt`, which has the example `assert(!Nat.isFinite())`.
+
+| Expression | TypeScript and Rust |
+|---|---|
+| `Int.isFinite()`, `Nat.isFinite()` | `true` |
+| `Int.powerset().isFinite()` | `true` |
+| `Set(1).setOfMaps(Int).isFinite()` | `true` |
+
+goint gives `false` for `Int` and `Nat`, and the same as Quint for the last one.
+
+### 5. TypeScript lists a huge set to look for it in a small one
+
+```quint
+1.to(1073741824).in(Set(Set(1), Set(1, 2)))
+```
+
+- TypeScript: no answer after 30 seconds.
+- Rust: `false` after a few seconds at most.
+
+With `Set(1, 2).powerset()` on the right side, TypeScript gives `false` at once too. The sizes differ, so there is no need to list the
+elements.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.

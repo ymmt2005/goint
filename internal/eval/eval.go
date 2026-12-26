@@ -20,13 +20,14 @@ import (
 // frame has the values of the names in one call of a definition.
 //
 // Every name has a slot of its own, so an expression must never be active twice in the
-// same frame: the inner one would overwrite what the outer one still needs. Two things
+// same frame: the inner one would overwrite what the outer one still needs. Three things
 // could make that happen, and each gets another frame:
 //
 //   - A call of an operator that was passed as a value, since it may lead back to the
 //     operator that calls it. It gets a copy of the frame around the operator.
 //   - A call of an action, since the rest of the step runs before the call is over, and
 //     may have the same call in it.
+//   - An action that is the argument of a call, since the body can use its parameter twice.
 //
 // Any other call of a definition inside an expression uses the frame as it is. Quint has no
 // recursion, so it cannot lead back to itself. A definition of the module always gets a new
@@ -155,17 +156,18 @@ type Worker struct {
 	read    []bool
 	touches uint64
 
-	stop  *atomic.Bool
-	polls uint
+	stop *atomic.Bool
 }
 
 // ErrStopped is what Next, Holds and Eval return after the worker was told to stop.
 var ErrStopped = errors.New("stopped")
 
-// poll ends the evaluation if the worker shall stop. Every loop calls it, since a single
-// one can run for longer than anybody waits.
+// poll ends the evaluation if the worker shall stop. A loop calls it for each element,
+// since a single one can run for longer than anybody waits. The loops in package value
+// do not, but the sizes of values are limited. So such a loop can take a second or so, and
+// this looks at stop every time.
 func (w *Worker) poll() {
-	if w.polls++; w.polls%256 == 0 && w.stop.Load() {
+	if w.stop.Load() {
 		panic(ErrStopped)
 	}
 }

@@ -14,62 +14,54 @@ type Set interface {
 	Has(Value) bool
 	// Size returns how many elements the set has.
 	Size() Value
-	// All yields the elements, in the same order in every run.
+	// All yields the elements in the order of Compare, as Finite lists them. So it makes no
+	// difference to a spec whether a set was listed.
 	All() iter.Seq[Value]
 	// Finite lists the elements. It panics if there are too many.
 	Finite() *FiniteSet
 	// atMost returns the number of elements if it is at most n, and otherwise false. It
-	// never panics. It is also false if the set needs a larger one to list its elements.
+	// never panics.
 	atMost(n int) (int, bool)
 }
 
-// sameDescription compares two sets without listing their elements, if that is possible.
+// isEmpty reports whether a set has no element. It never fails.
+func isEmpty(s Set) bool {
+	_, ok := s.atMost(0)
+	return ok
+}
+
+// sameDescription compares two sets without listing their elements, if one of them is
+// large. Small ones are compared faster by their elements.
 func sameDescription(a, b Set) (equal, known bool) {
-	if _, ok := a.(*FiniteSet); ok {
-		if _, ok := b.(*FiniteSet); ok {
+	_, aListed := a.(*FiniteSet)
+	_, bListed := b.(*FiniteSet)
+	if aListed && bListed {
+		return false, false
+	}
+	if _, ok := a.atMost(largeSize); ok {
+		if _, ok := b.atMost(largeSize); ok {
 			return false, false
 		}
 	}
-	x, xok := a.(*infinite)
-	y, yok := b.(*infinite)
-	if xok && yok {
-		return x.name == y.name, true
-	}
-	if xok || yok {
-		// The other one is a product or a set of maps, which has no integers, or it is finite.
-		return false, true
-	}
-	i, iok := a.(*interval)
-	j, jok := b.(*interval)
-	if iok && jok {
-		return *i == *j, true
-	}
-	const large = 1 << 12
-	if _, ok := a.atMost(large); ok {
-		if _, ok := b.atMost(large); ok {
-			return false, false
-		}
-	}
-	// It takes long to list one of them, and maybe the sizes differ.
-	n, nok := knownSize(a)
-	m, mok := knownSize(b)
-	return false, nok && mok && CompareInt(n, m) != 0
+	return Subset(a, b) && Subset(b, a), true
 }
 
-// knownSize returns the size of a set for which this cannot fail.
-func knownSize(s Set) (Value, bool) {
-	switch s.(type) {
-	case *FiniteSet, *interval, *powerset:
-		return s.Size(), true
-	}
-	return nil, false
-}
+// maxSize is how many elements a FiniteSet or a List has at most. So one step of a loop in
+// a spec takes a limited time and memory.
+var maxSize = 1 << 24
 
-// maxSize is how many elements Finite lists at most.
-const maxSize = 1 << 24
+// largeSize is up to how many elements two sets are compared by their elements.
+var largeSize = 1 << 12
+
+// SetLimits changes maxSize and largeSize for a test, until it calls undo.
+func SetLimits(most, large int) (undo func()) {
+	m, l := maxSize, largeSize
+	maxSize, largeSize = most, large
+	return func() { maxSize, largeSize = m, l }
+}
 
 func tooLarge(what string) {
-	Fail("QNT501", "%s has too many elements to list them", what)
+	Fail("QNT501", "%s has too many elements", what)
 }
 
 // FiniteSet is a set that lists its elements, in order.
@@ -78,7 +70,11 @@ type FiniteSet struct {
 	h     uint64
 }
 
-func sortedSet(elems []Value) *FiniteSet { return &FiniteSet{elems, hashAll(hashSet, elems)} }
+// sortedSet makes every FiniteSet, so none has more than maxSize elements.
+func sortedSet(elems []Value) *FiniteSet {
+	Count(Int(len(elems)), "The set")
+	return &FiniteSet{elems, hashAll(hashSet, elems)}
+}
 
 // NewSet returns a set, and takes elems over.
 func NewSet(elems ...Value) *FiniteSet {
@@ -100,6 +96,12 @@ func (s *FiniteSet) atMost(n int) (int, bool) {
 	return len(s.elems), len(s.elems) <= n
 }
 func (s *FiniteSet) Has(v Value) bool {
+	if set, ok := v.(Set); ok {
+		if _, ok := set.atMost(maxSize); !ok {
+			// Each element is a *FiniteSet, and those have at most maxSize elements.
+			return false
+		}
+	}
 	_, ok := slices.BinarySearchFunc(s.elems, Normal(v), Compare)
 	return ok
 }
@@ -142,20 +144,22 @@ func Union(a, b Set) *FiniteSet {
 	return sortedSet(append(append(out, x.elems[i:]...), y.elems[j:]...))
 }
 
-// Intersect returns the elements of both sets. Like Quint, it refuses an infinite one.
+// Intersect returns the elements of both sets. Like Quint, it refuses Int and Nat. Quint
+// also refuses the infinite sets made of these, which this does only if it must list them.
 func Intersect(a, b Set) *FiniteSet {
-	mustBeFinite(a, b)
+	refuseNumbers(a, b)
 	return Filter(a, b.Has)
 }
 
-// Exclude returns the elements of a that b does not have. Like Quint, it refuses an
-// infinite one.
+// Exclude returns the elements of a that b does not have. It refuses the same sets as
+// Intersect.
 func Exclude(a, b Set) *FiniteSet {
-	mustBeFinite(a, b)
+	refuseNumbers(a, b)
 	return Filter(a, func(v Value) bool { return !b.Has(v) })
 }
 
-func mustBeFinite(sets ...Set) {
+// refuseNumbers fails for Int and Nat.
+func refuseNumbers(sets ...Set) {
 	for _, s := range sets {
 		if i, ok := s.(*infinite); ok {
 			i.Finite()
@@ -163,8 +167,48 @@ func mustBeFinite(sets ...Set) {
 	}
 }
 
-// Subset reports whether b has all elements of a.
+// Subset reports whether b has all elements of a. It takes at most maxSize steps, also for
+// sets that are too large to list.
 func Subset(a, b Set) bool {
+	if isEmpty(a) {
+		return true
+	}
+	// Two sets of the same kind have an answer that needs no elements.
+	switch a := a.(type) {
+	case *infinite:
+		b, ok := b.(*infinite)
+		return ok && (b.min == nil || a.min != nil)
+	case *interval:
+		switch b := b.(type) {
+		case *interval:
+			return b.first <= a.first && a.last <= b.last
+		case *infinite:
+			return b.Has(Int(a.first))
+		}
+	case *powerset:
+		if b, ok := b.(*powerset); ok {
+			return Subset(a.of, b.of)
+		}
+	case *product:
+		if b, ok := b.(*product); ok {
+			for i, o := range a.of {
+				if !Subset(o, b.of[i]) {
+					return false
+				}
+			}
+			return true
+		}
+	case *mapSet:
+		if b, ok := b.(*mapSet); ok {
+			return Equal(a.from, b.from) && (isEmpty(a.from) || Subset(a.to, b.to))
+		}
+	}
+	// Now at least one of them lists its elements.
+	if n, ok := b.atMost(maxSize); ok {
+		if _, ok := a.atMost(n); !ok {
+			return false
+		}
+	}
 	for v := range a.All() {
 		if !b.Has(v) {
 			return false
@@ -263,15 +307,34 @@ func (s *powerset) All() iter.Seq[Value] {
 		tooLarge("The powerset")
 	}
 	return func(yield func(Value) bool) {
-		for bits := range uint64(1) << len(s.of.elems) {
-			var sub []Value
-			for i, v := range s.of.elems {
-				if bits>>i&1 != 0 {
-					sub = append(sub, v)
-				}
+		n := len(s.of.elems)
+		// at has the places of the elements of one subset. Smaller subsets come first.
+		at := make([]int, 0, n)
+		for size := range n + 1 {
+			at = at[:size]
+			for i := range at {
+				at[i] = i
 			}
-			if !yield(sortedSet(sub)) {
-				return
+			for {
+				sub := make([]Value, size)
+				for i, j := range at {
+					sub[i] = s.of.elems[j]
+				}
+				if !yield(sortedSet(sub)) {
+					return
+				}
+				// Move the last place that can move, and put the others right after it.
+				i := size - 1
+				for i >= 0 && at[i] == n-size+i {
+					i--
+				}
+				if i < 0 {
+					break
+				}
+				at[i]++
+				for j := i + 1; j < size; j++ {
+					at[j] = at[j-1] + 1
+				}
 			}
 		}
 	}
@@ -304,6 +367,9 @@ func (s *product) Has(v Value) bool {
 	return true
 }
 func (s *product) Size() Value {
+	if isEmpty(s) {
+		return Int(0)
+	}
 	n := Value(Int(1))
 	for _, o := range s.of {
 		n = Mul(n, o.Size())
@@ -312,6 +378,9 @@ func (s *product) Size() Value {
 }
 func (s *product) All() iter.Seq[Value] {
 	return func(yield func(Value) bool) {
+		if isEmpty(s) {
+			return
+		}
 		sets := make([][]Value, len(s.of))
 		for i, o := range s.of {
 			sets[i] = o.Finite().elems
@@ -321,18 +390,19 @@ func (s *product) All() iter.Seq[Value] {
 }
 func (s *product) Finite() *FiniteSet { return list(s, "The set of tuples") }
 func (s *product) atMost(n int) (int, bool) {
-	size := 1
+	size, small := 1, true
 	for _, o := range s.of {
 		m, ok := o.atMost(n)
-		if !ok {
-			return 0, false
+		if ok && m == 0 {
+			return 0, true
 		}
 		// Each factor is small, so this does not overflow before the check.
-		if size *= m; size > n {
-			return 0, false
+		if small = small && ok; small {
+			size *= m
+			small = size <= n
 		}
 	}
-	return size, true
+	return size, small && size <= n
 }
 
 // combine calls yield with every choice of one element of each set, until it returns
@@ -401,6 +471,9 @@ func (s *mapSet) All() iter.Seq[Value] {
 }
 func (s *mapSet) Finite() *FiniteSet { return list(s, "The set of maps") }
 func (s *mapSet) atMost(n int) (int, bool) {
+	if len(s.from.elems) == 0 {
+		return 1, n >= 1
+	}
 	m, ok := s.to.atMost(n)
 	if !ok {
 		return 0, false

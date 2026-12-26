@@ -117,36 +117,41 @@ func Read(r io.Reader) (*Spec, error) {
 	return spec, nil
 }
 
-// Find returns the full name of a definition. A definition of the main module has its own
-// name, and one that comes from another module has a longer one, as in main::module::name.
-//
-// A short name of the second kind is good only if `quint compile` got it with --invariant.
-// Quint leaves out definitions that nothing uses, so without that, another definition with
-// the same end may be the only one left, and it would be the wrong one.
-func (s *Spec) Find(name string) (string, error) {
+// Find returns an error if the spec has no definition with this full name. A definition of
+// the main module has its own name, and one that comes from another module has a longer one,
+// as in main::module::name.
+func (s *Spec) Find(name string) error {
 	var similar []string
 	for _, d := range s.Defs {
 		if d.Name == name {
-			return name, nil
+			return nil
 		}
 		if strings.HasSuffix(d.Name, "::"+name) && !strings.HasPrefix(d.Name, "q::") {
 			similar = append(similar, d.Name)
 		}
 	}
-	var resolved []string
+	if len(similar) == 0 {
+		return fmt.Errorf("the spec has no definition %s", name)
+	}
+	// Quint leaves out definitions that nothing uses. So even if there is only one here, the
+	// name can stand for another one in the source.
+	return fmt.Errorf("the spec has no definition %s. Use a full name, such as %s", name, strings.Join(similar, " or "))
+}
+
+// Given returns the full name of a definition that quint compile got with --invariant.
+// The caller must know that it got exactly this name: if it got big::inv, then inv may stand
+// for another definition, but Given cannot tell.
+func (s *Spec) Given(name string) (string, error) {
+	var found []string
 	for _, full := range s.invariants() {
-		if slices.Contains(similar, full) {
-			resolved = append(resolved, full)
+		if full == name || strings.HasSuffix(full, "::"+name) {
+			found = append(found, full)
 		}
 	}
-	switch {
-	case len(resolved) == 1:
-		return resolved[0], nil
-	case len(similar) == 0:
-		return "", fmt.Errorf("the spec has no definition %s", name)
+	if len(found) != 1 {
+		return "", fmt.Errorf("quint compile did not get exactly one invariant with the name %s, but %q", name, found)
 	}
-	return "", fmt.Errorf("the spec has no definition %s. Use a full name, such as %s, or give the name to quint compile with --invariant",
-		name, strings.Join(similar, " or "))
+	return found[0], nil
 }
 
 // invariants returns the full names of what quint compile got with --invariant. It puts

@@ -1,6 +1,7 @@
 package value
 
 import (
+	"fmt"
 	"hash/maphash"
 	"slices"
 	"strings"
@@ -12,7 +13,6 @@ import (
 type Shape struct {
 	// names are sorted.
 	names []string
-	key   string
 	h     uint64
 }
 
@@ -23,11 +23,12 @@ func ShapeOf(names ...string) *Shape {
 	names = slices.Clone(names)
 	slices.Sort(names)
 	names = slices.Compact(names)
-	key := strings.Join(names, ",")
+	// A name can have any character, so they are quoted.
+	key := fmt.Sprintf("%q", names)
 	if s, ok := shapes.Load(key); ok {
 		return s.(*Shape)
 	}
-	s, _ := shapes.LoadOrStore(key, &Shape{names, key, Mix(hashRecord, maphash.String(seed, key))})
+	s, _ := shapes.LoadOrStore(key, &Shape{names, Mix(hashRecord, maphash.String(seed, key))})
 	return s.(*Shape)
 }
 

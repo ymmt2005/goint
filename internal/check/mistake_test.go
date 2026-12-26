@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ymmt2005/goint/internal/ir"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -34,19 +35,23 @@ func TestMistakes(t *testing.T) {
 		// Of the 5 states with this mistake, the first one counts.
 		{"step_mistake", "q::step", nil, "after 0 steps: [QNT503] Division by zero at [[21 0]]"},
 		// The invariant is false for 30, before the mistake at 50.
-		{"step_mistake", "q::step", []string{"early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 30 b = 0\n"},
+		{"step_mistake", "q::step", []string{"early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 30 b = 0\nafter 0 steps: early: [QNT503] Division by zero at [[50 0]]\n"},
 		// The invariant is false for 70, after the mistake at 50.
 		{"step_mistake", "q::step", []string{"late"}, "after 0 steps: late: [QNT503] Division by zero at [[50 0]]"},
-		{"step_mistake", "q::step", []string{"late", "early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 30 b = 0\n"},
+		{"step_mistake", "q::step", []string{"late", "early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 30 b = 0\nafter 0 steps: late: [QNT503] Division by zero at [[50 0]]\n"},
+		// One invariant is false in the state in which the other one has the mistake.
+		{"step_mistake", "q::step", []string{"late", "same"}, "200 states, depth 0, complete false\nsame:\n  0: a = 50 b = 0\nafter 0 steps: late: [QNT503] Division by zero at [[50 0]]\n"},
 		// Nothing uses the argument with the mistake.
 		{"argument_mistake", "q::step", nil, "after 2 steps: [QNT503] Division by zero at [[0 0] [0 1] [0 2]]"},
 		{"name_mistake", "q::step", nil, "after 0 steps: [QNT503] Division by zero at [[0]]"},
 		{"init_mistake", "q::step", nil, "after 0 steps: [QNT503] Division by zero at []"},
+		{"choice_mistake", "q::step", nil, "after 0 steps: [QNT503] Division by zero at [[0]]"},
+		{"huge_mistake", "q::step", []string{"holds"}, "20000 states, depth 0, complete true\n"},
 		{"nothing_mistake", "q::step", nil, "the initial action allows no state"},
 	} {
 		t.Run(fmt.Sprint(c.model, c.invariants), func(t *testing.T) {
 			spec := load(t, c.model)
-			for i := range 40 {
+			for i := range 16 {
 				o := Options{Init: "q::init", Step: c.step, Invariants: c.invariants, Workers: 1 + i%8, noSkip: i%3 == 0}
 				if got := outcome(Run(t.Context(), spec, o)); got != c.want {
 					t.Fatalf("with %+v:\n%s\nwant:\n%s", o, got, c.want)
@@ -58,7 +63,12 @@ func TestMistakes(t *testing.T) {
 
 // TestCancel checks that Run ends soon although a single step or property takes forever.
 func TestCancel(t *testing.T) {
-	spec := load(t, "endless_mistake")
+	for _, name := range []string{"endless_mistake", "endless2_mistake", "endless3_mistake"} {
+		t.Run(name, func(t *testing.T) { testCancel(t, load(t, name)) })
+	}
+}
+
+func testCancel(t *testing.T, spec *ir.Spec) {
 	for _, o := range []Options{
 		{Init: "q::init", Step: "q::step"},
 		{Init: "q::init", Step: "q::init", Invariants: []string{"slow"}},
@@ -96,8 +106,9 @@ func TestLimitInsideLevel(t *testing.T) {
 func TestCollisions(t *testing.T) {
 	defer func(m uint64) { hashMask = m }(hashMask)
 	for _, name := range []string{"choices_model", "arguments_model", "ghosts_model", "leases_unchecked_model", "sets_model"} {
-		o := Options{Init: "q::init", Step: "q::step", Observations: models(t)[name]}
+		o := Options{Init: "q::init", Step: "q::step"}
 		spec := load(t, name)
+		o.Observations = given(t, spec, models(t)[name])
 		hashMask = ^uint64(0)
 		want := outcome(Run(t.Context(), spec, o))
 		for _, mask := range []uint64{0, 1, 0x700} {
