@@ -44,7 +44,10 @@ func TestPrograms(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, _, err := p.Flatten(m)
+		if p, err = p.With(m, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := p.Flatten()
 		if err != nil {
 			t.Fatal(err)
 		}

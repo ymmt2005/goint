@@ -117,6 +117,10 @@ same with `or`, `iff`, `implies` and `leadsTo`, if a `-` or a `[` follows.
 Cause: the grammar accepts reserved words as identifiers, to give a better error (`identifier : ... | reserved {...}`). So
 `limit(n > top)` as the definition and `and - n < 5` as the body is a reading that works, and it comes first.
 
+The body of a definition is optional in the grammar, with a similar effect: `{ def g(x: b): Box[b] = Set(x) [1] }` gives `[QNT006]: unexpected
+'=', did you mean '=='?`. Quint takes `def g(x: b): Box` for the definition, and `[b] = Set(x)[1]` for the expression after it. With `Set[b]` as the
+type, it is accepted.
+
 ### 7. A type with parameters loses them if the right side is one name
 
 0.35.1.
@@ -251,6 +255,132 @@ module main {
 
 `quint verify --backend=tlc --main=main --invariant=inv` says `[ok]`. In the main module, a false `assume` is an error of TLC.
 `quint run` ignores every `assume`. goint checks those of all modules and instances that the program uses.
+
+### 13. The type checker forgets the annotation of a generic parameter
+
+0.35.1. It accepts this, and `quint run` then fails with `[QNT500] Expected integer`:
+
+```quint
+module m {
+  def f(v: a): int = {
+    val x = Set(v).filter(z => true)
+    val y = v + 1
+    y
+  }
+  var n: int
+  action init = n' = f("s")
+  action step = n' = n
+}
+```
+
+Without `x`, there is the right error: `Type annotation is too general: a should be int`.
+
+Cause, in `types/constraintGenerator.ts`: `typeForName` returns `def.typeAnnotation` for a parameter, which is always `a`. When the
+constraints of `x` are solved, `a` gets another variable as its value, and everything in scope then has that one. So `v` in `y` has the type
+`a`, which nothing else knows any more, and `a := int` has no effect. Possible fix: return the type from `fetchResult`, as for a `var`. The
+constraint in `enterLambda` already has the annotation.
+
+### 14. The type checker takes the type of a field for generic
+
+0.35.1. It accepts this, and `quint run` then fails with `[QNT500] Expected integer`:
+
+```quint
+module m {
+  pure def f(r) = {
+    val n = r.a
+    val m = r.b
+    n * m
+  }
+  var n: int
+  action init = n' = f({ a: 1, b: "s" })
+  action step = n' = n
+}
+```
+
+The type of `f` is `{ a: int, b: t } => int` for any `t`. With `r.a * r.b`, there is the right error.
+
+Cause, in `types/constraintGenerator.ts`: `addBindingsToFreeTypes` adds only `rowNames(s.value)` if a row variable gets a value, and not the
+type variables in the fields of that row. So the type of `r.b` looks new after `m`, and is quantified. With `typeNames` of the whole
+row, the error is there, and the types of all examples of the repository are as before or more exact.
+
+### 15. The type checker does not know that a type has only one variant
+
+0.35.1. It accepts a case that the type does not have:
+
+```quint
+type One = Single(int)
+val x = match Single(1) { | Other(i) => i | _ => 0 }
+```
+
+With a second variant in `One`, there is an error. Cause: `unify` first compares the types as text, and `sumFieldsToString` leaves out the row
+variable. So `Single(int)` and "`Single(int)` and maybe others" are the same, and the variable stays open.
+
+### 16. The last assumption is not checked for its type
+
+0.35.1. It accepts this, although an `assume` must be Boolean:
+
+```quint
+module m {
+  val last = 1
+  assume wrong = last
+}
+```
+
+`exitAssume` in `types/constraintGenerator.ts` adds a constraint, but it is only solved together with the next definition. There is none
+here. `Voting.qnt` and others in the examples end up with an assumption without a type.
+
+### 17. A constructor gets the type of another module
+
+0.35.1. It refuses this right spec:
+
+```quint
+module lib {
+  type Same[a] = Ok(a) | Err(a)
+}
+module main {
+  import lib as L
+  type Result[a, e] = Ok(a) | Err(e)
+  pure def div(a: int, b: int): Result[int, str] = if (b == 0) Err("zero") else Ok(a / b)
+}
+```
+
+`Couldn't unify str and int`. Without `Same`, it is accepted. With `type R = Ok(int) | Err(str)` in `lib`, the annotation of `Ok` in `main` is
+"too general".
+
+Cause: the parser makes a definition of each constructor, such as `Ok(x: a): Result[a, e] = variant("Ok", x)`. For `variant`, the constraint
+`isDefined` in `types/constraintSolver.ts` takes the first type definition that unifies, and keeps the values from that. `Same` does, with `a` and `e`
+as one variable. Possible fix: nothing is left to find if the type of the variant is the one of the annotation.
+
+### 18. Smaller problems of the type checker
+
+All in 0.35.1. The first two refuse what is right, and the others accept what is wrong.
+
+- An operator inside an expression has only one type if it has an annotation: `{ pure def id(x: a): a = x (id(1), id("s")) }` is an
+  error, and it is none without the annotation. `typeForName` returns the annotation without new variables. A comment in `collector.ts` (`#1013`) says that
+  something breaks if a definition of a module keeps its annotation, which could be the same.
+- With `type T` and `const c: T` in a module `M`, and `import M as N` in another one, `N::c == d` is an error for `const d: N::T`: `Couldn't
+  unify uninterpreted type T with different type`. The names are compared as text.
+- For the same reason, two types `T` of two modules are one type if neither has a definition.
+- With `type G[r] = { foo: int | r }`, the type `G[{ foo: str }]` has two fields `foo`. Each use takes the first.
+- With `var s: Set[a]`, an operator `upd(k) = s' = Set(k)` and its use `upd("x")`, the type of `s` stays open. `s.map(k => k + 1)` is accepted,
+  and `quint run` fails with `[QNT500] Expected integer`.
+- `def g(s: str): a = i` inside another definition is accepted if `i` is an `int`, but the checker finds that out only later.
+
+### 19. An action passes as an invariant
+
+0.35.1. With this, `quint run --invariant=wrong` says `[ok] No violation found`:
+
+```quint
+module m {
+  var n: int
+  action init = n' = 0
+  action step = n' = n + 1
+  action wrong = n' = 5
+}
+```
+
+It is the same with `--invariant="n' = 5"`, which is easy to write in place of `n == 5`. An assignment is always true. For `--init` and `--step`, `toExpr` in
+`cliHelpers.ts` looks at what a name stands for, but not for an invariant.
 
 ## The two evaluators disagree
 

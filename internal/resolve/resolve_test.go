@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/ir"
 	"github.com/ymmt2005/goint/internal/syntax"
 )
 
@@ -466,7 +468,7 @@ module M { const N: int
 			if err != nil {
 				t.Fatal(err)
 			}
-			spec, names, err := p.Flatten(m, "init", "ok", "not(ok)")
+			spec, names, err := flatten(p, m, "init", "ok", "not(ok)")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -570,6 +572,15 @@ module main { import Common.*
 	}
 }
 
+// flatten makes a program for some conditions.
+func flatten(p *Program, m *Module, conditions ...string) (*ir.Spec, []string, error) {
+	p, err := p.With(m, nil, conditions)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.Flatten()
+}
+
 // TestFlattenMistakes checks what only shows when a program is made.
 func TestFlattenMistakes(t *testing.T) {
 	p, err := Load(write(t, library+`
@@ -600,7 +611,7 @@ module main { import M as t
 		{"good", ""},
 		{"m::cur == y", ""},
 	} {
-		spec, names, err := p.Flatten(m, c.expr)
+		spec, names, err := flatten(p, m, c.expr)
 		got := ""
 		if err != nil {
 			got = err.Error()
@@ -662,7 +673,7 @@ module main { import P.*
 		if err != nil {
 			t.Fatal(err)
 		}
-		spec, names, err := p.Flatten(m, "init")
+		spec, names, err := flatten(p, m, "init")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -673,6 +684,64 @@ module main { import P.*
 		}
 		if got != c.want {
 			t.Errorf("%s\n got %q\nwant %q", c.src, got, c.want)
+		}
+	}
+}
+
+// TestActions checks what can be the initial action or a step.
+func TestActions(t *testing.T) {
+	p, err := Load(write(t, `
+module lib { var x: int
+  const C: bool
+  action go = x' = 1
+  val still = x == 1 }
+module main { import lib(C = true) as l
+  var n: int
+  const k: bool
+  action init = n' = 0
+  action moved(i) = n' = i
+  val v = n > 1
+  def d = n > 1
+  pure val pv = 1 > 2
+  pure def pd = 1 > 2
+  temporal t = always(n > 0)
+  run r = init.then(init)
+  invariant i = n > 0
+  observation o = n > 0 }`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.Main("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, kind := range map[string]string{
+		"init": "", "l::go": "", "(init)": "", "moved(2)": "", "all { init, v }": "",
+		// Quint takes these expressions too.
+		"false": "", "n > 1": "", "not(v)": "",
+		"v": "val", "(v)": "val", "d": "def", "pv": "pure val", "pd": "pure def", "t": "temporal", "r": "run", "i": "invariant", "o": "observation",
+		"n": "var", "k": "const", "l::still": "val", "l::x": "var", "l::C": "const",
+	} {
+		want := ""
+		if kind != "" {
+			name := strings.Trim(text, "()")
+			want = fmt.Sprintf("[QNT501] %s %s is no action, so it cannot be the initial action or the step", kind, name)
+		}
+		for i, actions := range [][]string{{text, "init"}, {"init", text}} {
+			_, err := p.With(m, actions, nil)
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if !strings.HasSuffix(got, want) || (got == "") != (want == "") {
+				t.Errorf("%s as the action %d: got %q, want %q", text, i, got, want)
+			}
+		}
+		q, err := p.With(m, nil, []string{text})
+		if err != nil {
+			t.Errorf("%s as a property: %v", text, err)
+		} else if q.Conditions[0].Action {
+			t.Errorf("%s is no action", text)
 		}
 	}
 }
@@ -694,7 +763,7 @@ module main { import M(N = 7) as m
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			if _, _, err := p.Flatten(m, "good + 1", "m::x"); err != nil {
+			if _, _, err := flatten(p, m, "good + 1", "m::x"); err != nil {
 				t.Error(err)
 			}
 		})

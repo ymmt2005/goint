@@ -238,7 +238,8 @@ The JSON reader stays afterwards, as a test helper: it tells a bug in the front 
 - **Done when** goint reads the `.qnt` files of the corpus and gives the same results as from Quint's IR, the AST matches Quint's on the
   upstream examples, and the upstream fixtures with errors of syntax and names are refused, with the same codes where a code exists.
 
-Done. The evaluator still reads the shape of Quint's JSON. goint gets its own form of the program together with the types, which need it.
+Done. The evaluator still reads the shape of Quint's JSON. The type checker works on the
+source, and so will the one for effects. goint gets its own form of the program when a later step needs types there, such as `goint gen`.
 
 The search notes nothing about what a step does. For a trace or an error, goint runs the steps in question again with a slower form of the
 same closures, which notes each action, each pick and each place (`internal/eval/explain.go`). If a step can happen in more than one way,
@@ -252,14 +253,34 @@ goint is not released as a checker after this milestone. Without types, a mistak
 
 ### 2. Types and effects
 
-- `types`: inference as in Quint.
-- `effects`: at least "every variable is assigned exactly once in each branch", and the modes. The evaluator relies on these.
+- `types`: inference as in Quint. Done. See `internal/types`.
+- `effects`: at least "every variable is assigned exactly once in each branch", and the modes. The evaluator checks the first one
+  itself while it runs, and this finds it before.
 - **Done when** the inferred types match Quint's on the upstream examples and the corpus, and the upstream fixtures with errors of types
   and effects are refused, with the same codes where a code exists. `quint` is no longer needed at run time.
+
+The type checker follows the rules of Quint, but not its algorithm: variables get their values in place, and a level says to which definition
+each belongs. `internal/conformance/types.txt` has the cases, and `testdata/types.want.json` what Quint says about them. The tests list each
+spec that the two judge in another way, with the reason. Most are mistakes in Quint (`docs/quint-issues.md`, 13 to 18). An error is at the
+smallest part that it is about, often inside the call that Quint reports, and there is one for each definition.
+
+The types of all expressions were also compared for the upstream specs and for some 60,000 random programs. The generator for these is not in this
+repository yet.
+
+To do before the effects:
+
+- `resolve` has to say which instance a variable belongs to, since two instances of a module have a variable each.
+- `Check` should end with types that have no variables with values. Reading them changes them now, which is a race between two goroutines.
+
+Quint refuses some correct actions, such as `action pick(a, b, c, d) = any { all { a, b }, all { c, d } }`. The rules for effects have no single
+best answer there, and Quint says "Unification for unions of entities is not implemented". goint accepts such actions. So it may accept more
+than Quint here, and it refuses more only for a listed mistake. A spec that only goint accepts does not work with Quint, which the documentation has to say.
+The specs for this come first, since they decide the algorithm.
 
 ### 3. The command line for daily use
 
 - `check` with models, variants, mutants and observations; `verify`; readable counterexamples that mark what each step changed.
+- `check` and `verify` say if no step was possible at all, such as with `--step="1 > 2"`. The invariants then hold for no good reason. Quint says `[ok]`.
 - `README.md`, with a benchmark against `quint verify --backend=tlc` and a script that repeats it: time, CPU time and peak memory, summed
   over all processes that a command starts.
   - It uses public models whose number of states is known, such as two-phase commit, and fails if the two sides find different numbers.

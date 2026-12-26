@@ -8,6 +8,7 @@ import (
 
 	"github.com/ymmt2005/goint/internal/ir"
 	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/types"
 )
 
 // SameProgram compares two programs from certain definitions on. It returns an error if they
@@ -140,14 +141,20 @@ func (c *comparison) expr(a, b *ir.Expr) error {
 
 func show(e *ir.Expr) string { return e.Kind + " " + e.Name + e.Opcode }
 
-// FromSource makes a program of a module, as quint compile does, and compares the two. It returns the
+// FromSource checks the types of a module, makes a program of it, as quint compile does, and compares the two. It returns the
 // program and the names of init, step and the properties in it.
 func FromSource(p *resolve.Program, main string, compiled *ir.Spec, init, step string, properties []string) (*ir.Spec, []string, error) {
 	m, err := p.Main(main)
 	if err != nil {
 		return nil, nil, err
 	}
-	got, names, err := p.Flatten(m, slices.Concat([]string{init, step}, properties)...)
+	if p, err = p.With(m, []string{init, step}, properties); err != nil {
+		return nil, nil, err
+	}
+	if _, err := types.Check(p); err != nil {
+		return nil, nil, err
+	}
+	got, names, err := p.Flatten()
 	if err != nil {
 		return nil, nil, err
 	}

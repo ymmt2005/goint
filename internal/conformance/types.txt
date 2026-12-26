@@ -1,0 +1,1648 @@
+Specs for the type checker. Each starts with its name. testdata/types.want.json has what Quint says about them.
+
+# Definitions with and without annotations
+
+--- generic
+module main {
+  pure def id(x) = x
+  val t = (id(1), id("s"))
+}
+
+--- annotated_generic
+module main {
+  pure def id(x: a): a = x
+  val t = (id(1), id("s"))
+}
+
+--- annotated_generic_type
+module main {
+  pure def id: (a) => a = x => x
+  val t = (id(1), id("s"))
+}
+
+--- annotated_same_name
+module main {
+  pure def f(x: a): a = x
+  pure def g(y: Set[a]): Set[a] = y
+  val t = (f(1), g(Set("s")))
+}
+
+--- annotated_merged
+module main {
+  pure def f(x: a, y: b): a = y
+  val t = f(1, 2)
+}
+
+--- annotated_merged_wrong
+module main {
+  pure def f(x: a, y: b): a = y
+  val t = f(1, "s")
+}
+
+--- too_general
+module main {
+  pure def f(x: a): a = x + 1
+}
+
+--- too_general_after_use
+module main {
+  pure def f(x: a): int = if (Set(x) == Set()) x + 1 else 0
+}
+
+--- too_general_other_order
+module main {
+  pure def f(x: a): int = if (Set() == Set(x)) x + 1 else 0
+}
+
+--- too_general_after_inner_value
+module main {
+  def f(v: a): int = { val x = Set(v).filter(z => true)
+    val y = v + 1
+    y }
+  val t = f("s")
+}
+
+--- too_general_type_known_later
+module main {
+  type O[a] = Some(a) | None
+  val t = match Some(1) { | Some(i) => { pure def g(s: str): a = i
+    g("s") } | None => 0 }
+}
+
+--- too_general_row
+module main {
+  pure def f(r: { a: int | s }): int = r.a + r.b
+}
+
+--- too_general_inside
+module main {
+  pure def f(x: a): int = { pure def g(y: a): a = y
+    g(1) }
+}
+
+--- result_only
+module main {
+  pure def f(x: int): Set[a] = Set(x)
+}
+
+--- wrong_argument
+module main {
+  pure def f(x: int): int = x
+  val t = f("s")
+}
+
+--- wrong_result
+module main {
+  pure def f(x: int): str = x
+}
+
+--- wrong_annotation_of_value
+module main {
+  val t: str = 1
+}
+
+--- used_before_its_definition
+module main {
+  val t = f(1) + 1
+  pure def f(x) = x
+}
+
+--- wrong_definition_used_later
+module main {
+  val t = 1 + "s"
+  val u = t + 1
+  val v = 1 + true
+}
+
+--- inner_shares_name
+module main {
+  pure def f(x: a): a = { pure def g(y: a): a = y
+    g(x) }
+  val t = (f(1), f("s"))
+}
+
+--- inner_of_generic_value
+module main {
+  val f: Set[a] = { pure def g(y: b): b = y
+    val u = g(1)
+    Set() }
+}
+
+--- inner_same_name_as_result
+module main {
+  val f: Set[a] = { pure def g(y: a): a = y
+    val u = g(1)
+    Set() }
+}
+
+--- inner_generic
+module main {
+  val t = { pure def id(x) = x
+    (id(1), id("s")) }
+}
+
+--- inner_annotated_generic
+module main {
+  val t = { pure def id(x: a): a = x
+    (id(1), id("s")) }
+}
+
+--- inner_value_generic
+module main {
+  val t = { val f = Set()
+    (f.union(Set(1)), f.union(Set("s"))) }
+}
+
+--- inner_value_of_parameter
+module main {
+  pure def f(x) = { val y = x
+    (y.union(Set(1)), y.union(Set("s"))) }
+}
+
+--- inner_uses_parameter
+module main {
+  pure def f(x) = { pure def g(y) = Set(x, y)
+    (g(1), g(2)) }
+}
+
+--- inner_uses_parameter_wrong
+module main {
+  pure def f(x) = { pure def g(y) = Set(x, y)
+    (g(1), g("s")) }
+}
+
+--- inner_uses_parameter_other_order
+module main {
+  pure def f(x) = { pure def g(y) = Set(y, x)
+    (g(1), g("s")) }
+}
+
+--- inner_name_of_outer
+module main {
+  pure def f(x: a): int = { val y: Set[a] = Set()
+    if (y == Set(1)) 1 else 2 }
+}
+
+--- value_of_two_fields
+module main {
+  pure def f(r) = { val n = r.a
+    val m = r.b
+    m }
+}
+
+--- inner_values_of_record
+module main {
+  pure def f(r) = { val n = r.a
+    val m = r.b
+    n * m }
+  val t = f({ a: 1, b: "s" })
+}
+
+--- inner_annotation_of_outer
+module main {
+  pure def f(x) = { pure def g(y: a): Set[a] = Set(x, y)
+    (x + 1, g(2)) }
+}
+
+--- invariant_no_boolean
+module main {
+  invariant a = 1
+}
+
+--- observation_no_boolean
+module main {
+  observation a = 1
+}
+
+--- assume_no_boolean
+module main {
+  assume a = 1
+}
+
+--- assume_no_boolean_then_more
+module main {
+  assume a = 1
+  val z = 2
+}
+
+--- assume_boolean
+module main {
+  const N: int
+  assume a = N > 0
+  val z = N
+}
+
+--- action_no_boolean
+module main {
+  var x: int
+  action a = 1
+  temporal b = 1
+  run cTest = 1
+}
+
+# Operators and parameters
+
+--- too_few_arguments
+module main {
+  pure def f(x, y) = x + y
+  val t = f(1)
+}
+
+--- too_many_arguments
+module main {
+  val t = Set(1).union(Set(2), Set(3))
+}
+
+--- no_operator
+module main {
+  val f = 1
+  val t = f(1)
+}
+
+--- operator_as_value
+module main {
+  pure def f(x) = x + 1
+  val t = f == 1
+}
+
+--- parameter_with_one_type
+module main {
+  pure def f(g) = (g(1), g("s"))
+}
+
+--- parameter_twice
+module main {
+  pure def twice(f, x) = f(f(x))
+  val t = twice(x => x + 1, 3)
+}
+
+--- parameter_of_itself
+module main {
+  pure def f(x) = x(x)
+}
+
+--- set_of_itself
+module main {
+  pure def f(x) = Set(x, Set(x))
+}
+
+--- no_parameters
+module main {
+  def f() = 1
+  val t = f() + 1
+}
+
+--- name_of_built_in
+module main {
+  val t = List(1, 2).foldl(0, iadd)
+}
+
+--- name_of_built_in_wrong
+module main {
+  val t = List(1, 2).foldl("s", iadd)
+}
+
+--- name_of_set
+module main {
+  val t = List(1, 2).foldl(0, Set)
+}
+
+--- name_of_set_wrong
+module main {
+  val t = Set(1).map(Set)
+}
+
+--- name_of_tuple
+module main {
+  val t = List(1, 2).foldl(0, Tup)
+}
+
+--- lambda_two_parameters
+module main {
+  val t = Set((1, 2)).map((a, b) => a)
+}
+
+--- lambda_one_parameter
+module main {
+  val t = List(1).foldl(0, x => x)
+}
+
+--- lambda_of_tuple
+module main {
+  val t = Set((1, 2), (2, 3)).map(((a, b)) => a + b)
+}
+
+--- lambda_ignores
+module main {
+  val t = Set(1).map(_ => 2)
+}
+
+--- lambda_wrong_body
+module main {
+  val t = Set("s").map(x => x + 1)
+}
+
+--- lambda_wrong_result
+module main {
+  val t = Set(1).filter(x => x + 1)
+}
+
+--- generic_to_operator
+module main {
+  pure def app(f: (int) => int, x: int): int = f(x)
+  pure def id(x) = x
+  val t = app(id, 1)
+}
+
+--- mixed_set
+module main {
+  val t = Set(1, "s")
+}
+
+--- mixed_if
+module main {
+  val t = if (true) 1 else "s"
+}
+
+--- no_condition
+module main {
+  val t = if (1) 1 else 2
+}
+
+--- set_of_nothing
+module main {
+  val t = Set()
+  val u = t == Set(1)
+  val v = t == Set("s")
+}
+
+--- list_item
+module main {
+  val l = List(1, 2)
+  val t = l[0] + 1
+}
+
+--- map_wrong_key
+module main {
+  val t = Map(1 -> "s").put(2, "t").get("s")
+}
+
+--- tuples_of_sets
+module main {
+  val t = tuples(1.to(2), Set("s")).map(((i, s)) => i + 1)
+}
+
+# Records and tuples
+
+--- record_any
+module main {
+  pure def f(r) = r.a + 1
+  val t = f({ a: 1, b: "s" }) + f({ a: 2 })
+}
+
+--- record_annotated
+module main {
+  pure def f(r: { a: int | s }): int = r.a
+  val t = f({ a: 1, b: "s" }) + f({ a: 2 })
+}
+
+--- record_with
+module main {
+  pure def f(r) = r.with("a", 1)
+  val t = f({ a: 1, b: "s" }).b
+}
+
+--- record_with_wrong
+module main {
+  val t = { a: 1 }.with("a", "s")
+}
+
+--- record_missing_field
+module main {
+  val t = { a: 1 }.b
+}
+
+--- record_too_many_fields
+module main {
+  pure def f(x: { a: int }): int = x.a
+  val t = f({ a: 1, b: 2 })
+}
+
+--- record_too_few_fields
+module main {
+  pure def f(x: { a: int, b: int }): int = x.a
+  val t = f({ a: 1 })
+}
+
+--- record_wrong_field
+module main {
+  pure def f(x: { a: int, b: int }): int = x.a
+  val t = f({ a: 1, b: "s" })
+}
+
+--- record_two_fields
+module main {
+  pure def f(r) = r.a + r.b
+}
+
+--- record_same_rest
+module main {
+  pure def f(x, y) = Set(x, y, { a: 1, ...x }).size() + x.a + y.b
+}
+
+--- record_disjoint
+module main {
+  pure def f(x: { a: int | r }, y: { b: int | r }): int = x.a + y.b
+  val t = f({ a: 1, c: 1 }, { b: 2, c: 1 })
+}
+
+--- record_disjoint_wrong
+module main {
+  pure def f(x: { a: int | r }, y: { b: int | r }): int = x.a + y.b
+  val t = f({ a: 1, c: 1 }, { b: 2, d: 1 })
+}
+
+--- record_disjoint_same_rest
+module main {
+  pure def f(x: { a: int | r }, y: { b: int | r }): bool = x == y
+}
+
+--- record_more_same_rest
+module main {
+  pure def f(x: { a: int | r }, y: { a: int, b: int | r }): bool = x == y
+}
+
+--- record_less_same_rest
+module main {
+  pure def f(x: { a: int | r }, y: { a: int, b: int | r }): bool = y == x
+}
+
+--- record_two_rests
+module main {
+  pure def f(x, y) = (x.a + y.b, x == y, x.c)
+  val t = f({ a: 1, b: 1, c: 1 }, { a: 1, b: 1, c: 2 })
+}
+
+--- record_two_rests_wrong
+module main {
+  pure def f(x, y) = (x.a + y.b, x == y, x.c)
+  val t = f({ a: 1, b: 1, c: 1 }, { a: 1, b: 1 })
+}
+
+--- record_closed
+module main {
+  pure def f(r) = (r.a, r == { a: 1 }, r.b)
+}
+
+--- record_closed_other_order
+module main {
+  pure def f(r) = (r.a, { a: 1 } == r, r.b)
+}
+
+--- record_rest_same_field
+module main {
+  pure def f(v: { y: int | s }, w: { x: int | s }): int = v.y + w.x
+  val t = f({ y: 1, x: 1 }, { x: 1 })
+}
+
+--- record_spread
+module main {
+  val r = { a: 1, b: "s" }
+  val t = { ...r, a: 2 }
+}
+
+--- record_spread_new_field
+module main {
+  val r = { a: 1, b: "s" }
+  val t = { ...r, c: 2 }
+}
+
+--- record_spread_wrong
+module main {
+  val r = { a: 1, b: "s" }
+  val t = { ...r, a: "x" }
+}
+
+--- record_in_itself
+module main {
+  pure def f(r) = Set(r, r.with("a", r))
+}
+
+--- record_field_names
+module main {
+  val t = { a: 1 }.fieldNames().contains("a")
+}
+
+--- record_field_names_wrong
+module main {
+  val t = (1, 2).fieldNames()
+}
+
+--- record_field_to_calculate
+module main {
+  pure def f(s) = field({ a: 1 }, s)
+}
+
+--- record_built_in
+module main {
+  val t = Rec("a", 1, "b", "s").b
+}
+
+--- record_built_in_odd
+module main {
+  val t = Rec("a", 1, "b")
+}
+
+--- record_not_a_record
+module main {
+  val t = 1.a
+}
+
+--- record_type_double_field
+module main {
+  pure def f(r: { a: int, a: int }): int = r.a
+}
+
+--- record_type_double_field_wrong
+module main {
+  type R = { a: int, a: str }
+  pure def f(r: R): int = r.a
+}
+
+--- tuple_item
+module main {
+  pure def f(p) = p._2 + 1
+  val t = f((1, 2, 3))
+}
+
+--- tuple_two_items
+module main {
+  pure def f(p) = p._1 + p._3
+}
+
+--- tuple_no_item
+module main {
+  val t = (1, 2)._3
+}
+
+--- tuple_wrong_item
+module main {
+  val t = (1, "s")._2 + 1
+}
+
+--- tuple_longer
+module main {
+  val t = (1, 2) == (1, 2, 3)
+}
+
+--- tuple_item_zero
+module main {
+  val t = item((1, 2), 0)
+}
+
+--- tuple_item_to_calculate
+module main {
+  val t = item((1, 2), 1 + 0)
+}
+
+--- tuple_not_a_tuple
+module main {
+  val t = { a: 1 }._1
+}
+
+--- unit
+module main {
+  val t = () == ()
+  val u = () == (1, 2)
+}
+
+--- destructuring
+module main {
+  val (a, b) = (1, "s")
+  val { x, y } = { x: 1, y: true, z: 2 }
+  val t = (a + x, b, y)
+}
+
+# Names of types
+
+--- alias
+module main {
+  type T = int
+  pure def f(x: T): int = x
+  val t = f(1)
+}
+
+--- alias_of_alias
+module main {
+  type T = Set[int]
+  type U = T
+  pure def f(x: T): U = x
+  val t = f(Set(1)).contains(2)
+}
+
+--- alias_wrong
+module main {
+  type T = int
+  pure def f(x: T): int = x
+  val t = f("s")
+}
+
+--- alias_applied
+module main {
+  type P[a, b] = (a, b)
+  pure def f(x: P[int, str]): int = x._1
+  val t = f((1, "s"))
+}
+
+--- alias_applied_generic
+module main {
+  type P[a, b] = (a, b)
+  pure def f(x: P[c, c]): c = x._1
+  val t = (f((1, 2)), f(("s", "t")))
+}
+
+--- alias_applied_wrong
+module main {
+  type P[a, b] = (a, b)
+  pure def f(x: P[c, c]): c = x._1
+  val t = f((1, "s"))
+}
+
+--- alias_too_few
+module main {
+  type P[a, b] = (a, b)
+  pure def f(x: P): int = 1
+}
+
+--- alias_too_many
+module main {
+  type P[a] = Set[a]
+  pure def f(x: P[int, int]): int = 1
+}
+
+--- alias_no_parameters
+module main {
+  type P = Set[int]
+  pure def f(x: P[int]): int = 1
+}
+
+--- alias_wrong_inside_type
+module main {
+  type P[a] = Set[a]
+  type Q = List[P]
+  val t = 1
+}
+
+--- alias_row
+module main {
+  type F[r] = { x: int | r }
+  pure def f(v: F[{ y: str }]): str = v.y
+  val t = f({ x: 1, y: "s" })
+}
+
+--- alias_row_twice
+module main {
+  type F[r] = { x: int | r }
+  type G[s] = F[s]
+  pure def f(v: G[{ y: str }]): str = v.y
+}
+
+--- alias_row_alias
+module main {
+  type F[r] = { x: int | r }
+  type Y = { y: str }
+  pure def f(v: F[Y]): str = v.y
+}
+
+--- alias_row_same_field
+module main {
+  type F[r] = { x: int | r }
+  type G = F[F[{ y: str }]]
+  pure def f(v: G): str = v.y
+  val t = f({ x: 1, y: "s" })
+}
+
+--- alias_row_other_field
+module main {
+  type F[r] = { x: int | r }
+  pure def f(v: F[{ x: str }]): int = v.x
+  val t = f({ x: 1 })
+}
+
+--- alias_row_generic
+module main {
+  type F[r] = { x: int | r }
+  pure def f(v: F[s]): F[s] = { ...v, x: v.x + 1 }
+  val t = f({ x: 1, y: "s" }).y
+}
+
+--- alias_row_no_record
+module main {
+  type F[r] = { x: int | r }
+  pure def f(v: F[int]): int = v.x
+  val t = f({ x: 1, z: 3 })
+}
+
+--- alias_row_no_record_shared
+module main {
+  type F[r] = { x: int | r }
+  type G = F[int]
+  pure def f(v: G): int = v.x
+  val t = f({ x: 1, z: 3 })
+}
+
+--- no_definition
+module main {
+  type T
+  const c: T
+  const d: T
+  val t = c == d
+}
+
+--- no_definition_wrong
+module main {
+  type T
+  const c: T
+  val t = c == 1
+}
+
+--- no_definition_two
+module main {
+  type T
+  type U
+  const c: T
+  const d: U
+  val t = c == d
+}
+
+# Sum types
+
+--- sum
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i | Y => 0 }
+}
+
+--- sum_wrong_value
+module main {
+  type A = X(int) | Y
+  val t = X("s")
+}
+
+--- sum_generic
+module main {
+  type O[a] = Some(a) | None
+  pure def orElse(o, d) = match o { | Some(x) => x | None => d }
+  val t = (orElse(Some(1), 2), orElse(Some("s"), "t"), orElse(None, 3))
+}
+
+--- sum_generic_wrong
+module main {
+  type O[a] = Some(a) | None
+  val t = Some(1) == Some("s")
+}
+
+--- sum_generic_annotated
+module main {
+  type O[a] = Some(a) | None
+  pure def f(o: O[int]): int = match o { | Some(x) => x | None => 0 }
+  val t = f(None)
+}
+
+--- sum_generic_annotated_wrong
+module main {
+  type O[a] = Some(a) | None
+  pure def f(o: O[int]): int = 1
+  val s: O[str] = None
+  val u = f(s)
+}
+
+--- sum_other_type
+module main {
+  type A = X(int) | Y
+  type B = V | W
+  val t = Y == V
+}
+
+--- match_no_case
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i }
+}
+
+--- match_other_case
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i | Y => 1 | Q => 0 }
+}
+
+--- match_any_case
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i | _ => 0 }
+}
+
+--- match_any_case_first
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | _ => 0 | X(i) => i }
+}
+
+--- match_other_results
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i | Y => "s" }
+}
+
+--- match_wrong_value
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i == "s" | Y => true }
+}
+
+--- match_no_sum
+module main {
+  val t = match 1 { | X(i) => i | _ => 0 }
+}
+
+--- match_case_twice
+module main {
+  type A = X(int) | Y
+  val t = match X(1) { | X(i) => i | X(j) => 3 | Y => 1 }
+}
+
+--- match_of_parameter
+module main {
+  type A = X(int) | Y
+  pure def f(a) = match a { | X(i) => i | _ => 0 }
+  val t = f(X(1)) + f(Y)
+}
+
+--- match_of_parameter_other_type
+module main {
+  type A = X(int) | Y
+  type B = V(int) | W
+  pure def f(a) = match a { | X(i) => i | _ => 0 }
+  val t = f(W)
+}
+
+--- match_one_variant
+module main {
+  type A = X(int)
+  val t = match X(1) { | X(i) => i | _ => 0 }
+}
+
+--- match_one_variant_other_case
+module main {
+  type A = X(int)
+  val t = match X(1) { | Q(i) => i | _ => 0 }
+}
+
+--- match_built_in
+module main {
+  type A = X(int) | Y
+  pure def f(a, g) = matchVariant(a, "X", g, "Y", _ => 0)
+}
+
+--- match_built_in_wrong
+module main {
+  type A = X(int) | Y
+  pure def g(x: str): int = 1
+  pure def f(a) = matchVariant(a, "X", g, "Y", _ => 0)
+  val t = f(X(1))
+}
+
+--- variant_built_in
+module main {
+  type A = X(int) | Y
+  val t = variant("X", 1)
+  val u = match t { | X(i) => i | Y => 0 }
+}
+
+--- variant_built_in_wrong
+module main {
+  type A = X(int) | Y
+  val t = variant("X", "s")
+}
+
+--- variant_built_in_unknown
+module main {
+  type A = X(int) | Y
+  val t = variant("Q", 1)
+}
+
+# States
+
+--- state
+module main {
+  var x: int
+  action init = x' = 1
+  action step = { nondet i = Set(1, 2).oneOf()
+    x' = x + i }
+}
+
+--- state_wrong
+module main {
+  var x: int
+  action init = x' = "s"
+}
+
+--- state_generic
+module main {
+  var s: Set[a]
+  action init = s' = Set(1)
+}
+
+--- state_generic_later
+module main {
+  var s: Set[a]
+  action init(x) = s' = Set(x)
+  action step = s' = Set(1)
+}
+
+--- state_generic_wrong
+module main {
+  var s: Set[a]
+  action init = s' = Set(1)
+  action step = s' = s.union(Set("s"))
+}
+
+--- state_generic_used_before
+module main {
+  val t = s
+  var s: Set[a]
+  action init = s' = Set(1)
+  action step = s' = Set("s")
+}
+
+--- state_generic_name
+module main {
+  var s: Set[a]
+  pure def f(x: a): a = x
+  val t = (f(1), f("s"))
+  action init = s' = Set(true)
+}
+
+# Modules
+
+--- import_same_type
+module M {
+  type T = { a: int }
+  pure def f(t: T): int = t.a
+}
+module main {
+  import M as N
+  val t: N::T = { a: 1 }
+  val u = N::f(t)
+}
+
+--- import_no_definition
+module M {
+  type T
+  const c: T
+}
+module main {
+  import M as N
+  const d: N::T
+  val t = N::c == d
+}
+
+--- import_no_definition_two
+module M {
+  type T
+  const c: T
+}
+module M2 {
+  type T
+  const d: T
+}
+module main {
+  import M.*
+  import M2.d
+  val t = c == d
+}
+
+--- import_same_variants
+module M {
+  type A = X(int) | Y
+}
+module M2 {
+  type B = X(int) | Z
+}
+module main {
+  import M as M
+  import M2 as N
+  val t = N::X(1) == N::Z
+  val u = M::X(1) == M::Y
+}
+
+--- import_same_sums
+module M {
+  type A = X(int) | Y
+}
+module M2 {
+  type B = X(int) | Y
+}
+module main {
+  import M as M
+  import M2 as N
+  val t = N::X(1) == M::Y
+}
+
+--- import_more_variants
+module M {
+  type A = X(int) | Y | Z
+}
+module M2 {
+  type B = X(int) | Y
+}
+module main {
+  import M as M
+  import M2 as N
+  val t = N::X(1) == N::Y
+}
+
+--- import_same_variants_other_contents
+module M {
+  type A = X(int) | Y
+}
+module M2 {
+  type B = X(str) | Y
+}
+module M3 {
+  type C[c] = X(Set[c]) | Y
+}
+module main {
+  import M as M
+  import M2 as N
+  import M3 as O
+  val t = M::X(1) == M::Y
+  val u = N::X("s") == N::Y
+  val v = O::X(Set(1)) == O::X(Set(2))
+  val w = O::X(Set("s")) == O::Y
+}
+
+--- import_same_variants_built_in
+module M {
+  type A = X(int) | Y
+}
+module main {
+  type B = X((str, int)) | Y
+  val t = variant("X", ("s", 1))
+}
+
+--- variant_second_type_atom
+module M {
+  type T
+  type A = X((int, str)) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, int)) | Z
+  def f(v) = variant("X", (v, 1))
+}
+
+--- variant_second_type_opaque
+module M {
+  type T
+  type A = X((int, T)) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, U)) | Z
+  def f(v) = variant("X", (v, c))
+}
+
+--- variant_second_type_other_field
+module M {
+  type T
+  type A = X((int, { a: int })) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, { b: int })) | Z
+  def f(v) = variant("X", (v, { b: 1 }))
+}
+
+--- variant_second_type_more_fields
+module M {
+  type T
+  type A = X((int, { b: int, d: int })) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, { b: int })) | Z
+  def f(v) = variant("X", (v, { b: 1 }))
+}
+
+--- variant_second_type_fewer_fields
+module M {
+  type T
+  type A = X((int, { b: int })) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, { b: int, d: int })) | Z
+  def f(v) = variant("X", (v, { b: 1, d: 1 }))
+}
+
+--- variant_second_type_field_type
+module M {
+  type T
+  type A = X((int, { b: str })) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, { b: int })) | Z
+  def f(v) = variant("X", (v, { b: 1 }))
+}
+
+--- variant_second_type_set
+module M {
+  type T
+  type A = X((int, Set[str])) | Y
+}
+module main {
+  import M as M
+  type U
+  const c: U
+  type B = X((str, Set[int])) | Z
+  def f(v) = variant("X", (v, Set(1)))
+}
+
+--- import_wrong_module
+module M {
+  val t = 1 + "s"
+}
+module main {
+  val u = 1
+}
+
+--- instance
+module M {
+  const N: int
+  const f: (int) => int
+  val e = f(N)
+}
+module main {
+  import M(N = 1, f = x => x + 1) as A
+  val t = A::e + 1
+}
+
+--- instance_wrong
+module M {
+  const N: int
+  val e = N
+}
+module main {
+  import M(N = "s") as A
+}
+
+--- instance_wrong_operator
+module M {
+  const f: (int) => int
+  val e = f(1)
+}
+module main {
+  import M(f = x => x == 1) as A
+}
+
+--- instance_generic
+module M {
+  const c: a
+  val e = c
+}
+module main {
+  import M(c = 1) as A
+  import M(c = "s") as B
+}
+
+# Built-in operators, each with its type
+
+--- built_in
+module main {
+  val b_Nat = Nat
+  val b_Int = Int
+  val b_Bool = Bool
+  val b_lastTrace = q::lastTrace
+  def b_not(x) = not(x)
+  def b_powerset(x) = powerset(x)
+  def b_flatten(x) = flatten(x)
+  def b_allLists(x) = allLists(x)
+  def b_getOnlyElement(x) = getOnlyElement(x)
+  def b_chooseSome(x) = chooseSome(x)
+  def b_oneOf(x) = oneOf(x)
+  def b_isFinite(x) = isFinite(x)
+  def b_size(x) = size(x)
+  def b_keys(x) = keys(x)
+  def b_setToMap(x) = setToMap(x)
+  def b_head(x) = head(x)
+  def b_tail(x) = tail(x)
+  def b_length(x) = length(x)
+  def b_indices(x) = indices(x)
+  def b_iuminus(x) = iuminus(x)
+  def b_always(x) = always(x)
+  def b_eventually(x) = eventually(x)
+  def b_next(x) = next(x)
+  def b_enabled(x) = enabled(x)
+  def b_fail(x) = fail(x)
+  def b_assert(x) = assert(x)
+  def b_apalache_generate(x) = apalache::generate(x)
+  def b_eq(x, y) = eq(x, y)
+  def b_neq(x, y) = neq(x, y)
+  def b_iff(x, y) = iff(x, y)
+  def b_implies(x, y) = implies(x, y)
+  def b_exists(x, y) = exists(x, y)
+  def b_forall(x, y) = forall(x, y)
+  def b_in(x, y) = in(x, y)
+  def b_contains(x, y) = contains(x, y)
+  def b_union(x, y) = union(x, y)
+  def b_intersect(x, y) = intersect(x, y)
+  def b_exclude(x, y) = exclude(x, y)
+  def b_subseteq(x, y) = subseteq(x, y)
+  def b_filter(x, y) = filter(x, y)
+  def b_map(x, y) = map(x, y)
+  def b_allListsUpTo(x, y) = allListsUpTo(x, y)
+  def b_get(x, y) = get(x, y)
+  def b_mapBy(x, y) = mapBy(x, y)
+  def b_setOfMaps(x, y) = setOfMaps(x, y)
+  def b_append(x, y) = append(x, y)
+  def b_concat(x, y) = concat(x, y)
+  def b_nth(x, y) = nth(x, y)
+  def b_range(x, y) = range(x, y)
+  def b_select(x, y) = select(x, y)
+  def b_iadd(x, y) = iadd(x, y)
+  def b_isub(x, y) = isub(x, y)
+  def b_imul(x, y) = imul(x, y)
+  def b_idiv(x, y) = idiv(x, y)
+  def b_imod(x, y) = imod(x, y)
+  def b_ipow(x, y) = ipow(x, y)
+  def b_ilt(x, y) = ilt(x, y)
+  def b_igt(x, y) = igt(x, y)
+  def b_ilte(x, y) = ilte(x, y)
+  def b_igte(x, y) = igte(x, y)
+  def b_to(x, y) = to(x, y)
+  def b_orKeep(x, y) = orKeep(x, y)
+  def b_mustChange(x, y) = mustChange(x, y)
+  def b_weakFair(x, y) = weakFair(x, y)
+  def b_strongFair(x, y) = strongFair(x, y)
+  def b_leadsTo(x, y) = leadsTo(x, y)
+  def b_then(x, y) = then(x, y)
+  def b_expect(x, y) = expect(x, y)
+  def b_reps(x, y) = reps(x, y)
+  def b_q_debug(x, y) = q::debug(x, y)
+  def b_Set(x, y) = Set(x, y)
+  def b_List(x, y) = List(x, y)
+  def b_Map(x, y) = Map(x, y)
+  def b_tuples(x, y) = tuples(x, y)
+  def b_fold(x, y, z) = fold(x, y, z)
+  def b_set(x, y, z) = set(x, y, z)
+  def b_put(x, y, z) = put(x, y, z)
+  def b_setBy(x, y, z) = setBy(x, y, z)
+  def b_replaceAt(x, y, z) = replaceAt(x, y, z)
+  def b_slice(x, y, z) = slice(x, y, z)
+  def b_foldl(x, y, z) = foldl(x, y, z)
+  def b_foldr(x, y, z) = foldr(x, y, z)
+  def b_and(x, y) = x and y
+  def b_or(x, y) = x or y
+  def b_ite(x, y, z) = if (x) y else z
+  action b_all(x, y) = all { x, y }
+  action b_any(x, y) = any { x, y }
+  def b_test(a, b, c, d, e, f) = q::test(a, b, c, d, e, f)
+  def b_testOnce(a, b, c, d, e) = q::testOnce(a, b, c, d, e)
+  var v: int
+  action b_assign(x) = v' = x
+}
+
+--- built_in_without_type
+module main {
+  val t = Set(1).fields()
+}
+
+# Less common paths
+
+--- more_record_two_rests_same_fields_wrong
+module main {
+  pure def f(x, y) = (x.a + y.a, x == y, x.c)
+  val t = f({ a: 1, c: 1 }, { a: 1 })
+}
+
+--- more_inner_result_only
+module main {
+  pure def f(x) = { pure def g(y: int): Set[a] = Set(x)
+    (g(1), x + 1) }
+}
+
+--- more_type_with_parameter_wrong
+module main {
+  type P[a] = Set[a]
+  type Q[b] = (b, List[P])
+  val t = 1
+}
+
+--- more_alias_row_open
+module main {
+  type F[r] = { x: int | r }
+  pure def f(v: F[{ y: str | s }]): str = v.y
+  val t = f({ x: 1, y: "s", z: 2 })
+}
+
+--- more_alias_row_tuple
+module main {
+  type F[r] = { x: int | r }
+  pure def f(v: F[(int, str)]): int = v.x
+  val t = f({ x: 1 })
+}
+
+--- more_variant_other_rest
+module M {
+  type A = X(int) | Y
+}
+module main {
+  type B = X(str) | Z
+  val t = variant("X", "s")
+}
+
+--- more_variant_partly_wrong
+module M {
+  type A = X((int, str)) | Y
+}
+module main {
+  type B = X((bool, bool)) | Z
+  pure def f(v) = variant("X", (v, v))
+  val t = f(true)
+}
+
+--- more_field_twice_in_call
+module main {
+  val t = Rec("a", 1, "a", "s")
+}
+
+# Sum types with the same variants, and annotations inside annotations
+
+--- same_variants_fewer_parameters
+module A {
+  type R[a] = A1(a) | B1(a) | C1((a, a))
+}
+module main {
+  import A as A
+  type Res[a, e] = A1(a) | B1(e) | C1((int, str))
+  val v = A1(1) == B1("s")
+}
+
+--- same_variants_result
+module lib {
+  type Same[a] = Ok(a) | Err(a)
+}
+module main {
+  import lib as L
+  type Result[a, e] = Ok(a) | Err(e)
+  pure def div(a: int, b: int): Result[int, str] = if (b == 0) Err("zero") else Ok(a / b)
+}
+
+--- same_variants_result_fixed
+module lib {
+  type R = Ok(int) | Err(str)
+}
+module main {
+  import lib as L
+  type Result[a, e] = Ok(a) | Err(e)
+  val t = Set(Ok("s"), Err(1))
+}
+
+--- same_variants_result_last
+module lib {
+  type Result[a, e] = Ok(a) | Err(e)
+}
+module main {
+  import lib as L
+  type Same[a] = Ok(a) | Err(a)
+  val t = Set(L::Ok("s"), L::Err(1))
+  val u = Set(Ok(2), Err(1))
+}
+
+--- same_variants_wrong
+module lib {
+  type Result[a, e] = Ok(a) | Err(e)
+}
+module main {
+  import lib as L
+  type Same[a] = Ok(a) | Err(a)
+  val u = Set(Ok(2), Err("s"))
+}
+
+--- variant_of_no_type
+module main {
+  type A = X(int) | Y
+  pure def f(v) = match v { | X(i) => i }
+  val t = f(variant("X", 1))
+}
+
+--- variant_known_later
+module main {
+  type A = X(int) | Y
+  pure def f(v) = match variant("X", v) { | X(i) => i | Y => v }
+  val t = f("s")
+}
+
+--- too_general_inner_variable_left
+module main {
+  pure def rank(k: a, m: a -> int): int = {
+    pure def same(x: b): bool = k == x
+    if (m.keys().exists(same)) m.get(k) else k
+  }
+}
+
+--- too_general_inner_variable_right
+module main {
+  pure def rank(k: a, m: a -> int): int = {
+    pure def same(x: b): bool = x == k
+    if (m.keys().exists(same)) m.get(k) else k
+  }
+}
+
+--- too_general_inner_row_left
+module main {
+  def f(x: { a: int | r }): int = { def g(y: { a: int | s }): bool = x == y
+    x.b }
+}
+
+--- too_general_inner_row_right
+module main {
+  def f(x: { a: int | r }): int = { def g(y: { a: int | s }): bool = y == x
+    x.b }
+}
+
+--- too_general_inner_twice
+module main {
+  pure def f(k: a): int = {
+    pure def g(x: b): bool = { pure def h(y: c): bool = Set(x, k).contains(y)
+      h(k) }
+    k + 1
+  }
+}
+
+--- too_general_inner_result
+module main {
+  pure def f(k: a): int = {
+    pure def g(x: int): Set[b] = Set(k)
+    k + 1
+  }
+}
+
+--- general_inner_variable
+module main {
+  pure def f(k: a, l: a): bool = {
+    pure def g(x: b): bool = k == x
+    g(l) and g(k)
+  }
+  val t = f("s", "t") and f(1, 2)
+}
+
+--- state_generic_wrong_use
+module main {
+  var s: Set[a]
+  action upd(k) = s' = Set(k)
+  action init = upd("x")
+  action step = s' = s
+  val inv = s.map(k => k + 1).size() > 0
+}
+
+--- instance_wrong_names_like_effects
+module a {
+  type Msg = Pure(int) | Wait
+  const first: Msg
+  val y = Set(first)
+}
+module main {
+  import a(first = 1).*
+}
+
+# Type variables in the declarations of constants and variables
+
+--- state_variable_name_shared
+module main {
+  const Proc: Set[p]
+  var done: Set[p]
+  action init = done' = Set("a")
+  val n = Proc.map(i => i + 1)
+}
+
+--- state_variable_name_shared_later
+module main {
+  var a: Set[p]
+  action init = all { a' = Set("a"), b' = Set(1) }
+  var b: Set[p]
+}
+
+--- state_variable_name_shared_right
+module main {
+  const Proc: Set[p]
+  var done: Set[p]
+  var other: p -> q
+  action init = all { done' = Proc, other' = Proc.mapBy(i => 1) }
+  val n = Proc.map(i => i + 1)
+}
+
+--- state_variable_names_differ
+module main {
+  const Proc: Set[p]
+  var done: Set[q]
+  action init = done' = Set("a")
+  val n = Proc.map(i => i + 1)
+}
+
+--- state_variable_name_other_module
+module lib {
+  var a: Set[p]
+  action init = a' = Set("a")
+}
+module main {
+  import lib.*
+  var b: Set[p]
+  action begin = all { init, b' = Set(1) }
+}
+
+--- state_variable_name_in_definition
+module main {
+  const Proc: Set[p]
+  pure def f(x: p): p = x
+  val a = f(1)
+  val b = f("s")
+  val n = Proc.map(i => i + 1)
+}
+
+--- state_variable_row_shared
+module main {
+  var a: { x: int | r }
+  var b: { y: int | r }
+  action init = all { a' = { x: 1, z: 1 }, b' = { y: 1, z: "s" } }
+}
+
+--- too_general_with_later_definition
+module main {
+  const Proc: Set[p]
+  pure def rank(q: x): int = if (Set(q).subseteq(Proc) and known(q)) q + 1 else 0
+  pure def known(q: y): bool = Set(q).subseteq(Proc)
+}
+
+--- too_general_with_earlier_definition
+module main {
+  const Proc: Set[p]
+  pure def known(q: y): bool = Set(q).subseteq(Proc)
+  pure def rank(q: x): int = if (Set(q).subseteq(Proc) and known(q)) q + 1 else 0
+}
+
+--- too_general_for_constant
+module main {
+  const Proc: Set[p]
+  pure def rank(q: x): int = if (Proc.contains(q)) q + 1 else 0
+  val a = Proc.map(i => i + 1)
+  val b = Proc.exists(i => i > 3)
+}
+
+--- inner_name_two_levels
+module main {
+  pure def f(x: a): a = {
+    pure def g(y: int): int = {
+      pure def h(z: int): a = x
+      if (h(y) == x) y else 0
+    }
+    if (g(1) > 0) x else x
+  }
+  val t = (f(1), f("s"))
+}
+
+--- inner_name_two_levels_wrong
+module main {
+  pure def f(x: a): int = {
+    pure def g(y: int): bool = {
+      pure def h(z: a): bool = z == y
+      h(y)
+    }
+    if (g(1)) 1 else 0
+  }
+}
+
+--- inner_name_two_levels_only_there
+module main {
+  pure def f(x: a): a = {
+    pure def g(y: int): int = {
+      pure def h(z: a): a = z
+      h(y)
+    }
+    if (g(1) > 0) x else x
+  }
+}

@@ -1,6 +1,6 @@
 // Command gen records what Quint does in the cases of the conformance suite.
 //
-//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|models|examples]
+//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|models|examples]
 //
 // It needs Quint, Node.js and what Quint downloads. The tests need none of them.
 package main
@@ -34,7 +34,7 @@ func main() {
 	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
 	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
 	examples := flag.String("examples", "examples/oauth", "a directory with examples")
-	only := flag.String("only", "", "record only this part: operators, syntax, models or examples")
+	only := flag.String("only", "", "record only this part: operators, syntax, types, models or examples")
 	flag.Parse()
 	var stop func()
 	interrupted, stop = signal.NotifyContext(context.Background(), os.Interrupt)
@@ -68,6 +68,8 @@ func record(quint, dir, exampleDir, only string) error {
 		return operators(quint, dir)
 	case "syntax":
 		return syntaxTrees(quint, dir)
+	case "types":
+		return typeCases(quint, dir, exampleDir)
 	case "models":
 		return models(quint, dir)
 	case "examples":
@@ -78,6 +80,7 @@ func record(quint, dir, exampleDir, only string) error {
 	}
 	return errors.Join(
 		syntaxTrees(quint, dir),
+		typeCases(quint, dir, exampleDir),
 		both(func() error { return operators(quint, dir) }, func() error { return models(quint, dir) }),
 		examples(quint, exampleDir),
 	)

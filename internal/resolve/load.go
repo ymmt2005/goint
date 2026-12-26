@@ -19,6 +19,13 @@ import (
 	"github.com/ymmt2005/goint/internal/syntax"
 )
 
+// Condition is an expression that does not stand in a file.
+type Condition struct {
+	Expr *syntax.Expr
+	// Action is true for the initial action and the step.
+	Action bool
+}
+
 // Program has all modules of a spec.
 type Program struct {
 	// Modules has each module after those that it imports.
@@ -29,8 +36,13 @@ type Program struct {
 	// Types says it for the names of types.
 	Types map[*syntax.Type]*Ref
 
+	// Conditions are what a check needs. See With.
+	Conditions []Condition
+
 	// path is the main file.
-	path   string
+	path string
+	// main is the module to check. It is nil before With.
+	main   *Module
 	byName map[string]*Module
 	// uses has what each definition of a module refers to outside itself.
 	uses map[*syntax.Decl][]*Ref
@@ -114,6 +126,14 @@ func (p *Program) Main(name string) (*Module, error) {
 		return m, nil
 	}
 	return nil, fmt.Errorf("%s has no module %s", p.path, name)
+}
+
+// Constant returns the constant that an instance sets with one of its overrides.
+func (p *Program) Constant(instance *syntax.Decl, override int) *syntax.Decl {
+	if ref := p.constants[instance][override]; ref != nil {
+		return ref.Decl
+	}
+	return nil
 }
 
 func mistake(at syntax.Span, code, format string, args ...any) *syntax.Error {

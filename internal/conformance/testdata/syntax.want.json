@@ -1512,6 +1512,10 @@
   "module m { type A::b }": [
    "QNT007"
   ],
+  "module m { type Box[a] = Set[a] def f = { def g(x: b): Box[b] = Set(x) [1] } }": [
+   "QNT006"
+  ],
+  "module m { type Box[a] = Set[a] def f = { def g(x: b): Set[b] = Set(x) [1] } }": null,
   "module m { type T = Foo(int) }": null,
   "module m { type T = Foo[] }": [
    "QNT000"

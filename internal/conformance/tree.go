@@ -109,6 +109,7 @@ func typeText(t *syntax.Type) string {
 type jsonNode struct {
 	Kind, Name, Qualifier, Opcode, DefName, ProtoName, QualifiedName, FromSource string
 
+	ID                          json.RawMessage
 	Value                       json.RawMessage
 	Args, Params                json.RawMessage
 	Opdef, TypeAnnotation, Type *jsonNode

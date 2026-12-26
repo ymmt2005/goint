@@ -75,6 +75,11 @@ func TestSyntax(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Quint refuses this valid text (docs/quint-issues.md, 6).
+	const valid = "module m { type Box[a] = Set[a] def f = { def g(x: b): Box[b] = Set(x) [1] } }"
+	if !slices.Contains(texts, valid) {
+		t.Error("the valid text is not there any more")
+	}
 	reserved := 0
 	for _, text := range texts {
 		want, ok := suite.Refused[text]
@@ -82,7 +87,10 @@ func TestSyntax(t *testing.T) {
 			t.Errorf("not recorded: %s", text)
 		}
 		_, err := syntax.Parse("text", text)
-		if (err != nil) != (len(want) > 0) {
+		if text == valid && err == nil && len(want) > 0 {
+			continue
+		}
+		if (err != nil) != (len(want) > 0) || text == valid {
 			t.Errorf("%s\nQuint's codes: %v. goint: %v", text, want, err)
 			continue
 		}

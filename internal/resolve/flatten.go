@@ -4,24 +4,53 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/ir"
 	"github.com/ymmt2005/goint/internal/syntax"
 )
 
-// Flatten makes one program of a module and all that it needs. The expressions are in the
-// language of Quint, with the names that the module can use, such as the name of the initial
-// action. For each of them, Flatten returns the name of a definition in the program.
-//
-// The program has the names that Quint uses: m::x for what import M as m brings, and
-// main::m::x if this is an instance. Flatten does not change p.
-func (p *Program) Flatten(main *Module, exprs ...string) (*ir.Spec, []string, error) {
-	// The expressions add their names to these.
+// With returns a program for the check of a module. The conditions are the actions, which are the initial one and the
+// step, and then the properties. They are in the language of Quint, with the names that the module can use. With does not
+// change p.
+func (p *Program) With(main *Module, actions, properties []string) (*Program, error) {
 	own := *p
 	own.Refs, own.Types = maps.Clone(p.Refs), maps.Clone(p.Types)
 	own.uses, own.stateful = maps.Clone(p.uses), maps.Clone(p.stateful)
-	p = &own
+	own.main, own.Conditions = main, nil
+	for i, text := range slices.Concat(actions, properties) {
+		e, err := own.expression(main, text)
+		if err != nil {
+			return nil, err
+		}
+		c := Condition{e, i < len(actions)}
+		// A value such as 1 > 2 allows no step, and then every invariant holds. Like Quint, goint only refuses the
+		// name of one, and no longer expression.
+		if ref := own.Refs[e]; c.Action && e.Kind == syntax.Name && ref != nil && kind(ref.Decl) != "action" {
+			return nil, syntax.Errors{{Span: e.Span, Code: "QNT501",
+				Msg: fmt.Sprintf("%s %s is no action, so it cannot be the initial action or the step", kind(ref.Decl), e.Name)}}
+		}
+		own.Conditions = append(own.Conditions, c)
+	}
+	return &own, nil
+}
+
+// kind says what a declaration defines, in the words of the source.
+func kind(d *syntax.Decl) string {
+	if d.Kind == syntax.OpDef {
+		return strings.Replace(d.Qualifier, "pure", "pure ", 1)
+	}
+	return string(d.Kind)
+}
+
+// Flatten makes one program of the module that With got and all that it needs. For each condition, it
+// returns the name of a definition in the program.
+//
+// The program has the names that Quint uses: m::x for what import M as m brings, and
+// main::m::x if this is an instance.
+func (p *Program) Flatten() (*ir.Spec, []string, error) {
+	main := p.main
 	fl := &flattener{
 		p:       p,
 		spec:    &ir.Spec{},
@@ -49,11 +78,8 @@ func (p *Program) Flatten(main *Module, exprs ...string) (*ir.Spec, []string, er
 	}
 
 	var names []string
-	for i, text := range exprs {
-		e, err := p.expression(main, text)
-		if err != nil {
-			return nil, nil, err
-		}
+	for i, c := range p.Conditions {
+		e := c.Expr
 		if ref := p.Refs[e]; e.Kind == syntax.Name && ref != nil && ref.Decl.Kind == syntax.OpDef {
 			names = append(names, fl.global(at, ref, e.Span))
 			continue

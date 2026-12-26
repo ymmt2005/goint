@@ -18,7 +18,7 @@ import (
 )
 
 // flat returns the program of a spec, and the names of definitions in it.
-func flat(t *testing.T, src string, defs ...string) (*ir.Spec, []string) {
+func flat(t *testing.T, src, init, step string, properties ...string) (*ir.Spec, []string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "main.qnt")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
@@ -32,7 +32,10 @@ func flat(t *testing.T, src string, defs ...string) (*ir.Spec, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, names, err := p.Flatten(m, defs...)
+	if p, err = p.With(m, []string{init, step}, properties); err != nil {
+		t.Fatal(err)
+	}
+	spec, names, err := p.Flatten()
 	if err != nil {
 		t.Fatal(err)
 	}
