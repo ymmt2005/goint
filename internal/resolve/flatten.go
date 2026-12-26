@@ -3,6 +3,7 @@ package resolve
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/ir"
@@ -14,8 +15,13 @@ import (
 // action. For each of them, Flatten returns the name of a definition in the program.
 //
 // The program has the names that Quint uses: m::x for what import M as m brings, and
-// main::m::x if this is an instance.
+// main::m::x if this is an instance. Flatten does not change p.
 func (p *Program) Flatten(main *Module, exprs ...string) (*ir.Spec, []string, error) {
+	// The expressions add their names to these.
+	own := *p
+	own.Refs, own.Types = maps.Clone(p.Refs), maps.Clone(p.Types)
+	own.uses, own.stateful = maps.Clone(p.uses), maps.Clone(p.stateful)
+	p = &own
 	fl := &flattener{
 		p:       p,
 		spec:    &ir.Spec{},
@@ -32,7 +38,7 @@ func (p *Program) Flatten(main *Module, exprs ...string) (*ir.Spec, []string, er
 			fl.tops[d.Name] = true
 		}
 	}
-	world := &copies{prefixes: map[*Module]string{main: ""}, constants: map[*syntax.Decl]constant{}, instances: map[*syntax.Decl]*copies{}}
+	world := newCopies("", main)
 	at := place{world, main}
 	// The main module has its names as they are.
 	for _, d := range main.Decls {
@@ -44,16 +50,9 @@ func (p *Program) Flatten(main *Module, exprs ...string) (*ir.Spec, []string, er
 
 	var names []string
 	for i, text := range exprs {
-		e, err := syntax.ParseExpr(fmt.Sprintf("<expression %q>", text), text)
+		e, err := p.expression(main, text)
 		if err != nil {
 			return nil, nil, err
-		}
-		r := &resolver{p: p, m: main, scope: map[string][]local{}, calls: map[*syntax.Decl][]*syntax.Decl{}}
-		r.inside = []*syntax.Decl{{}}
-		r.expr(e)
-		r.cycles(r.inside)
-		if len(r.errs) > 0 {
-			return nil, nil, r.errs
 		}
 		if ref := p.Refs[e]; e.Kind == syntax.Name && ref != nil && ref.Decl.Kind == syntax.OpDef {
 			names = append(names, fl.global(at, ref, e.Span))
@@ -91,6 +90,16 @@ type copies struct {
 	prefixes  map[*Module]string
 	constants map[*syntax.Decl]constant
 	instances map[*syntax.Decl]*copies
+}
+
+// newCopies returns the copies for a module, which has the name as its prefix.
+func newCopies(name string, m *Module) *copies {
+	return &copies{
+		name:      name,
+		prefixes:  map[*Module]string{m: name},
+		constants: map[*syntax.Decl]constant{},
+		instances: map[*syntax.Decl]*copies{},
+	}
 }
 
 // constant is the value of a constant, and where its names have their meaning.
@@ -162,7 +171,7 @@ func (fl *flattener) enter(at place, d *syntax.Decl) place {
 		name = d.Module
 	}
 	name = join(at.in.prefixes[at.module], at.module.Name, name)
-	c := &copies{name: name, prefixes: map[*Module]string{m: name}, constants: map[*syntax.Decl]constant{}, instances: map[*syntax.Decl]*copies{}}
+	c := newCopies(name, m)
 	at.in.instances[d] = c
 	for i, o := range d.Overrides {
 		ref := fl.p.constants[d][i]

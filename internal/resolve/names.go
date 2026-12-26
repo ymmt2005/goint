@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -73,6 +74,22 @@ func (es entries) choose() (e, other *entry) {
 		}
 	}
 	return e, nil
+}
+
+// apart returns the places that make two copies of one definition different: the first instances
+// that they do not share. For the module as it is, it is the import that brings it here.
+func (e *entry) apart(o *entry) (syntax.Pos, syntax.Pos) {
+	same := 0
+	for same < min(len(e.hops), len(o.hops)) && e.hops[same].inst == o.hops[same].inst {
+		same++
+	}
+	at := func(e *entry) syntax.Pos {
+		if same < len(e.hops) {
+			return e.hops[same].inst.Pos
+		}
+		return e.from.Pos
+	}
+	return at(e), at(o)
 }
 
 func join(names ...string) string {
@@ -156,6 +173,22 @@ func (r *resolver) module() {
 	r.cycles(r.m.Decls)
 }
 
+// expression reads an expression that stands in a module, but not in its source.
+func (p *Program) expression(m *Module, text string) (*syntax.Expr, error) {
+	e, err := syntax.ParseExpr(fmt.Sprintf("<expression %q>", text), text)
+	if err != nil {
+		return nil, err
+	}
+	r := &resolver{p: p, m: m, scope: map[string][]local{}, calls: map[*syntax.Decl][]*syntax.Decl{}}
+	r.inside = []*syntax.Decl{{}}
+	r.expr(e)
+	r.cycles(r.inside)
+	if len(r.errs) > 0 {
+		return nil, r.errs
+	}
+	return e, nil
+}
+
 // add makes a name known in the module.
 func (r *resolver) add(name string, e entry) {
 	for _, old := range r.m.names[name] {
@@ -179,6 +212,10 @@ func (r *resolver) add(name string, e entry) {
 func (m *Module) visible() map[string]entries {
 	out := map[string]entries{}
 	for name, es := range m.names {
+		if strings.Contains(name, " ") {
+			// The parser has made this name up, and another file can have the same.
+			continue
+		}
 		for _, e := range es {
 			if !e.hidden || e.Decl.Kind == syntax.Const {
 				out[name] = append(out[name], e)
@@ -218,8 +255,9 @@ func (r *resolver) bring(d *syntax.Decl) {
 		case slices.ContainsFunc(d.Overrides[:i], func(before syntax.Override) bool { return before.Name == o.Name }):
 			r.fail(o.Span, "QNT406", "Instantiation error: '%s' gets two values", o.Name)
 		case other != nil:
+			at, or := e.apart(other)
 			r.fail(o.Span, "QNT406", "Instantiation error: '%s' of '%s' can come from %v or from %v, and these are different copies of module '%s'",
-				o.Name, d.Module, e.from.Pos, other.from.Pos, e.module.Name)
+				o.Name, d.Module, at, or, e.module.Name)
 		case r.p.isSet(&e.Ref):
 			r.fail(o.Span, "QNT406", "Instantiation error: '%s' already has a value in '%s'", o.Name, d.Module)
 		default:
@@ -275,27 +313,47 @@ func (r *resolver) names(d, via *syntax.Decl, hidden bool) {
 	}
 }
 
-// export makes names known to those that import this module. It can name a prefix of an
-// import. If it names a module that this one has an instance of, that copy is exported.
+// export makes names known to those that import this module. What it names is a prefix of an
+// import or an instance, or else a module. If this module has only instances of that one, they are
+// exported, and otherwise the module as it is.
 func (r *resolver) export(d *syntax.Decl) {
-	found := false
-	for _, byPrefix := range []bool{true, false} {
-		for _, i := range r.m.Decls {
-			if byPrefix && (i.Kind == syntax.Import || i.Kind == syntax.Instance) && i.As == d.Module ||
-				!byPrefix && i.Kind == syntax.Instance && i.Module == d.Module {
-				r.names(d, i, false)
-				found = true
+	var prefixed, instances []*syntax.Decl
+	plain, sameName := false, false
+	for _, i := range r.m.Decls {
+		if i.Kind != syntax.Import && i.Kind != syntax.Instance {
+			continue
+		}
+		if i.As == d.Module {
+			prefixed = append(prefixed, i)
+			sameName = sameName || i.Kind == syntax.Instance && i.Module == d.Module
+		}
+		if i.Module == d.Module {
+			if i.Kind == syntax.Instance {
+				instances = append(instances, i)
+			} else {
+				plain = true
 			}
 		}
-		if found {
-			return
+	}
+	switch {
+	case len(prefixed) > 0:
+		for _, i := range prefixed {
+			r.names(d, i, false)
 		}
-	}
-	if r.p.byName[d.Module] == nil {
+		if sameName && plain {
+			// The name can be that of the instance or of the module. So whoever uses what this
+			// exports gets an error.
+			r.names(d, d, false)
+		}
+	case !plain && len(instances) > 0:
+		for _, i := range instances {
+			r.names(d, i, false)
+		}
+	case r.p.byName[d.Module] == nil:
 		r.fail(d.Span, "QNT405", "Module '%s' not found", d.Module)
-		return
+	default:
+		r.names(d, d, false)
 	}
-	r.names(d, d, false)
 }
 
 // lookup returns what a name stands for, or nil.
@@ -308,8 +366,9 @@ func (r *resolver) lookup(name string, at syntax.Span) *Ref {
 		return nil
 	}
 	if other != nil && r.p.dependsOnCopy(e.Decl) {
+		first, second := e.apart(other)
 		r.fail(at, "QNT101", "'%s' can come from %v or from %v, and these are different copies of module '%s'", name,
-			e.from.Pos, other.from.Pos, e.module.Name)
+			first, second, e.module.Name)
 	}
 	return &e.Ref
 }

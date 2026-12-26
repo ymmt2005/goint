@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -77,4 +78,29 @@ func FuzzParse(f *testing.F) {
 			t.Error("no module and no error")
 		}
 	})
+}
+
+// TestDeepReadings parses valid text that needs many tries, in one declaration and in all together.
+func TestDeepReadings(t *testing.T) {
+	// block has a definition and a body in parentheses on each level, which first look like a call.
+	block := func(calls, depth int) string {
+		text := "true"
+		for range depth {
+			text = "{ val a = x\n(a >= 0" + strings.Repeat(" and ok(x + 0)", calls) + " and " + text + ") }"
+		}
+		return text
+	}
+	for _, c := range []struct{ calls, depth, declarations int }{
+		{5, 6, 1}, {20, 4, 1}, {10, 3, 20}, {20, 1, 600},
+	} {
+		var b strings.Builder
+		b.WriteString("module m {\n")
+		for i := range c.declarations {
+			fmt.Fprintf(&b, "val inv%d = %s\n", i, block(c.calls, c.depth))
+		}
+		b.WriteString("}\n")
+		if _, err := Parse("x.qnt", b.String()); err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
 }

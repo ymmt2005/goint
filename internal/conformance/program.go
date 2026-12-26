@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/resolve"
 )
 
 // SameProgram compares two programs from certain definitions on. It returns an error if they
@@ -123,14 +124,48 @@ func (c *comparison) expr(a, b *ir.Expr) error {
 		c.locals = append(c.locals, [2]string{a.Opdef.Name, b.Opdef.Name})
 		return c.expr(a.Expr, b.Expr)
 	}
-	var x, y any
-	if json.Unmarshal(a.Value, &x) != nil || json.Unmarshal(b.Value, &y) != nil || x != y && !bytes.Equal(a.Value, b.Value) {
-		return fmt.Errorf("got %s, want %s", a.Value, b.Value)
+	// A large integer would lose digits as a decoded value.
+	if a.Kind == "int" {
+		if !bytes.Equal(bytes.TrimSpace(a.Value), bytes.TrimSpace(b.Value)) {
+			return fmt.Errorf("got %s, want %s", a.Value, b.Value)
+		}
+		return nil
 	}
-	if a.Kind == "int" && !bytes.Equal(bytes.TrimSpace(a.Value), bytes.TrimSpace(b.Value)) {
+	var x, y any
+	if json.Unmarshal(a.Value, &x) != nil || json.Unmarshal(b.Value, &y) != nil || x != y {
 		return fmt.Errorf("got %s, want %s", a.Value, b.Value)
 	}
 	return nil
 }
 
 func show(e *ir.Expr) string { return e.Kind + " " + e.Name + e.Opcode }
+
+// FromSource makes a program of a module, as quint compile does, and compares the two. It returns the
+// program and the names of init, step and the properties in it.
+func FromSource(p *resolve.Program, main string, compiled *ir.Spec, init, step string, properties []string) (*ir.Spec, []string, error) {
+	m, err := p.Main(main)
+	if err != nil {
+		return nil, nil, err
+	}
+	got, names, err := p.Flatten(m, slices.Concat([]string{init, step}, properties)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	from := [][2]string{{names[0], init}, {names[1], step}}
+	for _, d := range compiled.Defs {
+		if i := slices.Index([]string{"q::init", "q::step"}, d.Name); i >= 0 {
+			from[i][1] = d.Expr.Name
+		}
+	}
+	for i, name := range properties {
+		full, err := compiled.Given(name)
+		if err != nil {
+			return nil, nil, err
+		}
+		from = append(from, [2]string{names[i+2], full})
+	}
+	if a, b := slices.Sorted(slices.Values(got.Vars)), slices.Sorted(slices.Values(compiled.Vars)); !slices.Equal(a, b) {
+		return nil, nil, fmt.Errorf("got the variables %q, want %q", a, b)
+	}
+	return got, names, SameProgram(got, compiled, from)
+}

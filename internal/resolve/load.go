@@ -129,11 +129,16 @@ func loadFiles(path string) ([]*syntax.File, syntax.Errors, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// Two relative paths can lead to one file.
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, nil, err
+	}
 	files := []*syntax.File{main}
 	var errs syntax.Errors
 	// Some file systems do not tell names with other cases apart. There, one file could be
 	// loaded twice.
-	seen := map[string]string{strings.ToLower(path): path}
+	seen := map[string]string{strings.ToLower(abs): abs}
 	for i := 0; i < len(files); i++ {
 		for _, m := range files[i].Modules {
 			for _, d := range m.Decls {
@@ -141,13 +146,17 @@ func loadFiles(path string) ([]*syntax.File, syntax.Errors, error) {
 					continue
 				}
 				from := filepath.Join(filepath.Dir(files[i].Path), d.From+".qnt")
-				if old := seen[strings.ToLower(from)]; old == from {
+				abs, err := filepath.Abs(from)
+				if err != nil {
+					return nil, nil, err
+				}
+				if old := seen[strings.ToLower(abs)]; old == abs {
 					continue
 				} else if old != "" {
-					errs = append(errs, mistake(d.Span, "QNT408", "Importing two files that only differ in case: %s vs. %s. Choose one way.", old, from))
+					errs = append(errs, mistake(d.Span, "QNT408", "Importing two files that only differ in case: %s vs. %s. Choose one way.", old, abs))
 					continue
 				}
-				seen[strings.ToLower(from)] = from
+				seen[strings.ToLower(abs)] = abs
 				f, err := syntax.ParseFile(from)
 				if es, ok := err.(syntax.Errors); ok {
 					errs = append(errs, es...)

@@ -167,6 +167,7 @@ func (p *parser) module(docs string) *Module {
 			m.Span = p.from(start)
 			return m
 		}
+		p.tries = 0
 		ds := p.declaration()
 		ds[len(ds)-1].Doc = docs
 		m.Decls = append(m.Decls, ds...)
@@ -564,11 +565,7 @@ func (p *parser) constructor(t *Decl, f Field, s Span) *Decl {
 }
 
 func (p *parser) checkTypeName(d *Decl) {
-	i := strings.LastIndex(d.Name, "::") + 1
-	if i == 1 {
-		i = 0
-	}
-	if c := d.Name[i]; 'a' <= c && c <= 'z' {
+	if c := d.Name[strings.LastIndex("::"+d.Name, "::")]; 'a' <= c && c <= 'z' {
 		p.report(d.Span, "QNT007", "type names must start with an uppercase letter")
 	}
 }
@@ -1166,8 +1163,8 @@ func (p *parser) let() *Expr {
 	return body
 }
 
-// maxTries limits the search for a reading in a file that has a mistake.
-const maxTries = 10000
+// maxTries limits the search for a reading of a declaration, which may have a mistake.
+const maxTries = 100000
 
 func (p *parser) definitionBeforeExpr() []*Decl {
 	first, before, errors, skip := p.at, len(p.optional), len(p.errors), p.skip

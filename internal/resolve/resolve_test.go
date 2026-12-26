@@ -1,10 +1,12 @@
 package resolve
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/check"
@@ -51,6 +53,12 @@ module M { const N: int
 `
 
 // Two modules with an instance of M that has the same name.
+const counter = `
+module Counter { const Max: int
+  var c: int
+  action setC(v) = c' = v
+  val cur = c }`
+
 const twoExports = `
 module A { import M(N = 1) as m
   export m
@@ -209,6 +217,73 @@ module main { import A as a
 
 		// Two modules export an instance under the same name. Each module sees only what the
 		// last one before it exports.
+		{"export of a module that is there as it is and as an instance", "A::i::c raw::c", counter + `
+module A { import Counter as raw
+  import Counter(Max = 3) as i
+  export Counter.*
+  action start = all { raw::setC(1), i::setC(2) } }
+module main { import A.*
+  action init = start
+  val ok = cur == 1 }`},
+		{"the same without a prefix for the module", "A::i::c c", counter + `
+module A { import Counter.*
+  import Counter(Max = 3) as i
+  export Counter
+  action start = all { setC(1), i::setC(2) } }
+module main { import A.*
+  action init = start
+  val ok = Counter::cur == 1 }`},
+		{"the same with the instance first and without a prefix", "a::A::Counter::c a::raw::c", counter + `
+module A { import Counter(Max = 3).*
+  import Counter as raw
+  export Counter as e
+  action start = all { raw::setC(1), setC(2) } }
+module main { import A as a
+  action init = a::start
+  val ok = a::e::cur == 1 }`},
+		{"export of the prefix of the instance", "A::i::c raw::c", counter + `
+module A { import Counter as raw
+  import Counter(Max = 3) as i
+  export i.*
+  action start = all { raw::setC(1), i::setC(2) } }
+module main { import A.*
+  action init = start
+  val ok = cur == 2 }`},
+		{"an exported module whose constant main sets", "", counter + `
+module A { import Counter as raw
+  import Counter(Max = 3) as i
+  export Counter.* }
+module main { import A(Max = 8) as a
+  import Counter(Max = 1) as other
+  action init = true
+  val ok = a::Max == 8 }`},
+		{"patterns at the top of several files", "x", `== main.qnt
+module main { import A.* from "./a"
+  import C.* from "./c"
+  import C as c from "./c"
+  pure val (small, big) = (10, 20)
+  var x: int
+  action init = x' = lo
+  val ok = x == 1 and hi == 5 and p == 3 and q == 4 and lo2 == 6 and c::hi2 == 7 and big == 20 }
+== a.qnt
+module A { pure val (lo, hi) = (1, 5)
+  pure val { p, q } = { p: 3, q: 4 } }
+== b.qnt
+module B { pure val (lo2, hi2) = (6, 7) }
+== c.qnt
+module C { import B.* from "./b"
+  export B.* }`},
+		{"a longer name that is also taken", "R::x R::x#2 x", `
+module R { var x: int
+  action putR(v) = x' = v }
+module B { import R.*
+  action putB = putR(3)
+  val seenB = x }
+module main { import B.*
+  var x: int
+  var R::x: int
+  action init = all { x' = 1, R::x' = 2, putB }
+  val ok = x == 1 and R::x == 2 and seenB == 3 }`},
 		{"exported instances with one name", "B::m::x", twoExports + `
 module main { import B.*
   action init = m::putM(0)
@@ -449,6 +524,28 @@ func TestMistakes(t *testing.T) {
 		{library + "module A { import M(N = 10) as i\n export i }\nmodule m { import A(i::N = 100).* }", `main.qnt:14:21: [QNT406] Instantiation error: 'i::N' already has a value in 'A'`},
 		{library + "module A { import M as a\n import M(N = 1) as b }\nmodule B { import A(b::N = 2).* }", `main.qnt:14:21: [QNT406]`},
 		// In this order, goint once took the first one.
+		{`module M { const N: int }
+module A { const K: int
+  import M.*
+  export M.* }
+module C { import A(K = 1).*
+  import A(K = 2).*
+  export A.* }
+module main { import C(N = 3) as c }`, "main.qnt:8:24: [QNT406] Instantiation error: 'N' of 'C' can come from "},
+		{counter[1:] + `
+module A { import Counter as raw
+  import Counter(Max = 3) as Counter
+  export Counter as e }
+module main { import A.*
+  val v = e::cur }`, "main.qnt:9:11: [QNT101] 'e::cur' can come from "},
+		{`module Timer { const Limit: int
+  val expired = Limit > 5 }
+module Common { import Timer(Limit = 3) as short
+  import Timer(Limit = 9) as long
+  export short.*
+  export long.* }
+module main { import Common.*
+  val v = expired }`, "main.qnt:8:11: [QNT101] 'expired' can come from main.qnt:3:17 or from main.qnt:4:3, "},
 		{library + twoExports[1:] + "\nmodule m { import A.*\n import B.*\n val v = m::x }", `main.qnt:21:10: [QNT101] 'm::x' can come from `},
 		{library + twoExports[1:] + "\nmodule m { import B.*\n import A.*\n val v = m::x }", `main.qnt:21:10: [QNT101] 'm::x' can come from `},
 		// An import does not go further by itself.
@@ -577,5 +674,87 @@ module main { import P.*
 		if got != c.want {
 			t.Errorf("%s\n got %q\nwant %q", c.src, got, c.want)
 		}
+	}
+}
+
+// TestFlattenTogether makes several programs from one at the same time. The race detector would
+// find a change of the shared part.
+func TestFlattenTogether(t *testing.T) {
+	p, err := Load(write(t, library+`
+module main { import M(N = 7) as m
+  val good = m::n }`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.Main("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := len(p.Refs)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, _, err := p.Flatten(m, "good + 1", "m::x"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if len(p.Refs) != refs {
+		t.Errorf("%d names, there were %d", len(p.Refs), refs)
+	}
+}
+
+// TestKnowsAllBuiltins makes sure that no built-in name of Quint is forgotten.
+func TestKnowsAllBuiltins(t *testing.T) {
+	b, err := os.ReadFile("../conformance/testdata/builtins.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	if err := json.Unmarshal(b, &names); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if !builtin[name] {
+			t.Errorf("%s is missing", name)
+		}
+	}
+}
+
+// TestLoadTwoPaths loads a file that is reached by two relative paths, from several directories.
+func TestLoadTwoPaths(t *testing.T) {
+	dir := filepath.Dir(filepath.Dir(write(t, `== specs/main.qnt
+module main { import B.* from "./b"
+  import C.* from "../lib/c"
+  import T from "./main_types"
+  val ok = b == c }
+module Shared { pure val s = 1 }
+== specs/main_types.qnt
+module T { import Shared.* from "../specs/main"
+  pure val t = s }
+== specs/b.qnt
+module B { pure val b = 1 }
+== lib/c.qnt
+module C { import B.* from "../specs/b"
+  pure val c = b }
+`)))
+	for _, c := range []struct{ from, path string }{
+		{".", "specs/main.qnt"},
+		{"specs", "main.qnt"},
+		{"specs", "../specs/main.qnt"},
+		{"lib", "../specs/main.qnt"},
+		{"lib", filepath.Join(dir, "specs/main.qnt")},
+	} {
+		t.Run(c.from+" "+filepath.Base(filepath.Dir(c.path)), func(t *testing.T) {
+			t.Chdir(filepath.Join(dir, c.from))
+			p, err := Load(c.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m, err := p.Main(""); err != nil || m.Name != "main" {
+				t.Errorf("the main module is %v: %v", m, err)
+			}
+		})
 	}
 }

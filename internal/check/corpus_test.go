@@ -129,28 +129,9 @@ func fromSource(t *testing.T, path string, c corpusCheck, compiled *ir.Spec) (*i
 	if err != nil {
 		t.Fatal(err)
 	}
-	main, err := p.Main(c.Main)
+	spec, names, err := conformance.FromSource(p, c.Main, compiled, c.Init, c.Step, slices.Concat(c.Inv, c.Obs))
 	if err != nil {
 		t.Fatal(err)
-	}
-	spec, names, err := p.Flatten(main, slices.Concat([]string{c.Init, c.Step}, c.Inv, c.Obs)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	from := [][2]string{{names[0], c.Init}, {names[1], c.Step}}
-	for i, full := range given(t, compiled, slices.Concat(c.Inv, c.Obs)) {
-		from = append(from, [2]string{names[i+2], full})
-	}
-	for _, d := range compiled.Defs {
-		if d.Name == "q::init" {
-			from[0][1] = d.Expr.Name
-		}
-		if d.Name == "q::step" {
-			from[1][1] = d.Expr.Name
-		}
-	}
-	if err := conformance.SameProgram(spec, compiled, from); err != nil {
-		t.Error(err)
 	}
 	n := len(c.Inv)
 	return spec, Options{Init: names[0], Step: names[1], Invariants: names[2 : 2+n], Observations: names[2+n:]}

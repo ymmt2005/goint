@@ -212,6 +212,8 @@ module main { import A.*
 `[QNT500]: Uninitialized const N`. It is the same with `import M(N = 7).*` and `export M.*`. `enterInstance` in `collector.ts` keeps the
 table of names under the prefix, but `enterExport` then marks the names as coming from the export, and not from an instance.
 
+If `A` also has `import M as p`, there is no error. Then the names that `export m.*` exports silently stand for the copy of `p`.
+
 ### 11. Smaller problems with modules
 
 All in 0.35.1.

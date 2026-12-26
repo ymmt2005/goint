@@ -77,7 +77,7 @@ mapping mangled variable names back, choosing free ports, and searching log text
 
 | Package | Content |
 |---|---|
-| `internal/syntax` | Lexer, parser, AST with positions, printer |
+| `internal/syntax` | Lexer, parser, AST with positions |
 | `internal/resolve` | Files, modules, imports, instances, names |
 | `internal/types` | Type inference: polymorphism, row types for records, sum types |
 | `internal/effects` | Which variables a definition reads and updates; the modes `pure`, `def`, `action`, `temporal` |

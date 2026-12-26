@@ -1486,87 +1486,246 @@
   }
  },
  "refused": {
-  "module m { all { } }": true,
-  "module m { def f(a: int) = 1 }": true,
-  "module m { def f(a: int, b): int = 1 }": true,
-  "module m { def f(a: int, b: int): int = 1 }": false,
-  "module m { import a( ).* }": true,
-  "module m { import a.b as c }": true,
-  "module m { type T = Foo(int) }": false,
-  "module m { type T = Foo[] }": true,
-  "module m { type T = Foo[int] }": false,
-  "module m { type T = List[a] }": true,
-  "module m { type T = Map[int, str] }": true,
-  "module m { type T = a::B }": true,
-  "module m { type T = foo }": false,
-  "module m { type T = foo(int) }": false,
-  "module m { type t = int }": true,
-  "module m { type t }": true,
-  "module m { val (a) = 1 }": true,
-  "module m { val a =  }": true,
-  "module m { val a = \"b }": true,
-  "module m { val a = ( = if (from) () else from }": true,
-  "module m { val a = ( }": true,
-  "module m { val a = ((x)) =\u003e x }": true,
-  "module m { val a = (1 }": true,
-  "module m { val a = (Set[M::n] * { a: a, b: } }) }": true,
-  "module m { val a = (all { _u leadsTo a[from], _u \u003c { 1 \u003c { M::n } }) }": true,
-  "module m { val a = (from \u003c = c) }": true,
-  "module m { val a = ) 1[Set] }": true,
-  "module m { val a = * true }": true,
-  "module m { val a = -(Foo) ^ match 0x1F implies _u { | A(x) =\u003e _ } =\u003e \"s t\" | B =\u003e [] != \"s t\" | _ =\u003e 1_000 or c }.f(x' = M::n) }": true,
-  "module m { val a = / 0x1F }": true,
-  "module m { val a = 007 }": true,
-  "module m { val a = 0x }": true,
-  "module m { val a = 1 # 2 }": true,
-  "module m { val a = 1 % =\u003e c }": true,
-  "module m { val a = 1 ; val b = 2 }": false,
-  "module m { val a = 1 = 2 }": true,
-  "module m { val a = 1 == } }": true,
-  "module m { val a = 1 and \"s ) t\".f }": false,
-  "module m { val a = 1_000 % M::n[c] != 0x1F leadsTo and != any { f(0x1F, Set), b * 1_000 } }": true,
-  "module m { val a = 1__0 }": true,
-  "module m { val a = =\u003e _u }": true,
-  "module m { val a = M::n / from \u003e= ()[_u[()]] \u003c - x =\u003e b + a }": false,
-  "module m { val a = Set(c, } Foo) }": true,
-  "module m { val a = _ =\u003e \"s } and ((x, _, z)) =\u003e c }": true,
-  "module m { val a = _ { M::n } }": true,
-  "module m { val a = action a = a iff x_1; * ()[-b % b] }": true,
-  "module m { val a = all { ()._12, if (pure ( { a, b } = Foo; \"s t\") Set == () else x' = true } }": true,
-  "module m { val a = all { } }": true,
-  "module m { val a = and x_1)._1 }": true,
-  "module m { val a = any { if (match b { =\u003e | A(x) =\u003e c | B =\u003e x_1 | _ =\u003e M::n }) if (_u) Set else 0x1F else 1_000 and 0x1F, from }.f({ a: f(if (Foo) 0x1F else b, x_1[x_1]), b: { a: c[from], b: 1_000 \u003e= Foo } }) }": true,
-  "module m { val a = b _u }": true,
-  "module m { val a = f(1,) }": false,
-  "module m { val a = if (() ^ - b iff _u implies _u) any { (a, 0x1F), 1[a] } else (x, y) =\u003e 0x1F._12 }": false,
-  "module m { val a = if (f(\"s t\" x_1, b -\u003e \"s t\")) b * Set.f(c % c) else true[\"s t\"] ^ { x_1 } }": true,
-  "module m { val a = if (match Set { | A(x) =\u003e 1_000 | B =\u003e from | _ =\u003e \"s t\" } iff def f(a, b) = 0x1F; Set) and iff(\"s t\" and true, Set == c) else _ =\u003e x_1 \u003c x_1 % () }": true,
-  "module m { val a = match _u { | ( A(x) =\u003e true | B =\u003e a | _ =\u003e from } }": true,
-  "module m { val a = match b { } }": true,
-  "module m { val a = s.f(1,) }": true,
-  "module m { val a = t\" }": true,
-  "module m { val a = temporal a = ((), =\u003e []); a }": true,
-  "module m { val a = val v: (Set[T], R[t, T]) = if - (from) \"s t\" else 1_000; (1_000, _u) }": true,
-  "module m { val a = x }": false,
-  "module m { val a = { ( 0x1F } }": true,
-  "module m { val a = { ...1, b: = () } and a \u003e= \"s t\" }": true,
-  "module m { val a = { ...b, ...c } }": true,
-  "module m { val a = { Foo implies c or () }": true,
-  "module m { val a = { a: , ().M::g, b: from } ^ def h(): int = Set c + def f(a, b) = from M::n }": true,
-  "module m { val a = { a: if ((1_000, Set)) 1 == from else c leadsTo c, b: { ...\"s t\" \u003e= b: 1._1 } } }": true,
-  "module m { val a = { b: 1, b: 2 } }": true,
-  "module m { val a = { b::c: 1 } }": true,
-  "module m { val a = { c }": true,
-  "module m { val a = { invariant b = 1 b } }": true,
-  "module m { val a = {} }": true,
-  "module m { val a = }": true,
-  "module m { val a = } a }": true,
-  "module m { val a = } iff c }": true,
-  "module m { val and = 1 }": false,
-  "module m { var x: (int,) }": true,
-  "module m { var x: int; }": true,
-  "module m { }": false,
-  "module m { } junk": true,
-  "module { }": true
+  "module m { all { } }": [
+   "QNT000"
+  ],
+  "module m { def f(a: int) = 1 }": [
+   "QNT000"
+  ],
+  "module m { def f(a: int, b): int = 1 }": [
+   "QNT000"
+  ],
+  "module m { def f(a: int, b: int): int = 1 }": null,
+  "module m { import a( ).* }": [
+   "QNT000"
+  ],
+  "module m { import a.b as c }": [
+   "QNT000"
+  ],
+  "module m { type A::B = int }": null,
+  "module m { type A::B::c = int }": [
+   "QNT007"
+  ],
+  "module m { type A::b = int }": [
+   "QNT007"
+  ],
+  "module m { type A::b }": [
+   "QNT007"
+  ],
+  "module m { type T = Foo(int) }": null,
+  "module m { type T = Foo[] }": [
+   "QNT000"
+  ],
+  "module m { type T = Foo[int] }": null,
+  "module m { type T = List[a] }": [
+   "QNT014"
+  ],
+  "module m { type T = Map[int, str] }": [
+   "QNT015"
+  ],
+  "module m { type T = a::B }": [
+   "QNT008"
+  ],
+  "module m { type T = foo }": null,
+  "module m { type T = foo(int) }": null,
+  "module m { type a::B = int }": null,
+  "module m { type a::b = int }": [
+   "QNT007"
+  ],
+  "module m { type t = int }": [
+   "QNT007"
+  ],
+  "module m { type t }": [
+   "QNT007"
+  ],
+  "module m { val (a) = 1 }": [
+   "QNT000"
+  ],
+  "module m { val a =  }": [
+   "QNT000"
+  ],
+  "module m { val a = \"b }": [
+   "QNT000"
+  ],
+  "module m { val a = ( = if (from) () else from }": [
+   "QNT000"
+  ],
+  "module m { val a = ( }": [
+   "QNT000"
+  ],
+  "module m { val a = ((x)) =\u003e x }": [
+   "QNT000"
+  ],
+  "module m { val a = (1 }": [
+   "QNT000"
+  ],
+  "module m { val a = (Set[M::n] * { a: a, b: } }) }": [
+   "QNT000"
+  ],
+  "module m { val a = (all { _u leadsTo a[from], _u \u003c { 1 \u003c { M::n } }) }": [
+   "QNT000"
+  ],
+  "module m { val a = (from \u003c = c) }": [
+   "QNT000"
+  ],
+  "module m { val a = ) 1[Set] }": [
+   "QNT000"
+  ],
+  "module m { val a = * true }": [
+   "QNT000"
+  ],
+  "module m { val a = -(Foo) ^ match 0x1F implies _u { | A(x) =\u003e _ } =\u003e \"s t\" | B =\u003e [] != \"s t\" | _ =\u003e 1_000 or c }.f(x' = M::n) }": [
+   "QNT000",
+   "QNT008"
+  ],
+  "module m { val a = / 0x1F }": [
+   "QNT000"
+  ],
+  "module m { val a = 007 }": [
+   "QNT000"
+  ],
+  "module m { val a = 0x }": [
+   "QNT000"
+  ],
+  "module m { val a = 1 # 2 }": [
+   "QNT000"
+  ],
+  "module m { val a = 1 % =\u003e c }": [
+   "QNT000"
+  ],
+  "module m { val a = 1 ; val b = 2 }": null,
+  "module m { val a = 1 = 2 }": [
+   "QNT006"
+  ],
+  "module m { val a = 1 == } }": [
+   "QNT000"
+  ],
+  "module m { val a = 1 and \"s ) t\".f }": null,
+  "module m { val a = 1_000 % M::n[c] != 0x1F leadsTo and != any { f(0x1F, Set), b * 1_000 } }": [
+   "QNT008"
+  ],
+  "module m { val a = 1__0 }": [
+   "QNT000"
+  ],
+  "module m { val a = =\u003e _u }": [
+   "QNT000"
+  ],
+  "module m { val a = M::n / from \u003e= ()[_u[()]] \u003c - x =\u003e b + a }": null,
+  "module m { val a = Set(c, } Foo) }": [
+   "QNT000"
+  ],
+  "module m { val a = _ =\u003e \"s } and ((x, _, z)) =\u003e c }": [
+   "QNT000"
+  ],
+  "module m { val a = _ { M::n } }": [
+   "QNT000"
+  ],
+  "module m { val a = action a = a iff x_1; * ()[-b % b] }": [
+   "QNT000"
+  ],
+  "module m { val a = all { ()._12, if (pure ( { a, b } = Foo; \"s t\") Set == () else x' = true } }": [
+   "QNT000",
+   "QNT006"
+  ],
+  "module m { val a = all { } }": [
+   "QNT000"
+  ],
+  "module m { val a = and x_1)._1 }": [
+   "QNT000",
+   "QNT008"
+  ],
+  "module m { val a = any { if (match b { =\u003e | A(x) =\u003e c | B =\u003e x_1 | _ =\u003e M::n }) if (_u) Set else 0x1F else 1_000 and 0x1F, from }.f({ a: f(if (Foo) 0x1F else b, x_1[x_1]), b: { a: c[from], b: 1_000 \u003e= Foo } }) }": [
+   "QNT000",
+   "QNT008"
+  ],
+  "module m { val a = b _u }": [
+   "QNT000"
+  ],
+  "module m { val a = f(1,) }": null,
+  "module m { val a = if (() ^ - b iff _u implies _u) any { (a, 0x1F), 1[a] } else (x, y) =\u003e 0x1F._12 }": null,
+  "module m { val a = if (f(\"s t\" x_1, b -\u003e \"s t\")) b * Set.f(c % c) else true[\"s t\"] ^ { x_1 } }": [
+   "QNT000"
+  ],
+  "module m { val a = if (match Set { | A(x) =\u003e 1_000 | B =\u003e from | _ =\u003e \"s t\" } iff def f(a, b) = 0x1F; Set) and iff(\"s t\" and true, Set == c) else _ =\u003e x_1 \u003c x_1 % () }": [
+   "QNT008"
+  ],
+  "module m { val a = match _u { | ( A(x) =\u003e true | B =\u003e a | _ =\u003e from } }": [
+   "QNT000",
+   "QNT008"
+  ],
+  "module m { val a = match b { } }": [
+   "QNT000",
+   "QNT008"
+  ],
+  "module m { val a = s.f(1,) }": [
+   "QNT000"
+  ],
+  "module m { val a = t\" }": [
+   "QNT000"
+  ],
+  "module m { val a = temporal a = ((), =\u003e []); a }": [
+   "QNT000"
+  ],
+  "module m { val a = val v: (Set[T], R[t, T]) = if - (from) \"s t\" else 1_000; (1_000, _u) }": [
+   "QNT000"
+  ],
+  "module m { val a = x }": null,
+  "module m { val a = { ( 0x1F } }": [
+   "QNT000"
+  ],
+  "module m { val a = { ...1, b: = () } and a \u003e= \"s t\" }": [
+   "QNT000"
+  ],
+  "module m { val a = { ...b, ...c } }": [
+   "QNT012"
+  ],
+  "module m { val a = { Foo implies c or () }": [
+   "QNT000"
+  ],
+  "module m { val a = { a: , ().M::g, b: from } ^ def h(): int = Set c + def f(a, b) = from M::n }": [
+   "QNT000"
+  ],
+  "module m { val a = { a: if ((1_000, Set)) 1 == from else c leadsTo c, b: { ...\"s t\" \u003e= b: 1._1 } } }": [
+   "QNT000"
+  ],
+  "module m { val a = { b: 1, b: 2 } }": [
+   "QNT016"
+  ],
+  "module m { val a = { b::c: 1 } }": [
+   "QNT008"
+  ],
+  "module m { val a = { c }": [
+   "QNT000"
+  ],
+  "module m { val a = { invariant b = 1 b } }": [
+   "QNT017"
+  ],
+  "module m { val a = {} }": [
+   "QNT000"
+  ],
+  "module m { val a = }": [
+   "QNT000"
+  ],
+  "module m { val a = } a }": [
+   "QNT000"
+  ],
+  "module m { val a = } iff c }": [
+   "QNT000",
+   "QNT008"
+  ],
+  "module m { val and = 1 }": null,
+  "module m { var x: (int,) }": [
+   "QNT000"
+  ],
+  "module m { var x: int; }": [
+   "QNT000"
+  ],
+  "module m { }": null,
+  "module m { } junk": [
+   "QNT000"
+  ],
+  "module { }": [
+   "QNT000"
+  ]
  }
 }

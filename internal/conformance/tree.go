@@ -17,8 +17,9 @@ type Syntax struct {
 	Quint string `json:"quint"`
 	// Trees has the modules of each file.
 	Trees map[string]Tree `json:"trees"`
-	// Refused has the texts of refused.txt, with whether Quint refuses them.
-	Refused map[string]bool `json:"refused"`
+	// Refused has the texts of refused.txt, with the codes of all mistakes in the syntax that
+	// Quint finds, in order. A text without a mistake has none.
+	Refused map[string][]string `json:"refused"`
 }
 
 // Tree has the declarations of each module as text, one on each line. Quint sorts the

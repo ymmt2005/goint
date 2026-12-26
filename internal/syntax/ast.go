@@ -73,7 +73,8 @@ const (
 type Decl struct {
 	Span
 	Kind DeclKind
-	// Name is empty for an import, an export and an instance.
+	// Name is empty for an import, an export and an instance. A name with a space, such as
+	// "pattern 1", is made up by the parser, and unique only in its file.
 	Name string
 	Doc  string
 	// Qualifier of an OpDef is val, def, pureval, puredef, action, run, temporal, nondet,
@@ -141,7 +142,7 @@ type Expr struct {
 // Param is a parameter of a lambda.
 type Param struct {
 	Span
-	// Name can be _.
+	// Name can be _, or made up, such as "tuple 1". See Decl.
 	Name string
 	// Type can be nil.
 	Type *Type

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,7 +21,7 @@ func syntaxTrees(quint, dir string) error {
 	if err != nil {
 		return err
 	}
-	want := conformance.Syntax{Quint: strings.TrimSpace(version), Trees: map[string]conformance.Tree{}, Refused: map[string]bool{}}
+	want := conformance.Syntax{Quint: strings.TrimSpace(version), Trees: map[string]conformance.Tree{}, Refused: map[string][]string{}}
 	texts, err := conformance.RefusedTexts(filepath.Join(dir, "refused.txt"))
 	if err != nil {
 		return err
@@ -29,9 +30,9 @@ func syntaxTrees(quint, dir string) error {
 	var mu sync.Mutex
 	for _, name := range []string{"syntax.qnt", "operators.qnt", "models.qnt"} {
 		g.start(func() error {
-			b, refused, err := parsed(quint, filepath.Join(dir, name), name)
-			if err != nil || refused {
-				return fmt.Errorf("%s: refused: %v: %w", name, refused, err)
+			b, codes, err := parsed(quint, filepath.Join(dir, name), name)
+			if err != nil || len(codes) > 0 {
+				return fmt.Errorf("%s: refused: %v: %w", name, codes, err)
 			}
 			tree, err := conformance.TreeOfQuint(b)
 			mu.Lock()
@@ -47,10 +48,10 @@ func syntaxTrees(quint, dir string) error {
 			if err := os.WriteFile(path, []byte(text+"\n"), 0o644); err != nil {
 				return err
 			}
-			_, refused, err := parsed(quint, path, name)
+			_, codes, err := parsed(quint, path, name)
 			mu.Lock()
 			defer mu.Unlock()
-			want.Refused[text] = refused
+			want.Refused[text] = codes
 			return err
 		})
 	}
@@ -60,31 +61,32 @@ func syntaxTrees(quint, dir string) error {
 	return write(filepath.Join(dir, "testdata", "syntax.want.json"), want)
 }
 
-var errorCode = regexp.MustCompile(`^\[QNT(\d+)\]`)
+var errorCode = regexp.MustCompile(`^\[(QNT(\d+))\]`)
 
-// parsed returns the output of quint parse for a file, and whether it is against the syntax.
+// parsed returns the output of quint parse for a file, and the codes of what is against the syntax.
 // Quint may also find unknown names there, which does not matter.
-func parsed(quint, path, name string) (out []byte, refused bool, err error) {
+func parsed(quint, path, name string) (out []byte, codes []string, err error) {
 	to := filepath.Join(work, name+".parsed.json")
 	_, runErr := output(quint, "", "parse", path, "--out", to)
 	if out, err = os.ReadFile(to); err != nil {
-		return nil, false, fmt.Errorf("%w: %w", err, runErr)
+		return nil, nil, fmt.Errorf("%w: %w", err, runErr)
 	}
 	var file struct {
 		Errors []struct{ Explanation string }
 	}
 	if err := json.Unmarshal(out, &file); err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	for _, e := range file.Errors {
 		m := errorCode.FindStringSubmatch(e.Explanation)
 		if m == nil {
-			return nil, false, fmt.Errorf("an error without a code: %s", e.Explanation)
+			return nil, nil, fmt.Errorf("an error without a code: %s", e.Explanation)
 		}
 		// The codes up to 17 are about syntax, but for 13, which is about a file.
-		if n, _ := strconv.Atoi(m[1]); n <= 17 && n != 13 {
-			refused = true
+		if n, _ := strconv.Atoi(m[2]); n <= 17 && n != 13 && !slices.Contains(codes, m[1]) {
+			codes = append(codes, m[1])
 		}
 	}
-	return out, refused, nil
+	slices.Sort(codes)
+	return out, codes, nil
 }

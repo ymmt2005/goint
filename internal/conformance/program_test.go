@@ -19,34 +19,8 @@ func samePrograms(t *testing.T, p *resolve.Program, main, compiled string, prope
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := p.Main(main)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, names, err := p.Flatten(m, slices.Concat([]string{"init", "step"}, properties)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var from [][2]string
-	for _, d := range want.Defs {
-		if i := slices.Index([]string{"q::init", "q::step"}, d.Name); i >= 0 {
-			from = append(from, [2]string{names[i], d.Expr.Name})
-		}
-	}
-	for i, p := range properties {
-		full, err := want.Given(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		from = append(from, [2]string{names[i+2], full})
-	}
-	if err := SameProgram(got, want, from); err != nil {
+	if _, _, err := FromSource(p, main, want, "init", "step", properties); err != nil {
 		t.Error(err)
-	}
-	slices.Sort(got.Vars)
-	slices.Sort(want.Vars)
-	if !slices.Equal(got.Vars, want.Vars) {
-		t.Errorf("got the variables %q, want %q", got.Vars, want.Vars)
 	}
 }
 

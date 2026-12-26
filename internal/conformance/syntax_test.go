@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,14 +75,31 @@ func TestSyntax(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reserved := 0
 	for _, text := range texts {
 		want, ok := suite.Refused[text]
 		if !ok {
 			t.Errorf("not recorded: %s", text)
 		}
-		if _, err := syntax.Parse("text", text); (err != nil) != want {
-			t.Errorf("%s\nQuint refuses it: %v. goint: %v", text, want, err)
+		_, err := syntax.Parse("text", text)
+		if (err != nil) != (len(want) > 0) {
+			t.Errorf("%s\nQuint's codes: %v. goint: %v", text, want, err)
+			continue
 		}
+		// Quint goes on after a mistake in the grammar, and may find more. goint stops there.
+		var es syntax.Errors
+		if !errors.As(err, &es) || slices.Contains(want, es[0].Code) {
+			continue
+		}
+		if es[0].Code == "QNT000" && slices.Equal(want, []string{"QNT008"}) {
+			// Both texts have an operator such as and in place of a name. Quint gets over it.
+			reserved++
+			continue
+		}
+		t.Errorf("%s\nQuint's codes: %v. goint: %v", text, want, err)
+	}
+	if reserved != 2 {
+		t.Errorf("%d texts have another code than in Quint, there were 2", reserved)
 	}
 }
 

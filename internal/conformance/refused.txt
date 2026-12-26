@@ -80,3 +80,9 @@ module m { val a = Set(c, } Foo) }
 module m { val a = b _u }
 module m { val a = M::n / from >= ()[_u[()]] < - x => b + a }
 module m { val a = action a = a iff x_1; * ()[-b % b] }
+module m { type a::b = int }
+module m { type A::b = int }
+module m { type A::b }
+module m { type A::B::c = int }
+module m { type A::B = int }
+module m { type a::B = int }
