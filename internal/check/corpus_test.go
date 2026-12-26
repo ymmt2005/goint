@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"testing"
 
+	"github.com/ymmt2005/goint/internal/conformance"
 	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/resolve"
 )
 
 // TestCorpus checks the specs in the directory GOINT_CORPUS, and compares the results
@@ -75,9 +78,11 @@ func TestCorpusSameResult(t *testing.T) {
 
 type corpusCheck struct {
 	Suite, Name, IR string
-	Inv, Obs        []string
-	Want            struct{ Kind, Inv string }
-	States          int
+	// Source is the file that IR comes from, and Main its module. They can be empty.
+	Source, Main, Init, Step string
+	Inv, Obs                 []string
+	Want                     struct{ Kind, Inv string }
+	States                   int
 }
 
 func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options)) {
@@ -97,16 +102,56 @@ func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spe
 	}
 	for _, c := range checks {
 		t.Run(c.Suite+"/"+c.Name, func(t *testing.T) {
+			o := Options{Init: "q::init", Step: "q::step"}
 			spec, err := ir.ReadFile(filepath.Join(dir, c.IR))
 			if err != nil {
 				t.Fatal(err)
 			}
-			// quint compile got both, so that it keeps them.
-			c.Inv, c.Obs = given(t, spec, c.Inv), given(t, spec, c.Obs)
-			if c.Want.Inv != "" {
-				c.Want.Inv = c.Inv[0]
+			if c.Source == "" {
+				// quint compile got both, so that it keeps them.
+				o.Invariants, o.Observations = given(t, spec, c.Inv), given(t, spec, c.Obs)
+			} else {
+				spec, o = fromSource(t, filepath.Join(dir, c.Source), c, spec)
 			}
-			test(t, c, spec, Options{Init: "q::init", Step: "q::step", Invariants: c.Inv, Observations: c.Obs})
+			c.Inv, c.Obs = o.Invariants, o.Observations
+			if c.Want.Inv != "" {
+				c.Want.Inv = o.Invariants[0]
+			}
+			test(t, c, spec, o)
 		})
 	}
+}
+
+// fromSource reads the source of a check, and compares it with the output of quint compile.
+func fromSource(t *testing.T, path string, c corpusCheck, compiled *ir.Spec) (*ir.Spec, Options) {
+	t.Helper()
+	p, err := resolve.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, err := p.Main(c.Main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, names, err := p.Flatten(main, slices.Concat([]string{c.Init, c.Step}, c.Inv, c.Obs)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := [][2]string{{names[0], c.Init}, {names[1], c.Step}}
+	for i, full := range given(t, compiled, slices.Concat(c.Inv, c.Obs)) {
+		from = append(from, [2]string{names[i+2], full})
+	}
+	for _, d := range compiled.Defs {
+		if d.Name == "q::init" {
+			from[0][1] = d.Expr.Name
+		}
+		if d.Name == "q::step" {
+			from[1][1] = d.Expr.Name
+		}
+	}
+	if err := conformance.SameProgram(spec, compiled, from); err != nil {
+		t.Error(err)
+	}
+	n := len(c.Inv)
+	return spec, Options{Init: names[0], Step: names[1], Invariants: names[2 : 2+n], Observations: names[2+n:]}
 }

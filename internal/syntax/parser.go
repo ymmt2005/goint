@@ -23,6 +23,37 @@ func ParseFile(path string) (*File, error) {
 // Parse reads source text. The path is only for positions. It returns Errors if the text has
 // mistakes, with only the first one that is against the grammar.
 func Parse(path, src string) (f *File, err error) {
+	err = parse(path, src, func(p *parser) {
+		for {
+			docs := p.docs()
+			if p.peek().kind == eof && len(p.file.Modules) > 0 && docs == "" {
+				f = p.file
+				return
+			}
+			p.file.Modules = append(p.file.Modules, p.module(docs))
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// ParseExpr reads a single expression.
+func ParseExpr(path, src string) (e *Expr, err error) {
+	err = parse(path, src, func(p *parser) {
+		e = p.expr()
+		if t := p.peek(); t.kind != eof {
+			p.unexpected("the end")
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+func parse(path, src string, read func(p *parser)) (err error) {
 	p := &parser{file: &File{Path: path}, skip: map[int]bool{}}
 	defer func() {
 		if r := recover(); r != nil {
@@ -33,7 +64,7 @@ func Parse(path, src string) (f *File, err error) {
 			p.errors = append(p.errors, e)
 		}
 		if len(p.errors) > 0 {
-			f, err = nil, p.errors
+			err = p.errors
 		}
 	}()
 	tokens, e := scan(p.file, src)
@@ -41,13 +72,8 @@ func Parse(path, src string) (f *File, err error) {
 		panic(e)
 	}
 	p.tokens = tokens
-	for {
-		docs := p.docs()
-		if p.peek().kind == eof && len(p.file.Modules) > 0 && docs == "" {
-			return p.file, nil
-		}
-		p.file.Modules = append(p.file.Modules, p.module(docs))
-	}
+	read(p)
+	return nil
 }
 
 type parser struct {

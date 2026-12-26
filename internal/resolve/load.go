@@ -1,0 +1,218 @@
+// Package resolve finds the files and modules of a spec, and what each name in them stands
+// for.
+//
+// A module that is imported as it is exists once, however many modules import it, and so do
+// its variables. An instance, as in import M(N = 3) as m, is a copy of the module, and of
+// the modules that this one imports. A name therefore stands for a definition together with
+// the instances that lead to it. Flatten makes a program for package eval of that, with a
+// name of its own for each copy of a definition.
+package resolve
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/ymmt2005/goint/internal/syntax"
+)
+
+// Program has all modules of a spec.
+type Program struct {
+	// Modules has each module after those that it imports.
+	Modules []*Module
+	// Refs says what the names in expressions stand for, those of operators included. It has
+	// no entry for a built-in name.
+	Refs map[*syntax.Expr]*Ref
+	// Types says it for the names of types.
+	Types map[*syntax.Type]*Ref
+
+	// path is the main file.
+	path   string
+	byName map[string]*Module
+	// uses has what each definition of a module refers to outside itself.
+	uses map[*syntax.Decl][]*Ref
+	// stateful remembers the answers of dependsOnCopy.
+	stateful map[*syntax.Decl]bool
+	// constants has what an instance sets.
+	constants map[*syntax.Decl][]*Ref
+}
+
+// Module is a module with the names that it can use.
+type Module struct {
+	*syntax.Module
+	names map[string]entries
+}
+
+// Load reads a file and all files that it imports. If the error is of the type syntax.Errors,
+// the spec has mistakes.
+func Load(path string) (*Program, error) {
+	path = filepath.Clean(path)
+	files, errs, err := loadFiles(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	p := &Program{
+		path:      path,
+		Refs:      map[*syntax.Expr]*Ref{},
+		Types:     map[*syntax.Type]*Ref{},
+		byName:    map[string]*Module{},
+		uses:      map[*syntax.Decl][]*Ref{},
+		stateful:  map[*syntax.Decl]bool{},
+		constants: map[*syntax.Decl][]*Ref{},
+	}
+	var modules []*Module
+	for _, f := range files {
+		for _, sm := range f.Modules {
+			m := &Module{Module: sm, names: map[string]entries{}}
+			if p.byName[m.Name] != nil {
+				errs = append(errs, mistake(m.Span, "QNT101", "Multiple modules conflict on the same name: %s", m.Name))
+				continue
+			}
+			p.byName[m.Name] = m
+			modules = append(modules, m)
+		}
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	if errs := p.sort(modules); len(errs) > 0 {
+		return nil, errs
+	}
+	for _, m := range p.Modules {
+		r := &resolver{p: p, m: m}
+		r.module()
+		errs = append(errs, r.errs...)
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return p, nil
+}
+
+// Main returns the module to check. Without a name, it is the only one in the main file, or
+// the one with the name of that file.
+func (p *Program) Main(name string) (*Module, error) {
+	if name == "" {
+		name = strings.TrimSuffix(filepath.Base(p.path), ".qnt")
+		var own []*Module
+		for _, m := range p.Modules {
+			if m.Pos.File.Path == p.path {
+				own = append(own, m)
+			}
+		}
+		if len(own) == 1 {
+			return own[0], nil
+		}
+	}
+	if m := p.byName[name]; m != nil {
+		return m, nil
+	}
+	return nil, fmt.Errorf("%s has no module %s", p.path, name)
+}
+
+func mistake(at syntax.Span, code, format string, args ...any) *syntax.Error {
+	return &syntax.Error{Span: at, Code: code, Msg: fmt.Sprintf(format, args...)}
+}
+
+// loadFiles returns the main file and those that it leads to.
+func loadFiles(path string) ([]*syntax.File, syntax.Errors, error) {
+	main, err := syntax.ParseFile(path)
+	if errs, ok := err.(syntax.Errors); ok {
+		return nil, errs, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	files := []*syntax.File{main}
+	var errs syntax.Errors
+	// Some file systems do not tell names with other cases apart. There, one file could be
+	// loaded twice.
+	seen := map[string]string{strings.ToLower(path): path}
+	for i := 0; i < len(files); i++ {
+		for _, m := range files[i].Modules {
+			for _, d := range m.Decls {
+				if d.From == "" {
+					continue
+				}
+				from := filepath.Join(filepath.Dir(files[i].Path), d.From+".qnt")
+				if old := seen[strings.ToLower(from)]; old == from {
+					continue
+				} else if old != "" {
+					errs = append(errs, mistake(d.Span, "QNT408", "Importing two files that only differ in case: %s vs. %s. Choose one way.", old, from))
+					continue
+				}
+				seen[strings.ToLower(from)] = from
+				f, err := syntax.ParseFile(from)
+				if es, ok := err.(syntax.Errors); ok {
+					errs = append(errs, es...)
+					continue
+				}
+				if err != nil {
+					if pe := (*os.PathError)(nil); errors.As(err, &pe) {
+						err = pe.Err
+					}
+					errs = append(errs, mistake(d.Span, "QNT013", "import ... from '%s': could not load %s: %v", d.From, from, err))
+					continue
+				}
+				files = append(files, f)
+			}
+		}
+	}
+	return files, errs, nil
+}
+
+// sort puts each module after those that it imports.
+func (p *Program) sort(modules []*Module) syntax.Errors {
+	var errs syntax.Errors
+	const (
+		active = 1
+		done   = 2
+	)
+	state := map[*Module]int{}
+	var trail []*Module
+	var visit func(m *Module)
+	visit = func(m *Module) {
+		state[m] = active
+		trail = append(trail, m)
+		for _, d := range m.Decls {
+			if d.Kind != syntax.Import && d.Kind != syntax.Instance && d.Kind != syntax.Export {
+				continue
+			}
+			to := p.byName[d.Module]
+			switch {
+			case d.Kind == syntax.Export && (to == nil || slices.ContainsFunc(m.Decls, func(i *syntax.Decl) bool {
+				return i.Kind != syntax.Export && (i.As == d.Module || i.Module == d.Module)
+			})):
+				// It is the prefix or the module of an import, which counts already.
+			case to == nil:
+				errs = append(errs, mistake(d.Span, "QNT405", "Module '%s' not found", d.Module))
+			case to == m:
+				verb := map[syntax.DeclKind]string{syntax.Import: "import", syntax.Instance: "instantiate", syntax.Export: "export"}[d.Kind]
+				errs = append(errs, mistake(d.Span, "QNT407", "Cannot %s '%s' inside '%s'", verb, m.Name, m.Name))
+			case state[to] == active:
+				var names []string
+				for _, c := range trail[slices.Index(trail, to):] {
+					names = append(names, c.Name)
+				}
+				errs = append(errs, mistake(d.Span, "QNT098", "Cyclic imports among: %s", strings.Join(names, ", ")))
+			case state[to] == 0:
+				visit(to)
+			}
+		}
+		trail = trail[:len(trail)-1]
+		state[m] = done
+		p.Modules = append(p.Modules, m)
+	}
+	for _, m := range modules {
+		if state[m] == 0 {
+			visit(m)
+		}
+	}
+	return errs
+}

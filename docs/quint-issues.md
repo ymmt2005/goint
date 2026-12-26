@@ -129,6 +129,127 @@ val tag: Tagged[str] = 1    // too many arguments supplied: Tagged only accepts 
 
 Cause: `exitTypeSumDef` in `ToIrListener.ts` makes the alias for `type T = A` without `params`. goint keeps the parameters.
 
+### 8. `quint run` merges two instances of a module inside other instances
+
+0.35.1, both evaluators. `quint verify --backend=tlc` is right, so the two contradict each other.
+
+```quint
+module Inner {
+  const N: int
+  var x: int
+  action start = x' = N
+  action keep = x' = x
+}
+module Middle {
+  const K: int
+  import Inner(N = K) as i
+  action begin = i::start
+  action stay = i::keep
+  val value = i::x
+}
+module nested {
+  import Middle(K = 1) as a
+  import Middle(K = 2) as b
+  action init = all { a::begin, b::begin }
+  action step = all { a::stay, b::stay }
+  val differ = a::value != b::value
+}
+```
+
+There are two variables, 1 and 2. `quint run --main=nested --invariant=differ` has only one, `Middle::i::x: 1`, and reports a violation.
+`quint verify --backend=tlc` says `[ok]`. The evaluators name a variable after the instance `i` in `Middle`, without the instances
+around it, and also keep one value of `N` for both.
+
+### 9. `quint compile` confuses an imported variable with a private one of an instance
+
+0.35.1. `quint verify` uses the same program. `quint run` is right.
+
+```quint
+module Counter {
+  var x: int
+  action reset = x' = 0
+  action startAt(n) = x' = n
+  action keep = x' = x
+}
+module Proto {
+  const N: int
+  import Counter.*
+  action begin = startAt(N)
+  action stay = keep
+  val value = x
+}
+module leak {
+  import Counter.*
+  import Proto(N = 5).*
+  action init = all { reset, begin }
+  action step = all { keep, stay }
+  val apart = x == 0 and value == 5
+}
+```
+
+`Proto` does not export `x`, so `x` in `leak` is that of `Counter`. The compiled program has
+`apart = and(eq(leak::Proto::x, 0), eq(leak::Proto::value, 5))`, while `reset` sets `x`. So `quint verify --backend=tlc --invariant=apart`
+reports a violation, and `quint run` does not. With `import Proto(N = 5) as p` both are right.
+
+Cause: `flattenModules` resolves names again with modules that are flat already. There, what a module imports looks like its own
+definitions, so `copyNames` does not hide it.
+
+### 10. An exported instance loses its constants
+
+0.35.1, `quint compile` and both evaluators.
+
+```quint
+module M { const N: int
+  var x: int
+  action start = x' = N }
+module A { import M(N = 7) as m
+  export m }
+module main { import A.*
+  action init = m::start
+  action step = m::start }
+```
+
+`[QNT500]: Uninitialized const N`. It is the same with `import M(N = 7).*` and `export M.*`. `enterInstance` in `collector.ts` keeps the
+table of names under the prefix, but `enterExport` then marks the names as coming from the export, and not from an instance.
+
+### 11. Smaller problems with modules
+
+All in 0.35.1.
+
+- A module that is imported by two ways, once with a prefix, has its variables twice in `quint compile`: `t::x` and `x` for
+  `import P as t` beside `import B.*`, where `B` has `import P.*`. The checker for effects and `quint run` have one `x`.
+- Two modules `P1` and `P2` that each have a `var x`, imported only by other modules, are taken for one variable:
+  `[QNT202]: Multiple updates of variable x`.
+- `import M(N = 1).*` beside `import M(N = 2).*`: `quint run` silently takes the last one, and `quint compile` ends with an internal error,
+  `[QNT102] Module with name 'main::M' was already defined`.
+- A constant without a value that a definition uses: internal error of `quint compile`, `[QNT404] Name 'main::m::L' not found`.
+- `import M(N = 1) as a` and `import M(N = a::n) as b` is called a cycle (`QNT099`), although `a` does not need `b`. `graphAddImports` adds
+  all imports of `M`, and not only the one that the name comes from.
+
+### 12. `assume` is ignored in an instance
+
+0.35.1. The usual place of an `assume` is a module with constants, but `quint compile` drops it when another module makes an instance:
+
+```quint
+module Ring {
+  const N: int
+  const K: int
+  assume enough = N <= K
+  var x: int
+  action start = x' = N
+  action keep = x' = x
+}
+module main {
+  import Ring(N = 5, K = 2).*
+  action init = start
+  action step = keep
+  val inv = x == 5
+}
+```
+
+`quint verify --backend=tlc --main=main --invariant=inv` says `[ok]`. In the main module, a false `assume` is an error of TLC.
+`quint run` ignores every `assume`. goint checks those of all modules and instances that the program uses.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.

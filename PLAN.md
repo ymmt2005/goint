@@ -239,6 +239,12 @@ The JSON reader stays afterwards, as a test helper: it tells a bug in the front 
 - **Done when** goint reads the `.qnt` files of the corpus and gives the same results as from Quint's IR, the AST matches Quint's on the
   upstream examples, and the upstream fixtures with errors of syntax and names are refused, with the same codes where a code exists.
 
+Done: the parser, and names with imports and instances. Open: positions in the errors of a run, and the names of actions and picks.
+
+A module that is imported as it is exists once, and an instance is a copy of the module and of what it imports. Quint breaks this rule in
+some cases (`docs/quint-issues.md`, 8 to 12), and goint does not follow it there. If a name could come from two copies of a module, goint
+refuses it, while Quint takes the last import.
+
 goint is not released as a checker after this milestone. Without types, a mistake in a spec could make an invariant hold for no reason.
 
 ### 2. Types and effects
@@ -256,6 +262,9 @@ goint is not released as a checker after this milestone. Without types, a mistak
   - It uses public models whose number of states is known, such as two-phase commit, and fails if the two sides find different numbers.
   - It also runs TLC with a small heap, since Java takes the memory that it may, and Quint allows it 8 GB.
   - It says that this is about Quint with TLC. Apalache's own symbolic checking does something else, which goint does not replace.
+- What the README says about correctness must be something a reader can check: goint gives the same results as Quint and TLC on the whole
+  conformance suite, and where it differs on purpose, the difference is listed with a spec that reproduces it. It does not say that goint is
+  more correct than Quint.
 - **Done when** it replaces `quint verify --backend=tlc` in a real CI job, after running beside it for a while with equal results.
 
 ### 4. Simulation and `run` tests

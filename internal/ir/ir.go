@@ -3,7 +3,6 @@ package ir
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +14,15 @@ import (
 type Spec struct {
 	Vars []string
 	Defs []*Def
+	// Assumptions must be true, or the results say nothing.
+	Assumptions []Assumption
+}
+
+// Assumption is what a module assumes of its constants. Its value is that of a definition.
+type Assumption struct {
+	Def string
+	// What says which one it is.
+	What string
 }
 
 // Def is the definition of an operator or a value.
@@ -109,7 +117,16 @@ func Read(r io.Reader) (*Spec, error) {
 			return nil, fmt.Errorf("the constant %s has no value. Check a module that imports this one with values", d.Name)
 		case "typedef":
 		case "assume":
-			return nil, errors.New("assume is not supported yet")
+			var a struct{ Assumption *Expr }
+			if err := json.Unmarshal(raw, &a); err != nil {
+				return nil, err
+			}
+			if a.Assumption == nil {
+				return nil, fmt.Errorf("the assumption %s has no body", d.Name)
+			}
+			name := fmt.Sprintf("%s#%d", d.Name, len(spec.Defs))
+			spec.Defs = append(spec.Defs, &Def{Name: name, Qualifier: "val", Expr: a.Assumption})
+			spec.Assumptions = append(spec.Assumptions, Assumption{Def: name, What: d.Name})
 		default:
 			return nil, fmt.Errorf("unknown declaration %s", d.Kind)
 		}

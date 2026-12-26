@@ -25,7 +25,7 @@ func TestReadRefuses(t *testing.T) {
 		{`{"errors":[],"modules":[]}`, "one flat module"},
 		{`{"errors":[],"modules":[{"name":"a"},{"name":"b"}]}`, "one flat module"},
 		{file(`{"kind":"const","name":"N"}`), "constant N"},
-		{file(`{"kind":"assume","name":"a"}`), "assume"},
+		{file(`{"kind":"assume","name":"a"}`), "assumption a has no body"},
 		{file(`{"kind":"import"}`), "unknown declaration import"},
 		{file(`{"kind":"def","name":"x","qualifier":"val"}`), "x has no body"},
 	} {

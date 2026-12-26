@@ -108,7 +108,8 @@ type worker struct {
 // errFull says that the search found more than MaxStates.
 var errFull = errors.New("too many states")
 
-// Run searches all states of a spec.
+// Run searches all states of a spec. If the spec assumes something that is false, it returns
+// an error.
 func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 	s := &search{o: o}
 	var names []string
@@ -117,6 +118,9 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 			return nil, err
 		}
 		names = append(names, name)
+	}
+	for _, a := range spec.Assumptions {
+		names = append(names, a.Def)
 	}
 	var err error
 	if s.model, err = eval.Compile(spec, names...); err != nil {
@@ -133,6 +137,19 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 		})
 	}
 	defer context.AfterFunc(ctx, func() { s.stop.Store(true) })()
+	for _, a := range spec.Assumptions {
+		// There is no state yet, so an assumption cannot read a variable.
+		holds, err := s.workers[0].Holds(a.Def, nil)
+		if err := s.stopped(ctx); err != nil {
+			return nil, err
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the assumption %s: %w", a.What, err)
+		}
+		if !holds {
+			return nil, fmt.Errorf("the assumption %s is false", a.What)
+		}
+	}
 	return s.run(ctx)
 }
 
