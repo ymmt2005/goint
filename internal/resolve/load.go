@@ -9,6 +9,7 @@
 package resolve
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -134,6 +135,24 @@ func (p *Program) Constant(instance *syntax.Decl, override int) *syntax.Decl {
 		return ref.Decl
 	}
 	return nil
+}
+
+// SortErrors puts mistakes in the order of the source, with those in conditions at the end. It drops equal ones, since a
+// mistake can show up wherever a definition is used.
+func (p *Program) SortErrors(errs syntax.Errors) syntax.Errors {
+	order := map[*syntax.File]int{}
+	for i, m := range p.Modules {
+		if _, ok := order[m.Pos.File]; !ok {
+			order[m.Pos.File] = i
+		}
+	}
+	for i, c := range p.Conditions {
+		order[c.Expr.Pos.File] = len(p.Modules) + i
+	}
+	slices.SortStableFunc(errs, func(a, b *syntax.Error) int {
+		return cmp.Or(cmp.Compare(order[a.Pos.File], order[b.Pos.File]), cmp.Compare(a.Pos.Offset, b.Pos.Offset))
+	})
+	return slices.CompactFunc(errs, func(a, b *syntax.Error) bool { return *a == *b })
 }
 
 func mistake(at syntax.Span, code, format string, args ...any) *syntax.Error {

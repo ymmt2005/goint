@@ -156,11 +156,17 @@ type quintTypes struct {
 	Types   map[string]struct{ Type *jsonNode }
 	Errors  []struct {
 		Explanation string
-		Locs        []struct {
-			Source     string
-			Start, End struct{ Index int }
-		}
+		Locs        []location
 	}
+}
+
+type location struct {
+	Source     string
+	Start, End struct{ Index int }
+}
+
+func (l location) mistake() Mistake {
+	return Mistake{l.Source[strings.LastIndexAny(l.Source, `/\`)+1:], l.Start.Index, l.End.Index + 1}
 }
 
 func (q *quintTypes) row(w *typeWriter, n *jsonNode) (fields []*jsonNode, rest string) {
@@ -237,8 +243,7 @@ func TypesOfQuint(output []byte) (Typed, error) {
 			continue
 		}
 		for _, l := range e.Locs {
-			m := Mistake{l.Source[strings.LastIndexAny(l.Source, `/\`)+1:], l.Start.Index, l.End.Index + 1}
-			if !slices.Contains(out.Mistakes, m) {
+			if m := l.mistake(); !slices.Contains(out.Mistakes, m) {
 				out.Mistakes = append(out.Mistakes, m)
 			}
 		}
@@ -303,7 +308,7 @@ func TypesOfQuint(output []byte) (Typed, error) {
 	return out, nil
 }
 
-// Spec is a case of types.txt.
+// Spec is a case of types.txt or effects.txt.
 type Spec struct{ Name, Text string }
 
 // Specs reads a file with several specs. A line with --- starts one, and a line with # before it is a

@@ -98,12 +98,32 @@ func (t *Type) Value() *Type {
 		for rest.bound != nil {
 			rest = rest.bound
 		}
-		t.Rest = rest
 		if rest.Kind == syntax.TypeVar {
+			if t.Rest != rest {
+				t.Rest = rest
+			}
 			break
 		}
 		t.Fields = merge(t.Fields, rest.Fields)
 		t.Rest = rest.Rest
+	}
+	return t
+}
+
+// finish returns the value of a type whose parts have no variables with values.
+func (t *Type) finish(seen map[*Type]bool) *Type {
+	t = t.Value()
+	if t.ground || seen[t] {
+		return t
+	}
+	seen[t] = true
+	for _, ts := range [][]*Type{t.Args, t.aliasArgs} {
+		for i, a := range ts {
+			ts[i] = a.finish(seen)
+		}
+	}
+	for i, f := range t.Fields {
+		t.Fields[i].Type = f.Type.finish(seen)
 	}
 	return t
 }

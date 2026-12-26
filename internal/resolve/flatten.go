@@ -27,22 +27,25 @@ func (p *Program) With(main *Module, actions, properties []string) (*Program, er
 		c := Condition{e, i < len(actions)}
 		// A value such as 1 > 2 allows no step, and then every invariant holds. Like Quint, goint only refuses the
 		// name of one, and no longer expression.
-		if ref := own.Refs[e]; c.Action && e.Kind == syntax.Name && ref != nil && kind(ref.Decl) != "action" {
+		if ref := own.Refs[e]; c.Action && e.Kind == syntax.Name && ref != nil && Kind(ref.Decl) != "action" {
 			return nil, syntax.Errors{{Span: e.Span, Code: "QNT501",
-				Msg: fmt.Sprintf("%s %s is no action, so it cannot be the initial action or the step", kind(ref.Decl), e.Name)}}
+				Msg: fmt.Sprintf("%s %s is no action, so it cannot be the initial action or the step", Kind(ref.Decl), e.Name)}}
 		}
 		own.Conditions = append(own.Conditions, c)
 	}
 	return &own, nil
 }
 
-// kind says what a declaration defines, in the words of the source.
-func kind(d *syntax.Decl) string {
+// Kind says what a declaration defines, in the words of the source.
+func Kind(d *syntax.Decl) string {
 	if d.Kind == syntax.OpDef {
-		return strings.Replace(d.Qualifier, "pure", "pure ", 1)
+		return Qualifier(d.Qualifier)
 	}
 	return string(d.Kind)
 }
+
+// Qualifier writes a qualifier as in the source.
+func Qualifier(q string) string { return strings.Replace(q, "pure", "pure ", 1) }
 
 // Flatten makes one program of the module that With got and all that it needs. For each condition, it
 // returns the name of a definition in the program.

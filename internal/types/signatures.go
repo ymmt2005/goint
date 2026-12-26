@@ -143,17 +143,3 @@ func (c *checker) signature(name string, n int) *Type {
 	}
 	return nil
 }
-
-// symbols are how the source writes some operators.
-var symbols = map[string]string{
-	"iadd": "+", "isub": "-", "imul": "*", "idiv": "/", "imod": "%", "ipow": "^", "iuminus": "-",
-	"ilt": "<", "igt": ">", "ilte": "<=", "igte": ">=", "eq": "==", "neq": "!=", "ite": "if",
-	"actionAll": "all", "actionAny": "any",
-}
-
-func symbol(op string) string {
-	if s := symbols[op]; s != "" {
-		return s
-	}
-	return op
-}

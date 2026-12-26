@@ -8,7 +8,6 @@
 package types
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 
@@ -49,24 +48,24 @@ func Check(p *resolve.Program) (*Info, error) {
 		c.condition(e.Expr)
 	}
 	if len(c.errs) > 0 {
-		// A definition is checked when another one needs it.
-		order := map[*syntax.File]int{}
-		for i, m := range p.Modules {
-			if _, ok := order[m.Pos.File]; !ok {
-				order[m.Pos.File] = i
-			}
-		}
-		for i, e := range p.Conditions {
-			order[e.Expr.Pos.File] = len(p.Modules) + i
-		}
-		slices.SortStableFunc(c.errs, func(a, b *syntax.Error) int {
-			return cmp.Or(cmp.Compare(order[a.Pos.File], order[b.Pos.File]), cmp.Compare(a.Pos.Offset, b.Pos.Offset))
-		})
-		// A mistake in a type with parameters shows up wherever that type is used.
-		c.errs = slices.CompactFunc(c.errs, func(a, b *syntax.Error) bool { return *a == *b })
-		return nil, c.errs
+		return nil, p.SortErrors(c.errs)
 	}
+	c.info.finish()
 	return c.info, nil
+}
+
+// finish replaces the variables by their values, so that reading the types changes nothing.
+func (info *Info) finish() {
+	seen := map[*Type]bool{}
+	for d, t := range info.Decls {
+		info.Decls[d] = t.finish(seen)
+	}
+	for p, t := range info.Params {
+		info.Params[p] = t.finish(seen)
+	}
+	for e, t := range info.Exprs {
+		info.Exprs[e] = t.finish(seen)
+	}
 }
 
 type checker struct {
@@ -252,7 +251,7 @@ func (c *checker) name(e *syntax.Expr, n int) *Type {
 	case ref == nil:
 		t := c.signature(e.Name, n)
 		if t == nil {
-			c.fail(e.Span, "the operator %s cannot stand here", symbol(e.Name))
+			c.fail(e.Span, "the operator %s cannot stand here", syntax.Symbol(e.Name))
 		}
 		return t
 	case ref.Param != nil:
@@ -325,7 +324,7 @@ func (c *checker) app(e *syntax.Expr, want *Type) *Type {
 			return c.match(e)
 		}
 	}
-	name := symbol(e.Name)
+	name := syntax.Symbol(e.Name)
 	t := c.name(e, len(e.Args)).Value()
 	switch t.Kind {
 	case syntax.TypeVar:
@@ -362,7 +361,7 @@ func argument(e *syntax.Expr, i int) string {
 	case e.Name == "assign" && e.Args[0].Kind == syntax.Name:
 		return "the next value of " + e.Args[0].Name
 	}
-	return "argument " + strconv.Itoa(i+1) + " of " + symbol(e.Name)
+	return "argument " + strconv.Itoa(i+1) + " of " + syntax.Symbol(e.Name)
 }
 
 func (c *checker) arity(e *syntax.Expr, n int) {

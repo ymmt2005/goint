@@ -382,6 +382,74 @@ module m {
 It is the same with `--invariant="n' = 5"`, which is easy to write in place of `n == 5`. An assignment is always true. For `--init` and `--step`, `toExpr` in
 `cliHelpers.ts` looks at what a name stands for, but not for an invariant.
 
+### 20. An action that does not set a variable is accepted
+
+0.35.1. The most serious one of the effect checker, since it lets a wrong spec pass:
+
+```quint
+module m {
+  var x: int
+  var y: int
+  action f(a) = any { a, all { a, y' = 1 } }
+  action init = all { x' = 0, y' = 0 }
+  action step = f(x' = 1)
+  val small = x < 5
+}
+```
+
+One branch does not set `y`. `quint typecheck` finds nothing. With an invariant that reads `y`, `quint run` ends with `[QNT502]: Variable y not
+set`. With `small`, nothing tells. Written without `f`, as `any { x' = 1, all { x' = 1, y' = 1 } }`, it is refused: `Expected [x] and [x,y] to be the same`.
+
+Cause: `unifyEntities` in `effects/base.ts` binds a variable to whatever is on the other side. Here this is the union of `a` and `y`, which contains
+the variable itself. `bindEntity` makes two bindings of it, `a := a` and `a := y`, and the first one hides the second. With two variables on each side, it
+is an error as it should be. Possible fix: if the variable is in the union, the rest of the union has to be empty.
+
+### 21. Correct actions are refused
+
+0.35.1. All of these are accepted if one writes the calls out.
+
+```quint
+action pick(a, b, c, d) = any { all { a, b }, all { c, d } }
+```
+
+`Unification for unions of entities is not implemented`, already at the definition. Other cases of the same kind:
+
+- `action g(c, a, b) = if (c) all { a, b } else all { x' = x, y' = y }` with the call `g(x > 0, x' = 1, y' = 1)`: `Expected [x,y] and [x] to be
+  the same`, and also `Multiple updates of variable x`, which there are not.
+- An operator that is a parameter has one effect for all its calls in the definition: `action f(g, a, b) = any { all { g(a), b }, all { g(b), a } }`
+  with the call `f(p => p, x' = 1, y' = 1)`.
+- `def f(a) = { action k = any { x' = 2, a } a }` says that `f` updates `x`, because of `k`, which nothing uses.
+- With `pure def ini(q: int, f: Option[(int) => Set[int]]): Set[int] = match f { | Some(g) => g(q) | None => Set() }`, the call `ini(1, None)` gives
+  `Can't unify different types of effects`.
+
+A comment in `unifyEntities` says that this should never be needed. Possible fix: keep equations between unions with variables as a part of the effect of the definition, and
+check them at each call, where the variables are known. goint does this.
+
+### 22. `oneOf` without a `nondet` is accepted after another `nondet`
+
+0.35.1. `[QNT203]` is there to refuse this, but it does not:
+
+```quint
+action step = { nondet i = Set(1).oneOf()
+  x' = Set(2, 3).oneOf() }
+```
+
+The Rust evaluator picks a value. The TypeScript one ends with `[QNT000]: Unknown stateful op`. Without the line with `nondet`, both refuse it.
+
+Cause: `NondetChecker` keeps the qualifier of the last definition that it entered, and does not go back at its end. Possible fix: restore it in `exitOpDef`.
+
+### 23. Smaller problems of the effect checker
+
+All in 0.35.1.
+
+- After the first error in an effect, no later definition is checked, not even those of other modules. So one has to fix the errors one by one.
+- `Multiple updates of variable x` is at the declaration of `x`, and not at the action.
+- It finds two updates only if they are in the result of a call. With `action f(a) = one(all { a, x' = 1 })`, where `one` ignores its argument,
+  `f(x' = 1)` is accepted. Also for `enabled(all { a, x' = 1 })`.
+- Each `then` and `reps` counts as reading the state, so `pure def f(q) = true.then(true)` is an error. `expect` forgets what its second argument
+  reads. Their signatures in `builtinSignatures.ts` have the variable `r` for this in the result only, or not at all.
+- With deep nesting, it ends with `Maximum call stack size exceeded`.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.

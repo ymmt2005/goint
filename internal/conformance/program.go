@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/ymmt2005/goint/internal/effects"
 	"github.com/ymmt2005/goint/internal/ir"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/types"
@@ -141,7 +142,7 @@ func (c *comparison) expr(a, b *ir.Expr) error {
 
 func show(e *ir.Expr) string { return e.Kind + " " + e.Name + e.Opcode }
 
-// FromSource checks the types of a module, makes a program of it, as quint compile does, and compares the two. It returns the
+// FromSource checks the types and effects of a module, makes a program of it, as quint compile does, and compares the two. It returns the
 // program and the names of init, step and the properties in it.
 func FromSource(p *resolve.Program, main string, compiled *ir.Spec, init, step string, properties []string) (*ir.Spec, []string, error) {
 	m, err := p.Main(main)
@@ -151,7 +152,11 @@ func FromSource(p *resolve.Program, main string, compiled *ir.Spec, init, step s
 	if p, err = p.With(m, []string{init, step}, properties); err != nil {
 		return nil, nil, err
 	}
-	if _, err := types.Check(p); err != nil {
+	info, err := types.Check(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := effects.Check(p, info); err != nil {
 		return nil, nil, err
 	}
 	got, names, err := p.Flatten()

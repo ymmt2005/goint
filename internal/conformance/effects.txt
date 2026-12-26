@@ -1,0 +1,1335 @@
+Specs for the checker of effects. Each starts with its name. testdata/effects.want.json has what Quint says about them.
+
+--- pick
+module main {
+  var x: int
+  var y: int
+  action pick(a, b, c, d) = any { all { a, b }, all { c, d } }
+  action s = pick(x' = 1, y' = 1, x' = 2, y' = 2)
+}
+
+--- pick_wrong
+module main {
+  var x: int
+  var y: int
+  action pick(a, b, c, d) = any { all { a, b }, all { c, d } }
+  action s = pick(x' = 1, y' = 1, x' = 2, x > 1)
+}
+
+--- guarded
+module main {
+  var x: int
+  var y: int
+  action g(c, a, b) = if (c) all { a, b } else all { x' = x, y' = y }
+  action s = g(x > 0, x' = 1, y' = 1)
+}
+
+--- guarded_swapped
+module main {
+  var x: int
+  var y: int
+  action g(c, a, b) = if (c) all { a, b } else all { x' = x, y' = y }
+  action s = g(x > 0, y' = 1, x' = 1)
+}
+
+--- any_differs
+module main {
+  var x: int
+  var y: int
+  action s = any { x' = 1, y' = 1 }
+}
+
+--- any_misses
+module main {
+  var x: int
+  action s = any { x' = 1, x > 0 }
+}
+
+--- all_twice
+module main {
+  var x: int
+  action s = all { x' = 1, x' = 2 }
+}
+
+--- twice_in_call
+module main {
+  var x: int
+  action both(a, b) = all { a, b }
+  action s = both(x' = 1, x' = 2)
+}
+
+--- twice_unused_parameter
+module main {
+  var x: int
+  var y: int
+  action first(a, b) = a
+  action s = all { first(x' = 1, y' = 1), y' = 2 }
+}
+
+--- order_of_sets
+module main {
+  var x: int
+  var y: int
+  action s = any { all { x' = 1, y' = 1 }, all { y' = 2, x' = 2 } }
+}
+
+--- ite_misses
+module main {
+  var x: int
+  action s = if (x > 0) x' = 1 else true
+}
+
+--- val_of_operator
+module main {
+  var x: int
+  pure def g(f) = f(x)
+}
+
+--- lambda_ignores
+module main {
+  var x: int
+  pure def g(f) = f(1)
+  val v = g(i => x)
+}
+
+--- lambda_ignores_argument
+module main {
+  var x: int
+  pure def g(f, a) = f(a)
+  pure def h = g(i => 1, x)
+}
+
+--- pure_reads
+module main {
+  var x: int
+  pure def f(a) = a + x
+}
+
+--- pure_calls_with_state
+module main {
+  var x: int
+  pure def f(a) = a
+  pure val v = f(x)
+}
+
+--- val_with_parameter
+module main {
+  val f(a) = a
+}
+
+--- def_updates
+module main {
+  var x: int
+  def f(a) = x' = a
+}
+
+--- parameter_is_action
+module main {
+  def f(a) = all { a, true }
+}
+
+--- pure_parameter_is_action
+module main {
+  var x: int
+  pure def f(a) = all { a, true }
+  action s = f(x' = 1)
+}
+
+--- exists_action
+module main {
+  var x: int
+  action s = Set(1).exists(i => x' = i)
+}
+
+--- and_action
+module main {
+  var x: int
+  action s = x > 0 and x' = 1
+}
+
+--- temporal_action
+module main {
+  var x: int
+  temporal t = always(not(x' = 1))
+}
+
+--- assign_reads_action
+module main {
+  var x: int
+  var y: int
+  action s = x' = (if (y > 0) 1 else 2)
+}
+
+--- inner_definition
+module main {
+  var x: int
+  var y: int
+  action s = { val v = x
+    all { x' = v, y' = v } }
+}
+
+--- inner_pure_reads
+module main {
+  var x: int
+  action s = { pure val v = x
+    x' = v }
+}
+
+--- inner_action
+module main {
+  var x: int
+  action s = { action a = x' = 1
+    any { a, x' = 2 } }
+}
+
+--- inner_action_differs
+module main {
+  var x: int
+  var y: int
+  action s = { action a(b) = any { b, x' = 1 }
+    a(y' = 1) }
+}
+
+--- fold_action
+module main {
+  var x: int
+  action s = Set(1).fold(true, (a, i) => x' = i)
+}
+
+--- match_action
+module main {
+  var x: int
+  type T = A(int) | B
+  action s = match A(1) { | A(i) => x' = i | B => x' = 2 }
+}
+
+--- match_differs
+module main {
+  var x: int
+  var y: int
+  type T = A(int) | B
+  action s = match A(1) { | A(i) => x' = i | B => y' = 2 }
+}
+
+--- operator_for_actions
+module main {
+  var x: int
+  var y: int
+  action twice(f) = all { f(1), y' = 1 }
+  action s = twice(i => x' = i)
+}
+
+--- operator_for_actions_wrong
+module main {
+  var x: int
+  action twice(f) = all { f(1), f(2) }
+  action s = twice(i => x' = i)
+}
+
+--- operator_any
+module main {
+  var x: int
+  action either(f) = any { f(1), f(2) }
+  action s = either(i => x' = i)
+}
+
+--- then_run
+module main {
+  var x: int
+  run r = (x' = 1).then(x' = 2)
+}
+
+--- then_differs
+module main {
+  var x: int
+  var y: int
+  run r = (x' = 1).then(y' = 2)
+}
+
+--- nondet_int
+module main {
+  action s = { nondet i = Set(1).oneOf()
+    i }
+}
+
+--- two_instances
+module a { var x: int
+  action go = x' = 1 }
+module m { import a as p
+  import a as q
+  action s = all { p::go, q::go } }
+
+--- two_instances_constant
+module a { const N: int
+  var x: int
+  action go = x' = N }
+module m { import a(N = 1) as p
+  import a(N = 2) as q
+  action s = all { p::go, q::go } }
+
+--- one_instance_twice
+module a { const N: int
+  var x: int
+  action go = x' = N }
+module m { import a(N = 1) as p
+  action s = all { p::go, p::go } }
+
+--- override_reads
+module a { const N: int
+  val v = N }
+module m { var x: int
+  import a(N = x) as p }
+
+--- constant_operator_reads
+module a { const F: int => int
+  pure def v = F(1) }
+module m { var x: int
+  import a(F = i => x) as p }
+
+--- assign_to_parameter
+module main {
+  var x: int
+  action upd(v, a) = v' = a
+  action s = upd(x, 1)
+}
+
+--- assign_to_parameter_twice
+module main {
+  var x: int
+  action upd(v, a) = v' = a
+  action s = all { upd(x, 1), upd(x, 2) }
+}
+
+--- assign_to_parameter_def
+module main {
+  def upd(v, a) = v' = a
+}
+
+--- assign_next_to_value
+module main {
+  action s = assign(1, 1)
+}
+
+--- match_reads
+module main {
+  type T = A(int) | B
+  var t: T
+  pure val v = match t { | A(i) => 1 | B => 2 }
+}
+
+--- match_reads_used
+module main {
+  type T = A(int) | B
+  var t: T
+  pure val v = match t { | A(i) => i | B => 2 }
+}
+
+--- operator_applied_to_state
+module main {
+  var x: int
+  pure def g(f) = f(x) + x
+}
+
+--- operator_applied_to_state_only
+module main {
+  var x: int
+  pure def g(f) = f(x) + 1
+}
+
+--- result_operator
+module main {
+  def f(a) = { def g(b) = a + b
+    g }
+}
+
+--- operator_in_set
+module main {
+  val s = Set(i => i)
+}
+
+--- operator_in_if
+module main {
+  def h = if (true) (i => i + 1) else (i => i)
+}
+
+--- builtin_as_value
+module main {
+  val s = Set(1).fold(0, iadd)
+}
+
+--- alias_of_operator
+module main {
+  var x: int
+  def f(a) = a + x
+  pure def g = f
+}
+
+--- alias_val
+module main {
+  def f(a) = a + 1
+  val g = f
+}
+
+--- inner_uses_outer
+module main {
+  var x: int
+  pure def f(a) = { pure val b = a
+    b }
+  val v = f(x)
+}
+
+--- inner_in_exists
+module main {
+  var x: int
+  val v = Set(x).exists(i => { pure val j = i
+    j > 0 })
+}
+
+--- inner_pure_lambda_param_state
+module main {
+  var x: int
+  action s = { nondet i = Set(x).oneOf()
+    { pure val j = i
+      x' = j } }
+}
+
+--- oneof_after_nondet
+module main {
+  var x: int
+  action s = { nondet i = Set(1).oneOf()
+    x' = Set(2).oneOf() }
+}
+
+--- oneof_plain
+module main {
+  var x: int
+  action s = x' = Set(2).oneOf()
+}
+
+--- nondet_not_oneof
+module main {
+  var x: int
+  action s = { nondet i = 1
+    x' = i }
+}
+
+--- nondet_plus
+module main {
+  var x: int
+  action s = { nondet i = Set(1).oneOf() + 1
+    x' = i }
+}
+
+--- nondet_updates
+module main {
+  var x: int
+  action s = { nondet i = Set(x' = 1).oneOf()
+    i }
+}
+
+--- nondet_in_val
+module main {
+  val s = { nondet i = Set(1).oneOf()
+    i > 0 }
+}
+
+--- nondet_in_pure
+module main {
+  pure def s(q) = { nondet i = q.oneOf()
+    i > 0 }
+}
+
+--- temporal_in_action
+module main {
+  var x: int
+  action s = always(x > 0)
+}
+
+--- temporal_in_val
+module main {
+  var x: int
+  val s = eventually(x > 0)
+}
+
+--- next_in_def
+module main {
+  var x: int
+  def s = next(x) > x
+}
+
+--- temporal_updates
+module main {
+  var x: int
+  temporal s = x' = 1
+}
+
+--- temporal_any
+module main {
+  var x: int
+  var y: int
+  temporal s = any { x' = 1, y' = 1 }
+}
+
+--- val_expect
+module main {
+  var x: int
+  run s = (x' = 1).expect(x > 0)
+}
+
+--- run_in_action
+module main {
+  var x: int
+  run r = (x' = 1).then(x' = 2)
+  action s = r
+}
+
+--- action_then
+module main {
+  var x: int
+  action s = (x' = 1).then(x' = 2)
+}
+
+--- record_with_action
+module main {
+  var x: int
+  action s = { a: x' = 1 }.a
+}
+
+--- record_with_temporal
+module main {
+  var x: int
+  temporal s = { a: always(x > 0) }.a
+}
+
+--- field_param
+module main {
+  var x: int
+  def f(r) = r.a
+  temporal s = f({ a: always(x > 0) })
+}
+
+--- eq_action
+module main {
+  var x: int
+  action s = (x' = 1) == true
+}
+
+--- not_param
+module main {
+  action f(a) = not(a)
+}
+
+--- not_param_called
+module main {
+  var x: int
+  action f(a) = not(a)
+  action s = f(x' = 1)
+}
+
+--- not_param_called_temporal
+module main {
+  var x: int
+  temporal f(a) = not(a)
+  temporal s = f(x' = 1)
+}
+
+--- invariant_reads
+module main {
+  var x: int
+  invariant i = x > 0
+}
+
+--- invariant_updates
+module main {
+  var x: int
+  invariant i = x' = 1
+}
+
+--- observation_temporal
+module main {
+  var x: int
+  observation i = always(x > 0)
+}
+
+--- assume_reads
+module main {
+  var x: int
+  assume a = x > 0
+}
+
+--- assume_updates
+module main {
+  var x: int
+  assume a = x' = 1
+}
+
+--- assume_differs
+module main {
+  var x: int
+  var y: int
+  assume a = any { x' = 1, y' = 1 }
+}
+
+--- top_nondet
+module main {
+  nondet i = Set(1).oneOf()
+}
+
+--- any_param_known
+module main {
+  var x: int
+  var y: int
+  action f(a) = any { all { a, x' = 1 }, y' = 1 }
+}
+
+--- all_param_twice
+module main {
+  action f(a) = all { a, a }
+}
+
+--- all_param_twice_called
+module main {
+  var x: int
+  action f(a) = all { a, a }
+  action s = f(x' = 1)
+}
+
+--- all_param_twice_no_update
+module main {
+  var x: int
+  action f(a) = all { a, a }
+  action s = all { f(x > 1), x' = 1 }
+}
+
+--- ite_param
+module main {
+  var x: int
+  var y: int
+  action f(c, a) = if (c) a else x' = 1
+  action s = f(true, y' = 1)
+}
+
+--- ite_condition_action
+module main {
+  var x: int
+  action s = if (x' = 1) true else false
+}
+
+--- twice_with_any
+module main {
+  var x: int
+  action s = all { any { x' = 1, x' = 2 }, x' = 3 }
+}
+
+--- twice_not_called
+module main {
+  var x: int
+  action f(a) = all { x' = a, x' = 1 }
+}
+
+--- nested_operators
+module main {
+  var x: int
+  var y: int
+  action app(f, a) = f(a)
+  action s = app(b => all { b, y' = 1 }, x' = 1)
+}
+
+--- nested_operators_wrong
+module main {
+  var x: int
+  action app(f, a) = f(a)
+  action s = app(b => all { b, x' = 1 }, x' = 1)
+}
+
+--- const_operator_of_state
+module main {
+  var x: int
+  const F: int => int
+  pure def v = F(x)
+  val w = F(x)
+}
+
+--- const_operator_action
+module main {
+  var x: int
+  const F: bool => bool
+  action w = F(x' = 1)
+}
+
+--- const_action
+module main {
+  var x: int
+  const F: bool
+  action w = all { F, x' = 1 }
+}
+
+--- debug_action
+module main {
+  var x: int
+  action w = q::debug("a", x' = 1)
+}
+
+--- enabled
+module main {
+  var x: int
+  val w = enabled(x' = 1)
+}
+
+--- setby_temporal
+module main {
+  var x: int
+  temporal w = Map(1 -> 1).setBy(1, i => next(x)) == Map()
+}
+
+--- reps
+module main {
+  var x: int
+  run r = 3.reps(i => x' = i)
+}
+
+--- fail
+module main {
+  var x: int
+  run r = (x' = 1).fail()
+}
+
+--- unused_wrong_lambda
+module main {
+  var x: int
+  var y: int
+  pure def ign(f) = 1
+  val v = ign(i => any { x' = 1, y' = 1 })
+}
+
+--- variables_of_plain_import
+module b { var z: int
+  action go = z' = 1 }
+module a { import b.*
+  const N: int
+  action ago = go
+  export b.* }
+module m { import a(N = 1) as p
+  import a(N = 2) as q
+  import b as r
+  action s = all { p::ago, q::ago, r::go } }
+
+--- wrong_across_instance
+module a { const N: int
+  var x: int
+  action two(a) = all { x' = N, a } }
+module m { import a(N = 1) as p
+  import a(N = 2) as q
+  action s = p::two(q::two(true))
+  action t = p::two(q::two(p::x' = 1)) }
+
+--- option_unused
+module main {
+  type Opt[a] = Some(a) | None
+  pure def ini(q: a, f: Opt[(a) => Set[b]]): Set[b] = match f { | Some(fun) => fun(q) | None => Set() }
+}
+
+--- option_none
+module main {
+  type Opt[a] = Some(a) | None
+  pure def ini(q: a, f: Opt[(a) => Set[b]]): Set[b] = match f { | Some(fun) => fun(q) | None => Set() }
+  val v: Set[int] = ini(1, None)
+}
+
+--- option_some
+module main {
+  type Opt[a] = Some(a) | None
+  pure def ini(q: a, f: Opt[(a) => Set[b]]): Set[b] = match f { | Some(fun) => fun(q) | None => Set() }
+  val v: Set[int] = ini(1, Some(i => Set(i)))
+}
+
+--- option_some_reads
+module main {
+  var x: int
+  type Opt[a] = Some(a) | None
+  pure def ini(q: a, f: Opt[(a) => Set[b]]): Set[b] = match f { | Some(fun) => fun(q) | None => Set() }
+  pure def v: Set[int] = ini(1, Some(i => Set(i, x)))
+  pure def w(q) = ini(1, Some(i => Set(i, x)))
+}
+
+--- option_some_updates
+module main {
+  var x: int
+  type Opt[a] = Some(a) | None
+  pure def ini(q: a, f: Opt[(a) => bool]): bool = match f { | Some(fun) => fun(q) | None => true }
+  action v = ini(1, Some(i => x' = i))
+}
+
+--- record_operator
+module main {
+  val r = { f: (i => i + 1) }
+}
+
+--- tuple_operator
+module main {
+  val r = (1, (i => i + 1))
+}
+
+--- list_operator
+module main {
+  val r = List(i => i + 1)
+}
+
+--- variant_builtin
+module main {
+  val r = variant("A", i => i + 1)
+  type T = A((int) => int) | B
+}
+
+--- constructor
+module main {
+  type T = A((int) => int) | B
+  val r = A(i => i + 1)
+}
+
+--- constructor_reads
+module main {
+  var x: int
+  type T = A((int) => int) | B
+  pure val r = A(i => i + x)
+  pure def rr(q) = A(i => i + x)
+}
+
+--- constructor_named
+module main {
+  type T = A((int) => int) | B
+  def inc(i) = i + 1
+  val r = match A(inc) { | A(f) => f(1) | B => 0 }
+}
+
+--- set_param
+module main {
+  pure def h(r: Set[(int) => int]): Set[int] = r.map(f => f(1))
+}
+
+--- identity
+module main {
+  pure def id(a) = a
+  pure def inc = id(i => i + 1)
+  val v = inc(1)
+}
+
+--- identity_reads
+module main {
+  var x: int
+  pure def id(a) = a
+  pure def inc = id(i => i + x)
+}
+
+--- ignored_operator
+module main {
+  var x: int
+  pure def one(a) = 1
+  val v = one(i => i + x)
+}
+
+--- plus_operator
+module main {
+  var x: int
+  pure def one(a) = Set(a)
+  val v = one(i => i + x)
+}
+
+--- operator_through_two
+module main {
+  var x: int
+  pure def app(f, a) = f(a)
+  pure def app2(g, b) = app(g, app(g, b))
+  action s = app2(i => all { i, x > 1 }, x' = 1)
+}
+
+--- operator_through_two_twice
+module main {
+  var x: int
+  var y: int
+  pure def app(f, a) = f(a)
+  pure def app2(g, b) = all { app(g, b), app(g, true) }
+  action s = app2(i => all { i, x' = 1 }, y' = 1)
+}
+
+--- lambda_of_outer
+module main {
+  var x: int
+  var y: int
+  action each(f, a) = { def g(b) = all { f(b), a }
+    any { g(1), g(2) } }
+  action s = each(i => x' = i, y' = 1)
+  action t = each(i => x' = i, x' = 1)
+}
+
+--- unify_any_symbols
+module main {
+  var x: int
+  var y: int
+  action or2(a, b) = any { a, b }
+  action s = or2(x' = 1, or2(x' = 2, x' = 3))
+  action t = or2(x' = 1, or2(y' = 2, y' = 3))
+}
+
+--- all_of_any
+module main {
+  var x: int
+  var y: int
+  action f(a, b, c) = all { any { a, b }, c }
+  action s = f(x' = 1, x' = 2, y' = 1)
+  action t = f(x' = 1, x' = 2, x' = 1)
+}
+
+--- any_result_symbol
+module main {
+  var x: int
+  var y: int
+  action f(a, b, c, d) = all { any { all { a, b }, c }, d }
+  action s = f(x' = 1, true, x' = 2, y' = 1)
+  action t = f(x' = 1, true, x' = 2, x' = 1)
+}
+
+--- val_any_in_inner
+module main {
+  var x: int
+  var y: int
+  action f(a, b) = { action both = any { a, b }
+    all { both, y' = 1 } }
+  action s = f(x' = 1, x' = 2)
+  action t = f(x' = 1, y' = 2)
+}
+
+--- parameter_in_both_branches
+module main {
+  var x: int
+  var y: int
+  action f(a) = any { a, all { a, y' = 1 } }
+  action s = f(x' = 1)
+}
+
+--- parameter_in_both_branches_uncalled
+module main {
+  var y: int
+  action f(a) = any { a, all { a, y' = 1 } }
+}
+
+--- parameter_in_both_branches_expanded
+module main {
+  var x: int
+  var y: int
+  action s = any { x' = 1, all { x' = 1, y' = 1 } }
+}
+
+--- parameter_in_both_branches_other
+module main {
+  var x: int
+  var y: int
+  action f(a) = any { all { a, x' = 1 }, all { a, y' = 1 } }
+  action s = f(true)
+}
+
+--- twice_in_unused_inner
+module main {
+  var x: int
+  var y: int
+  action f(a) = {
+    action k = all { a, x' = 1 }
+    y' = 1
+  }
+  action s = f(x' = 1)
+}
+
+--- twice_in_unused_inner_expanded
+module main {
+  var x: int
+  var y: int
+  action s = {
+    action k = all { x' = 2, x' = 1 }
+    y' = 1
+  }
+}
+
+--- twice_in_unused_argument
+module main {
+  var x: int
+  var y: int
+  action one(a) = y' = 1
+  action f(a) = one(all { a, x' = 1 })
+  action s = f(x' = 1)
+}
+
+--- twice_in_enabled
+module main {
+  var x: int
+  temporal f(a) = enabled(all { a, x' = 1 })
+  temporal s = f(x' = 1)
+}
+
+--- twice_in_enabled_expanded
+module main {
+  var x: int
+  temporal s = enabled(all { x' = 2, x' = 1 })
+}
+
+--- branches_with_parameters_update
+module main {
+  var x: int
+  pure def f(a, b) = any { a, all { x' = 1, b } }
+}
+
+--- branches_with_parameters_update_last
+module main {
+  var x: int
+  def f(a, b, c) = any { all { a, c }, b, all { x' = 1, c } }
+}
+
+--- branches_with_parameters_nested
+module main {
+  var x: int
+  var y: int
+  action f(a, b) = any { any { a, all { x' = 1, b } }, y' = 1 }
+}
+
+--- unused_inner_binds_parameter
+module main {
+  var x: int
+  def f(a) = {
+    action k = any { x' = 2, a }
+    a
+  }
+}
+
+--- parameter_applied_to_its_result
+module main {
+  var x: int
+  def f(g) = g(g(x' = 1))
+}
+
+--- chain_of_calls
+module main {
+  var x: int
+  var y: int
+  action first(f, a, b) = any { all { f(a), b }, all { f(b), a } }
+  action second(f, a, b) = any { first(f, a, b), first(f, b, a), first(p => f(p), a, b) }
+  action third(f, a, b) = any { second(f, a, b), second(f, b, a), second(p => f(p), a, b) }
+  action s = third(p => all { p, y' = 1 }, x' = 1, true)
+}
+
+--- chain_of_calls_wrong
+module main {
+  var x: int
+  var y: int
+  action first(f, a, b) = any { all { f(a), b }, all { f(b), a } }
+  action second(f, a, b) = any { first(f, a, b), first(f, b, a), first(p => f(p), a, b) }
+  action s = second(p => all { p, y' = 1 }, x' = 1, y' = 1)
+}
+
+--- condition_before_inner_definition
+module main {
+  var x: int
+  var y: int
+  action f(a) = all {
+    any { a, x' = 1 },
+    {
+      val k = 1
+      y' = k
+    }
+  }
+  action s = f(true)
+}
+
+--- same_parameters_in_all_and_any
+module main {
+  var x: int
+  action f(a, b) = {
+    action k = all { a, b }
+    any { a, b }
+  }
+  action s = f(x' = 1, true)
+}
+
+--- same_parameters_in_any_and_all
+module main {
+  var x: int
+  action f(a, b) = {
+    action k = any { a, b }
+    all { a, b }
+  }
+  action s = f(x' = 1, x' = 2)
+}
+
+--- operators_for_operator
+module main {
+  var x: int
+  var y: int
+  action f(k, g, h) = all { k(g), k(h) }
+  action s = f(g => g(1), i => x' = i, i => y' = i)
+}
+
+--- operators_for_operator_wrong
+module main {
+  var x: int
+  var y: int
+  action f(k, g, h) = any { k(g), k(h) }
+  action s = f(g => g(1), i => x' = i, i => y' = i)
+}
+
+--- operators_for_operator_inside
+module main {
+  var x: int
+  var y: int
+  action f(k) = all { k(a => a), k(a => all { a, y' = 1 }) }
+  action s = f(g => g(true))
+}
+
+--- operators_for_operator_inside_wrong
+module main {
+  var x: int
+  var y: int
+  action f(k) = any { k(a => a), k(a => all { a, y' = 1 }) }
+  action s = f(g => g(x' = 1))
+}
+
+--- built_in_for_operator
+module main {
+  var x: int
+  temporal f(k) = any { k(always), k(assert) }
+  temporal s = f(g => g(x > 0))
+}
+
+--- assume_oneof
+module main {
+  assume a = Set(1).oneOf() > 0
+}
+
+--- run_temporal
+module main {
+  var x: int
+  run r = always(x > 0)
+}
+
+--- option_none_reads
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  pure def ini(q: a, f: Opt[(a) => Set[b]]): Set[b] = match f { | Some(fun) => fun(q) | None => Set() }
+  pure def v(q) = Set(1) == ini(x, None)
+}
+
+--- option_some_reads_inside
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  pure def ini(f: Opt[(int) => Set[b]]): Set[b] = match f { | Some(fun) => fun(x) | None => Set() }
+}
+
+--- three_instances
+module low {
+  const N: int
+  var x: int
+  action go = x' = N
+}
+module base {
+  const N: int
+  import low(N = N) as c
+  action go = c::go
+  action low = c::x' = 1
+}
+module middle {
+  const N: int
+  import base(N = N) as b
+  action go = b::go
+  action other(a) = all { b::low, a }
+}
+module main {
+  import middle(N = 1) as p
+  import middle(N = 2) as q
+  action s = p::other(q::go)
+  action t = p::other(p::go)
+}
+
+--- condition_before_lambda
+module main {
+  var x: int
+  var y: int
+  action call(g, b) = g(b)
+  action f(a) = all { any { a, x' = 1 }, call(p => p, y' = 1) }
+  action s = f(true)
+}
+
+--- typed_operators_for_operator
+module main {
+  var x: int
+  var y: int
+  action f(k: ((int) => bool) => bool, g: (int) => bool, h: (int) => bool): bool = all { k(g), k(h) }
+  action s = f(g => g(1), i => x' = i, i => y' = i)
+}
+
+--- built_ins_for_operator_wrong
+module main {
+  var x: int
+  action f(k) = any { k(enabled), k(fail) }
+  action s = f(g => g(x' = 1))
+}
+
+--- fold_two_updates
+module main {
+  var x: int
+  temporal s = Set(1).fold(x' = 1, (a, b) => all { a, x' = 2 })
+}
+
+--- override_assigns_parameter
+module a {
+  const F: int => bool
+}
+module main {
+  import a(F = v => v' = 1) as p
+}
+
+--- override_next_of_parameter
+module a {
+  const F: int => int
+}
+module main {
+  import a(F = v => next(v)) as p
+}
+
+--- branch_assigns_parameter
+module main {
+  def f(g, v) = any { g(1), v' = 1 }
+}
+
+--- lambda_calls_operator
+module main {
+  var x: int
+  var y: int
+  action both(k: ((bool) => bool) => bool, g: (bool) => bool): bool = k(a => g(a))
+  action s = both(o => o(x' = 1), b => any { b, y' = 1 })
+}
+
+--- lambda_calls_operator_right
+module main {
+  var x: int
+  var y: int
+  action both(k: ((bool) => bool) => bool, g: (bool) => bool): bool = k(a => g(a))
+  action s = both(o => o(x' = 1), b => all { b, y' = 1 })
+}
+
+--- lambda_assigns_twice
+module main {
+  var x: int
+  action app(k: ((int) => bool) => bool, g: (int) => bool): bool = k(a => g(a))
+  action s = app(o => o(x), v => all { v' = 1, x' = 2 })
+}
+
+--- lambda_next_of_next
+module main {
+  var x: int
+  def app(k: ((int) => bool) => bool, g: (int) => bool): bool = k(a => g(a))
+  temporal s = app(o => o(next(x)), i => next(i) > 0)
+}
+
+--- lambda_in_itself
+module main {
+  var x: int
+  var y: int
+  action wrap(k: ((bool) => bool) => bool, g: (bool) => bool): bool = k(v => g(v))
+  action both(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool): bool =
+    wrap(k1, a => wrap(k2, b => all { a, b }))
+  action s = any { both(o => o(x' = x + 1), o => o(y' = y + 1)), all { x' = 0, y' = 0 } }
+}
+
+--- lambda_in_itself_twice
+module main {
+  var x: int
+  var y: int
+  action wrap(k: ((bool) => bool) => bool, g: (bool) => bool): bool = k(v => g(v))
+  action both(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool): bool =
+    wrap(k1, a => wrap(k2, b => all { a, b }))
+  action s = all { both(o => o(x' = 1), o => o(y' = 1)), x' = 2 }
+}
+
+--- lambda_in_itself_reads
+module main {
+  var x: int
+  def wrap(k: ((int) => bool) => bool, g: (int) => bool): bool = k(v => g(v))
+  def two(k1: ((int) => bool) => bool, k2: ((int) => bool) => bool): bool = wrap(k1, a => wrap(k2, b => a > b))
+  pure val s = two(o => o(x), o => o(1))
+}
+
+--- condition_in_two_lambdas
+module main {
+  var x: int
+  action f(k: ((bool) => bool) => bool, l: ((bool) => bool) => bool, g: (bool) => bool, a: bool): bool =
+    all { k(p => g(a)), l(q => g(a)) }
+  action t(a) = f(o => true, o => o(true), v => all { v, x' = 1 }, a)
+  action s = t(x' = 2)
+}
+
+--- lambda_in_itself_operator
+module main {
+  var x: int
+  var y: int
+  action wrap(k: (((bool) => bool) => bool) => bool, g: ((bool) => bool) => bool, h: (bool) => bool): bool =
+    k(f => all { g(f), h(true) })
+  action both(k1: (((bool) => bool) => bool) => bool, k2: (((bool) => bool) => bool) => bool): bool =
+    wrap(k1, a => wrap(k2, b => b(true), a), v => true)
+  action s = any {
+    both(o => o(v => all { v, x' = 1 }), o => o(v => all { v, y' = 1 })),
+    all { x' = 0, y' = 0 }
+  }
+}
+
+--- lambda_in_itself_lambda
+module main {
+  var x: int
+  var y: int
+  action wrap(k: (((bool) => bool) => bool) => bool, g: ((bool) => bool) => bool, h: (bool) => bool): bool =
+    k(f => all { g(f), h(true) })
+  action both(k1: (((bool) => bool) => bool) => bool, k2: (((bool) => bool) => bool) => bool): bool =
+    wrap(k1, a => wrap(k2, b => b(true), v => a(v)), v => true)
+  action s = any {
+    both(o => o(v => all { v, x' = 1 }), o => o(v => all { v, y' = 1 })),
+    all { x' = 0, y' = 0 }
+  }
+}
+
+--- lambda_in_itself_call
+module main {
+  var x: int
+  var y: int
+  action wrap(k: (((bool) => bool) => bool) => bool, g: ((bool) => bool) => bool, h: (bool) => bool): bool =
+    k(f => all { g(f), h(true) })
+  action both(k1: (((bool) => bool) => bool) => bool, k2: (((bool) => bool) => bool) => bool, c: ((bool) => bool) => bool): bool =
+    wrap(k1, a => wrap(k2, c, a), v => true)
+  action s = any {
+    both(o => o(v => all { v, x' = 1 }), o => o(v => all { v, y' = 1 }), o => o(true)),
+    all { x' = 0, y' = 0 }
+  }
+}
+
+--- lambda_in_itself_three
+module main {
+  var x: int
+  var y: int
+  var z: int
+  action wrap(k: ((bool) => bool) => bool, g: (bool) => bool): bool = k(v => g(v))
+  action two(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool, c: bool): bool =
+    wrap(k1, a => wrap(k2, b => all { a, b, c }))
+  action three(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool, k3: ((bool) => bool) => bool): bool =
+    two(k1, k2, wrap(k3, d => d))
+  action s = three(o => o(x' = 1), o => o(y' = 1), o => o(z' = 1))
+}
+
+--- lambda_in_itself_three_wrong
+module main {
+  var x: int
+  var y: int
+  var z: int
+  action wrap(k: ((bool) => bool) => bool, g: (bool) => bool): bool = k(v => g(v))
+  action two(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool, c: bool): bool =
+    wrap(k1, a => wrap(k2, b => any { all { a, b }, c }))
+  action three(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool, k3: ((bool) => bool) => bool): bool =
+    two(k1, k2, wrap(k3, d => d))
+  action s = three(o => o(x' = 1), o => o(true), o => o(true))
+}

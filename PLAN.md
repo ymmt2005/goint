@@ -238,8 +238,8 @@ The JSON reader stays afterwards, as a test helper: it tells a bug in the front 
 - **Done when** goint reads the `.qnt` files of the corpus and gives the same results as from Quint's IR, the AST matches Quint's on the
   upstream examples, and the upstream fixtures with errors of syntax and names are refused, with the same codes where a code exists.
 
-Done. The evaluator still reads the shape of Quint's JSON. The type checker works on the
-source, and so will the one for effects. goint gets its own form of the program when a later step needs types there, such as `goint gen`.
+Done. The evaluator still reads the shape of Quint's JSON. The checkers for types and effects work on the
+source. goint gets its own form of the program when a later step needs types there, such as `goint gen`.
 
 The search notes nothing about what a step does. For a trace or an error, goint runs the steps in question again with a slower form of the
 same closures, which notes each action, each pick and each place (`internal/eval/explain.go`). If a step can happen in more than one way,
@@ -254,7 +254,7 @@ goint is not released as a checker after this milestone. Without types, a mistak
 ### 2. Types and effects
 
 - `types`: inference as in Quint. Done. See `internal/types`.
-- `effects`: at least "every variable is assigned exactly once in each branch", and the modes. The evaluator checks the first one
+- `effects`: "every variable is assigned exactly once in each branch", and the modes. Done. See `internal/effects`. The evaluator checks the first one
   itself while it runs, and this finds it before.
 - **Done when** the inferred types match Quint's on the upstream examples and the corpus, and the upstream fixtures with errors of types
   and effects are refused, with the same codes where a code exists. `quint` is no longer needed at run time.
@@ -267,15 +267,18 @@ smallest part that it is about, often inside the call that Quint reports, and th
 The types of all expressions were also compared for the upstream specs and for some 60,000 random programs. The generator for these is not in this
 repository yet.
 
-To do before the effects:
+The effect checker has the rules of Quint, but it does not unify anything. The effect of a definition has symbols for its parameters, and a call puts
+the arguments in their place. "These branches update the same variables" stays a part of the definition as long as it has symbols, and each call
+checks it.
 
-- `resolve` has to say which instance a variable belongs to, since two instances of a module have a variable each.
-- `Check` should end with types that have no variables with values. Reading them changes them now, which is a race between two goroutines.
+So goint accepts some correct actions that Quint refuses, such as `action pick(a, b, c, d) = any { all { a, b }, all { c, d } }`, where Quint
+says "Unification for unions of entities is not implemented". It refuses more only for a listed mistake. A spec that only goint accepts does not
+work with Quint, which the documentation has to say.
 
-Quint refuses some correct actions, such as `action pick(a, b, c, d) = any { all { a, b }, all { c, d } }`. The rules for effects have no single
-best answer there, and Quint says "Unification for unions of entities is not implemented". goint accepts such actions. So it may accept more
-than Quint here, and it refuses more only for a listed mistake. A spec that only goint accepts does not work with Quint, which the documentation has to say.
-The specs for this come first, since they decide the algorithm.
+`internal/conformance/effects.txt` has the cases. The suite also calls every built-in operator with arguments that read, update or are temporal, one
+after the other, and compares what comes out. Some 15,000 random programs were compared as well. Where only goint accepted one, Quint was asked about the same program with all
+calls written out, and it agreed. `TestExpandedCalls` in `internal/effects` does the same without Quint: a random spec with operators that take operators must
+be refused if it is wrong with all calls written out.
 
 ### 3. The command line for daily use
 

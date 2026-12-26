@@ -35,6 +35,16 @@ type hop struct {
 // Local reports whether the name is only known inside an expression.
 func (r *Ref) Local() bool { return r.module == nil }
 
+// Instances returns the instances that lead to the definition, from the outside to the inside. A
+// variable of the state exists once for each such way.
+func (r *Ref) Instances() []*syntax.Decl {
+	var out []*syntax.Decl
+	for _, h := range r.hops {
+		out = append(out, h.inst)
+	}
+	return out
+}
+
 // sameCopy reports whether both lead through the same instances.
 func (r *Ref) sameCopy(o *Ref) bool {
 	return slices.EqualFunc(r.hops, o.hops, func(a, b hop) bool { return a.inst == b.inst })
