@@ -1,6 +1,6 @@
 // Command gen records what Quint does in the cases of the conformance suite.
 //
-//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|models]
+//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|models|examples]
 //
 // It needs Quint, Node.js and what Quint downloads. The tests need none of them.
 package main
@@ -33,17 +33,18 @@ func main() {
 	quint := flag.String("quint", "quint", "the quint program")
 	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
 	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
-	only := flag.String("only", "", "record only this part: operators or models")
+	examples := flag.String("examples", "examples/oauth", "a directory with examples")
+	only := flag.String("only", "", "record only this part: operators, models or examples")
 	flag.Parse()
 	var stop func()
 	interrupted, stop = signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := errors.Join(record(*quint, *dir, *only), builtins(*builtin, *dir)); err != nil {
+	if err := errors.Join(record(*quint, *dir, *examples, *only), builtins(*builtin, *dir)); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func record(quint, dir, only string) error {
+func record(quint, dir, exampleDir, only string) error {
 	quint, err := exec.LookPath(quint)
 	if err != nil {
 		return err
@@ -55,6 +56,9 @@ func record(quint, dir, only string) error {
 	if dir, err = filepath.Abs(dir); err != nil {
 		return err
 	}
+	if exampleDir, err = filepath.Abs(exampleDir); err != nil {
+		return err
+	}
 	if work, err = os.MkdirTemp("", "conformance"); err != nil {
 		return err
 	}
@@ -64,11 +68,16 @@ func record(quint, dir, only string) error {
 		return operators(quint, dir)
 	case "models":
 		return models(quint, dir)
+	case "examples":
+		return examples(quint, exampleDir)
 	case "":
 	default:
 		return fmt.Errorf("there is no part %q", only)
 	}
-	return both(func() error { return operators(quint, dir) }, func() error { return models(quint, dir) })
+	return errors.Join(
+		both(func() error { return operators(quint, dir) }, func() error { return models(quint, dir) }),
+		examples(quint, exampleDir),
+	)
 }
 
 // builtins records the names of the operators that Quint has.

@@ -305,6 +305,8 @@ A checker that misses a violation is worse than no checker. So:
   - Known gap: for models, the suite compares the number of states and the results of properties, but not the states themselves.
     TLC could check that each state is in the set that goint found.
   - Each milestone adds its part: syntax in 1, types and effects in 2, both with their error codes, and `run` tests in 4.
+- **Examples.** `examples/oauth/` has models of public protocols, with checks and mutants. The suite runs all of them with goint, and
+  compares the results with TLC. `goint check` of milestone 3 replaces the two lists there.
 - **Differential tests.** For each spec of the corpus, compare with `quint`: AST, types, number of distinct states, result, and
   length of the shortest counterexample. This is a CI job of its own, and the only place that needs Node.js and Java.
 - **Generated specs.** Generate well-typed expressions and actions. Compare the values with Quint's evaluators, and the number of
