@@ -59,11 +59,28 @@ type Module struct {
 	names map[string]entries
 }
 
+// Property is an invariant or an observation, as a module sees it.
+type Property struct {
+	Name string
+	// Module has the definition, with the name Decl.
+	Module, Decl string
+	// Copy stands for the definition in this copy of its module. It is the same for all modules that see the same copy.
+	Copy string
+}
+
+func (r *Ref) property(name string) Property {
+	c := join(r.module.Name, r.Decl.Name)
+	for _, h := range r.hops {
+		c += fmt.Sprintf(" in %v", h.inst.Pos)
+	}
+	return Property{name, r.module.Name, r.Decl.Name, c}
+}
+
 // Properties returns the names of the invariants, or of the observations, that the module declares or
 // imports, in the order of the source. As in Quint, a name with a prefix is not among them: a module that
 // imports several instances may start only one of them. The others are those with a prefix, and those in a module that this
 // one needs but that no name here stands for.
-func (p *Program) Properties(m *Module, qualifier string) (names, others []string) {
+func (p *Program) Properties(m *Module, qualifier string) (names, others []Property) {
 	type property struct {
 		name string
 		e    *entry
@@ -89,13 +106,13 @@ func (p *Program) Properties(m *Module, qualifier string) (names, others []strin
 	var known, prefixed []*Ref
 	for _, q := range ps {
 		if !strings.Contains(q.name, "::") {
-			names = append(names, q.name)
+			names = append(names, q.e.property(q.name))
 			known = append(known, &q.e.Ref)
 		}
 	}
 	for _, q := range ps {
 		if !covers(known, &q.e.Ref) {
-			others = append(others, q.name)
+			others = append(others, q.e.property(q.name))
 			prefixed = append(prefixed, &q.e.Ref)
 		}
 	}
@@ -103,11 +120,20 @@ func (p *Program) Properties(m *Module, qualifier string) (names, others []strin
 		for _, d := range c.module.Decls {
 			r := &Ref{Decl: d, module: c.module, hops: c.hops}
 			if d.Kind == syntax.OpDef && d.Qualifier == qualifier && !covers(known, r) && !covers(prefixed, r) {
-				others = append(others, c.name(m, d))
+				others = append(others, r.property(c.name(m, d)))
 			}
 		}
 	}
 	return names, others
+}
+
+// Property returns the operator that a name of the module stands for, if there is one.
+func (m *Module) Property(name string) (Property, bool) {
+	e, _ := m.names[name].choose()
+	if e == nil || e.Decl.Kind != syntax.OpDef {
+		return Property{}, false
+	}
+	return e.property(name), true
 }
 
 // moduleCopy is a module, and the instances that lead to it.
@@ -173,9 +199,12 @@ func (p *Program) copies(m *Module) []moduleCopy {
 
 // Load reads a file and all files that it imports. If the error is of the type syntax.Errors,
 // the spec has mistakes.
-func Load(path string) (*Program, error) {
+func Load(path string) (*Program, error) { return LoadWith(path, os.ReadFile) }
+
+// LoadWith is Load with another way to read files.
+func LoadWith(path string, read func(path string) ([]byte, error)) (*Program, error) {
 	path = filepath.Clean(path)
-	files, errs, err := loadFiles(path)
+	files, errs, err := loadFiles(path, read)
 	if err != nil {
 		return nil, err
 	}
@@ -272,8 +301,15 @@ func mistake(at syntax.Span, code, format string, args ...any) *syntax.Error {
 }
 
 // loadFiles returns the main file and those that it leads to.
-func loadFiles(path string) ([]*syntax.File, syntax.Errors, error) {
-	main, err := syntax.ParseFile(path)
+func loadFiles(path string, read func(path string) ([]byte, error)) ([]*syntax.File, syntax.Errors, error) {
+	parse := func(path string) (*syntax.File, error) {
+		b, err := read(path)
+		if err != nil {
+			return nil, err
+		}
+		return syntax.Parse(path, string(b))
+	}
+	main, err := parse(path)
 	if errs, ok := err.(syntax.Errors); ok {
 		return nil, errs, nil
 	}
@@ -308,7 +344,7 @@ func loadFiles(path string) ([]*syntax.File, syntax.Errors, error) {
 					continue
 				}
 				seen[strings.ToLower(abs)] = abs
-				f, err := syntax.ParseFile(from)
+				f, err := parse(from)
 				if es, ok := err.(syntax.Errors); ok {
 					errs = append(errs, es...)
 					continue

@@ -1,0 +1,10 @@
+models:
+  - module: good
+    mutants:
+      - name: one more
+        breaks: small
+        old: n < MAX
+        new: n <= MAX
+  - module: high
+    breaks: small
+    keeps: kept

@@ -1,0 +1,82 @@
+$ goint check testdata/bad --max-states=100
+[failure] a: holds: an invariant is false
+    State 0
+      n = 0
+
+    State 1
+      n: 0 -> 1
+
+    State 2
+      n: 1 -> 2
+
+    State 3
+      n: 2 -> 3
+
+    State 3 in full
+      n = 3
+
+    [violation] small: false after 3 steps
+
+    Found a violation (4 states, up to 3 steps, TIME)
+[failure] unreached: holds: no state reaches one
+    [ok] No violation found (1 state, up to 0 steps, TIME)
+    [warning] No state reaches these observations: one
+[failure] endless: holds: the search stopped at a limit
+    [incomplete] The search stopped at --max-states=100. No violation so far (101 states, up to 100 steps, TIME)
+    Checked invariants: natural
+[failure] endless: mutant "the limit comes first" breaks natural: the search stopped at a limit, and nothing broke natural before
+    [incomplete] The search stopped at --max-states=100. No violation so far (101 states, up to 100 steps, TIME)
+    Checked invariants: natural
+[failure] nothing: holds: it has no invariant and no observation without a prefix
+[failure] missing: holds: no .qnt file in testdata/bad has this module
+[failure] stuck: holds: there is a mistake
+    <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
+[failure] stuck: mutant "nobody notices" breaks zero: nothing breaks zero
+    [ok] No violation found (1 state, up to 0 steps, TIME)
+    Checked invariants: zero
+[failure] stuck: mutant "one of two is noticed" breaks zero, forgotten: nothing breaks forgotten
+    [ok] No violation found (2 states, up to 1 step, TIME)
+    Checked invariants: forgotten
+[failure] stuck: mutant "a text that is not there" breaks zero: "n > 1" occurs 0 times in a.qnt, want 1
+[failure] stuck: mutant "a type is wrong" breaks zero: there is a mistake
+    testdata/bad/a.qnt:34:22: [QNT000] this has the type str, but the next value of n must have the type int
+[failure] stuck: mutant "a mistake while it runs" breaks zero: there is a mistake
+    State 0
+      n = 0
+
+    [failure] testdata/bad/a.qnt:34:22: [QNT503] Division by zero
+        in the step, after 0 steps
+[failure] stuck: mutant "a name that is not there" breaks zeroo: there is a mistake
+    <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
+[failure] stuck: mutant "a file that is not there" breaks zero: there is no file testdata/bad/other.qnt
+[failure] fine: breaks sane: nothing breaks sane
+    [ok] No violation found (5 states, up to 4 steps, TIME)
+    Checked invariants: sane
+[failure] fine: keeps small: an invariant is false
+    State 0
+      > init
+      n = 0
+
+    State 1
+      n: 0 -> 1
+
+    State 2
+      n: 1 -> 2
+
+    State 3
+      n: 2 -> 3
+
+    State 3 in full
+      n = 3
+
+    [violation] small: false after 3 steps
+
+    Found a violation (4 states, up to 3 steps, TIME)
+[failure] testdata/bad/a.qnt:5:3: no variant and no mutant breaks the invariant small
+[failure] testdata/bad/a.qnt:6:3: no variant and no mutant breaks the invariant positive
+[failure] testdata/bad/a.qnt:7:3: no variant and no mutant breaks the invariant inverse
+[failure] testdata/bad/a.qnt:14:3: no model that must hold has the invariant sane
+[failure] testdata/bad/a.qnt:40:3: no model that must hold has the invariant lonely
+[failure] testdata/bad/a.qnt:40:3: no variant and no mutant breaks the invariant lonely
+0 of 16 checks came out as they must, but the list has 6 gaps
+exit code 1

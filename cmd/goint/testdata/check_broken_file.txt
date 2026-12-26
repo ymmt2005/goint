@@ -1,0 +1,4 @@
+$ goint check testdata/broken_file
+goint check: testdata/broken_file/a.qnt:1:19: [QNT000] expected a type, but found '}'
+testdata/broken_file/b.qnt:1:16: [QNT000] expected a name, but found '='
+exit code 2

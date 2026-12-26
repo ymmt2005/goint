@@ -4,7 +4,8 @@ goint: there is no command "nothing"
 goint checks specs in the language Quint.
 
 Usage:
-  goint verify FILE [flags]   check the invariants of a module in every state
+  goint check [PATH...] [flags]   check all that goint.yaml lists: models, variants and mutants
+  goint verify FILE [flags]       check the invariants of a module in every state
 
 goint COMMAND --help lists the flags.
 exit code 2

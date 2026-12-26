@@ -1,0 +1,34 @@
+$ goint check testdata/imports --run=.
+[ok] queue: holds (7 states)
+[ok] sender: holds (2 states)
+    not checked by these names, since an import hides them or gives them a prefix: qu::few
+[ok] helper: holds (4 states)
+    not checked by these names, since an import hides them or gives them a prefix: c::small
+[ok] no_value: holds (3 states)
+    not checked by these names, since an import hides them or gives them a prefix: s::below
+[ok] core2: holds (3 states)
+[ok] core3: breaks small (4 states)
+[ok] both: holds (4 states)
+    not checked by these names, since an import hides them or gives them a prefix: l::divides, l::under
+[failure] two_false: holds: an invariant is false
+    State 0
+      n = 3
+
+    State 1
+      n: 3 -> 1
+
+    [violation] not_one: false after 1 step
+
+    State 0
+      n = 3
+
+    State 1
+      n: 3 -> 2
+
+    [violation] not_two: false after 1 step
+
+    Found a violation (4 states, up to 1 step, TIME)
+[ok] alias: holds (4 states)
+    not checked by these names, since an import hides them or gives them a prefix: mid::c::small, mid::c::small
+8 of 9 checks came out as they must
+exit code 1

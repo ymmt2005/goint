@@ -18,6 +18,8 @@ type File struct {
 	Modules []*Module
 	// lines has the offset at which each line starts.
 	lines []int
+	// comments has the range of each comment.
+	comments [][2]int
 }
 
 // Pos is a place in a file.

@@ -1,0 +1,3 @@
+$ goint check --fast testdata/good
+goint check: flag provided but not defined: -fast
+exit code 2

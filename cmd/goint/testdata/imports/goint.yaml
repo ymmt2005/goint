@@ -1,0 +1,11 @@
+models:
+  - module: queue
+  - module: sender
+  - module: helper
+  - module: no_value
+  - module: core2
+  - module: core3
+    breaks: small
+  - module: both
+  - module: two_false
+  - module: alias

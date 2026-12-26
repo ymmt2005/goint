@@ -1,0 +1,31 @@
+$ goint check --help
+goint check [PATH...] [flags]
+
+Checks what a goint.yaml lists. PATH is a directory with such a file, or a file like it with another name.
+The default is the current directory. The .qnt files of the same directory have the modules.
+
+  - A model must hold: every invariant is true in every state, and some state reaches each observation. This
+    leaves out those that an import hides or gives a prefix. goint names such invariants.
+  - A variant of a model must break some invariants, and may have to keep others.
+  - A mutant is a model with a small change. It must break an invariant, or else the model does not check
+    the changed rule at all.
+  - Something must break each invariant, since it could be true for no good reason otherwise. And some model
+    must check it.
+  - The list must have each module with an init, a step, and something to check, unless a listed one imports it.
+
+goint.schema.json describes the file.
+
+Exit codes:
+  0  everything came out as it must
+  1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
+     the list that no spec has
+  2  there is no answer, since the arguments are wrong, or goint cannot read the list or a spec
+
+Flags:
+  -max-memory gigabytes
+    	stop before goint uses more than so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)
+  -max-states states
+    	stop after so many states. 0 stands for no limit (default 10000000)
+  -run regexp
+    	check only what has a match of this regexp in its line of the output. What the list lacks is left out then. A mutant shows something only if its model holds, so check that, too
+exit code 0

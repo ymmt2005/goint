@@ -1,0 +1,20 @@
+$ goint check testdata/hidden
+[ok] design: holds (3 states)
+[ok] high: breaks small (4 states)
+[ok] only_hidden: holds (10 states)
+    not checked by these names, since an import hides them or gives them a prefix: b::small
+[ok] both: holds (10 states)
+    not checked by these names, since an import hides them or gives them a prefix: b::small
+[ok] coverage: holds (5 states)
+    not checked by these names, since an import hides them or gives them a prefix: d::small
+[ok] crash: holds (4 states)
+    not checked by these names, since an import hides them or gives them a prefix: d::small
+[ok] partial: holds (2 states)
+    not checked by these names, since an import hides them or gives them a prefix: u::divides
+[ok] only_actions: holds (3 states)
+    not checked by these names, since an import hides them or gives them a prefix: design::a::small
+[failure] testdata/hidden/a.qnt:58:3: no model that must hold has the invariant divides
+[failure] testdata/hidden/a.qnt:58:3: no variant and no mutant breaks the invariant divides
+[failure] testdata/hidden/a.qnt:65:3: no variant and no mutant breaks the invariant fine
+8 of 8 checks came out as they must, but the list has 3 gaps
+exit code 1

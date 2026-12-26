@@ -313,24 +313,31 @@ where goint differs on purpose:
 - It refuses to check nothing, unless there is `--no-invariant`. It warns if no step is possible, and about invariants that nobody checks, because an import hides them or
   gives them a prefix.
 
-`goint check` reads `goint.yaml`. `examples/oauth/goint.yaml` shows what `internal/suite` reads already. The rest comes with the command:
+`goint check` works, too. It reads `goint.yaml`, as in `examples/oauth/goint.yaml`, and runs each entry as `goint verify` does:
 
 | Key | Meaning |
 |---|---|
 | `module` | The module to check. goint finds it in the `.qnt` files beside `goint.yaml` |
-| `file` | Only if two files have the module |
-| `init`, `step`, `max-states` | As the flags of `goint verify`. They count for the mutants of the model, too |
-| `states` | The number of states, for a model that must hold. It notices a change that nobody meant |
+| `init`, `step` | As the flags of `goint verify`. They count for the mutants of the model, too |
 | `breaks`, `keeps` | One or more invariants that must be false in some state, and those that must hold. Without both, everything in the module holds, and some state reaches each observation |
 | `mutants` | Only for a model that must hold, since an invariant could be false already otherwise. Each has a `name`, `breaks`, `old` and `new`. `old` occurs exactly once, and `new` replaces it. `in` names another file that the module needs |
 | `changes` | For a mutant with several changes: a list of `old`, `new` and `in` |
 | `testdata` | Accepted, but not used before `goint generate` |
-| `skip` | Files that nobody checks yet |
+
+Other keys come when somebody needs them: `file` for two files with the same module, `max-states`, `states` to notice a change that nobody
+meant, and `skip` for files that nobody checks yet.
 
 - An invariant that no variant and no mutant breaks is an error, since it could hold for no good reason.
 - An invariant in one of the files that no model checks is an error, too. Otherwise a design could get lost, and its mutants still break.
-- A mutant that runs into a mistake, or whose text is not there, does not count as broken.
-- `-run` checks only some, and turns off the first two rules. It is an error if it finds none.
+- A module with an `init`, a `step` and something to check has to be in the list, unless a listed one imports it or has all of that, too.
+- What a mutant breaks must be true without the mutant, also if it is no `invariant`, or one behind a prefix.
+- A model does not check invariants behind a prefix. goint names them below its line. It does not evaluate them, since one could need values or
+  time that the model has no use for. To check one, a mutant can name it in `breaks`, or the list can have a module
+  that imports it without a prefix.
+- A mutant that runs into a mistake, or whose text is not there, does not count as broken. It cannot add a comment to the spec, since
+  that could hide more than its writer sees.
+- `--run` checks only some, and turns off the rules about what the list lacks. It is an error if it finds none.
+- The checks run side by side and share the limit on the memory. One that reaches it runs again alone, so that the others cannot make it fail.
 
 ### 4. Simulation and `run` tests
 

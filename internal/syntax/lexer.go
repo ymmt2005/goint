@@ -57,7 +57,7 @@ func isDigit(c byte) bool  { return '0' <= c && c <= '9' }
 func isWord(c byte) bool   { return isLetter(c) || isDigit(c) || c == '_' }
 func isHex(c byte) bool    { return isDigit(c) || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F' }
 
-// scan splits a file into tokens. The last one is eof.
+// scan splits a file into tokens. The last one is eof. After a mistake, it returns those before.
 func scan(f *File, src string) ([]token, *Error) {
 	f.lines = []int{0}
 	for i := range len(src) {
@@ -82,19 +82,21 @@ func scan(f *File, src string) ([]token, *Error) {
 			i++
 		case strings.HasPrefix(rest, "//"):
 			i = lineEnd(src, i)
+			f.comments = append(f.comments, [2]int{start, i})
 			if strings.HasPrefix(rest, "///") {
 				add(doc)
 			}
 		case strings.HasPrefix(rest, "/*"):
 			n := strings.Index(rest[2:], "*/")
 			if n < 0 {
-				return nil, fail(i, i+2, "this comment has no end")
+				return out, fail(i, i+2, "this comment has no end")
 			}
 			i += n + 4
+			f.comments = append(f.comments, [2]int{start, i})
 		case c == '"':
 			n := strings.IndexByte(rest[1:], '"')
 			if n < 0 {
-				return nil, fail(i, i+1, "this string has no end")
+				return out, fail(i, i+1, "this string has no end")
 			}
 			i += n + 2
 			add(text)
@@ -120,7 +122,7 @@ func scan(f *File, src string) ([]token, *Error) {
 			}
 			if i == start {
 				r, n := utf8.DecodeRuneInString(rest)
-				return nil, fail(i, i+n, "unexpected character %q", r)
+				return out, fail(i, i+n, "unexpected character %q", r)
 			}
 		}
 	}

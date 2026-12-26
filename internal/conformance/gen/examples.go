@@ -103,7 +103,7 @@ func examples(quint, dir string) error {
 				return src.text, nil
 			})
 			if err != nil {
-				return err
+				return fmt.Errorf("the mutant %q: %w", mu.Name, err)
 			}
 			mutants++
 			file := fmt.Sprintf("mutant%d", mutants)

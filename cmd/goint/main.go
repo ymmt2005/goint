@@ -27,7 +27,8 @@ const (
 const usage = `goint checks specs in the language Quint.
 
 Usage:
-  goint verify FILE [flags]   check the invariants of a module in every state
+  goint check [PATH...] [flags]   check all that goint.yaml lists: models, variants and mutants
+  goint verify FILE [flags]       check the invariants of a module in every state
 
 goint COMMAND --help lists the flags.
 `
@@ -68,6 +69,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitNoAnswer
 	}
 	switch args[0] {
+	case "check":
+		return checkSuites(ctx, args[1:], stdout, stderr)
 	case "verify":
 		return verify(ctx, args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":

@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"os"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -53,6 +54,25 @@ type verification struct {
 	maxStates, maxSteps    int
 	// maxMemory is in bytes. 0 stands for no limit.
 	maxMemory float64
+
+	// read is how to read a file. The rest is for goint check.
+	read func(path string) ([]byte, error)
+	// noObservations leaves out those of the module.
+	noObservations bool
+	// quiet leaves out the progress.
+	quiet bool
+	result
+}
+
+// result is what goint check wants to know besides the exit code.
+type result struct {
+	states int
+	// unreached are the observations that no state reaches.
+	unreached []string
+	// stuck is true if no step is possible.
+	stuck bool
+	// full is true if the search stopped at the limit on the memory.
+	full bool
 }
 
 // errNoInvariant is for an empty text, which can come from a variable of the shell that is not set. Quint checks nothing
@@ -68,13 +88,14 @@ func verify(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "goint verify: %v\n", err)
 		return exitNoAnswer
 	}
-	return v.run(ctx, stdout, stderr)
+	heap, end := limitMemory(v.maxMemory)
+	defer end()
+	return v.run(ctx, heap, stdout, stderr)
 }
 
 func parseVerify(args []string, help io.Writer) (*verification, error) {
-	v := &verification{}
+	v := &verification{read: os.ReadFile}
 	fs := flag.NewFlagSet("goint verify", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
 	fs.StringVar(&v.main, "main", "", "the `module` to check (default: the only one, or the one with the name of the file)")
 	fs.StringVar(&v.init, "init", "init", "the initial `action`")
 	fs.StringVar(&v.step, "step", "step", "the `action` of a step")
@@ -106,7 +127,38 @@ func parseVerify(args []string, help io.Writer) (*verification, error) {
 	fs.Func("temporal", "not supported yet", func(string) error {
 		return errors.New("goint cannot check temporal properties yet")
 	})
-	fs.IntVar(&v.maxStates, "max-states", 10_000_000, "stop after so many `states`. 0 stands for no limit")
+	limits(fs, v)
+	fs.Func("max-steps", "look only at states after at most so many `steps` (default: no limit)", func(s string) (err error) {
+		if v.maxSteps, err = strconv.Atoi(s); err == nil && v.maxSteps < 1 {
+			err = errors.New("must be at least 1")
+		}
+		return err
+	})
+
+	files, err := parseFlags(fs, spread(args), verifyUsage, help)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(files) != 1:
+		return nil, fmt.Errorf("want one file, got %d", len(files))
+	case v.noInvariant && len(v.invariants) > 0:
+		return nil, errors.New("--no-invariant cannot be combined with --invariant or --invariants")
+	}
+	v.file = files[0]
+	return v, nil
+}
+
+// limits adds the flags that every search has.
+func limits(fs *flag.FlagSet, v *verification) {
+	fs.Func("max-states", "stop after so many `states`. 0 stands for no limit (default 10000000)", func(s string) error {
+		n, err := strconv.ParseInt(s, 0, strconv.IntSize)
+		if v.maxStates = int(n); err == nil && n < 0 {
+			err = errors.New("cannot be negative")
+		}
+		return err
+	})
+	v.maxStates = 10_000_000
 	// The limit of now is that of GOMEMLIMIT.
 	v.maxMemory = min(defaultMemory, float64(debug.SetMemoryLimit(-1)))
 	fs.Func("max-memory", "stop before goint uses more than so many `gigabytes`. 0 stands for no limit. A single expression that "+
@@ -118,40 +170,27 @@ func parseVerify(args []string, help io.Writer) (*verification, error) {
 		v.maxMemory = n * gigabyte
 		return nil
 	})
-	fs.Func("max-steps", "look only at states after at most so many `steps` (default: no limit)", func(s string) (err error) {
-		if v.maxSteps, err = strconv.Atoi(s); err == nil && v.maxSteps < 1 {
-			err = errors.New("must be at least 1")
-		}
-		return err
-	})
+}
 
-	args = spread(args)
-	var files []string
+// parseFlags reads the flags, which can stand before and after the other arguments. It returns these.
+func parseFlags(fs *flag.FlagSet, args []string, usage string, help io.Writer) ([]string, error) {
+	fs.SetOutput(io.Discard)
+	var others []string
 	for {
 		if err := fs.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				fmt.Fprint(help, verifyUsage)
+				fmt.Fprint(help, usage)
 				fs.SetOutput(help)
 				fs.PrintDefaults()
 			}
 			return nil, err
 		}
 		if fs.NArg() == 0 {
-			break
+			return others, nil
 		}
-		files = append(files, fs.Arg(0))
+		others = append(others, fs.Arg(0))
 		args = fs.Args()[1:]
 	}
-	switch {
-	case len(files) != 1:
-		return nil, fmt.Errorf("want one file, got %d", len(files))
-	case v.noInvariant && len(v.invariants) > 0:
-		return nil, errors.New("--no-invariant cannot be combined with --invariant or --invariants")
-	case v.maxStates < 0:
-		return nil, errors.New("--max-states cannot be negative")
-	}
-	v.file = files[0]
-	return v, nil
 }
 
 // spread writes --invariants a b as --invariants=a --invariants=b, since package flag knows only flags with one value. As in
@@ -175,6 +214,14 @@ func spread(args []string) []string {
 	return out
 }
 
+// noFile returns the error of reading a file. If the file is not there, the text is the same on all systems.
+func noFile(path string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("there is no file %s", path)
+	}
+	return err
+}
+
 // property is an expression that is checked, as the user knows it.
 type property struct {
 	text string
@@ -190,6 +237,14 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %s", n, noun)
 }
 
+func namesOf(ps []resolve.Property) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
 func texts(ps []property) string {
 	var out []string
 	for _, p := range ps {
@@ -198,24 +253,23 @@ func texts(ps []property) string {
 	return strings.Join(out, ", ")
 }
 
-func (v *verification) run(ctx context.Context, stdout, stderr io.Writer) int {
+// run checks the module. heap is for check.Options.
+func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.Writer) int {
 	start := time.Now()
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, err)
 		return exitNoAnswer
 	}
-	p, err := resolve.Load(v.file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fail(fmt.Errorf("there is no file %s", v.file))
-	}
+	p, err := resolve.LoadWith(v.file, v.read)
 	if err != nil {
-		return fail(err)
+		return fail(noFile(v.file, err))
 	}
 	m, err := p.Main(v.main)
 	if err != nil {
 		return fail(err)
 	}
-	invariants, unchecked := p.Properties(m, "invariant")
+	known, hidden := p.Properties(m, "invariant")
+	invariants, unchecked := namesOf(known), namesOf(hidden)
 	if v.noInvariant {
 		invariants, unchecked = nil, nil
 	}
@@ -230,8 +284,9 @@ func (v *verification) run(ctx context.Context, stdout, stderr io.Writer) int {
 		return fail(errors.New(msg))
 	}
 	observations := v.observations
-	if len(observations) == 0 {
-		observations, _ = p.Properties(m, "observation")
+	if len(observations) == 0 && !v.noObservations {
+		known, _ := p.Properties(m, "observation")
+		observations = namesOf(known)
 	}
 	spec, names, err := compile.Module(p, m, []string{v.init, v.step}, slices.Concat(invariants, observations))
 	if err != nil {
@@ -249,11 +304,11 @@ func (v *verification) run(ctx context.Context, stdout, stderr io.Writer) int {
 
 	o := check.Options{
 		Init: names[0], Step: names[1], Invariants: names[2 : 2+len(invs)], Observations: names[2+len(invs):],
-		StopWhenReached: len(v.observations) > 0, MaxStates: v.maxStates, MaxSteps: v.maxSteps, Progress: progress(stderr),
+		StopWhenReached: len(v.observations) > 0, MaxStates: v.maxStates, MaxSteps: v.maxSteps, MaxHeap: heap,
 	}
-	heap, end := limitMemory(v.maxMemory)
-	defer end()
-	o.MaxHeap = heap
+	if !v.quiet {
+		o.Progress = progress(stderr)
+	}
 	r, err := check.Run(ctx, spec, o)
 	took := time.Since(start).Round(100 * time.Microsecond)
 	short := report.NewNames(spec)
@@ -268,6 +323,7 @@ func (v *verification) run(ctx context.Context, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 
+	v.states, v.stuck, v.full = r.States, r.Complete && !r.Stepped, r.Limit == check.HeapLimit
 	searched := fmt.Sprintf("%s, up to %s, %v", count(r.States, "state"), count(r.Depth, "step"), took)
 	if len(r.Violated) > 0 {
 		for _, g := range byTrace(invs, r.Violated) {
@@ -337,13 +393,16 @@ func (v *verification) run(ctx context.Context, stdout, stderr io.Writer) int {
 		if len(missing) > 0 && !r.Complete {
 			fmt.Fprintf(stdout, "Observations not reached so far: %s\n", texts(missing))
 		} else if len(missing) > 0 {
+			for _, p := range missing {
+				v.unreached = append(v.unreached, p.text)
+			}
 			fmt.Fprintf(stdout, "[warning] No state reaches these observations: %s\n", texts(missing))
 		}
 	}
 	if len(unchecked) > 0 {
-		fmt.Fprintf(stdout, "[warning] Not checked, since an import hides them or gives them a prefix: %s\n", strings.Join(unchecked, ", "))
+		fmt.Fprintf(stdout, "[warning] Not checked by these names, since an import hides them or gives them a prefix: %s\n", strings.Join(unchecked, ", "))
 	}
-	if r.Complete && !r.Stepped {
+	if v.stuck {
 		fmt.Fprintln(stdout, "[warning] The step is not possible in any state, so only the initial states were checked")
 	}
 	return code

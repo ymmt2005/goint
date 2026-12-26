@@ -1,0 +1,3 @@
+$ goint check testdata/gaps --run=
+goint check: invalid value "" for flag -run: there is nothing in it
+exit code 2

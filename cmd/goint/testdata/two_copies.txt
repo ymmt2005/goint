@@ -1,5 +1,5 @@
 $ goint verify testdata/bank.qnt --main=two_copies
 [ok] No violation found (6 states, up to 5 steps, TIME)
 Checked invariants: below, sane
-[warning] Not checked, since an import hides them or gives them a prefix: wrapper::b::below
+[warning] Not checked by these names, since an import hides them or gives them a prefix: wrapper::b::below
 exit code 0

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/conformance"
-	"github.com/ymmt2005/goint/internal/suite"
 )
 
 const recorded = "../../internal/conformance/"
@@ -126,62 +125,21 @@ func TestVerifyLikeQuint(t *testing.T) {
 	}
 }
 
-var module = regexp.MustCompile(`(?m)^module (\w+)`)
-
-// TestVerifyExamples runs the checks of the examples as a user would. TLC gives the same results: see package conformance.
-func TestVerifyExamples(t *testing.T) {
-	const dir = "../../examples/oauth/"
-	files, err := filepath.Glob(dir + "*.qnt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := map[string]string{}
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range module.FindAllStringSubmatch(string(b), -1) {
-			home[m[1]] = f
-		}
-	}
-	list, err := suite.Read(dir + "goint.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := 0
-	test := func(module, invariant string, want int, words string) {
-		n++
-		args := []string{"verify", home[module], "--main=" + module}
-		if invariant != "" {
-			args = append(args, "--invariant="+invariant)
-		}
-		code, stdout, stderr := goint(t, args...)
-		if code != want || !strings.Contains(stdout, words) || invariant == "" && strings.Contains(stdout, "[warning]") {
-			t.Errorf("%v: exit code %d, want %d with %q\n%s%s", args, code, want, words, stdout, stderr)
-		}
-	}
-	for _, m := range list.Models {
-		if m.Holds() {
-			test(m.Module, "", 0, "[ok] ")
-		}
-		for _, inv := range m.Keeps {
-			test(m.Module, inv, 0, "[ok] ")
-		}
-		for _, inv := range m.Breaks {
-			test(m.Module, inv, 1, "[violation] "+inv+":")
-		}
-	}
-	if n < 20 {
-		t.Errorf("there are only %d checks", n)
+// TestCheckExamples runs the checks of the examples as a user would. TLC gives the same results: see package conformance.
+func TestCheckExamples(t *testing.T) {
+	code, stdout, stderr := goint(t, "check", "../../examples/oauth")
+	if code != 0 || strings.Count(stdout, "[ok] ") < 60 || strings.Contains(stdout, "[warning]") {
+		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
 
+var paths = regexp.MustCompile(`testdata[\\/][\w\\/.]+`)
+
 var timing = regexp.MustCompile(`, [\d.]+(µs|ms|s)\)`)
 
-// TestVerifyOutput compares everything that goint verify prints, and its exit code, with testdata. The first line of each
+// TestOutput compares everything that goint prints, and its exit code, with testdata. The first line of each
 // file has the arguments.
-func TestVerifyOutput(t *testing.T) {
+func TestOutput(t *testing.T) {
 	files, err := filepath.Glob("testdata/*.txt")
 	if err != nil || len(files) == 0 {
 		t.Fatal("there are no cases", err)
@@ -196,8 +154,8 @@ func TestVerifyOutput(t *testing.T) {
 			args := strings.Split(strings.TrimPrefix(first, "$ goint "), " ")
 			code, stdout, stderr := goint(t, args...)
 			got := first + "\n" + timing.ReplaceAllString(stdout, ", TIME)") + stderr + "exit code " + strconv.Itoa(code) + "\n"
-			// Windows has another separator in the positions.
-			got = strings.ReplaceAll(got, filepath.FromSlash("testdata/"), "testdata/")
+			// Windows has another separator in the paths.
+			got = paths.ReplaceAllStringFunc(got, filepath.ToSlash)
 			if got == string(b) {
 				return
 			}

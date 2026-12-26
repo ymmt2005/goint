@@ -1,0 +1,3 @@
+$ goint check testdata
+goint check: there is no file testdata/goint.yaml
+exit code 2

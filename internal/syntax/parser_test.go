@@ -134,3 +134,20 @@ func TestSplitExprs(t *testing.T) {
 		}
 	}
 }
+
+func TestComments(t *testing.T) {
+	for src, want := range map[string][]string{
+		"":                         nil,
+		"a //b\nc":                 {"//b"},
+		"a ///b\nc//":              {"///b", "//"},
+		"/*a\n*/b/**/":             {"/*a\n*/", "/**/"},
+		"\"//\" + \"/*\" // \"c\"": {"// \"c\""},
+		"/*//*/ a // /*":           {"/*//*/", "// /*"},
+		"a // b\n/* c":             {"// b"},
+		"a // b\n\" c // d":        {"// b"},
+	} {
+		if got := Comments(src); !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", src, got, want)
+		}
+	}
+}

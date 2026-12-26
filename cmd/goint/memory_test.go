@@ -10,45 +10,59 @@ import (
 	"time"
 )
 
-// TestMaxMemory runs a spec that would take all memory, since each state is larger than the one before.
-func TestMaxMemory(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "log.qnt")
-	const src = `module log {
+// growing are specs that would take all memory, since each state is larger than the one before.
+var growing = map[string]string{
+	"log": `module log {
   var log: List[int]
   action init = log' = []
   action step = log' = log.append(1)
   invariant short = log.length() < 1000000
-}`
-	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
+}`,
+	// This one makes much more garbage.
+	"records": `module records {
+  var log: List[{ who: str, i: int, seen: Set[int] }]
+  action init = log' = []
+  action step = { nondet i = 1.to(3).oneOf() log' = log.append({ who: "a", i: i, seen: Set(i, log.length()) }) }
+  invariant short = log.length() < 1000000
+}`,
+}
+
+func TestMaxMemory(t *testing.T) {
 	// As in tuneGC. Without a limit, the heap could grow to five times of what is in use.
 	defer debug.SetGCPercent(debug.SetGCPercent(400))
 	before := debug.SetMemoryLimit(-1)
-	var peak uint64
-	done, ended := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(ended)
-		for {
-			var m runtime.MemStats
-			runtime.ReadMemStats(&m)
-			peak = max(peak, m.Sys-m.HeapReleased)
-			select {
-			case <-done:
-				return
-			case <-time.After(5 * time.Millisecond):
-			}
+	file := ""
+	for name, src := range growing {
+		file = filepath.Join(t.TempDir(), name+".qnt")
+		if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
 		}
-	}()
-	code, stdout, stderr := goint(t, "verify", file, "--max-memory=0.3")
-	close(done)
-	<-ended
-	if code != exitIncomplete || !strings.HasPrefix(stdout, "[incomplete] The search stopped at --max-memory=0.3. No violation so far (") ||
-		!strings.Contains(stdout, "grows without end") {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-	if peak > 0.4*gigabyte {
-		t.Errorf("it needed %d bytes", peak)
+		debug.FreeOSMemory()
+		var peak uint64
+		done, ended := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(ended)
+			for {
+				var m runtime.MemStats
+				runtime.ReadMemStats(&m)
+				peak = max(peak, m.Sys-m.HeapReleased)
+				select {
+				case <-done:
+					return
+				case <-time.After(5 * time.Millisecond):
+				}
+			}
+		}()
+		code, stdout, stderr := goint(t, "verify", file, "--max-memory=0.3")
+		close(done)
+		<-ended
+		if code != exitIncomplete || !strings.HasPrefix(stdout, "[incomplete] The search stopped at --max-memory=0.3. No violation so far (") ||
+			!strings.Contains(stdout, "grows without end") {
+			t.Errorf("%s: exit code %d\n%s%s", name, code, stdout, stderr)
+		}
+		if peak > 0.3*gigabyte {
+			t.Errorf("%s: it needed %d bytes", name, peak)
+		}
 	}
 	if after := debug.SetMemoryLimit(-1); after != before {
 		t.Errorf("the limit is %d after the search, and was %d", after, before)

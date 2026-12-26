@@ -1,0 +1,5 @@
+$ goint check testdata/bad --run=^stuck:.holds
+[failure] stuck: holds: there is a mistake
+    <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
+0 of 1 checks came out as they must
+exit code 1

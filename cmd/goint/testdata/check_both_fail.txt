@@ -1,0 +1,13 @@
+$ goint check testdata/both_fail --run=holds
+[failure] a: holds: an invariant is false
+    State 0
+      n = 1
+
+    State 1
+      n: 1 -> 0
+
+    [violation] low: false after 1 step
+
+    Found a violation (2 states, up to 1 step, TIME)
+0 of 1 checks came out as they must
+exit code 1

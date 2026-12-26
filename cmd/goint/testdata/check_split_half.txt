@@ -1,0 +1,6 @@
+$ goint check testdata/split/fast.yaml
+[ok] good: holds (3 states)
+[failure] testdata/split/a.qnt:12:1: the list does not have the module high
+[failure] testdata/split/a.qnt:6:3: no variant and no mutant breaks the invariant small
+1 of 1 checks came out as they must, but the list has 2 gaps
+exit code 1

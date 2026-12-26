@@ -1,0 +1,12 @@
+models:
+  - module: design
+  - module: high
+    breaks: small
+  - module: only_hidden
+  - module: both
+    init: init2
+    step: step2
+  - module: coverage
+  - module: crash
+  - module: partial
+  - module: only_actions

@@ -1,0 +1,7 @@
+$ goint check testdata/only_named
+[ok] a: holds (3 states)
+[ok] a: mutant "one more" breaks small (4 states)
+[ok] user: holds (6 states)
+[ok] user: mutant "one more m" breaks l::few (7 states)
+4 of 4 checks came out as they must
+exit code 0

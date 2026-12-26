@@ -1,0 +1,3 @@
+$ goint check testdata/twice
+goint check: testdata/twice/a.qnt and testdata/twice/b.qnt both have the module a
+exit code 2

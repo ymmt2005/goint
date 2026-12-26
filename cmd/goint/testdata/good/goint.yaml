@@ -1,0 +1,31 @@
+models:
+  - module: counter
+    init: start
+    step: move
+    mutants:
+      - name: the limit is one more
+        breaks: small
+        in: rules.qnt
+        old: n < LIMIT
+        new: n <= LIMIT
+      - name: both ways are wrong
+        breaks: [small, near]
+        changes:
+          - old: mayAdd(n), n' = n + 1
+            new: n < 9, n' = n + 1
+          - old: n' = n - 1
+            new: n' = 0
+  - module: counter_high
+    init: start
+    step: move
+    breaks: small
+    keeps: near
+  - module: only_possible
+  - module: counter_again
+    mutants:
+      - name: it goes below zero
+        breaks: positive
+        old: n' = 1 - n // again
+        new: n' = n - 1
+testdata:
+  - module: anything

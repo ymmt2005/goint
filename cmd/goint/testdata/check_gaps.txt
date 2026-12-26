@@ -1,0 +1,10 @@
+$ goint check testdata/gaps
+[ok] good: holds (3 states)
+[ok] good: mutant "one more" breaks small (4 states)
+[ok] high: breaks small (4 states)
+[ok] high: keeps kept (6 states)
+[failure] testdata/gaps/a.qnt:14:3: no variant and no mutant breaks the invariant kept
+[failure] testdata/gaps/a.qnt:15:3: no model that must hold has the invariant forgotten
+[failure] testdata/gaps/a.qnt:15:3: no variant and no mutant breaks the invariant forgotten
+4 of 4 checks came out as they must, but the list has 3 gaps
+exit code 1

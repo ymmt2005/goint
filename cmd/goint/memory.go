@@ -11,12 +11,11 @@ const (
 
 // limitMemory makes the garbage collector keep the program below so many bytes, as long as it can. It returns how much may
 // stay in use after a collection: with more, the collector would have to run all the time. The function that it returns ends
-// this.
+// this. Both are well below n, since the program goes on to allocate while the collector runs.
 func limitMemory(n float64) (heap uint64, end func()) {
 	if n == 0 {
 		return 0, func() {}
 	}
-	limit := max(1, int64(n))
-	before := debug.SetMemoryLimit(limit)
-	return uint64(max(1, limit/5*4)), func() { debug.SetMemoryLimit(before) }
+	before := debug.SetMemoryLimit(max(1, int64(n*0.85)))
+	return uint64(max(1, n*0.7)), func() { debug.SetMemoryLimit(before) }
 }

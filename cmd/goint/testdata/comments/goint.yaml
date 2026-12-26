@@ -1,0 +1,11 @@
+models:
+  - module: a
+    mutants:
+      - name: a comment, even if it hides nothing
+        breaks: small
+        old: n < 3,
+        new: true, // no limit
+      - name: a comment that hides the limit
+        breaks: small
+        old: n >= 0,
+        new: true, // no lower limit

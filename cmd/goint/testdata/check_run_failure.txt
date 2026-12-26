@@ -1,0 +1,22 @@
+$ goint check testdata/bad --run=^a:
+[failure] a: holds: an invariant is false
+    State 0
+      n = 0
+
+    State 1
+      n: 0 -> 1
+
+    State 2
+      n: 1 -> 2
+
+    State 3
+      n: 2 -> 3
+
+    State 3 in full
+      n = 3
+
+    [violation] small: false after 3 steps
+
+    Found a violation (4 states, up to 3 steps, TIME)
+0 of 1 checks came out as they must
+exit code 1

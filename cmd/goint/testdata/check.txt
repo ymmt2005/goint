@@ -1,0 +1,11 @@
+$ goint check testdata/good
+[ok] counter: holds (7 states)
+[ok] counter: mutant "the limit is one more" breaks small (8 states)
+[ok] counter: mutant "both ways are wrong" breaks small, near (6 states)
+[ok] counter_high: breaks small (8 states)
+[ok] counter_high: keeps near (11 states)
+[ok] only_possible: holds (2 states)
+[ok] counter_again: holds (2 states)
+[ok] counter_again: mutant "it goes below zero" breaks positive (2 states)
+8 of 8 checks came out as they must
+exit code 0

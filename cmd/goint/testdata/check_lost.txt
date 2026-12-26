@@ -1,0 +1,10 @@
+$ goint check testdata/lost
+[ok] one: holds (3 states)
+[ok] two: breaks small (4 states)
+[failure] testdata/lost/a.qnt:16:1: the list does not have the module lost
+[failure] testdata/lost/a.qnt:56:1: the list does not have the module more
+[failure] testdata/lost/wip.qnt:3:24: [QNT404] Name 'nn' not found
+[failure] testdata/lost/wip.qnt:3:3: no model that must hold has the invariant positive
+[failure] testdata/lost/wip.qnt:3:3: no variant and no mutant breaks the invariant positive
+2 of 2 checks came out as they must, but the list has 5 gaps
+exit code 1

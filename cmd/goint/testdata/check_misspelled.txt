@@ -1,0 +1,12 @@
+$ goint check testdata/misspelled
+[failure] design: holds: there is a mistake
+    testdata/misspelled/a.qnt:5:35: [QNT404] Name 'm' not found
+[failure] high: breaks small: there is a mistake
+    testdata/misspelled/a.qnt:5:35: [QNT404] Name 'm' not found
+[failure] only_hidden: holds: there is a mistake
+    testdata/misspelled/a.qnt:5:35: [QNT404] Name 'm' not found
+[failure] both: holds: there is a mistake
+    testdata/misspelled/a.qnt:5:35: [QNT404] Name 'm' not found
+A spec has a mistake, so goint did not look for what the list lacks
+0 of 4 checks came out as they must
+exit code 1

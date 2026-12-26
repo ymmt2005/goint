@@ -13,7 +13,9 @@
       "items": { "$ref": "#/$defs/model" }
     },
     "testdata": {
-      "description": "The data that the specs give to Go tests. goint accepts this key, but does nothing with it yet."
+      "description": "The data that the specs give to Go tests. goint does not write it yet. It only takes the key module of each as a module that is in use.",
+      "type": "array",
+      "items": { "type": "object" }
     }
   },
   "$defs": {
@@ -23,7 +25,15 @@
       "required": ["module"],
       "properties": {
         "module": {
-          "description": "The Quint module.",
+          "description": "The Quint module. It can be there more than once, with another init or step.",
+          "$ref": "#/$defs/name"
+        },
+        "init": {
+          "description": "The initial action. The default is init.",
+          "$ref": "#/$defs/name"
+        },
+        "step": {
+          "description": "The action of a step. The default is step.",
           "$ref": "#/$defs/name"
         },
         "breaks": {
@@ -99,7 +109,7 @@
       "minLength": 1
     },
     "new": {
-      "description": "The text to put there. An empty one, as in '', deletes the old text.",
+      "description": "The text to put there. An empty one, as in '', deletes the old text. It cannot add a comment, since that could hide more than it shows. A comment of YAML, with #, can say more.",
       "type": "string"
     },
     "names": {

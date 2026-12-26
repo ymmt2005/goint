@@ -38,6 +38,10 @@ models:
   - module: variant
     breaks: safe
     keeps: [live]
+  - module: variant
+    init: start
+    step: another
+    keeps: live
 testdata:
   - module: cases
     out: cases.json
@@ -46,12 +50,13 @@ testdata:
 func TestParse(t *testing.T) {
 	c, empty, g, h, y := "c", "", "g", "h", "y"
 	want := []Model{
-		{Module: "design", Mutants: []Mutant{
+		{Module: "design", Init: "init", Step: "step", Mutants: []Mutant{
 			{Name: "two changes", Breaks: Names{"safe", "live"}, Changes: []Change{{"", "a b", &c}, {"other.qnt", "d\n  e", &empty}, {"", "f", &h}}},
 			{Name: "one change", Breaks: Names{"safe"}, Changes: []Change{{"other.qnt", "f", &g}}},
 		}},
-		{Module: "second_design", Mutants: []Mutant{{Name: "one change", Breaks: Names{"live"}, Changes: []Change{{"", "x", &y}}}}},
-		{Module: "variant", Breaks: Names{"safe"}, Keeps: Names{"live"}},
+		{Module: "second_design", Init: "init", Step: "step", Mutants: []Mutant{{Name: "one change", Breaks: Names{"live"}, Changes: []Change{{"", "x", &y}}}}},
+		{Module: "variant", Init: "init", Step: "step", Breaks: Names{"safe"}, Keeps: Names{"live"}},
+		{Module: "variant", Init: "start", Step: "another", Keeps: Names{"live"}},
 	}
 	got, err := parse([]byte(good))
 	if err != nil || !reflect.DeepEqual(got.Models, want) || got.Testdata == nil {
@@ -59,15 +64,72 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// TestParseWindows checks that the line ends of Windows change nothing.
+// TestParseWindows checks that the line ends of Windows change nothing, in any kind of text, and neither does the mark that
+// some of its programs put before the text.
 func TestParseWindows(t *testing.T) {
-	want, err := parse([]byte(good))
-	if err != nil {
-		t.Fatal(err)
+	for _, old := range []string{
+		"x", "x,\n          y", "\"x,\n          y\"", "'x,\n          y'", "\"x,\n\n          y\"", "'x,\n\n          y'", "\"x, \\\n          y\"",
+		"|\n          x\n          y", "|-\n          x\n\n          y", "|+\n          x\n\n", ">\n          x\n          y", ">-\n          x\n\n          y",
+	} {
+		text := strings.Replace(good, "old: x", "old: "+old, 1)
+		want, err := parse([]byte(text))
+		if err != nil {
+			t.Fatalf("%s: %v", old, err)
+		}
+		for _, same := range []string{strings.ReplaceAll(text, "\n", "\r\n"), "\ufeff" + text, "\ufeff" + strings.ReplaceAll(text, "\n", "\r\n")} {
+			if got, err := parse([]byte(same)); err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%q: got %+v, %v, want %+v", same, got, err, want)
+			}
+		}
 	}
-	got, err := parse([]byte(strings.ReplaceAll(good, "\n", "\r\n")))
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v, %v, want %+v", got, err, want)
+}
+
+// TestComments checks that a mutant makes no new comment, since that could hide what its writer does not see.
+func TestComments(t *testing.T) {
+	const file = "a,\nb, 30, // d\ne \"//\" f\n/* g */ h\n// i\nj\n"
+	const wrong = "the change makes a new comment in main.qnt, "
+	after := func(old, new string) string { return strings.Replace(file, old, new, 1) }
+	for text, want := range map[string]string{
+		"old: a,\nnew: x, // why":                                        wrong + `"// why"`,
+		"old: a,\nnew: x, /* why */":                                     wrong + `"/* why */"`,
+		"old: a,\nnew: x, /// why":                                       wrong,
+		"old: b,\nnew: x, // why":                                        wrong + `"// why 30, // d"`,
+		"old: b, 30,\nnew: // b, 30,":                                    wrong,
+		"old: b,\nnew: x /*":                                             wrong,
+		"old: a,\nnew: x, // why\n  y,":                                  wrong + `"// why y,"`,
+		"old: a,\nnew: |-\n  x, // why\n  y,":                            wrong + `"// why"`,
+		"old: a,\nnew: \"x, /\\\n  / why\"":                              wrong,
+		"old: |-\n  \" f\nnew: x\" f // why\n  y":                        wrong,
+		"old: |-\n  // d\n  e\nnew: // d e":                              wrong + `"// d e`,
+		"changes: [{old: 'a,', new: /}, {old: 'b,', new: '/ b,'}]":       after("a,\nb,", "/\n/ b,"),
+		"changes: [{old: 'b,', new: /}, {old: ' 30,', new: '/ y'}]":      wrong,
+		"changes: [{old: 'b,', new: 'x /*'}, {old: '30,', new: 'y */'}]": wrong + `"/* y */"`,
+		// The file has a comment with the same text.
+		"old: a,\nnew: // i": wrong + `"// i"`,
+		"changes: [{old: 'b,', new: '/*'}, {old: '30,', new: 'g */'}]": wrong,
+		"old: a,\nnew: /* g */": wrong + `"/* g */"`,
+		// These add none.
+		"old: 30,\nnew: ''":                                 after("30,", ""),
+		"old: b,\nnew: '\"//\",'":                           after("b,", "\"//\","),
+		"old: a,\nnew: |-\n  x,\n  y,":                      after("a,", "x,\ny,"),
+		"old: 30, // d\nnew: ''":                            after("30, // d", ""),
+		"old: |-\n  30, // d\n  e\nnew: |-\n  4, // d\n  x": after("30, // d\ne", "4, // d\nx"),
+		"old: |-\n  g */ h\nnew: |-\n  g */ x":              after("h\n", "x\n"),
+		"old: |-\n  i\n  j\nnew: |-\n  i\n  x":              after("j\n", "x\n"),
+		"old: b, 3\nnew: b, 1":                              after("b, 3", "b, 1"),
+	} {
+		list := "models:\n  - module: a\n    mutants:\n      - name: m\n        breaks: b\n        " + strings.ReplaceAll(text, "\n", "\n        ") + "\n"
+		got := ""
+		s, err := parse([]byte(list))
+		if err == nil {
+			var files map[string]string
+			files, err = s.Models[0].Mutants[0].Apply("main.qnt", func(string) (string, error) { return file, nil })
+			got = files["main.qnt"]
+		}
+		if strings.HasPrefix(want, wrong) && (err == nil || !strings.Contains(err.Error(), want)) ||
+			!strings.HasPrefix(want, wrong) && (err != nil || got != want) {
+			t.Errorf("%s\ngot %q, %v, want %q", list, got, err, want)
+		}
 	}
 }
 
@@ -116,6 +178,8 @@ var mistakes = []struct {
 }{
 	{good, "", "there are no models", true},
 	{good, "models:\n", "there are no models", true},
+	{"testdata:\n  - module: cases\n    out: cases.json", "testdata: cases", "sequence", true},
+	{"  - module: cases\n    out: cases.json", "  - cases", "map", true},
 	{good, "models: []\n", "there are no models", true},
 	{"module: variant\n    breaks", "breaks", "models[2] has no module", true},
 	{"name: two changes\n        breaks", "breaks", "the model design: mutants[0] has no name", true},
@@ -129,7 +193,7 @@ var mistakes = []struct {
 	{"keeps: [live]", "keeps: ['']", "the model variant: breaks or keeps has no name in it", true},
 	{"keeps: [live]", "keeps: []", "the model variant: breaks or keeps has no name in it", true},
 	{"keeps: [live]", "keeps:", "models[2].keeps has no value", true},
-	{"module: variant", "module: design", "the model design is there twice", false},
+	{"module: second_design", "module: design", "the model design is there twice with the same init and step", false},
 	{"module: variant", "module:", "models[2].module has no value", true},
 	{"    mutants:", "    breaks: [safe]\n    mutants:", "the model design has mutants, but also breaks", true},
 	{"    mutants:", "    keeps: safe\n    mutants:", "the model design has mutants, but also breaks", true},

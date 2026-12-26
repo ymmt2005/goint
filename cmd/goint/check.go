@@ -1,0 +1,548 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/suite"
+	"github.com/ymmt2005/goint/internal/syntax"
+)
+
+const checkUsage = `goint check [PATH...] [flags]
+
+Checks what a goint.yaml lists. PATH is a directory with such a file, or a file like it with another name.
+The default is the current directory. The .qnt files of the same directory have the modules.
+
+  - A model must hold: every invariant is true in every state, and some state reaches each observation. This
+    leaves out those that an import hides or gives a prefix. goint names such invariants.
+  - A variant of a model must break some invariants, and may have to keep others.
+  - A mutant is a model with a small change. It must break an invariant, or else the model does not check
+    the changed rule at all.
+  - Something must break each invariant, since it could be true for no good reason otherwise. And some model
+    must check it.
+  - The list must have each module with an init, a step, and something to check, unless a listed one imports it.
+
+goint.schema.json describes the file.
+
+Exit codes:
+  0  everything came out as it must
+  1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
+     the list that no spec has
+  2  there is no answer, since the arguments are wrong, or goint cannot read the list or a spec
+
+Flags:
+`
+
+// job is one entry of a goint.yaml, and what must come out of it.
+type job struct {
+	name string
+	// breaks are the invariants that must be false in some state, each on its own. If there are none, the invariants of v must
+	// hold, and some state must reach each observation.
+	breaks []string
+	v      verification
+	// unchecked are the invariants that a model does not check, since an import hides them or gives them a prefix.
+	unchecked []string
+	// err is why it cannot run.
+	err error
+}
+
+// answer is what came out of a job. problem is empty if this is what must come out.
+type answer struct {
+	states  int
+	problem string
+	// output is that of goint verify.
+	output string
+	stuck  bool
+	// full is true if the memory was not enough.
+	full bool
+}
+
+func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "goint check: %v\n", err)
+		return exitNoAnswer
+	}
+	var common verification
+	var only *regexp.Regexp
+	fs := flag.NewFlagSet("goint check", flag.ContinueOnError)
+	fs.Func("run", "check only what has a match of this `regexp` in its line of the output. What the list lacks is left out then. "+
+		"A mutant shows something only if its model holds, so check that, too", func(s string) (err error) {
+		if s == "" {
+			// It would match everything, and only turn off a part of the checks.
+			return errors.New("there is nothing in it")
+		}
+		only, err = regexp.Compile(s)
+		return err
+	})
+	limits(fs, &common)
+	paths, err := parseFlags(fs, args, checkUsage, stdout)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+
+	var jobs []*job
+	dirs := map[string]*directory{}
+	var order []*directory
+	for _, p := range paths {
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			p = filepath.Join(p, "goint.yaml")
+		}
+		// Several lists can share a directory.
+		dir := filepath.Dir(p)
+		d := dirs[dir]
+		if d == nil {
+			d = &directory{path: dir}
+			dirs[dir] = d
+			order = append(order, d)
+		}
+		js, err := d.jobs(p, common)
+		if err != nil {
+			return fail(err)
+		}
+		if len(paths) > 1 {
+			list := p
+			if filepath.Base(p) == "goint.yaml" {
+				list = dir
+			}
+			for _, j := range js {
+				j.name = list + ": " + j.name
+			}
+		}
+		jobs = append(jobs, js...)
+	}
+	var gaps []string
+	mistaken := false
+	for _, d := range order {
+		gaps = append(gaps, d.gaps()...)
+		mistaken = mistaken || d.mistaken
+	}
+	if only != nil {
+		gaps, mistaken = nil, false
+		jobs = slices.DeleteFunc(jobs, func(j *job) bool { return !only.MatchString(j.name) })
+		if len(jobs) == 0 {
+			return fail(fmt.Errorf("nothing matches --run=%s", only))
+		}
+	}
+
+	heap, end := limitMemory(common.maxMemory)
+	defer end()
+	answers := make([]chan answer, len(jobs))
+	for i := range jobs {
+		answers[i] = make(chan answer, 1)
+	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	free := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var alone sync.RWMutex
+	wg.Go(func() {
+		for i, j := range jobs {
+			free <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-free }()
+				alone.RLock()
+				a := j.run(ctx, heap)
+				alone.RUnlock()
+				if a.full && len(jobs) > 1 {
+					// The others share the memory. It may be enough for this one alone.
+					alone.Lock()
+					runtime.GC()
+					a = j.run(ctx, heap)
+					alone.Unlock()
+				}
+				answers[i] <- a
+			})
+		}
+	})
+	failed := 0
+	for i, j := range jobs {
+		a := <-answers[i]
+		if ctx.Err() != nil {
+			return fail(errors.New("interrupted"))
+		}
+		if a.problem != "" {
+			failed++
+			fmt.Fprintf(stdout, "[failure] %s: %s\n", j.name, a.problem)
+			for line := range strings.Lines(strings.TrimSpace(a.output)) {
+				fmt.Fprint(stdout, strings.TrimRight("    "+line, " \n")+"\n")
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "[ok] %s (%s)\n", j.name, count(a.states, "state"))
+		if len(j.unchecked) > 0 {
+			// This is no warning, since it is how a model imports another for its types, or to do more with it.
+			fmt.Fprintf(stdout, "    not checked by these names, since an import hides them or gives them a prefix: %s\n", strings.Join(j.unchecked, ", "))
+		}
+		if a.stuck {
+			fmt.Fprintln(stdout, "    [warning] The step is not possible in any state, so only the initial states were checked")
+		}
+	}
+	for _, g := range gaps {
+		fmt.Fprintf(stdout, "[failure] %s\n", g)
+	}
+	also := ""
+	if len(gaps) > 0 {
+		also = fmt.Sprintf(", but the list has %s", count(len(gaps), "gap"))
+	}
+	if mistaken {
+		fmt.Fprintln(stdout, "A spec has a mistake, so goint did not look for what the list lacks")
+	}
+	fmt.Fprintf(stdout, "%d of %d checks came out as they must%s\n", len(jobs)-failed, len(jobs), also)
+	if failed+len(gaps) > 0 {
+		return exitNo
+	}
+	return 0
+}
+
+// run does what goint verify does, once for each invariant that must be false.
+func (j *job) run(ctx context.Context, heap uint64) answer {
+	if j.err != nil {
+		return answer{problem: j.err.Error()}
+	}
+	verify := func(v verification) (answer, int) {
+		var out bytes.Buffer
+		code := v.run(ctx, heap, &out, &out)
+		a := answer{states: v.states, output: out.String(), stuck: v.stuck, full: v.full}
+		if code == 0 && len(v.unreached) > 0 {
+			a.problem = "no state reaches " + strings.Join(v.unreached, ", ")
+		}
+		return a, code
+	}
+	if len(j.breaks) == 0 {
+		a, code := verify(j.v)
+		switch code {
+		case 0:
+		case exitNo:
+			a.problem = "an invariant is false"
+		case exitIncomplete:
+			a.problem = "the search stopped at a limit"
+		default:
+			a.problem = "there is a mistake"
+		}
+		return a
+	}
+	var last answer
+	for _, name := range j.breaks {
+		v := j.v
+		v.invariants = []string{name}
+		a, code := verify(v)
+		switch code {
+		case exitNo:
+			last = a
+			continue
+		case 0:
+			a.problem = "nothing breaks " + name
+		case exitIncomplete:
+			a.problem = "the search stopped at a limit, and nothing broke " + name + " before"
+		default:
+			a.problem = "there is a mistake"
+		}
+		return a
+	}
+	return last
+}
+
+// directory has the specs of a directory, and what its lists say about them.
+type directory struct {
+	path string
+	// home is the file of each module.
+	home    map[string]*syntax.File
+	modules []*syntax.Module
+	// checked are the invariants that a model must hold or keep, and broken those that a variant or a mutant must break. An
+	// invariant is known by its module and its name.
+	checked, broken map[[2]string]bool
+	// models has what the models of the lists are made of.
+	models []parts
+	// listed are the modules that a list has, with those that they import.
+	listed map[string]bool
+	// mistaken is true if a model does not load, so that these are not complete.
+	mistaken bool
+}
+
+func (d *directory) read() error {
+	entries, err := os.ReadDir(d.path)
+	if err != nil {
+		return err
+	}
+	d.home, d.listed = map[string]*syntax.File{}, map[string]bool{}
+	d.checked, d.broken = map[[2]string]bool{}, map[[2]string]bool{}
+	var errs []error
+	for _, e := range entries {
+		// Editors and systems put files of their own there, with a dot before the name.
+		if e.IsDir() || filepath.Ext(e.Name()) != ".qnt" || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		f, err := syntax.ParseFile(filepath.Join(d.path, e.Name()))
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, m := range f.Modules {
+			if other := d.home[m.Name]; other != nil {
+				errs = append(errs, fmt.Errorf("%s and %s both have the module %s", other.Path, f.Path, m.Name))
+			}
+			d.home[m.Name] = f
+			d.modules = append(d.modules, m)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// jobs returns the jobs of a list.
+func (d *directory) jobs(path string, common verification) ([]*job, error) {
+	s, err := suite.Read(path)
+	if err != nil {
+		return nil, noFile(path, err)
+	}
+	if d.home == nil {
+		if err := d.read(); err != nil {
+			return nil, err
+		}
+	}
+	var jobs []*job
+	times := map[string]int{}
+	for _, m := range s.Models {
+		times[m.Module]++
+		d.list(m.Module)
+	}
+	for _, t := range s.Testdata {
+		if m, ok := t["module"].(string); ok {
+			d.list(m)
+		}
+	}
+	for _, m := range s.Models {
+		v := common
+		v.main, v.init, v.step, v.read, v.quiet = m.Module, m.Init, m.Step, os.ReadFile, true
+		add := func(what string, breaks []string, v verification, err error) *job {
+			name := m.Module
+			if times[m.Module] > 1 {
+				name = fmt.Sprintf("%s with %s and %s", m.Module, m.Init, m.Step)
+			}
+			j := &job{name: name + ": " + what, breaks: breaks, v: v, err: err}
+			jobs = append(jobs, j)
+			return j
+		}
+		f := d.home[m.Module]
+		if f == nil {
+			add("holds", nil, v, fmt.Errorf("no .qnt file in %s has this module", d.path))
+			continue
+		}
+		v.file = f.Path
+		var main *resolve.Module
+		var nothing error
+		var unchecked []string
+		if p, err := resolve.Load(f.Path); err != nil {
+			// The jobs say why.
+			d.mistaken = true
+		} else {
+			main, _ = p.Main(m.Module)
+			if m.Holds() {
+				invariants, others := p.Properties(main, "invariant")
+				observations, _ := p.Properties(main, "observation")
+				names := namesOf(invariants)
+				for _, mu := range m.Mutants {
+					for _, name := range mu.Breaks {
+						if !slices.Contains(names, name) {
+							// It could be false without the mutant.
+							names = append(names, name)
+							v.invariants = names
+						}
+					}
+				}
+				note(d.checked, main, names)
+				// A model that shows only what is possible is fine.
+				v.noInvariant = len(names) == 0
+				if len(names)+len(observations) == 0 {
+					nothing = errors.New("it has no invariant and no observation without a prefix")
+				}
+				for _, inv := range others {
+					// A mutant can name one with its prefix.
+					if !slices.ContainsFunc(names, func(name string) bool {
+						checked, ok := main.Property(name)
+						return ok && checked.Copy == inv.Copy
+					}) {
+						unchecked = append(unchecked, inv.Name)
+					}
+				}
+			}
+			d.models = append(d.models, partsOf(p, main, m.Init, m.Step))
+			note(d.checked, main, m.Keeps)
+			note(d.broken, main, m.Breaks)
+			for _, mu := range m.Mutants {
+				note(d.broken, main, mu.Breaks)
+			}
+		}
+		if m.Holds() {
+			add("holds", nil, v, nothing).unchecked = unchecked
+		}
+		breaking := v
+		breaking.noInvariant, breaking.noObservations = false, true
+		breaking.invariants = nil
+		if len(m.Breaks) > 0 {
+			add("breaks "+strings.Join(m.Breaks, ", "), m.Breaks, breaking, nil)
+		}
+		if len(m.Keeps) > 0 {
+			keeping := breaking
+			keeping.invariants = m.Keeps
+			add("keeps "+strings.Join(m.Keeps, ", "), nil, keeping, nil)
+		}
+		for _, mu := range m.Mutants {
+			v := breaking
+			v.read, err = mutated(d.path, filepath.Base(f.Path), mu)
+			add(fmt.Sprintf("mutant %q breaks %s", mu.Name, strings.Join(mu.Breaks, ", ")), mu.Breaks, v, err)
+		}
+	}
+	return jobs, nil
+}
+
+// list notes that a list has a module, and so all that it imports.
+func (d *directory) list(module string) {
+	if d.listed[module] {
+		return
+	}
+	d.listed[module] = true
+	for _, m := range d.modules {
+		if m.Name != module {
+			continue
+		}
+		for _, i := range m.Decls {
+			if i.Kind == syntax.Import || i.Kind == syntax.Instance || i.Kind == syntax.Export {
+				d.list(i.Module)
+			}
+		}
+	}
+}
+
+// parts are what a model consists of, each as resolve.Property.Copy.
+type parts struct {
+	init, step string
+	properties []string
+}
+
+func partsOf(p *resolve.Program, m *resolve.Module, init, step string) parts {
+	// These are empty if they are expressions or not there.
+	i, _ := m.Property(init)
+	s, _ := m.Property(step)
+	out := parts{init: i.Copy, step: s.Copy}
+	for _, qualifier := range []string{"invariant", "observation"} {
+		ps, _ := p.Properties(m, qualifier)
+		for _, p := range ps {
+			out.properties = append(out.properties, p.Copy)
+		}
+	}
+	return out
+}
+
+// lost returns the models that no list has.
+func (d *directory) lost() []string {
+	var out []string
+	broken := map[string]bool{}
+	for _, m := range d.modules {
+		file := d.home[m.Name].Path
+		if d.listed[m.Name] || broken[file] {
+			continue
+		}
+		p, err := resolve.Load(file)
+		if err != nil {
+			broken[file] = true
+			out = append(out, err.Error())
+			continue
+		}
+		main, err := p.Main(m.Name)
+		if err != nil {
+			out = append(out, err.Error())
+			continue
+		}
+		it := partsOf(p, main, "init", "step")
+		if it.init == "" || it.step == "" || len(it.properties) == 0 {
+			continue
+		}
+		// A module with tests of a model imports all of it.
+		if !slices.ContainsFunc(d.models, func(o parts) bool {
+			return o.init == it.init && o.step == it.step &&
+				!slices.ContainsFunc(it.properties, func(p string) bool { return !slices.Contains(o.properties, p) })
+		}) {
+			out = append(out, fmt.Sprintf("%v: the list does not have the module %s", m.Pos, m.Name))
+		}
+	}
+	return out
+}
+
+// gaps returns the models that no list has, and the invariants that no list checks or breaks.
+func (d *directory) gaps() []string {
+	if d.mistaken {
+		return nil
+	}
+	out := d.lost()
+	for _, m := range d.modules {
+		for _, inv := range m.Decls {
+			if inv.Kind != syntax.OpDef || inv.Qualifier != "invariant" {
+				continue
+			}
+			key := [2]string{m.Name, inv.Name}
+			if !d.checked[key] {
+				out = append(out, fmt.Sprintf("%v: no model that must hold has the invariant %s", inv.Pos, inv.Name))
+			}
+			if !d.broken[key] {
+				out = append(out, fmt.Sprintf("%v: no variant and no mutant breaks the invariant %s", inv.Pos, inv.Name))
+			}
+		}
+	}
+	return out
+}
+
+// note adds the definitions that some names of a module stand for.
+func note(to map[[2]string]bool, m *resolve.Module, names []string) {
+	for _, n := range names {
+		if p, ok := m.Property(n); ok {
+			to[[2]string{p.Module, p.Decl}] = true
+		}
+	}
+}
+
+// mutated returns how to read the files of a directory with the changes of a mutant. file is the one with the module.
+func mutated(dir, file string, mu suite.Mutant) (func(path string) ([]byte, error), error) {
+	changed, err := mu.Apply(file, func(name string) (string, error) {
+		path := filepath.Join(dir, name)
+		b, err := os.ReadFile(path)
+		return string(b), noFile(path, err)
+	})
+	if err != nil {
+		return nil, err
+	}
+	texts := map[string]string{}
+	for name, text := range changed {
+		abs, err := filepath.Abs(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		texts[abs] = text
+	}
+	return func(path string) ([]byte, error) {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		if text, ok := texts[abs]; ok {
+			return []byte(text), nil
+		}
+		return os.ReadFile(path)
+	}, nil
+}

@@ -1,0 +1,5 @@
+models:
+  - module: a
+  - module: a
+    step: faulty
+    breaks: small

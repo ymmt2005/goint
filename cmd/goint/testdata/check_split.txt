@@ -1,0 +1,5 @@
+$ goint check testdata/split/fast.yaml testdata/split/slow.yaml
+[ok] testdata/split/fast.yaml: good: holds (3 states)
+[ok] testdata/split/slow.yaml: high: breaks small (4 states)
+2 of 2 checks came out as they must
+exit code 0

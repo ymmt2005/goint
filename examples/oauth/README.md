@@ -35,9 +35,10 @@ These parts have no model:
 
 ## Running them
 
-With goint, or with Quint and TLC:
+With goint, or with Quint and TLC. `goint check` runs everything in `goint.yaml`, and the others a single model:
 
 ```
+goint check
 goint verify code_flow.qnt --main=code_flow_design
 goint verify code_flow.qnt --main=code_flow_no_iss --invariant=victimIsSafe
 quint verify code_flow.qnt --main=code_flow_design --backend=tlc

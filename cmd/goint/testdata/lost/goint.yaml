@@ -1,0 +1,6 @@
+models:
+  - module: one
+  - module: two
+    breaks: small
+testdata:
+  - module: data

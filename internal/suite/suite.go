@@ -14,13 +14,15 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/ymmt2005/goint/internal/syntax"
 )
 
 // Suite is the content of the file.
 type Suite struct {
 	Models []Model `yaml:"models"`
-	// Testdata says which data the specs give to Go tests. goint does not read it yet.
-	Testdata any `yaml:"testdata"`
+	// Testdata says which data the specs give to Go tests. goint only looks at the key module of each yet.
+	Testdata []map[string]any `yaml:"testdata"`
 }
 
 // Names is a list of names. In the file, it can also be a single one.
@@ -43,6 +45,9 @@ func (n Names) empty() bool { return n != nil && len(n) == 0 || slices.Contains(
 // state must reach each of its observations.
 type Model struct {
 	Module string `yaml:"module"`
+	// Init and Step are the actions. Read sets them to init and step if they are not there.
+	Init string `yaml:"init"`
+	Step string `yaml:"step"`
 	// Breaks are invariants that must each be false in some state.
 	Breaks Names `yaml:"breaks"`
 	// Keeps are invariants that must be true in every state.
@@ -88,6 +93,10 @@ func Read(path string) (*Suite, error) {
 }
 
 func parse(b []byte) (*Suite, error) {
+	// Programs on Windows can write both. The YAML package refuses the mark, and does not join quoted lines as it should if
+	// they have these ends.
+	b = bytes.TrimPrefix(b, []byte("\ufeff"))
+	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 	s := &Suite{}
 	d := yaml.NewDecoder(bytes.NewReader(b), yaml.Strict())
 	if err := d.Decode(s); err != nil && err != io.EOF {
@@ -108,6 +117,10 @@ func parse(b []byte) (*Suite, error) {
 		if err := onlyText("models", plain.Models); err != nil {
 			return nil, err
 		}
+	}
+	for i := range s.Models {
+		m := &s.Models[i]
+		m.Init, m.Step = cmp.Or(m.Init, "init"), cmp.Or(m.Step, "step")
 	}
 	return s, s.validate()
 }
@@ -158,17 +171,18 @@ func (s *Suite) validate() error {
 	if len(s.Models) == 0 {
 		bad("there are no models")
 	}
-	modules := map[string]bool{}
+	modules := map[[3]string]bool{}
 	for i, m := range s.Models {
 		at := "the model " + m.Module
+		key := [3]string{m.Module, m.Init, m.Step}
 		switch {
 		case m.Module == "":
 			at = fmt.Sprintf("models[%d]", i)
 			bad("%s has no module", at)
-		case modules[m.Module]:
-			bad("%s is there twice", at)
+		case modules[key]:
+			bad("%s is there twice with the same init and step", at)
 		}
-		modules[m.Module] = true
+		modules[key] = true
 		if m.Breaks.empty() || m.Keeps.empty() {
 			bad("%s: breaks or keeps has no name in it", at)
 		}
@@ -216,7 +230,7 @@ func (s *Suite) validate() error {
 // Apply returns the files that the mutant changes, by name, with their new text. file is the one with the module, and read
 // returns the text of a file.
 func (m Mutant) Apply(file string, read func(name string) (string, error)) (map[string]string, error) {
-	out := map[string]string{}
+	out, comments := map[string]string{}, map[string][]string{}
 	var errs []error
 	for _, c := range m.Changes {
 		in := cmp.Or(c.In, file)
@@ -224,16 +238,28 @@ func (m Mutant) Apply(file string, read func(name string) (string, error)) (map[
 		if !ok {
 			var err error
 			if text, err = read(in); err != nil {
-				return nil, fmt.Errorf("the mutant %q: %w", m.Name, err)
+				return nil, err
 			}
-			// A file can have the line ends of Windows, but YAML makes them all the same.
+			// The list has no line ends of Windows either.
 			text = strings.ReplaceAll(text, "\r\n", "\n")
+			out[in], comments[in] = text, syntax.Comments(text)
 		}
 		if n := strings.Count(text, c.Old); n != 1 {
-			errs = append(errs, fmt.Errorf("the mutant %q: %q occurs %d times in %s, want 1", m.Name, c.Old, n, in))
+			errs = append(errs, fmt.Errorf("%q occurs %d times in %s, want 1", c.Old, n, in))
 			continue
 		}
 		out[in] = strings.Replace(text, c.Old, *c.New, 1)
+	}
+	for _, name := range slices.Sorted(maps.Keys(out)) {
+		for _, comment := range syntax.Comments(out[name]) {
+			// It could hide more than the writer of the mutant sees, and that could be why an invariant breaks. Each comment counts
+			// once, since a new one can have the text of an old one.
+			if i := slices.Index(comments[name], comment); i >= 0 {
+				comments[name] = slices.Delete(comments[name], i, i+1)
+				continue
+			}
+			errs = append(errs, fmt.Errorf("the change makes a new comment in %s, %q. A mutant cannot have one, but goint.yaml can, with #", name, comment))
+		}
 	}
 	return out, errors.Join(errs...)
 }

@@ -1,5 +1,5 @@
 $ goint verify testdata/bank.qnt --main=both_ways
 [ok] No violation found (1 state, up to 0 steps, TIME)
 Checked invariants: zero
-[warning] Not checked, since an import hides them or gives them a prefix: layer::bank::short, layer::bank::rich, layer::bank::fair
+[warning] Not checked by these names, since an import hides them or gives them a prefix: layer::bank::short, layer::bank::rich, layer::bank::fair
 exit code 0

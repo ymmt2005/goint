@@ -1,0 +1,3 @@
+$ goint check testdata/good --run=nothing
+goint check: nothing matches --run=nothing
+exit code 2
