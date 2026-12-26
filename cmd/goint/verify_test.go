@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -72,6 +74,34 @@ var deviations = map[string]struct {
 		"Quint first says that there is no violation, and then finds the mistake.",
 		conformance.Outcome{Status: "failure"},
 	},
+	"--main=lazy": {
+		"A key is missing. TLC does not look at it once it knows the answer.",
+		conformance.Outcome{Status: "failure"},
+	},
+	"--main=large": {
+		"TLC cannot handle numbers of more than 32 bits.",
+		conformance.Outcome{OK: true, Status: "ok", States: 11},
+	},
+	"--main=unbounded": {
+		"Quint ignores the assumptions of an instance (docs/quint-issues.md, 12).",
+		conformance.Outcome{},
+	},
+	"--main=no_initial_state": {
+		"TLC checks nothing, and calls it ok.",
+		conformance.Outcome{},
+	},
+	"--main=first_in_line": {
+		"The result depends on the order in which fold goes through a set. Quint leaves this open.",
+		conformance.Outcome{OK: true, Status: "ok", States: 1},
+	},
+	"--main=leak": {
+		"Quint takes a variable for a private one of an instance (docs/quint-issues.md, 9).",
+		conformance.Outcome{OK: true, Status: "ok", States: 1},
+	},
+	"--main=exported_instance": {
+		"Quint loses the constants of an exported instance (docs/quint-issues.md, 10).",
+		conformance.Outcome{OK: true, Status: "ok", States: 1},
+	},
 	"--main=counter --invariant=positive --max-steps=1": {
 		"TLC ignores the limit.",
 		conformance.Outcome{Status: "incomplete"},
@@ -122,6 +152,93 @@ func TestVerifyLikeQuint(t *testing.T) {
 		if _, ok := quintSays.Calls[name]; !ok {
 			t.Errorf("there is no call %s", name)
 		}
+	}
+}
+
+// TestFlags checks that goint has every flag of quint verify, or that the document says that it does not.
+func TestFlags(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/differences.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile("../../internal/conformance/testdata/verify.want.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(doc), "goint does not have these flags:")
+	list, _, ok := strings.Cut(list, "It refuses `--temporal`")
+	if !ok {
+		t.Fatal("the list of the flags is not in the document")
+	}
+	var want conformance.Verify
+	if err := json.Unmarshal(b, &want); err != nil {
+		t.Fatal(err)
+	}
+	if len(want.Flags) < 20 {
+		t.Fatalf("only %d flags", len(want.Flags))
+	}
+	var help strings.Builder
+	if _, err := parseVerify([]string{"--help"}, &help); !errors.Is(err, flag.ErrHelp) {
+		t.Fatal(err)
+	}
+	for _, f := range want.Flags {
+		if f == "help" || f == "version" {
+			continue
+		}
+		has := regexp.MustCompile(`(?m)^ +--?` + f + `\b($|[^-])`).MatchString(help.String())
+		listed := strings.Contains(list, "`--"+f+"`")
+		if has == listed {
+			t.Errorf("--%s: goint has it: %v, and it is in the list of missing flags: %v", f, has, listed)
+		}
+	}
+}
+
+// TestDifferences checks that docs/differences.md has every call that goint judges in another way than Quint.
+func TestDifferences(t *testing.T) {
+	b, err := os.ReadFile("../../docs/differences.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for call := range deviations {
+		// These are written with quotes there, as in a shell.
+		call = strings.NewReplacer("--invariants ", `--invariants ""`, "--step=1 > 2", `--step="1 > 2"`).Replace(call)
+		if !strings.Contains(string(b), "`"+call) {
+			t.Errorf("%s is missing", call)
+		}
+	}
+}
+
+// TestReadme runs the examples of the README.
+func TestReadme(t *testing.T) {
+	b, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := strings.ReplaceAll(string(b), "\r\n", "\n")
+	block := func(start string) string {
+		_, rest, ok := strings.Cut(readme, "```"+start)
+		if !ok {
+			t.Fatalf("there is no block with %q", start)
+		}
+		text, _, _ := strings.Cut(rest, "```")
+		return timing.ReplaceAllString(text, ", TIME)")
+	}
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec, list := block("quint\n"), block("yaml\n")
+	verified, checked := block("\n$ goint verify counter.qnt\n"), block("\n$ goint check\n")
+	write("counter.qnt", spec)
+	if code, stdout, stderr := goint(t, "verify", filepath.Join(dir, "counter.qnt")); code != 1 || timing.ReplaceAllString(stdout, ", TIME)") != verified {
+		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
+	}
+	write("counter.qnt", strings.Replace(spec, "n < 4", "n < 2", 1))
+	write("goint.yaml", list)
+	if code, stdout, stderr := goint(t, "check", dir); code != 0 || stdout != checked {
+		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
 

@@ -21,7 +21,7 @@ func TestParse(t *testing.T) {
 	}
 	for name, results := range suite.Cases {
 		for _, r := range results {
-			if r.Error != "" {
+			if r.Error != "" || r.Value == conformance.Unknown {
 				continue
 			}
 			if v, err := parse(r.Value); err != nil || v.String() != r.Value {

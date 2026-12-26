@@ -1,6 +1,6 @@
 // Package conformance compares goint with Quint.
 //
-// The files in testdata have what Quint gives for each case, on both of its backends.
+// The files in testdata have what Quint gives for each case, on both of its evaluators and with TLC.
 // The command in gen writes them.
 package conformance
 
@@ -15,7 +15,7 @@ import (
 type Suite struct {
 	// Quint is the version that gave the results.
 	Quint string `json:"quint"`
-	// Cases has the result of each backend for each case.
+	// Cases has the result of each case, for typescript and rust, the evaluators of Quint, and for tlc.
 	Cases map[string]map[string]Result `json:"cases"`
 }
 
@@ -34,7 +34,10 @@ type Model struct {
 	Holds map[string]bool `json:"holds"`
 }
 
-// Result is a value, or the code of an error.
+// Unknown stands for a value of TLC that is none of the others.
+const Unknown = "?"
+
+// Result is a value, or the code of an error. TLC has no codes, so its error is just TLC.
 type Result struct {
 	Value string `json:"value,omitempty"`
 	Error string `json:"error,omitempty"`

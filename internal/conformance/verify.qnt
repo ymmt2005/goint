@@ -97,3 +97,95 @@ module mistaken_observation {
   import plain.*
   observation divides = 6 / (n - 1) > 0
 }
+
+/// The usual way to go around a ring. The left side of % is negative once.
+module ring {
+  var at: int
+  action init = at' = 2
+  action step = at' = (at - 1) % 5
+  invariant inRing = at.in(0.to(4))
+}
+
+/// A key that is not there does not matter to TLC once it knows the answer.
+module lazy {
+  var votes: int -> bool
+  action init = votes' = Map(1 -> true)
+  action step = votes' = votes
+  invariant someYes = Set(1, 2).exists(n => votes.get(n))
+}
+
+/// Numbers that need more than 32 bits.
+module large {
+  var n: int
+  action init = n' = 1
+  action step = all { n < 10000000000, n' = n * 10 }
+  invariant positive = n > 0
+}
+
+module bounded {
+  const N: int
+  assume enough = N > 0
+  var n: int
+  action init = n' = N
+  action step = n' = n
+  invariant same = n == N
+}
+
+/// The assumption of bounded is false here.
+module unbounded { import bounded(N = -1).* }
+
+module cell {
+  var x: int
+  action reset = x' = 0
+  action startAt(n) = x' = n
+  action keep = x' = x
+}
+
+module proto {
+  const N: int
+  import cell.*
+  action begin = startAt(N)
+  action stay = keep
+  val value = x
+}
+
+/// proto does not export x, so there are two of them, and x is that of cell.
+module leak {
+  import cell.*
+  import proto(N = 5).*
+  action init = all { reset, begin }
+  action step = all { keep, stay }
+  invariant apart = x == 0 and value == 5
+}
+
+module exporter {
+  import bounded(N = 7) as m
+  export m
+}
+
+module exported_instance {
+  import exporter.*
+  action init = m::init
+  action step = m::step
+  invariant seven = m::n == 7
+}
+
+module workers {
+  const N: int
+  var n: int
+  action init = all { N > 3, n' = N }
+  action step = n' = n
+  invariant enough = n > 3
+}
+
+/// No state is possible at the start, since N is too small.
+module no_initial_state { import workers(N = 2).* }
+
+/// Which client is the first one depends on the order in which fold goes through the set.
+module first_in_line {
+  pure val clients = Set("zoe", "eve", "bob")
+  var queue: List[str]
+  action init = queue' = clients.fold([], (acc, c) => acc.append(c))
+  action step = queue' = queue
+  invariant bobIsFirst = queue.head() == "bob"
+}

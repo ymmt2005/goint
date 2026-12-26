@@ -54,20 +54,47 @@ func Mul(a, b Value) Value {
 	return FromBig(new(big.Int).Mul(x, y))
 }
 
-// Div returns a / b, rounded towards zero as Quint does.
+// Div returns a / b, rounded down as TLC does. The evaluators of Quint round towards zero.
 func Div(a, b Value) Value {
 	if b == Value(Int(0)) {
 		Fail("QNT503", "Division by zero")
 	}
-	return FromBig(new(big.Int).Quo(toBig(a), toBig(b)))
+	if x, ok := a.(Int); ok {
+		if y, ok := b.(Int); ok && y > 0 {
+			q := x / y
+			if x%y < 0 {
+				q--
+			}
+			return q
+		}
+	}
+	x, y := toBig(a), toBig(b)
+	q, r := new(big.Int).QuoRem(x, y, new(big.Int))
+	if r.Sign() != 0 && r.Sign() != y.Sign() {
+		q.Sub(q, big.NewInt(1))
+	}
+	return FromBig(q)
 }
 
-// Mod returns the remainder of Div, which has the sign of a.
+// Mod returns the remainder of Div. As in TLC, b must be positive, so the result is never negative.
 func Mod(a, b Value) Value {
 	if b == Value(Int(0)) {
 		Fail("QNT503", "Division by zero")
 	}
-	return FromBig(new(big.Int).Rem(toBig(a), toBig(b)))
+	if x, ok := a.(Int); ok {
+		if y, ok := b.(Int); ok && y > 0 {
+			r := x % y
+			if r < 0 {
+				r += y
+			}
+			return r
+		}
+	}
+	y := toBig(b)
+	if y.Sign() < 0 {
+		Fail("QNT503", "The right side of %% is %v, but it must be positive", b)
+	}
+	return FromBig(new(big.Int).Mod(toBig(a), y))
 }
 
 // Pow returns a to the power of b.

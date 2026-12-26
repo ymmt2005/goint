@@ -1,0 +1,298 @@
+//go:build unix
+
+// Command benchmark compares goint with quint verify --backend=tlc.
+//
+//	go run ./benchmark [-quint path/to/quint] [-runs 3]
+//
+// It runs on Linux and macOS, and needs Quint, Java, and the Apalache that Quint downloads at its first quint verify. The time, the
+// CPU time and the memory are those of all processes that a command starts. It fails if the two do not find the known number of states.
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// model is a module in which every invariant holds, so that both sides have to visit all states.
+type model struct {
+	file, module string
+	states       int
+}
+
+// The numbers of two-phase commit are those of the TLA+ specification.
+var models = []model{
+	{"examples/oauth/code_flow.qnt", "code_flow_design", 5208},
+	{"benchmark/two_phase.qnt", "two_phase_6", 50816},
+	{"benchmark/two_phase.qnt", "two_phase_7", 296448},
+	{"benchmark/two_phase.qnt", "two_phase_8", 1745408},
+}
+
+// smallHeap is the most that each of the two Java programs may use for its objects in the second measurement of Quint.
+const smallHeap = "-Xmx512m"
+
+func main() {
+	log.SetFlags(0)
+	quint := flag.String("quint", "quint", "the quint program")
+	runs := flag.Int("runs", 3, "how often to run each command. The table has the medians")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := compare(ctx, os.Stdout, *quint, max(*runs, 1)); err != nil {
+		stop()
+		log.Fatal(err)
+	}
+}
+
+func compare(ctx context.Context, w io.Writer, quint string, runs int) error {
+	dir, err := os.MkdirTemp("", "benchmark")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	goint, config := filepath.Join(dir, "goint"), filepath.Join(dir, "tlc.json")
+	if out, err := exec.CommandContext(ctx, "go", "build", "-o", goint, "./cmd/goint").CombinedOutput(); err != nil {
+		return fmt.Errorf("%w\n%s\nRun this in the root directory of the repository", err, out)
+	}
+	if err := os.WriteFile(config, fmt.Appendf(nil, `{"maxHeap": %q}`, smallHeap), 0o644); err != nil {
+		return err
+	}
+	if quint, err = exec.LookPath(quint); err != nil {
+		return err
+	}
+	if quint, err = filepath.Abs(quint); err != nil {
+		return err
+	}
+	version, err := exec.CommandContext(ctx, quint, "--version").Output()
+	if err != nil {
+		return fmt.Errorf("%s --version: %w", quint, err)
+	}
+	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs, median of %d\n\n", bytes.TrimSpace(version), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runs)
+	fmt.Fprint(w, "| Model | States | | Time | CPU time | Memory |\n|---|--:|---|--:|--:|--:|\n")
+	for _, m := range models {
+		if m.file, err = filepath.Abs(m.file); err != nil {
+			return err
+		}
+		tlc := []string{quint, "verify", m.file, "--main=" + m.module, "--backend=tlc", "--verbosity=3"}
+		for _, c := range []struct {
+			name  string
+			found *regexp.Regexp
+			env   []string
+			args  []string
+		}{
+			{"goint", gointStates, nil, []string{goint, "verify", m.file, "--main=" + m.module}},
+			{"Quint with TLC", tlcStates, nil, tlc},
+			{"the same with a small heap", tlcStates, []string{"JVM_ARGS=" + smallHeap}, append(slices.Clip(tlc), "--tlc-config="+config)},
+		} {
+			var all []usage
+			for range runs {
+				u, err := measure(ctx, dir, m, c.found, c.env, c.args)
+				if err != nil {
+					return fmt.Errorf("%s, %s: %w", m.module, c.name, err)
+				}
+				all = append(all, u)
+			}
+			fmt.Fprintf(w, "| `%s` | %d | %s | %s | %s | %s |\n", m.module, m.states, c.name,
+				seconds(median(all, func(u usage) time.Duration { return u.wall })),
+				seconds(median(all, func(u usage) time.Duration { return u.cpu })),
+				megabytes(median(all, func(u usage) int { return u.memory })))
+		}
+	}
+	return nil
+}
+
+func median[T cmp.Ordered](all []usage, of func(usage) T) T {
+	var values []T
+	for _, u := range all {
+		values = append(values, of(u))
+	}
+	slices.Sort(values)
+	return values[len(values)/2]
+}
+
+func seconds(d time.Duration) string {
+	switch {
+	case d < 100*time.Millisecond:
+		return fmt.Sprintf("%.2f s", d.Seconds())
+	case d < 10*time.Second:
+		return fmt.Sprintf("%.1f s", d.Seconds())
+	}
+	return fmt.Sprintf("%.0f s", d.Seconds())
+}
+
+func megabytes(kib int) string { return fmt.Sprintf("%d MB", kib*1024/1_000_000) }
+
+var (
+	gointStates = regexp.MustCompile(`No violation found \((\d+) states`)
+	tlcStates   = regexp.MustCompile(`(\d+) distinct states found, 0 states left`)
+)
+
+// usage is what a command and all its children took. The memory is the largest sum at one time, in KiB.
+type usage struct {
+	wall, cpu time.Duration
+	memory    int
+}
+
+// measure runs a command, which has to find all states of a model.
+func measure(ctx context.Context, dir string, m model, found *regexp.Regexp, env, args []string) (usage, error) {
+	out, err := os.Create(filepath.Join(dir, "output"))
+	if err != nil {
+		return usage{}, err
+	}
+	defer out.Close()
+	if found == tlcStates {
+		// Without a port of its own, Quint could talk to a server that somebody else started, which would not count. That the port was
+		// just in use matters on WSL: others do not refuse a connection there, and Quint would wait 5 seconds for an answer.
+		port, err := freePort()
+		if err != nil {
+			return usage{}, err
+		}
+		args = append(slices.Clip(args), fmt.Sprintf("--server-endpoint=localhost:%d", port))
+	}
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = dir // Quint leaves files there.
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.Env = append(os.Environ(), env...)
+	// All children are in the group of the command.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		return usage{}, err
+	}
+	defer func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }()
+	ended := make(chan struct{})
+	var u usage
+	var watchErr error
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		u, watchErr = watch(cmd.Process.Pid, ended)
+	}()
+	runErr := cmd.Wait()
+	wall := time.Since(start)
+	close(ended)
+	<-watched
+	u.wall = wall
+	// The system knows this exactly for the command itself, which can be over before the first look at it.
+	own := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	size := int(own.Maxrss)
+	if runtime.GOOS == "darwin" {
+		size /= 1024
+	}
+	u.memory = max(u.memory, size)
+	u.cpu = max(u.cpu, cmd.ProcessState.UserTime()+cmd.ProcessState.SystemTime())
+	text, err := os.ReadFile(out.Name())
+	if err := errors.Join(runErr, watchErr, err); err != nil {
+		return usage{}, fmt.Errorf("%w\n%s", err, text)
+	}
+	match := found.FindSubmatch(text)
+	if match == nil {
+		return usage{}, fmt.Errorf("no number of states in the output:\n%s", text)
+	}
+	if n, err := strconv.Atoi(string(match[1])); err != nil || n != m.states {
+		return usage{}, fmt.Errorf("found %s states, want %d", match[1], m.states)
+	}
+	return u, nil
+}
+
+func freePort() (int, error) {
+	l, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// watch looks at the processes of a group until ended is closed.
+func watch(group int, ended <-chan struct{}) (usage, error) {
+	w := watcher{group: group, times: map[int]time.Duration{}}
+	for {
+		// The output of ps is the same on Linux and macOS, except for the fractions of a second, which Linux does not show.
+		out, err := exec.Command("ps", "-A", "-o", "pgid=,pid=,rss=,time=").Output()
+		if err != nil {
+			return usage{}, fmt.Errorf("ps does not list the processes: %w", err)
+		}
+		w.look(string(out))
+		select {
+		case <-ended:
+			return w.usage(), nil
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// watcher adds up what ps says about a group.
+type watcher struct {
+	group, memory int
+	// times has the last known time of each process, also of those that have ended.
+	times map[int]time.Duration
+}
+
+func (w *watcher) look(ps string) {
+	sum := 0
+	for line := range strings.Lines(ps) {
+		if p, ok := parseProcess(line); ok && p.group == w.group {
+			sum += p.memory
+			w.times[p.id] = p.cpu
+		}
+	}
+	w.memory = max(w.memory, sum)
+}
+
+func (w *watcher) usage() usage {
+	u := usage{memory: w.memory}
+	for _, t := range w.times {
+		u.cpu += t
+	}
+	return u
+}
+
+// process is a line of ps.
+type process struct {
+	group, id, memory int
+	cpu               time.Duration
+}
+
+func parseProcess(line string) (process, bool) {
+	f := strings.Fields(line)
+	if len(f) != 4 {
+		return process{}, false
+	}
+	group, err1 := strconv.Atoi(f[0])
+	id, err2 := strconv.Atoi(f[1])
+	memory, err3 := strconv.Atoi(f[2])
+	cpu, err4 := parseTime(f[3])
+	return process{group, id, memory, cpu}, errors.Join(err1, err2, err3, err4) == nil
+}
+
+// parseTime reads a time such as 02:03:04 or 2:03.45. It refuses one with days, as other programs can have.
+func parseTime(s string) (time.Duration, error) {
+	total := 0.0
+	for part := range strings.SplitSeq(s, ":") {
+		n, err := strconv.ParseFloat(part, 64)
+		if err != nil {
+			return 0, err
+		}
+		total = total*60 + n
+	}
+	return time.Duration(total * float64(time.Second)), nil
+}

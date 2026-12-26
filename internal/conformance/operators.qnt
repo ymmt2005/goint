@@ -1,6 +1,7 @@
 /// The cases of the conformance suite for expressions. Each definition c_* is a case.
 /// `go run ./internal/conformance/gen` records what Quint gives for it.
 module operators {
+  type Vote = Yes(int) | No(int)
   type T = A(int) | B | C({ x: int, y: (int, str) })
   type R = { a: int, b: str }
 
@@ -33,6 +34,9 @@ module operators {
   def c_mod_neg = -7 % 3
   def c_mod_neg2 = 7 % -3
   def c_mod_zero = 7 % 0
+  def c_mod_ring = (1 - 2) % 5
+  def c_mod_exact = -6 % 3
+  def c_div_exact = -6 / 3
   def c_pow = 2^10
   def c_pow_big = 2^256
   def c_pow_zero = 5^0
@@ -101,6 +105,10 @@ module operators {
   def c_forall_strict = Set(1, 2).forall(x => if (x == 1) false else bad(x))
   def c_forall_strict2 = Set(1, 2).forall(x => if (x == 2) false else bad(x))
   def c_fold = 1.to(4).fold(0, (acc, x) => acc + x)
+  def c_fold_names = Set("zed", "bob").fold([], (acc, x) => acc.append(x))
+  def c_fold_variants = Set(Yes(1), No(2)).fold([], (acc, x) => acc.append(x))
+  def c_fold_records = Set({ zz: 1, aa: 2 }, { zz: 2, aa: 1 }).fold([], (acc, x) => acc.append(x.zz))
+  def c_fold_numbers = Set(3, 10, -2).fold([], (acc, x) => acc.append(x))
   def c_fold_empty = Set().fold(9, (acc, x) => acc + x)
   def c_flatten = Set(Set(1, 2), Set(2, 3), Set()).flatten()
   def c_flatten_to = Set(1.to(2), 4.to(5)).flatten()
@@ -129,6 +137,7 @@ module operators {
   // ---- Maps ----
   def c_mk_map = Map(2 -> "b", 1 -> "a")
   def c_mk_map_twice = Map(1 -> "a", 1 -> "b")
+  def c_mk_map_twice_name = Map(1 -> "zed", 1 -> "bob")
   def c_map_eq = (Map(1 -> 2, 3 -> 4) == Map(3 -> 4, 1 -> 2), Map(1 -> 2) == Map(1 -> 3))
   def c_map_empty_eq = Map(1 -> 2).keys().exclude(Set(1)).mapBy(x => x) == Set(9).filter(x => x < 1).mapBy(x => x)
   def c_get = m.get(2)
@@ -200,11 +209,7 @@ module operators {
   def c_variant = (A(1), B, C({ x: 1, y: (2, "z") }))
   def c_variant_eq = (A(1) == A(1), A(1) == A(2), A(1) == B, B == B)
   def c_variant_set = Set(A(2), B, A(1), A(2))
-  def c_match = [A(3), B, C({ x: 9, y: (1, "") })].foldl([], (acc, t) => acc.append(match t {
-    | A(i) => i
-    | B => 0
-    | C(c) => c.x
-  }))
+  def c_match = [A(3), B, C({ x: 9, y: (1, "") })].foldl([], (acc, t) => acc.append(match t { | A(i) => i | B => 0 | C(c) => c.x }))
   def c_match_other = (isA(A(1)), isA(B))
   def c_match_nested = match A(3) { | A(i) => match A(i + 1) { | A(j) => i * 10 + j | _ => 0 } | _ => 1 }
   def c_string_eq = ("a" == "a", "a" == "b")

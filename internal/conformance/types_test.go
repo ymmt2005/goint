@@ -33,6 +33,7 @@ var typeDeviations = map[string]struct {
 	"too_general_type_known_later":   {false, "the annotation of g is wrong in both, but Quint does not know the type of i yet"},
 	"import_no_definition":           {true, "Quint compares the names T and N::T, and not what they stand for"},
 	"import_no_definition_two":       {false, "the same as import_no_definition: these are two types with one name"},
+	"alias_of_name_with_parameter":   {true, "Quint forgets the parameters of an alias if there is only a name on its right side"},
 	"match_built_in":                 {true, "Quint wants to know that g is an operator before it finds out"},
 	"match_one_variant_other_case":   {false, "Quint does not notice that a type has no other variant if it has one"},
 	"record_type_double_field_wrong": {false, "a field has two types. Quint takes the first"},

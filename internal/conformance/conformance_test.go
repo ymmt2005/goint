@@ -17,7 +17,16 @@ import (
 // deviations are the cases in which goint differs from Quint on purpose, and what it gives.
 var deviations = map[string]struct{ result, reason string }{
 	"c_local_nested":         {"42", "the same as c_twice_nested"},
-	"c_set_to_map_again":     {"QNT501", "several values for one key: the backends of Quint and TLC take different ones"},
+	"c_set_to_map_again":     {"QNT501", "several values for one key: the evaluators of Quint and TLC take different ones"},
+	"c_mk_map_twice":         {"QNT501", "the same as c_set_to_map_again: here the evaluators take the last one, and TLC the first one in its own order"},
+	"c_mk_map_twice_name":    {"QNT501", "the same as c_mk_map_twice"},
+	"c_fold_numbers":         {"[-2, 3, 10]", "Quint leaves the order open. goint and TLC sort the numbers"},
+	"c_fold_variants":        {"[No(2), Yes(1)]", "Quint leaves the order open. goint sorts by the alphabet"},
+	"c_div_neg":              {"-4", "TLC rounds down, and the evaluators round towards zero"},
+	"c_div_neg2":             {"-4", "the same as c_div_neg"},
+	"c_mod_neg":              {"2", "the same as c_div_neg"},
+	"c_mod_ring":             {"4", "the same as c_div_neg"},
+	"c_mod_neg2":             {"QNT503", "TLC wants a positive number on the right side of %"},
 	"c_huge_in_tuple":        {"QNT501", "a set inside another value must be listed, and this one is too large"},
 	"c_twice_nested":         {"9", "a nested call of an operator with an operator as its argument overwrites the parameter of the outer call in both backends of Quint. TLC gives 9 as well"},
 	"c_infinite_finite":      {"(false, false)", "the documentation of isFinite says so"},
@@ -35,8 +44,67 @@ var deviations = map[string]struct{ result, reason string }{
 	"c_name_fold":            {"6", "the same as c_name_map"},
 }
 
-// TestOperators compares every expression of operators.qnt with Quint. If the backends of
-// Quint differ, goint must agree with one of them.
+// tlcDeviations are the cases in which goint differs from TLC, and why.
+var tlcDeviations = map[string]string{
+	"c_fold_names":           "TLC orders names by their first appearance, and goint by the alphabet",
+	"c_fold_variants":        "the same as c_fold_names",
+	"c_fold_records":         "the same as c_fold_names, for the names of fields",
+	"c_mk_map_twice_name":    "the same as c_mk_map_twice",
+	"c_arg_strict":           "TLC does not evaluate an argument or an element that cannot change the result. goint and the evaluators do",
+	"c_exists_assert":        "the same as c_arg_strict",
+	"c_exists_call":          "the same as c_arg_strict",
+	"c_exists_get":           "the same as c_arg_strict",
+	"c_exists_head":          "the same as c_arg_strict",
+	"c_exists_named":         "the same as c_arg_strict",
+	"c_exists_nth":           "the same as c_arg_strict",
+	"c_exists_passed":        "the same as c_arg_strict",
+	"c_exists_strict":        "the same as c_arg_strict",
+	"c_forall_strict":        "the same as c_arg_strict",
+	"c_map_set_missing":      "TLC leaves the map as it is if the key is missing",
+	"c_set_by_missing":       "the same as c_map_set_missing",
+	"c_replace_after":        "TLC leaves the list as it is if there is no such place",
+	"c_replace_before":       "the same as c_replace_after",
+	"c_slice_reversed":       "TLC gives an empty list",
+	"c_assert_false":         "TLC takes a false assertion for false, and not for a mistake",
+	"c_mk_map_twice":         "TLC takes the first one in its own order. goint refuses several values for one key",
+	"c_set_to_map_again":     "the same as c_mk_map_twice",
+	"c_add_big":              "TLC cannot handle numbers of more than 32 bits",
+	"c_big_back":             "the same as c_add_big",
+	"c_big_eq":               "the same as c_add_big",
+	"c_calls_huge":           "the same as c_add_big",
+	"c_div_edge":             "the same as c_add_big",
+	"c_gte":                  "the same as c_add_big",
+	"c_lt":                   "the same as c_add_big",
+	"c_mul_big":              "the same as c_add_big",
+	"c_mul_edge":             "the same as c_add_big",
+	"c_neg_big":              "the same as c_add_big",
+	"c_pow_big":              "the same as c_add_big",
+	"c_pow_of_one":           "the same as c_add_big",
+	"c_powerset_size":        "the same as c_add_big",
+	"c_range_big":            "the same as c_add_big",
+	"c_range_bigger":         "the same as c_add_big",
+	"c_sub_big":              "the same as c_add_big",
+	"c_to_huge_in":           "the same as c_add_big",
+	"c_infinite_in_maps":     "TLC cannot compare this infinite set",
+	"c_infinite_in_powerset": "the same as c_infinite_in_maps",
+	"c_infinite_in_tuples":   "the same as c_infinite_in_maps",
+	"c_infinite_maps":        "the same as c_infinite_in_maps",
+	"c_infinite_subset":      "the same as c_infinite_in_maps",
+	"c_infinite_tuples":      "the same as c_infinite_in_maps",
+	"c_int_eq":               "the same as c_infinite_in_maps",
+	"c_int_exclude":          "TLC goes through the finite set, and asks whether the infinite one has the element",
+	"c_int_intersect":        "the same as c_int_exclude",
+	"c_int_intersect2":       "the same as c_int_exclude",
+	"c_infinite_powerset":    "this set is infinite. TLC says so, the evaluators of Quint call it finite, and goint cannot tell",
+	"c_tuples_finite":        "this set is infinite, and TLC says so. goint gives the same as the evaluators",
+	"c_huge_in_tuple":        "goint would have to list a set that is too large",
+	"c_huge_keys":            "the same as c_huge_in_tuple",
+	"c_name_fold":            "Quint cannot translate this built-in operator without its arguments",
+	"c_field_comma":          "the name of the field has a comma, which TLA+ does not allow",
+}
+
+// TestOperators compares every expression of operators.qnt with Quint. If the evaluators of
+// Quint differ, goint must agree with one of them. It must also agree with TLC.
 func TestOperators(t *testing.T) {
 	b, err := os.ReadFile("testdata/operators.want.json")
 	if err != nil {
@@ -70,23 +138,29 @@ func TestOperators(t *testing.T) {
 			} else {
 				got.Value = v.String()
 			}
-			if d, ok := deviations[name]; ok {
-				if got.Value+got.Error != d.result {
-					t.Errorf("got %+v (%v), want %s, because %s", got, err, d.result, d.reason)
-				}
-				for backend, r := range suite.Cases[name] {
-					if r == got {
-						t.Errorf("the backend %s agrees now, so this is no deviation any more", backend)
-					}
-				}
-				return
+			want := suite.Cases[name]
+			agrees := got == want["typescript"] || got == want["rust"]
+			switch d, ok := deviations[name]; {
+			case ok && agrees:
+				t.Error("an evaluator agrees now, so this is no deviation any more")
+			case ok && got.Value+got.Error != d.result:
+				t.Errorf("got %+v (%v), want %s, because %s", got, err, d.result, d.reason)
+			case !ok && !agrees:
+				t.Errorf("got %+v (%v), but Quint %s gives %+v", got, err, suite.Quint, want)
 			}
-			for _, want := range suite.Cases[name] {
-				if got == want {
-					return
-				}
+			tlc, ok := want["tlc"]
+			if !ok {
+				t.Fatal("there is no result of TLC")
 			}
-			t.Errorf("got %+v (%v), but Quint %s gives %+v", got, err, suite.Quint, suite.Cases[name])
+			agrees = got.Error != "" && tlc.Error != "" || got.Value != "" && got.Value == tlc.Value
+			switch reason, ok := tlcDeviations[name]; {
+			case ok && agrees:
+				t.Error("TLC agrees now, so this is no deviation any more")
+			case !ok && !agrees:
+				t.Errorf("got %+v (%v), but TLC gives %+v", got, err, tlc)
+			case ok && reason == "":
+				t.Error("there is no reason")
+			}
 		})
 	}
 }

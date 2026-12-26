@@ -36,10 +36,10 @@ func TestMistakes(t *testing.T) {
 		// Of the 5 states with this mistake, the first one counts.
 		{"step_mistake", "q::step", nil, "after 0 steps: [QNT503] Division by zero at [[21 0]]"},
 		// The invariant is false for 30, before the mistake at 50.
-		{"step_mistake", "q::step", []string{"early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 30 b = 0\n    init 0\n    i = 30 1\nafter 0 steps: early: [QNT503] Division by zero at [[50 0]]\n"},
+		{"step_mistake", "q::step", []string{"early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 26 b = 0\n    init 0\n    i = 26 1\nafter 0 steps: early: [QNT503] Division by zero at [[50 0]]\n"},
 		// The invariant is false for 70, after the mistake at 50.
 		{"step_mistake", "q::step", []string{"late"}, "after 0 steps: late: [QNT503] Division by zero at [[50 0]]"},
-		{"step_mistake", "q::step", []string{"late", "early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 30 b = 0\n    init 0\n    i = 30 1\nafter 0 steps: late: [QNT503] Division by zero at [[50 0]]\n"},
+		{"step_mistake", "q::step", []string{"late", "early"}, "200 states, depth 0, complete false\nearly:\n  0: a = 26 b = 0\n    init 0\n    i = 26 1\nafter 0 steps: late: [QNT503] Division by zero at [[50 0]]\n"},
 		// One invariant is false in the state in which the other one has the mistake.
 		{"step_mistake", "q::step", []string{"late", "same"}, "200 states, depth 0, complete false\nsame:\n  0: a = 50 b = 0\n    init 0\n    i = 50 1\nafter 0 steps: late: [QNT503] Division by zero at [[50 0]]\n"},
 		// Nothing uses the argument with the mistake.

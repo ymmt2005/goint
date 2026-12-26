@@ -86,7 +86,8 @@ Both evaluators, against the documentation of `isFinite` in `builtin.qnt`, which
 | `Int.powerset().isFinite()` | `true` |
 | `Set(1).setOfMaps(Int).isFinite()` | `true` |
 
-goint gives `false` for `Int` and `Nat`, and the same as Quint for the last one.
+It is the same with `tuples(Int, Set(1)).isFinite()`, for which TLC says `false`. goint gives `false` for `Int` and `Nat`, and the same as the
+evaluators for `setOfMaps` and `tuples`.
 
 ### 5. TypeScript lists a huge set to look for it in a small one
 
@@ -468,6 +469,43 @@ script with `--invariant="$INV"` where the variable is not set. The empty text b
 there is `--no-invariant`. `--invariants "$INVS"` does the same. Without the quotes, Quint gets no value at all, and checks the declared
 invariants.
 
+### 25. Negative numbers: `/` and `%` depend on the command
+
+0.35.1. The most serious one beside number 1, since `quint run` and `quint verify` contradict each other in ordinary specs.
+
+| | `quint run`, `quint repl` | `--backend=tlc` | `--backend=apalache` |
+|---|---|---|---|
+| `-7 / 2` | -3 | -4 | -3 as it stands here, and -4 for `n / t` with `n = -7`, `t = 2` |
+| `-7 % 2` | -1 | 1 | -1 as it stands here, and 1 for `n % t` |
+| `7 / -2` | -3 | -4 | -3 |
+| `7 % -2` | 1 | An error of TLC: the second argument should be positive | 1 |
+
+So Apalache even contradicts itself: it probably computes with literals in another way than with variables.
+
+```quint
+module ring {
+  var at: int
+  action init = at' = 2
+  action step = at' = (at - 1) % 5
+  invariant inRing = at.in(0.to(4))
+}
+```
+
+`quint run` finds a violation in this module, and `quint verify` says `[ok]`. The documentation only says that `i == (i / j) * j + i % j`, which holds for all of them.
+goint does what TLC does.
+
+### 26. A `Map` with the same key twice has three values
+
+0.35.1. No command says that something is wrong.
+
+| | `quint run`, `quint repl` | `--backend=tlc` | `--backend=apalache` |
+|---|---|---|---|
+| `Map(1 -> 5, 1 -> 3).get(1)` | 3, the last one | 3, the first one in the order of TLC. For strings, that is the one which appears first in the program | 5, the first one |
+| `Map(1 -> 3, 1 -> 5).get(1)` | 5 | 3 | 3 |
+
+This is easy to write by accident, as in `Map(payer -> -1, payee -> 1)` where both are the same. `setToMap` with several values for a key has the same
+problem, and there even the two evaluators differ. It should be an error.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.
@@ -485,6 +523,7 @@ With `x == 1` in place of `x == 2`, Rust gives the error too, so its answer depe
 
 Differences that need no report, so that nobody looks into them again.
 
+- `fold` over a set goes through it in another order in each evaluator, and in TLC. The documentation says that the order is not specified.
 - `range(5, 2)` is `[5, 4, 3]` in TypeScript and `[]` in Rust. The documentation says that this is undefined.
 - `1.to(70).powerset().size()` is a number in TypeScript, and a clear `[QNT601]` about the limit in Rust.
 - `-3.in(Int)` is a type error, since it reads as `-(3.in(Int))`. Surprising, but a matter of precedence.

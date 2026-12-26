@@ -153,13 +153,48 @@ func TestArithmetic(t *testing.T) {
 			check("-", Sub(x, y), new(big.Int).Sub(a, b))
 			check("*", Mul(x, y), new(big.Int).Mul(a, b))
 			if b.Sign() != 0 {
-				check("/", Div(x, y), new(big.Int).Quo(a, b))
-				check("%", Mod(x, y), new(big.Int).Rem(a, b))
+				// The quotient is the largest integer that is not above the exact one.
+				exact := new(big.Rat).SetFrac(a, b)
+				q := toBig(Div(x, y))
+				above := new(big.Int).Add(q, big.NewInt(1))
+				if new(big.Rat).SetInt(q).Cmp(exact) > 0 || new(big.Rat).SetInt(above).Cmp(exact) <= 0 {
+					t.Errorf("%v / %v = %v", a, b, q)
+				}
+				if b.Sign() > 0 {
+					check("%", Mod(x, y), new(big.Int).Sub(a, new(big.Int).Mul(q, b)))
+				}
 			}
 			if CompareInt(x, y) != a.Cmp(b) {
 				t.Errorf("CompareInt(%v, %v) = %d", a, b, CompareInt(x, y))
 			}
 		}
+	}
+}
+
+// TestDivision has the results of TLC.
+func TestDivision(t *testing.T) {
+	for _, c := range []struct{ a, b, quotient, rest int64 }{
+		{7, 2, 3, 1}, {-7, 2, -4, 1}, {7, -2, -4, 0}, {-7, -2, 3, 0},
+		{6, 3, 2, 0}, {-6, 3, -2, 0}, {6, -3, -2, 0}, {-6, -3, 2, 0},
+		{-1, 5, -1, 4}, {0, 5, 0, 0}, {0, -5, 0, 0}, {1, 5, 0, 1},
+	} {
+		if got := Div(Int(c.a), Int(c.b)); got != Value(Int(c.quotient)) {
+			t.Errorf("%d / %d = %v, want %d", c.a, c.b, got, c.quotient)
+		}
+		if c.b > 0 {
+			if got := Mod(Int(c.a), Int(c.b)); got != Value(Int(c.rest)) {
+				t.Errorf("%d %% %d = %v, want %d", c.a, c.b, got, c.rest)
+			}
+			continue
+		}
+		func() {
+			defer func() {
+				if e, ok := recover().(*Error); !ok || e.Code != "QNT503" {
+					t.Errorf("%d %% %d: got %v, want an error", c.a, c.b, e)
+				}
+			}()
+			Mod(Int(c.a), Int(c.b))
+		}()
 	}
 }
 

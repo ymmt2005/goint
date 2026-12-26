@@ -61,6 +61,20 @@
     ]
    }
   },
+  "alias_of_name_with_parameter": {
+   "mistakes": [
+    {
+     "file": "alias_of_name_with_parameter.qnt",
+     "start": 58,
+     "end": 61
+    },
+    {
+     "file": "alias_of_name_with_parameter.qnt",
+     "start": 63,
+     "end": 74
+    }
+   ]
+  },
   "alias_row": {
    "types": {
     "main": [
@@ -1633,6 +1647,8 @@
      "A: (int[]) =\u003e sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; (int[]) =\u003e sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; __AParam: int[] ; sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; str[] ; int[]",
      "B: sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; str[] ; tup{}",
      "C: (rec{x: int[], y: tup{0: int[], 1: str[]}}) =\u003e sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; (rec{x: int[], y: tup{0: int[], 1: str[]}}) =\u003e sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; __CParam: rec{x: int[], y: tup{0: int[], 1: str[]}} ; sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; str[] ; rec{x: int[], y: tup{0: int[], 1: str[]}}",
+     "No: (int[]) =\u003e sum{No: int[], Yes: int[]} ; (int[]) =\u003e sum{No: int[], Yes: int[]} ; __NoParam: int[] ; sum{No: int[], Yes: int[]} ; str[] ; int[]",
+     "Yes: (int[]) =\u003e sum{No: int[], Yes: int[]} ; (int[]) =\u003e sum{No: int[], Yes: int[]} ; __YesParam: int[] ; sum{No: int[], Yes: int[]} ; str[] ; int[]",
      "bad: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; x: int[] ; bool[] ; int[] ; int[] ; int[] ; int[]",
      "c_add: int[] ; int[] ; int[] ; int[]",
      "c_add_big: int[] ; int[] ; int[] ; int[]",
@@ -1656,6 +1672,7 @@
      "c_destructure: set[int[]] ; set[int[]] ; set[tup{0: int[], 1: int[]}] ; set[int[]] ; int[] ; int[] ; set[int[]] ; int[] ; (tup{0: int[], 1: int[]}) =\u003e int[] ; FRESH: tup{0: int[], 1: int[]} ; int[] ; b: int[] ; int[] ; tup{0: int[], 1: int[]} ; int[] ; int[] ; a: int[] ; int[] ; tup{0: int[], 1: int[]} ; int[] ; int[] ; int[] ; int[]",
      "c_div: int[] ; int[] ; int[] ; int[]",
      "c_div_edge: int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[]",
+     "c_div_exact: int[] ; int[] ; int[] ; int[] ; int[]",
      "c_div_neg2: int[] ; int[] ; int[] ; int[] ; int[]",
      "c_div_neg3: int[] ; int[] ; int[] ; int[] ; int[] ; int[]",
      "c_div_neg: int[] ; int[] ; int[] ; int[] ; int[]",
@@ -1680,6 +1697,10 @@
      "c_flatten_to: set[int[]] ; set[int[]] ; set[set[int[]]] ; set[int[]] ; int[] ; int[] ; set[int[]] ; int[] ; int[]",
      "c_fold: int[] ; int[] ; set[int[]] ; int[] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; acc: int[] ; x: int[] ; int[] ; int[] ; int[]",
      "c_fold_empty: int[] ; int[] ; set[int[]] ; int[] ; (int[], int[]) =\u003e int[] ; acc: int[] ; x: int[] ; int[] ; int[] ; int[]",
+     "c_fold_names: list[str[]] ; list[str[]] ; set[str[]] ; str[] ; str[] ; list[str[]] ; (list[str[]], str[]) =\u003e list[str[]] ; acc: list[str[]] ; x: str[] ; list[str[]] ; list[str[]] ; str[]",
+     "c_fold_numbers: list[int[]] ; list[int[]] ; set[int[]] ; int[] ; int[] ; int[] ; int[] ; list[int[]] ; (list[int[]], int[]) =\u003e list[int[]] ; acc: list[int[]] ; x: int[] ; list[int[]] ; list[int[]] ; int[]",
+     "c_fold_records: list[int[]] ; list[int[]] ; set[rec{aa: int[], zz: int[]}] ; rec{aa: int[], zz: int[]} ; str[] ; int[] ; str[] ; int[] ; rec{aa: int[], zz: int[]} ; str[] ; int[] ; str[] ; int[] ; list[int[]] ; (list[int[]], rec{aa: int[], zz: int[]}) =\u003e list[int[]] ; acc: list[int[]] ; x: rec{aa: int[], zz: int[]} ; list[int[]] ; list[int[]] ; int[] ; rec{aa: int[], zz: int[]} ; str[]",
+     "c_fold_variants: list[sum{No: int[], Yes: int[]}] ; list[sum{No: int[], Yes: int[]}] ; set[sum{No: int[], Yes: int[]}] ; sum{No: int[], Yes: int[]} ; int[] ; sum{No: int[], Yes: int[]} ; int[] ; list[sum{No: int[], Yes: int[]}] ; (list[sum{No: int[], Yes: int[]}], sum{No: int[], Yes: int[]}) =\u003e list[sum{No: int[], Yes: int[]}] ; acc: list[sum{No: int[], Yes: int[]}] ; x: sum{No: int[], Yes: int[]} ; list[sum{No: int[], Yes: int[]}] ; list[sum{No: int[], Yes: int[]}] ; sum{No: int[], Yes: int[]}",
      "c_foldl: list[int[]] ; list[int[]] ; list[int[]] ; int[] ; int[] ; int[] ; list[int[]] ; (list[int[]], int[]) =\u003e list[int[]] ; acc: list[int[]] ; x: int[] ; list[int[]] ; list[int[]] ; int[] ; int[] ; int[]",
      "c_foldl_order: int[] ; int[] ; list[int[]] ; int[] ; int[] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; acc: int[] ; x: int[] ; int[] ; int[] ; int[]",
      "c_foldr: list[int[]] ; list[int[]] ; list[int[]] ; int[] ; int[] ; int[] ; list[int[]] ; (int[], list[int[]]) =\u003e list[int[]] ; x: int[] ; acc: list[int[]] ; list[int[]] ; list[int[]] ; int[]",
@@ -1758,9 +1779,12 @@
      "c_match_other: tup{0: bool[], 1: bool[]} ; tup{0: bool[], 1: bool[]} ; bool[] ; sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}} ; int[] ; bool[] ; sum{A: int[], B: tup{}, C: rec{x: int[], y: tup{0: int[], 1: str[]}}}",
      "c_mk_map: fun[int[], str[]] ; fun[int[], str[]] ; tup{0: int[], 1: str[]} ; int[] ; str[] ; tup{0: int[], 1: str[]} ; int[] ; str[]",
      "c_mk_map_twice: fun[int[], str[]] ; fun[int[], str[]] ; tup{0: int[], 1: str[]} ; int[] ; str[] ; tup{0: int[], 1: str[]} ; int[] ; str[]",
+     "c_mk_map_twice_name: fun[int[], str[]] ; fun[int[], str[]] ; tup{0: int[], 1: str[]} ; int[] ; str[] ; tup{0: int[], 1: str[]} ; int[] ; str[]",
      "c_mod: int[] ; int[] ; int[] ; int[]",
+     "c_mod_exact: int[] ; int[] ; int[] ; int[] ; int[]",
      "c_mod_neg2: int[] ; int[] ; int[] ; int[] ; int[]",
      "c_mod_neg: int[] ; int[] ; int[] ; int[] ; int[]",
+     "c_mod_ring: int[] ; int[] ; int[] ; int[] ; int[] ; int[]",
      "c_mod_zero: int[] ; int[] ; int[] ; int[]",
      "c_mul_big: int[] ; int[] ; int[] ; int[]",
      "c_mul_edge: int[] ; int[] ; int[] ; int[] ; int[] ; int[]",

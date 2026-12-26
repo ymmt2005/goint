@@ -1646,3 +1646,10 @@ module main {
     if (g(1) > 0) x else x
   }
 }
+
+--- alias_of_name_with_parameter
+module main {
+  type Id = int
+  type Tagged[t] = Id
+  val tag: Tagged[str] = 1
+}

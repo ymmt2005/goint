@@ -218,7 +218,7 @@ var total = map[string]bool{
 	"matchVariant": true, "iadd": true, "isub": true, "imul": true, "iuminus": true,
 	"ilt": true, "ilte": true, "igt": true, "igte": true,
 	"Tup": true, "item": true, "variant": true, "Rec": true, "with": true, "field": true, "fieldNames": true,
-	"Set": true, "in": true, "contains": true, "Map": true, "keys": true, "put": true,
+	"Set": true, "in": true, "contains": true, "keys": true, "put": true,
 	"List": true, "length": true, "append": true, "concat": true, "indices": true,
 }
 
@@ -368,25 +368,23 @@ func allListsUpTo(s, n value.Value) value.Value {
 	return value.NewSet(all...)
 }
 
-// setToMap refuses a set with two values for one key. Quint does not say which one counts,
-// and its evaluators and TLC take different ones.
-func setToMap(s value.Value) value.Value {
-	pairs := set(s).Finite().Elems()
-	m := mapOf(pairs).(*value.Map)
-	for _, p := range pairs {
-		if k := p.(*value.Tuple).At(0); !value.Equal(m.Get(k), p.(*value.Tuple).At(1)) {
-			value.Fail("QNT501", "Called 'setToMap' with several values for the key %v", k)
-		}
-	}
-	return m
-}
-
-func mapOf(pairs []value.Value) value.Value {
+// mapOf makes a map out of pairs. It refuses two values for one key, since the evaluators of Quint, TLC and Apalache take different
+// ones, and say nothing.
+func mapOf(operator string, pairs []value.Value) value.Value {
 	keys, vals := make([]value.Value, len(pairs)), make([]value.Value, len(pairs))
 	for i, p := range pairs {
 		keys[i], vals[i] = p.(*value.Tuple).At(0), p.(*value.Tuple).At(1)
 	}
-	return value.NewMap(keys, vals)
+	m := value.NewMap(keys, vals)
+	if m.Len() == len(pairs) {
+		return m
+	}
+	for _, p := range pairs {
+		if k := p.(*value.Tuple).At(0); !value.Equal(m.Get(k), p.(*value.Tuple).At(1)) {
+			value.Fail("QNT501", "Called '%s' with several values for the key %v", operator, k)
+		}
+	}
+	return m
 }
 
 func init() {
@@ -506,8 +504,8 @@ func init() {
 		}),
 		"fold": fold(func(s v) []v { return set(s).Finite().Elems() }, false),
 
-		"Map":       many(mapOf),
-		"setToMap":  one(setToMap),
+		"Map":       many(func(pairs []v) v { return mapOf("Map", pairs) }),
+		"setToMap":  one(func(s v) v { return mapOf("setToMap", set(s).Finite().Elems()) }),
 		"setOfMaps": two(func(a, b v) v { return value.Maps(set(a), set(b)) }),
 		"mapBy": over(func(s v, f call) v {
 			keys := slices.Clone(set(s).Finite().Elems())

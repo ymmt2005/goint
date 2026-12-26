@@ -26,12 +26,12 @@ oracle that goint is tested against.
 
 ## Why it is worth doing
 
-Measured on a 16-core machine with Quint 0.35.0 and the TLC backend:
+Measured on a 16-core machine with Quint 0.35.1 and the TLC backend:
 
 | | Time |
 |---|---|
-| `quint verify` of a model with **5 states** | 9.8 s |
-| of which: translating Quint to TLA+ through Apalache (`quint compile --target=tlaplus`) | 9.0 s |
+| `quint verify` of a model with **5 states** | 3.1 s |
+| of which: translating Quint to TLA+ through Apalache (`quint compile --target=tlaplus`) | 2.7 s |
 
 Almost all of the time is startup and translation, and not search.
 In a real suite of 63 checks (models and mutants, 170,000 distinct states in total), 45 checks have fewer than 1,000 states.
@@ -291,14 +291,16 @@ be refused if it is wrong with all calls written out.
 
 - `verify`; `check` with models, variants, mutants and observations; readable counterexamples that mark what each step changed.
 - `check` and `verify` say if no step was possible at all, such as with `--step="1 > 2"`. The invariants then hold for no good reason. Quint says `[ok]`.
-- `README.md`, with a benchmark against `quint verify --backend=tlc` and a script that repeats it: time, CPU time and peak memory, summed
+- `README.md`, with a benchmark against `quint verify --backend=tlc`. `go run ./benchmark` repeats it: time, CPU time and peak memory, summed
   over all processes that a command starts.
-  - It uses public models whose number of states is known, such as two-phase commit, and fails if the two sides find different numbers.
-  - It also runs TLC with a small heap, since Java takes the memory that it may, and Quint allows it 8 GB.
+  - It uses public models whose number of states is known, such as two-phase commit, and fails if one side finds another number.
+  - It also runs Java with a small heap, since Java takes the memory that it may, and Quint allows TLC 8 GB.
   - It says that this is about Quint with TLC. Apalache's own symbolic checking does something else, which goint does not replace.
+  - On WSL, Quint waits 5 seconds if it does not find a server at its port, unless the port was just in use. The benchmark takes such a port, since
+    other systems refuse the connection at once.
 - What the README says about correctness must be something a reader can check: goint gives the same results as Quint and TLC on the whole
-  conformance suite, and where it differs on purpose, the difference is listed with a spec that reproduces it. It does not say that goint is
-  more correct than Quint.
+  conformance suite, and where it differs on purpose, `docs/differences.md` lists the difference with a spec that reproduces it. A test fails if
+  a case is missing there. The README does not say that goint is more correct than Quint.
 - **Done when** it replaces `quint verify --backend=tlc` in a real CI job, after running beside it for a while with equal results.
 
 `goint verify` works. `internal/conformance/verify.go` has calls with these flags, and what Quint with TLC gives for them. The test in `cmd/goint` lists
@@ -377,9 +379,11 @@ A checker that misses a violation is worse than no checker. So:
   - Its specs cover every built-in operator that goint supports, with the rare cases, and every way to combine actions.
   - `syntax.qnt` and `refused.txt` are for the parser: goint must read the same tree as `quint parse`, or refuse the text as Quint does.
   - `go run ./internal/conformance/gen` records what Quint gives: the value or error code from both of its evaluators
-    (TypeScript and Rust), and the state counts and results of TLC. The records are checked in, so the tests need only Go.
-  - **TLC decides** about states and properties of a model. **The evaluators decide** about the value of an expression.
+    (TypeScript and Rust) and from TLC, and the state counts and results of TLC. The records are checked in, so the tests need only Go.
+  - **TLC decides** about states and properties of a model, and about `/` and `%` with negative numbers. **The evaluators decide** about the
+    value of other expressions. The suite compares every expression with both, and lists each difference with its reason.
   - Quint's two evaluators do not always agree. goint must then agree with one of them, and the recorder prints these cases.
+  - A key with several values, in `Map` or `setToMap`, is an error, since the evaluators, TLC and Apalache each take another one.
   - If a condition fails for some element, `exists` and `forall` fail, whatever the order. This is what the TypeScript evaluator does. TLC
     and the Rust evaluator may stop before they get to that element. So goint can report a mistake where TLC finds none.
     That is the safe direction.

@@ -382,6 +382,46 @@ func TestMemo(t *testing.T) {
 	m.defs["c"].body.expr(w, w.push(8))
 }
 
+// TestSeveralValuesForOneKey checks that a map is an error if a key has two values, in any order, and no error if they are the same.
+func TestSeveralValuesForOneKey(t *testing.T) {
+	pair := func(k, v int) *ir.Expr { return app("Tup", num(k), num(v)) }
+	for _, c := range []struct {
+		pairs []*ir.Expr
+		want  string
+	}{
+		{nil, "Map()"},
+		{[]*ir.Expr{pair(1, 5), pair(2, 5)}, "Map(1 -> 5, 2 -> 5)"},
+		{[]*ir.Expr{pair(2, 5), pair(1, 5), pair(2, 5)}, "Map(1 -> 5, 2 -> 5)"},
+		{[]*ir.Expr{pair(1, 5), pair(1, 3)}, "1"},
+		{[]*ir.Expr{pair(1, 3), pair(1, 5)}, "1"},
+		{[]*ir.Expr{pair(2, 3), pair(1, 3), pair(3, 1), pair(2, 4)}, "2"},
+	} {
+		for _, operator := range []string{"Map", "setToMap"} {
+			e := app("Map", c.pairs...)
+			if operator == "setToMap" {
+				e = app("setToMap", app("Set", c.pairs...))
+			}
+			m, err := Compile(specOf(map[string]*ir.Expr{"m": e}), "m")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if v, err := m.Worker(new(atomic.Bool)).Eval("m", nil); err != nil {
+				got = err.Error()
+			} else {
+				got = v.String()
+			}
+			want := c.want
+			if !strings.HasPrefix(want, "Map") {
+				want = "[QNT501] Called '" + operator + "' with several values for the key " + want
+			}
+			if got != want {
+				t.Errorf("%s: got %s, want %s", operator, got, want)
+			}
+		}
+	}
+}
+
 // TestCellIsConstant checks that a cell does not keep a value that depends on the state.
 func TestCellIsConstant(t *testing.T) {
 	m, err := Compile(specOf(map[string]*ir.Expr{"a": ref("x")}), "a")
@@ -409,6 +449,31 @@ func TestListsUpTo(t *testing.T) {
 		}
 	}()
 	allListsUpTo(value.NewSet(num1), huge)
+}
+
+// TestTotalOperators checks that no expression fails which goint takes for one that cannot. exists and forall stop early for these.
+func TestTotalOperators(t *testing.T) {
+	spec := read(t, "operators")
+	failed := 0
+	for _, d := range spec.Defs {
+		if !strings.HasPrefix(d.Name, "c_") {
+			continue
+		}
+		m, err := Compile(spec, d.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Worker(new(atomic.Bool)).Eval(d.Name, nil); err != nil {
+			failed++
+			// The first exception in the comment of total.
+			if !m.defs[d.Name].body.partial && !strings.HasPrefix(d.Name, "c_huge_") {
+				t.Errorf("%s: goint takes it for something that cannot fail, but %v", d.Name, err)
+			}
+		}
+	}
+	if failed < 40 {
+		t.Errorf("only %d cases fail, so this proves little", failed)
+	}
 }
 
 // TestExistsEvaluatesAll has cases in which an error after a hit counts. The backends of

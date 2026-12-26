@@ -175,6 +175,9 @@ func operators(quint, dir string) error {
 	if err != nil {
 		return err
 	}
+	if err := tlcResults(quint, string(b), ir, suite.Cases); err != nil {
+		return err
+	}
 	if err := write(filepath.Join(dir, "testdata", "operators.want.json"), suite); err != nil {
 		return err
 	}

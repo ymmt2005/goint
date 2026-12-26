@@ -1,5 +1,35 @@
 {
  "quint": "0.35.1",
+ "flags": [
+  "apalache-config",
+  "apalache-version",
+  "backend",
+  "help",
+  "inductive-invariant",
+  "init",
+  "invariant",
+  "invariants",
+  "main",
+  "max-steps",
+  "mbt",
+  "no-invariant",
+  "observation",
+  "out",
+  "out-itf",
+  "proofs",
+  "random-transitions",
+  "search-observations",
+  "server-endpoint",
+  "state-constraints",
+  "step",
+  "symbolic",
+  "synthesize-invariant",
+  "temporal",
+  "tlc-config",
+  "trust-smt",
+  "verbosity",
+  "version"
+ ],
  "calls": {
   "": {
    "ok": false,
@@ -209,6 +239,14 @@
    "ok": false,
    "status": "violation"
   },
+  "--main=exported_instance": {
+   "ok": false,
+   "status": "failure"
+  },
+  "--main=first_in_line": {
+   "ok": false,
+   "status": "violation"
+  },
   "--main=hidden": {
    "ok": true,
    "status": "ok",
@@ -222,6 +260,19 @@
    "ok": true,
    "status": "ok",
    "states": 4
+  },
+  "--main=large": {
+   "ok": false,
+   "status": "failure"
+  },
+  "--main=lazy": {
+   "ok": true,
+   "status": "ok",
+   "states": 1
+  },
+  "--main=leak": {
+   "ok": false,
+   "status": "violation"
   },
   "--main=member": {
    "ok": false,
@@ -250,6 +301,10 @@
    "status": "ok",
    "states": 4
   },
+  "--main=no_initial_state": {
+   "ok": true,
+   "status": "ok"
+  },
   "--main=nothing": {
    "ok": false
   },
@@ -272,6 +327,11 @@
    "ok": false,
    "status": "violation"
   },
+  "--main=ring": {
+   "ok": true,
+   "status": "ok",
+   "states": 5
+  },
   "--main=two_instances": {
    "ok": true,
    "status": "ok",
@@ -282,6 +342,11 @@
    "status": "ok",
    "states": 4,
    "missing": "atN"
+  },
+  "--main=unbounded": {
+   "ok": true,
+   "status": "ok",
+   "states": 1
   }
  }
 }

@@ -1,0 +1,143 @@
+# goint
+
+goint checks [Quint](https://quint.sh) specs. It is written in Go, and is a single program without Node.js, Java or downloads at run time.
+
+It reads the same `.qnt` files as Quint, and visits every state that a spec can reach, as `quint verify --backend=tlc` does. The editor
+plugins and the other tools of Quint still work on your specs.
+
+goint is young. `verify` and `check` work. Simulation, `run` tests, and testing Go code against a spec are planned: see [PLAN.md](PLAN.md).
+
+## Getting started
+
+With Go 1.27 or later, on Linux, macOS or Windows:
+
+```
+go install github.com/ymmt2005/goint/cmd/goint@latest
+```
+
+`counter.qnt`:
+
+```quint
+module counter {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 4, n' = n + 1 }
+  invariant small = n < 3
+}
+```
+
+```
+$ goint verify counter.qnt
+State 0
+  n = 0
+
+State 1
+  n: 0 -> 1
+
+State 2
+  n: 1 -> 2
+
+State 3
+  n: 2 -> 3
+
+State 3 in full
+  n = 3
+
+[violation] small: false after 3 steps
+
+Found a violation (4 states, up to 3 steps, 500µs)
+```
+
+`goint verify` takes the flags of `quint verify --backend=tlc` that say what to check, such as `--main`, `--invariant` and `--observation`. It has
+none for Java, servers or the amount of output. Its exit code tells a violation from a mistake in the spec. `goint verify --help` has the details.
+
+## Checking a whole project
+
+A `goint.yaml` lists the models of a directory, the variants that must fail, and mutants. A mutant changes one rule of a spec, and names the
+invariant that has to notice. With the step of the counter corrected to `n < 2`:
+
+```yaml
+models:
+  - module: counter
+    mutants:
+      - name: the counter does not stop
+        breaks: small
+        old: n < 2,
+        new: n < 9,
+```
+
+```
+$ goint check
+[ok] counter: holds (3 states)
+[ok] counter: mutant "the counter does not stop" breaks small (4 states)
+2 of 2 checks came out as they must
+```
+
+`goint check` runs all of it. It also fails if no variant or mutant breaks an invariant, since that one could hold for no good reason, and if
+the list lacks a model. [goint.schema.json](goint.schema.json) explains every key, and [examples/oauth](examples/oauth) is a larger example:
+models of OAuth 2.1 and OpenID Connect with an attacker.
+
+## Benchmark
+
+`goint verify` against `quint verify --backend=tlc`, which translates a spec with Apalache and then runs TLC. Quint 0.35.1 on Linux (WSL 2) with 16 CPUs of an
+Intel Core Ultra 9 285, median of 3 runs:
+
+| Model | States | | Time | CPU time | Memory |
+|---|--:|---|--:|--:|--:|
+| `code_flow_design` | 5208 | goint | 0.02 s | 0.2 s | 68 MB |
+| `code_flow_design` | 5208 | Quint with TLC | 3.7 s | 6.0 s | 731 MB |
+| `code_flow_design` | 5208 | the same with a small heap | 3.7 s | 6.0 s | 641 MB |
+| `two_phase_6` | 50816 | goint | 0.06 s | 0.7 s | 96 MB |
+| `two_phase_6` | 50816 | Quint with TLC | 3.8 s | 8.0 s | 901 MB |
+| `two_phase_6` | 50816 | the same with a small heap | 3.8 s | 7.0 s | 856 MB |
+| `two_phase_7` | 296448 | goint | 0.4 s | 4.2 s | 262 MB |
+| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 14 s | 2361 MB |
+| `two_phase_7` | 296448 | the same with a small heap | 5.8 s | 14 s | 907 MB |
+| `two_phase_8` | 1745408 | goint | 2.2 s | 29 s | 642 MB |
+| `two_phase_8` | 1745408 | Quint with TLC | 8.2 s | 53 s | 3866 MB |
+| `two_phase_8` | 1745408 | the same with a small heap | 19 s | 60 s | 958 MB |
+
+- CPU time and memory are the sums over all processes that a command starts, and memory is the peak. On Linux, the CPU time of Quint is up to a
+  second too low for each of its three processes.
+- `code_flow_design` is one of the OAuth models. `two_phase_N` is [two-phase commit](benchmark/two_phase.qnt) with N resource managers, with
+  the same states as Lamport's TLA+ specification.
+- Java takes the memory that it may, and Quint allows TLC 8 GB. So the last row of each model limits the heaps of TLC and Apalache to 512 MB each.
+- Most of the time for a small model is the start of Quint and Java, and the translation. The larger a model is, the smaller the difference gets.
+- goint keeps all states in memory, up to a limit of 4 GB that you can change. TLC also uses the disk, so it can check models that are too large for goint.
+- This says nothing about Apalache's own symbolic checking, which goint does not replace.
+
+`goint check` runs all 62 checks of `examples/oauth` in 0.7 s on this machine. With Quint, each of them is a run of its own.
+
+To repeat it on Linux or macOS, with Quint, Java, `ps` and a clone of this repository:
+
+```
+quint verify --backend=tlc benchmark/two_phase.qnt --main=two_phase_6   # only once, since Quint downloads Apalache now
+go run ./benchmark
+```
+
+It fails if goint and TLC do not find the same number of states.
+
+## Does it give the same results as Quint?
+
+The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: 240 expressions in `quint repl` and in TLC, about 500 small specs
+for the parser, the type checker and the effect checker, 73 calls of `quint verify` with TLC, and the 66 results of the OAuth example.
+`go test ./...` runs goint on all of them and compares it with the recorded results. To record them again with your own Quint:
+
+```
+go run ./internal/conformance/gen -quint path/to/quint
+```
+
+goint gives the same results, except for the cases in [docs/differences.md](docs/differences.md). The most common ones are mistakes that TLC does not
+report, such as a missing key of a map, and expressions for which `quint run` and `quint verify` themselves differ, such as `-7 / 2`, or
+a `fold` over a set whose result depends on the order. If you find a
+difference that is not in the list, please report it.
+
+## What goint does not do
+
+- Symbolic checking, and proofs. `quint verify --backend=apalache` works on the same files.
+- Temporal properties.
+- TLA+, as input or output.
+
+## License
+
+[Apache License 2.0](LICENSE)

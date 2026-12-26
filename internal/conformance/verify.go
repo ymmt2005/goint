@@ -6,6 +6,8 @@ import "regexp"
 type Verify struct {
 	// Quint is the version of Quint.
 	Quint string `json:"quint"`
+	// Flags are the flags of quint verify, without the dashes.
+	Flags []string `json:"flags"`
 	// Calls has the result of each call, by its arguments with a space between them.
 	Calls map[string]Outcome `json:"calls"`
 }
@@ -98,4 +100,12 @@ var VerifyCalls = [][]string{
 	{"--main=mistaken_observation"},
 	{"--main=mistaken_observation", "--no-invariant"},
 	{"--main=mistaken_observation", "--no-invariant", "--search-observations"},
+	{"--main=ring"},
+	{"--main=lazy"},
+	{"--main=large"},
+	{"--main=unbounded"},
+	{"--main=leak"},
+	{"--main=exported_instance"},
+	{"--main=no_initial_state"},
+	{"--main=first_in_line"},
 }

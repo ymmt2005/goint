@@ -5,6 +5,9 @@
    "rust": {
     "value": "5"
    },
+   "tlc": {
+    "value": "5"
+   },
    "typescript": {
     "value": "5"
    }
@@ -13,12 +16,18 @@
    "rust": {
     "value": "9223372036854775808"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "9223372036854775808"
    }
   },
   "c_and": {
    "rust": {
+    "value": "(true, false, false)"
+   },
+   "tlc": {
     "value": "(true, false, false)"
    },
    "typescript": {
@@ -29,6 +38,9 @@
    "rust": {
     "value": "false"
    },
+   "tlc": {
+    "value": "false"
+   },
    "typescript": {
     "value": "false"
    }
@@ -37,12 +49,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_append": {
    "rust": {
+    "value": "[10, 20, 30, 40]"
+   },
+   "tlc": {
     "value": "[10, 20, 30, 40]"
    },
    "typescript": {
@@ -53,12 +71,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_assert": {
    "rust": {
+    "value": "true"
+   },
+   "tlc": {
     "value": "true"
    },
    "typescript": {
@@ -69,6 +93,9 @@
    "rust": {
     "error": "QNT508"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT508"
    }
@@ -76,6 +103,9 @@
   "c_big_back": {
    "rust": {
     "value": "9223372036854775807"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "value": "9223372036854775807"
@@ -85,12 +115,18 @@
    "rust": {
     "value": "(true, false, true)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(true, false, true)"
    }
   },
   "c_bool": {
    "rust": {
+    "value": "Set(false, true)"
+   },
+   "tlc": {
     "value": "Set(false, true)"
    },
    "typescript": {
@@ -101,6 +137,9 @@
    "rust": {
     "value": "109764000"
    },
+   "tlc": {
+    "value": "109764000"
+   },
    "typescript": {
     "value": "109764000"
    }
@@ -109,12 +148,18 @@
    "rust": {
     "value": "153"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "153"
    }
   },
   "c_calls_once": {
    "rust": {
+    "value": "Set()"
+   },
+   "tlc": {
     "value": "Set()"
    },
    "typescript": {
@@ -125,12 +170,18 @@
    "rust": {
     "value": "Set(Set(), Set(4))"
    },
+   "tlc": {
+    "value": "Set(Set(), Set(4))"
+   },
    "typescript": {
     "value": "Set(Set(), Set(4))"
    }
   },
   "c_concat": {
    "rust": {
+    "value": "[10, 20, 30, 1]"
+   },
+   "tlc": {
     "value": "[10, 20, 30, 1]"
    },
    "typescript": {
@@ -141,12 +192,18 @@
    "rust": {
     "value": "(true, false, false)"
    },
+   "tlc": {
+    "value": "(true, false, false)"
+   },
    "typescript": {
     "value": "(true, false, false)"
    }
   },
   "c_contains_set": {
    "rust": {
+    "value": "true"
+   },
+   "tlc": {
     "value": "true"
    },
    "typescript": {
@@ -157,12 +214,18 @@
    "rust": {
     "value": "Set(3, 6)"
    },
+   "tlc": {
+    "value": "Set(3, 6)"
+   },
    "typescript": {
     "value": "Set(3, 6)"
    }
   },
   "c_div": {
    "rust": {
+    "value": "3"
+   },
+   "tlc": {
     "value": "3"
    },
    "typescript": {
@@ -173,13 +236,30 @@
    "rust": {
     "value": "9223372036854775808"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "9223372036854775808"
+   }
+  },
+  "c_div_exact": {
+   "rust": {
+    "value": "-2"
+   },
+   "tlc": {
+    "value": "-2"
+   },
+   "typescript": {
+    "value": "-2"
    }
   },
   "c_div_neg": {
    "rust": {
     "value": "-3"
+   },
+   "tlc": {
+    "value": "-4"
    },
    "typescript": {
     "value": "-3"
@@ -189,12 +269,18 @@
    "rust": {
     "value": "-3"
    },
+   "tlc": {
+    "value": "-4"
+   },
    "typescript": {
     "value": "-3"
    }
   },
   "c_div_neg3": {
    "rust": {
+    "value": "3"
+   },
+   "tlc": {
     "value": "3"
    },
    "typescript": {
@@ -205,12 +291,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_exclude": {
    "rust": {
+    "value": "Set(1, 3, 5)"
+   },
+   "tlc": {
     "value": "Set(1, 3, 5)"
    },
    "typescript": {
@@ -221,6 +313,9 @@
    "rust": {
     "value": "(true, false, false)"
    },
+   "tlc": {
+    "value": "(true, false, false)"
+   },
    "typescript": {
     "value": "(true, false, false)"
    }
@@ -228,6 +323,9 @@
   "c_exists_assert": {
    "rust": {
     "error": "QNT508"
+   },
+   "tlc": {
+    "value": "?"
    },
    "typescript": {
     "error": "QNT508"
@@ -237,6 +335,9 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT503"
    }
@@ -245,12 +346,18 @@
    "rust": {
     "error": "QNT507"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT507"
    }
   },
   "c_exists_head": {
    "rust": {
+    "value": "true"
+   },
+   "tlc": {
     "value": "true"
    },
    "typescript": {
@@ -261,12 +368,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_exists_nth": {
    "rust": {
+    "value": "true"
+   },
+   "tlc": {
     "value": "true"
    },
    "typescript": {
@@ -277,6 +390,9 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT503"
    }
@@ -284,6 +400,9 @@
   "c_exists_strict": {
    "rust": {
     "error": "QNT503"
+   },
+   "tlc": {
+    "value": "?"
    },
    "typescript": {
     "error": "QNT503"
@@ -293,12 +412,18 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_field": {
    "rust": {
+    "value": "(1, \"x\")"
+   },
+   "tlc": {
     "value": "(1, \"x\")"
    },
    "typescript": {
@@ -309,12 +434,18 @@
    "rust": {
     "value": "(2, true)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(2, true)"
    }
   },
   "c_field_names": {
    "rust": {
+    "value": "Set(\"a\", \"b\")"
+   },
+   "tlc": {
     "value": "Set(\"a\", \"b\")"
    },
    "typescript": {
@@ -325,12 +456,18 @@
    "rust": {
     "value": "Set(2, 4, 6)"
    },
+   "tlc": {
+    "value": "Set(2, 4, 6)"
+   },
    "typescript": {
     "value": "Set(2, 4, 6)"
    }
   },
   "c_filter_none": {
    "rust": {
+    "value": "Set()"
+   },
+   "tlc": {
     "value": "Set()"
    },
    "typescript": {
@@ -341,12 +478,18 @@
    "rust": {
     "value": "Set(1, 2, 3)"
    },
+   "tlc": {
+    "value": "Set(1, 2, 3)"
+   },
    "typescript": {
     "value": "Set(1, 2, 3)"
    }
   },
   "c_flatten_to": {
    "rust": {
+    "value": "Set(1, 2, 4, 5)"
+   },
+   "tlc": {
     "value": "Set(1, 2, 4, 5)"
    },
    "typescript": {
@@ -357,6 +500,9 @@
    "rust": {
     "value": "10"
    },
+   "tlc": {
+    "value": "10"
+   },
    "typescript": {
     "value": "10"
    }
@@ -365,12 +511,62 @@
    "rust": {
     "value": "9"
    },
+   "tlc": {
+    "value": "9"
+   },
    "typescript": {
     "value": "9"
    }
   },
+  "c_fold_names": {
+   "rust": {
+    "value": "[\"bob\", \"zed\"]"
+   },
+   "tlc": {
+    "value": "[\"zed\", \"bob\"]"
+   },
+   "typescript": {
+    "value": "[\"zed\", \"bob\"]"
+   }
+  },
+  "c_fold_numbers": {
+   "rust": {
+    "value": "[10, -2, 3]"
+   },
+   "tlc": {
+    "value": "[-2, 3, 10]"
+   },
+   "typescript": {
+    "value": "[3, 10, -2]"
+   }
+  },
+  "c_fold_records": {
+   "rust": {
+    "value": "[2, 1]"
+   },
+   "tlc": {
+    "value": "[1, 2]"
+   },
+   "typescript": {
+    "value": "[1, 2]"
+   }
+  },
+  "c_fold_variants": {
+   "rust": {
+    "value": "[Yes(1), No(2)]"
+   },
+   "tlc": {
+    "value": "[Yes(1), No(2)]"
+   },
+   "typescript": {
+    "value": "[Yes(1), No(2)]"
+   }
+  },
   "c_foldl": {
    "rust": {
+    "value": "[2, 4, 6]"
+   },
+   "tlc": {
     "value": "[2, 4, 6]"
    },
    "typescript": {
@@ -381,12 +577,18 @@
    "rust": {
     "value": "1"
    },
+   "tlc": {
+    "value": "1"
+   },
    "typescript": {
     "value": "1"
    }
   },
   "c_foldr": {
    "rust": {
+    "value": "[3, 2, 1]"
+   },
+   "tlc": {
     "value": "[3, 2, 1]"
    },
    "typescript": {
@@ -397,12 +599,18 @@
    "rust": {
     "value": "95"
    },
+   "tlc": {
+    "value": "95"
+   },
    "typescript": {
     "value": "95"
    }
   },
   "c_forall": {
    "rust": {
+    "value": "(true, false, true)"
+   },
+   "tlc": {
     "value": "(true, false, true)"
    },
    "typescript": {
@@ -413,6 +621,9 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT503"
    }
@@ -421,12 +632,18 @@
    "rust": {
     "value": "false"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_get": {
    "rust": {
+    "value": "\"two\""
+   },
+   "tlc": {
     "value": "\"two\""
    },
    "typescript": {
@@ -437,12 +654,18 @@
    "rust": {
     "error": "QNT507"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT507"
    }
   },
   "c_get_set_key": {
    "rust": {
+    "value": "\"x\""
+   },
+   "tlc": {
     "value": "\"x\""
    },
    "typescript": {
@@ -453,6 +676,9 @@
    "rust": {
     "value": "(false, false, true)"
    },
+   "tlc": {
+    "value": "(false, false, true)"
+   },
    "typescript": {
     "value": "(false, false, true)"
    }
@@ -461,12 +687,18 @@
    "rust": {
     "value": "(false, true, true)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(false, true, true)"
    }
   },
   "c_head": {
    "rust": {
+    "value": "10"
+   },
+   "tlc": {
     "value": "10"
    },
    "typescript": {
@@ -477,6 +709,9 @@
    "rust": {
     "error": "QNT505"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT505"
    }
@@ -485,12 +720,18 @@
    "rust": {
     "error": "crash"
    },
+   "tlc": {
+    "value": "false"
+   },
    "typescript": {
     "value": "false"
    }
   },
   "c_huge_in_tuple": {
    "rust": {
+    "value": "1"
+   },
+   "tlc": {
     "value": "1"
    },
    "typescript": {
@@ -501,12 +742,18 @@
    "rust": {
     "value": "1"
    },
+   "tlc": {
+    "value": "1"
+   },
    "typescript": {
     "value": "1"
    }
   },
   "c_iff": {
    "rust": {
+    "value": "(true, false, true)"
+   },
+   "tlc": {
     "value": "(true, false, true)"
    },
    "typescript": {
@@ -517,12 +764,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_implies": {
    "rust": {
+    "value": "(true, false, true)"
+   },
+   "tlc": {
     "value": "(true, false, true)"
    },
    "typescript": {
@@ -533,12 +786,18 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "value": "true"
+   },
    "typescript": {
     "value": "true"
    }
   },
   "c_in": {
    "rust": {
+    "value": "(true, false, false)"
+   },
+   "tlc": {
     "value": "(true, false, false)"
    },
    "typescript": {
@@ -549,12 +808,18 @@
    "rust": {
     "value": "(true, false)"
    },
+   "tlc": {
+    "value": "(true, false)"
+   },
    "typescript": {
     "value": "(true, false)"
    }
   },
   "c_in_tuples_of_int": {
    "rust": {
+    "value": "(true, false)"
+   },
+   "tlc": {
     "value": "(true, false)"
    },
    "typescript": {
@@ -565,12 +830,18 @@
    "rust": {
     "value": "Set(0, 1, 2)"
    },
+   "tlc": {
+    "value": "Set(0, 1, 2)"
+   },
    "typescript": {
     "value": "Set(0, 1, 2)"
    }
   },
   "c_indices_empty": {
    "rust": {
+    "value": "Set()"
+   },
+   "tlc": {
     "value": "Set()"
    },
    "typescript": {
@@ -581,6 +852,9 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "value": "Set()"
+   },
    "typescript": {
     "error": "QNT501"
    }
@@ -588,6 +862,9 @@
   "c_infinite_finite": {
    "rust": {
     "value": "(true, true)"
+   },
+   "tlc": {
+    "value": "(false, false)"
    },
    "typescript": {
     "value": "(true, true)"
@@ -597,6 +874,9 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT501"
    }
@@ -604,6 +884,9 @@
   "c_infinite_in_powerset": {
    "rust": {
     "error": "crash"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "error": "QNT501"
@@ -613,6 +896,9 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT501"
    }
@@ -620,6 +906,9 @@
   "c_infinite_intersect": {
    "rust": {
     "error": "QNT501"
+   },
+   "tlc": {
+    "value": "Set((1, 1))"
    },
    "typescript": {
     "error": "QNT501"
@@ -629,6 +918,9 @@
    "rust": {
     "value": "(true, false, true)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(true, false, true)"
    }
@@ -636,6 +928,9 @@
   "c_infinite_no_lists": {
    "rust": {
     "error": "QNT501"
+   },
+   "tlc": {
+    "value": "Set([])"
    },
    "typescript": {
     "error": "QNT501"
@@ -645,6 +940,9 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "value": "1"
+   },
    "typescript": {
     "error": "QNT501"
    }
@@ -652,6 +950,9 @@
   "c_infinite_powerset": {
    "rust": {
     "value": "true"
+   },
+   "tlc": {
+    "value": "?"
    },
    "typescript": {
     "value": "true"
@@ -661,6 +962,9 @@
    "rust": {
     "value": "(true, true, false, false, false, true)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(true, true, false, false, false, true)"
    }
@@ -668,6 +972,9 @@
   "c_infinite_times_none": {
    "rust": {
     "error": "QNT501"
+   },
+   "tlc": {
+    "value": "0"
    },
    "typescript": {
     "error": "QNT501"
@@ -677,6 +984,9 @@
    "rust": {
     "value": "(true, true)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(true, true)"
    }
@@ -684,6 +994,9 @@
   "c_int_eq": {
    "rust": {
     "value": "(false, true, false, false, true)"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "value": "(false, true, false, false, true)"
@@ -693,12 +1006,18 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT501"
    }
   },
   "c_int_in": {
    "rust": {
+    "value": "(true, true, true, false, true)"
+   },
+   "tlc": {
     "value": "(true, true, true, false, true)"
    },
    "typescript": {
@@ -709,6 +1028,9 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT501"
    }
@@ -716,6 +1038,9 @@
   "c_int_intersect2": {
    "rust": {
     "error": "QNT501"
+   },
+   "tlc": {
+    "value": "?"
    },
    "typescript": {
     "error": "QNT501"
@@ -725,6 +1050,9 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT501"
    }
@@ -733,12 +1061,18 @@
    "rust": {
     "error": "QNT501"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT514"
    }
   },
   "c_intersect": {
    "rust": {
+    "value": "Set(2, 3)"
+   },
+   "tlc": {
     "value": "Set(2, 3)"
    },
    "typescript": {
@@ -749,6 +1083,9 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "value": "true"
+   },
    "typescript": {
     "value": "true"
    }
@@ -757,12 +1094,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_ite_lazy": {
    "rust": {
+    "value": "1"
+   },
+   "tlc": {
     "value": "1"
    },
    "typescript": {
@@ -773,12 +1116,18 @@
    "rust": {
     "value": "Set(1, 2)"
    },
+   "tlc": {
+    "value": "Set(1, 2)"
+   },
    "typescript": {
     "value": "Set(1, 2)"
    }
   },
   "c_length": {
    "rust": {
+    "value": "(3, 0)"
+   },
+   "tlc": {
     "value": "(3, 0)"
    },
    "typescript": {
@@ -789,12 +1138,18 @@
    "rust": {
     "value": "8"
    },
+   "tlc": {
+    "value": "8"
+   },
    "typescript": {
     "value": "8"
    }
   },
   "c_let_lazy": {
    "rust": {
+    "value": "5"
+   },
+   "tlc": {
     "value": "5"
    },
    "typescript": {
@@ -805,6 +1160,9 @@
    "rust": {
     "value": "30"
    },
+   "tlc": {
+    "value": "30"
+   },
    "typescript": {
     "value": "30"
    }
@@ -813,12 +1171,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_list": {
    "rust": {
+    "value": "[3, 1, 3]"
+   },
+   "tlc": {
     "value": "[3, 1, 3]"
    },
    "typescript": {
@@ -829,12 +1193,18 @@
    "rust": {
     "value": "(true, false, false)"
    },
+   "tlc": {
+    "value": "(true, false, false)"
+   },
    "typescript": {
     "value": "(true, false, false)"
    }
   },
   "c_lists_up_to": {
    "rust": {
+    "value": "Set([], [1], [2], [1, 1], [1, 2], [2, 1], [2, 2])"
+   },
+   "tlc": {
     "value": "Set([], [1], [2], [1, 1], [1, 2], [2, 1], [2, 2])"
    },
    "typescript": {
@@ -845,12 +1215,18 @@
    "rust": {
     "value": "Set([])"
    },
+   "tlc": {
+    "value": "Set([])"
+   },
    "typescript": {
     "value": "Set([])"
    }
   },
   "c_local_capture": {
    "rust": {
+    "value": "Set(3, 12, 27)"
+   },
+   "tlc": {
     "value": "Set(3, 12, 27)"
    },
    "typescript": {
@@ -861,6 +1237,9 @@
    "rust": {
     "value": "7"
    },
+   "tlc": {
+    "value": "7"
+   },
    "typescript": {
     "value": "7"
    }
@@ -869,12 +1248,18 @@
    "rust": {
     "value": "61"
    },
+   "tlc": {
+    "value": "42"
+   },
    "typescript": {
     "value": "61"
    }
   },
   "c_local_twice": {
    "rust": {
+    "value": "14"
+   },
+   "tlc": {
     "value": "14"
    },
    "typescript": {
@@ -885,12 +1270,18 @@
    "rust": {
     "value": "(true, false, false)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(true, false, false)"
    }
   },
   "c_lte": {
    "rust": {
+    "value": "(true, true, false)"
+   },
+   "tlc": {
     "value": "(true, true, false)"
    },
    "typescript": {
@@ -901,12 +1292,18 @@
    "rust": {
     "value": "Set(0, 1, 2)"
    },
+   "tlc": {
+    "value": "Set(0, 1, 2)"
+   },
    "typescript": {
     "value": "Set(0, 1, 2)"
    }
   },
   "c_map_by": {
    "rust": {
+    "value": "Map(1 -\u003e 1, 2 -\u003e 4, 3 -\u003e 9)"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e 1, 2 -\u003e 4, 3 -\u003e 9)"
    },
    "typescript": {
@@ -917,12 +1314,18 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "value": "true"
+   },
    "typescript": {
     "value": "true"
    }
   },
   "c_map_eq": {
    "rust": {
+    "value": "(true, false)"
+   },
+   "tlc": {
     "value": "(true, false)"
    },
    "typescript": {
@@ -933,6 +1336,9 @@
    "rust": {
     "value": "Set(Set(1), Set(1, 2))"
    },
+   "tlc": {
+    "value": "Set(Set(1), Set(1, 2))"
+   },
    "typescript": {
     "value": "Set(Set(1), Set(1, 2))"
    }
@@ -941,12 +1347,18 @@
    "rust": {
     "error": "QNT507"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT507"
    }
   },
   "c_map_set_op": {
    "rust": {
+    "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
    },
    "typescript": {
@@ -957,12 +1369,18 @@
    "rust": {
     "value": "[3, 0, 9]"
    },
+   "tlc": {
+    "value": "[3, 0, 9]"
+   },
    "typescript": {
     "value": "[3, 0, 9]"
    }
   },
   "c_match_nested": {
    "rust": {
+    "value": "34"
+   },
+   "tlc": {
     "value": "34"
    },
    "typescript": {
@@ -973,12 +1391,18 @@
    "rust": {
     "value": "(true, false)"
    },
+   "tlc": {
+    "value": "(true, false)"
+   },
    "typescript": {
     "value": "(true, false)"
    }
   },
   "c_mk_map": {
    "rust": {
+    "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
    },
    "typescript": {
@@ -989,21 +1413,52 @@
    "rust": {
     "value": "Map(1 -\u003e \"b\")"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "value": "Map(1 -\u003e \"b\")"
+   }
+  },
+  "c_mk_map_twice_name": {
+   "rust": {
+    "value": "Map(1 -\u003e \"bob\")"
+   },
+   "tlc": {
+    "value": "?"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"bob\")"
    }
   },
   "c_mod": {
    "rust": {
     "value": "1"
    },
+   "tlc": {
+    "value": "1"
+   },
    "typescript": {
     "value": "1"
+   }
+  },
+  "c_mod_exact": {
+   "rust": {
+    "value": "0"
+   },
+   "tlc": {
+    "value": "0"
+   },
+   "typescript": {
+    "value": "0"
    }
   },
   "c_mod_neg": {
    "rust": {
     "value": "-1"
+   },
+   "tlc": {
+    "value": "2"
    },
    "typescript": {
     "value": "-1"
@@ -1013,13 +1468,30 @@
    "rust": {
     "value": "1"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "1"
+   }
+  },
+  "c_mod_ring": {
+   "rust": {
+    "value": "-1"
+   },
+   "tlc": {
+    "value": "4"
+   },
+   "typescript": {
+    "value": "-1"
    }
   },
   "c_mod_zero": {
    "rust": {
     "error": "QNT503"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "error": "QNT501"
@@ -1029,6 +1501,9 @@
    "rust": {
     "value": "18446744073709551616"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "18446744073709551616"
    }
@@ -1037,12 +1512,18 @@
    "rust": {
     "value": "9223372036854775807"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "9223372036854775807"
    }
   },
   "c_name_def": {
    "rust": {
+    "value": "Set(2, 3)"
+   },
+   "tlc": {
     "value": "Set(2, 3)"
    },
    "typescript": {
@@ -1053,6 +1534,9 @@
    "rust": {
     "error": "crash"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT404"
    }
@@ -1061,12 +1545,18 @@
    "rust": {
     "error": "crash"
    },
+   "tlc": {
+    "value": "Set(1, 2)"
+   },
    "typescript": {
     "error": "QNT404"
    }
   },
   "c_neg": {
    "rust": {
+    "value": "-3"
+   },
+   "tlc": {
     "value": "-3"
    },
    "typescript": {
@@ -1077,12 +1567,18 @@
    "rust": {
     "value": "9223372036854775808"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "9223372036854775808"
    }
   },
   "c_nested": {
    "rust": {
+    "value": "Map((1, { a: Set(B) }) -\u003e [Set(Set(1)), Set()])"
+   },
+   "tlc": {
     "value": "Map((1, { a: Set(B) }) -\u003e [Set(Set(1)), Set()])"
    },
    "typescript": {
@@ -1093,12 +1589,18 @@
    "rust": {
     "value": "(false, true)"
    },
+   "tlc": {
+    "value": "(false, true)"
+   },
    "typescript": {
     "value": "(false, true)"
    }
   },
   "c_nth": {
    "rust": {
+    "value": "(10, 30)"
+   },
+   "tlc": {
     "value": "(10, 30)"
    },
    "typescript": {
@@ -1109,6 +1611,9 @@
    "rust": {
     "error": "QNT510"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT510"
    }
@@ -1116,6 +1621,9 @@
   "c_nth_before": {
    "rust": {
     "error": "QNT510"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "error": "QNT510"
@@ -1125,12 +1633,18 @@
    "rust": {
     "error": "QNT510"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT510"
    }
   },
   "c_only": {
    "rust": {
+    "value": "5"
+   },
+   "tlc": {
     "value": "5"
    },
    "typescript": {
@@ -1141,6 +1655,9 @@
    "rust": {
     "error": "QNT505"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT505"
    }
@@ -1149,12 +1666,18 @@
    "rust": {
     "error": "QNT505"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT505"
    }
   },
   "c_or": {
    "rust": {
+    "value": "(false, true, true)"
+   },
+   "tlc": {
     "value": "(false, true, true)"
    },
    "typescript": {
@@ -1165,6 +1688,9 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "value": "true"
+   },
    "typescript": {
     "value": "true"
    }
@@ -1173,12 +1699,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_pow": {
    "rust": {
+    "value": "1024"
+   },
+   "tlc": {
     "value": "1024"
    },
    "typescript": {
@@ -1189,6 +1721,9 @@
    "rust": {
     "value": "115792089237316195423570985008687907853269984665640564039457584007913129639936"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "115792089237316195423570985008687907853269984665640564039457584007913129639936"
    }
@@ -1196,6 +1731,9 @@
   "c_pow_neg": {
    "rust": {
     "error": "QNT503"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "error": "QNT503"
@@ -1205,12 +1743,18 @@
    "rust": {
     "value": "(1, 0, 1, -1)"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "(1, 0, 1, -1)"
    }
   },
   "c_pow_zero": {
    "rust": {
+    "value": "1"
+   },
+   "tlc": {
     "value": "1"
    },
    "typescript": {
@@ -1221,12 +1765,18 @@
    "rust": {
     "error": "QNT503"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT503"
    }
   },
   "c_powerset": {
    "rust": {
+    "value": "Set(Set(), Set(1), Set(2), Set(3), Set(1, 2), Set(1, 3), Set(2, 3), Set(1, 2, 3))"
+   },
+   "tlc": {
     "value": "Set(Set(), Set(1), Set(2), Set(3), Set(1, 2), Set(1, 3), Set(2, 3), Set(1, 2, 3))"
    },
    "typescript": {
@@ -1237,12 +1787,18 @@
    "rust": {
     "value": "Set(Set())"
    },
+   "tlc": {
+    "value": "Set(Set())"
+   },
    "typescript": {
     "value": "Set(Set())"
    }
   },
   "c_powerset_eq": {
    "rust": {
+    "value": "true"
+   },
+   "tlc": {
     "value": "true"
    },
    "typescript": {
@@ -1253,6 +1809,9 @@
    "rust": {
     "value": "(true, false, true)"
    },
+   "tlc": {
+    "value": "(true, false, true)"
+   },
    "typescript": {
     "value": "(true, false, true)"
    }
@@ -1261,12 +1820,18 @@
    "rust": {
     "error": "QNT601"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "1180591620717411303424"
    }
   },
   "c_put": {
    "rust": {
+    "value": "Map(1 -\u003e \"one\", 2 -\u003e \"two\", 3 -\u003e \"three\")"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e \"one\", 2 -\u003e \"two\", 3 -\u003e \"three\")"
    },
    "typescript": {
@@ -1277,12 +1842,18 @@
    "rust": {
     "value": "Map(1 -\u003e 1, 2 -\u003e 2, 3 -\u003e 3)"
    },
+   "tlc": {
+    "value": "Map(1 -\u003e 1, 2 -\u003e 2, 3 -\u003e 3)"
+   },
    "typescript": {
     "value": "Map(1 -\u003e 1, 2 -\u003e 2, 3 -\u003e 3)"
    }
   },
   "c_put_old": {
    "rust": {
+    "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
    },
    "typescript": {
@@ -1293,6 +1864,9 @@
    "rust": {
     "value": "[1, 2, 3]"
    },
+   "tlc": {
+    "value": "[1, 2, 3]"
+   },
    "typescript": {
     "value": "[1, 2, 3]"
    }
@@ -1300,6 +1874,9 @@
   "c_range_big": {
    "rust": {
     "value": "[4294967296, 4294967297]"
+   },
+   "tlc": {
+    "error": "TLC"
    },
    "typescript": {
     "value": "[4294967296, 4294967297]"
@@ -1309,12 +1886,18 @@
    "rust": {
     "value": "[9223372036854775806, 9223372036854775807, 9223372036854775808]"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "[]"
    }
   },
   "c_range_empty": {
    "rust": {
+    "value": "[]"
+   },
+   "tlc": {
     "value": "[]"
    },
    "typescript": {
@@ -1325,12 +1908,18 @@
    "rust": {
     "value": "[]"
    },
+   "tlc": {
+    "value": "[]"
+   },
    "typescript": {
     "value": "[4, 3, 2]"
    }
   },
   "c_record": {
    "rust": {
+    "value": "{ a: \"x\", b: 1 }"
+   },
+   "tlc": {
     "value": "{ a: \"x\", b: 1 }"
    },
    "typescript": {
@@ -1341,6 +1930,9 @@
    "rust": {
     "value": "(true, false)"
    },
+   "tlc": {
+    "value": "(true, false)"
+   },
    "typescript": {
     "value": "(true, false)"
    }
@@ -1349,12 +1941,18 @@
    "rust": {
     "error": "QNT510"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT510"
    }
   },
   "c_replace_at": {
    "rust": {
+    "value": "[10, 99, 30]"
+   },
+   "tlc": {
     "value": "[10, 99, 30]"
    },
    "typescript": {
@@ -1365,12 +1963,18 @@
    "rust": {
     "error": "QNT510"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT510"
    }
   },
   "c_select": {
    "rust": {
+    "value": "[3, 4]"
+   },
+   "tlc": {
     "value": "[3, 4]"
    },
    "typescript": {
@@ -1381,12 +1985,18 @@
    "rust": {
     "value": "Set(1, 2, 3)"
    },
+   "tlc": {
+    "value": "Set(1, 2, 3)"
+   },
    "typescript": {
     "value": "Set(1, 2, 3)"
    }
   },
   "c_set_by": {
    "rust": {
+    "value": "Map(1 -\u003e 6)"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e 6)"
    },
    "typescript": {
@@ -1397,12 +2007,18 @@
    "rust": {
     "error": "QNT507"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT507"
    }
   },
   "c_set_empty": {
    "rust": {
+    "value": "Set()"
+   },
+   "tlc": {
     "value": "Set()"
    },
    "typescript": {
@@ -1413,12 +2029,18 @@
    "rust": {
     "value": "(true, false, true)"
    },
+   "tlc": {
+    "value": "(true, false, true)"
+   },
    "typescript": {
     "value": "(true, false, true)"
    }
   },
   "c_set_nested": {
    "rust": {
+    "value": "Set(Set(), Set(1, 2))"
+   },
+   "tlc": {
     "value": "Set(Set(), Set(1, 2))"
    },
    "typescript": {
@@ -1429,12 +2051,18 @@
    "rust": {
     "value": "Set(Map(1 -\u003e \"a\", 2 -\u003e \"a\"), Map(1 -\u003e \"a\", 2 -\u003e \"b\"), Map(1 -\u003e \"b\", 2 -\u003e \"a\"), Map(1 -\u003e \"b\", 2 -\u003e \"b\"))"
    },
+   "tlc": {
+    "value": "Set(Map(1 -\u003e \"a\", 2 -\u003e \"a\"), Map(1 -\u003e \"a\", 2 -\u003e \"b\"), Map(1 -\u003e \"b\", 2 -\u003e \"a\"), Map(1 -\u003e \"b\", 2 -\u003e \"b\"))"
+   },
    "typescript": {
     "value": "Set(Map(1 -\u003e \"a\", 2 -\u003e \"a\"), Map(1 -\u003e \"a\", 2 -\u003e \"b\"), Map(1 -\u003e \"b\", 2 -\u003e \"a\"), Map(1 -\u003e \"b\", 2 -\u003e \"b\"))"
    }
   },
   "c_set_of_maps_in": {
    "rust": {
+    "value": "(true, false, false)"
+   },
+   "tlc": {
     "value": "(true, false, false)"
    },
    "typescript": {
@@ -1445,12 +2073,18 @@
    "rust": {
     "value": "Set(Map())"
    },
+   "tlc": {
+    "value": "Set(Map())"
+   },
    "typescript": {
     "value": "Set(Map())"
    }
   },
   "c_set_of_maps_no_value": {
    "rust": {
+    "value": "Set()"
+   },
+   "tlc": {
     "value": "Set()"
    },
    "typescript": {
@@ -1461,12 +2095,18 @@
    "rust": {
     "value": "Set(Map())"
    },
+   "tlc": {
+    "value": "Set(Map())"
+   },
    "typescript": {
     "value": "Set(Map())"
    }
   },
   "c_set_of_maps_size": {
    "rust": {
+    "value": "59049"
+   },
+   "tlc": {
     "value": "59049"
    },
    "typescript": {
@@ -1477,12 +2117,18 @@
    "rust": {
     "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
    },
+   "tlc": {
+    "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
+   },
    "typescript": {
     "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
    }
   },
   "c_set_to_map_again": {
    "rust": {
+    "value": "Map(1 -\u003e 3)"
+   },
+   "tlc": {
     "value": "Map(1 -\u003e 3)"
    },
    "typescript": {
@@ -1493,12 +2139,18 @@
    "rust": {
     "value": "(1, 0)"
    },
+   "tlc": {
+    "value": "(1, 0)"
+   },
    "typescript": {
     "value": "(1, 0)"
    }
   },
   "c_slice": {
    "rust": {
+    "value": "[20, 30]"
+   },
+   "tlc": {
     "value": "[20, 30]"
    },
    "typescript": {
@@ -1509,6 +2161,9 @@
    "rust": {
     "error": "QNT506"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT506"
    }
@@ -1517,12 +2172,18 @@
    "rust": {
     "error": "QNT506"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT506"
    }
   },
   "c_slice_empty": {
    "rust": {
+    "value": "[]"
+   },
+   "tlc": {
     "value": "[]"
    },
    "typescript": {
@@ -1533,6 +2194,9 @@
    "rust": {
     "error": "QNT506"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT506"
    }
@@ -1541,12 +2205,18 @@
    "rust": {
     "error": "QNT506"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "error": "QNT506"
    }
   },
   "c_spread": {
    "rust": {
+    "value": "{ a: 5, b: \"x\" }"
+   },
+   "tlc": {
     "value": "{ a: 5, b: \"x\" }"
    },
    "typescript": {
@@ -1557,12 +2227,18 @@
    "rust": {
     "value": "{ a: 8, b: \"x\" }"
    },
+   "tlc": {
+    "value": "{ a: 8, b: \"x\" }"
+   },
    "typescript": {
     "value": "{ a: 8, b: \"x\" }"
    }
   },
   "c_spread_two": {
    "rust": {
+    "value": "{ a: 5, b: \"y\" }"
+   },
+   "tlc": {
     "value": "{ a: 5, b: \"y\" }"
    },
    "typescript": {
@@ -1573,12 +2249,18 @@
    "rust": {
     "value": "(true, false)"
    },
+   "tlc": {
+    "value": "(true, false)"
+   },
    "typescript": {
     "value": "(true, false)"
    }
   },
   "c_string_set": {
    "rust": {
+    "value": "Set(\"\", \"a\", \"b\")"
+   },
+   "tlc": {
     "value": "Set(\"\", \"a\", \"b\")"
    },
    "typescript": {
@@ -1589,12 +2271,18 @@
    "rust": {
     "value": "-9223372036854775809"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "-9223372036854775809"
    }
   },
   "c_subseteq": {
    "rust": {
+    "value": "(true, false, true, true)"
+   },
+   "tlc": {
     "value": "(true, false, true, true)"
    },
    "typescript": {
@@ -1605,6 +2293,9 @@
    "rust": {
     "value": "[20, 30]"
    },
+   "tlc": {
+    "value": "[20, 30]"
+   },
    "typescript": {
     "value": "[20, 30]"
    }
@@ -1613,12 +2304,18 @@
    "rust": {
     "error": "QNT505"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "error": "QNT505"
    }
   },
   "c_tail_one": {
    "rust": {
+    "value": "[]"
+   },
+   "tlc": {
     "value": "[]"
    },
    "typescript": {
@@ -1629,12 +2326,18 @@
    "rust": {
     "value": "Set(1, 2, 3, 4)"
    },
+   "tlc": {
+    "value": "Set(1, 2, 3, 4)"
+   },
    "typescript": {
     "value": "Set(1, 2, 3, 4)"
    }
   },
   "c_to_empty": {
    "rust": {
+    "value": "Set()"
+   },
+   "tlc": {
     "value": "Set()"
    },
    "typescript": {
@@ -1645,12 +2348,18 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "value": "true"
+   },
    "typescript": {
     "value": "true"
    }
   },
   "c_to_empty_size": {
    "rust": {
+    "value": "0"
+   },
+   "tlc": {
     "value": "0"
    },
    "typescript": {
@@ -1661,12 +2370,18 @@
    "rust": {
     "value": "(true, true)"
    },
+   "tlc": {
+    "value": "(true, true)"
+   },
    "typescript": {
     "value": "(true, true)"
    }
   },
   "c_to_huge_eq": {
    "rust": {
+    "value": "(true, false)"
+   },
+   "tlc": {
     "value": "(true, false)"
    },
    "typescript": {
@@ -1677,12 +2392,18 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "error": "TLC"
+   },
    "typescript": {
     "value": "true"
    }
   },
   "c_to_one": {
    "rust": {
+    "value": "Set(4)"
+   },
+   "tlc": {
     "value": "Set(4)"
    },
    "typescript": {
@@ -1693,12 +2414,18 @@
    "rust": {
     "value": "1000000000"
    },
+   "tlc": {
+    "value": "1000000000"
+   },
    "typescript": {
     "value": "1000000000"
    }
   },
   "c_tuple": {
    "rust": {
+    "value": "(1, \"a\", true)"
+   },
+   "tlc": {
     "value": "(1, \"a\", true)"
    },
    "typescript": {
@@ -1709,12 +2436,18 @@
    "rust": {
     "value": "(true, false)"
    },
+   "tlc": {
+    "value": "(true, false)"
+   },
    "typescript": {
     "value": "(true, false)"
    }
   },
   "c_tuple_item": {
    "rust": {
+    "value": "(1, \"a\")"
+   },
+   "tlc": {
     "value": "(1, \"a\")"
    },
    "typescript": {
@@ -1725,12 +2458,18 @@
    "rust": {
     "value": "Set((1, \"a\"), (1, \"b\"), (2, \"a\"), (2, \"b\"))"
    },
+   "tlc": {
+    "value": "Set((1, \"a\"), (1, \"b\"), (2, \"a\"), (2, \"b\"))"
+   },
    "typescript": {
     "value": "Set((1, \"a\"), (1, \"b\"), (2, \"a\"), (2, \"b\"))"
    }
   },
   "c_tuples3": {
    "rust": {
+    "value": "4"
+   },
+   "tlc": {
     "value": "4"
    },
    "typescript": {
@@ -1741,12 +2480,18 @@
    "rust": {
     "value": "Set()"
    },
+   "tlc": {
+    "value": "Set()"
+   },
    "typescript": {
     "value": "Set()"
    }
   },
   "c_tuples_eq": {
    "rust": {
+    "value": "true"
+   },
+   "tlc": {
     "value": "true"
    },
    "typescript": {
@@ -1757,12 +2502,18 @@
    "rust": {
     "value": "true"
    },
+   "tlc": {
+    "value": "?"
+   },
    "typescript": {
     "value": "true"
    }
   },
   "c_tuples_in": {
    "rust": {
+    "value": "(true, false)"
+   },
+   "tlc": {
     "value": "(true, false)"
    },
    "typescript": {
@@ -1773,12 +2524,18 @@
    "rust": {
     "value": "0"
    },
+   "tlc": {
+    "value": "0"
+   },
    "typescript": {
     "value": "0"
    }
   },
   "c_twice": {
    "rust": {
+    "value": "7"
+   },
+   "tlc": {
     "value": "7"
    },
    "typescript": {
@@ -1789,6 +2546,9 @@
    "rust": {
     "value": "45"
    },
+   "tlc": {
+    "value": "45"
+   },
    "typescript": {
     "value": "45"
    }
@@ -1797,12 +2557,18 @@
    "rust": {
     "value": "4"
    },
+   "tlc": {
+    "value": "9"
+   },
    "typescript": {
     "value": "4"
    }
   },
   "c_union": {
    "rust": {
+    "value": "Set(1, 2, 3)"
+   },
+   "tlc": {
     "value": "Set(1, 2, 3)"
    },
    "typescript": {
@@ -1813,12 +2579,18 @@
    "rust": {
     "value": "Set(1, 2, 4, 5)"
    },
+   "tlc": {
+    "value": "Set(1, 2, 4, 5)"
+   },
    "typescript": {
     "value": "Set(1, 2, 4, 5)"
    }
   },
   "c_unit": {
    "rust": {
+    "value": "()"
+   },
+   "tlc": {
     "value": "()"
    },
    "typescript": {
@@ -1829,12 +2601,18 @@
    "rust": {
     "value": "(A(1), B, C({ x: 1, y: (2, \"z\") }))"
    },
+   "tlc": {
+    "value": "(A(1), B, C({ x: 1, y: (2, \"z\") }))"
+   },
    "typescript": {
     "value": "(A(1), B, C({ x: 1, y: (2, \"z\") }))"
    }
   },
   "c_variant_eq": {
    "rust": {
+    "value": "(true, false, false, true)"
+   },
+   "tlc": {
     "value": "(true, false, false, true)"
    },
    "typescript": {
@@ -1845,12 +2623,18 @@
    "rust": {
     "value": "Set(A(1), A(2), B)"
    },
+   "tlc": {
+    "value": "Set(A(1), A(2), B)"
+   },
    "typescript": {
     "value": "Set(A(1), A(2), B)"
    }
   },
   "c_with": {
    "rust": {
+    "value": "{ a: 5, b: \"x\" }"
+   },
+   "tlc": {
     "value": "{ a: 5, b: \"x\" }"
    },
    "typescript": {

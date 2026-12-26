@@ -63,6 +63,9 @@ func (m *Map) String() string {
 	return b.String()
 }
 
+// Len returns how many keys there are.
+func (m *Map) Len() int { return len(m.keys) }
+
 // Keys returns the set of the keys.
 func (m *Map) Keys() *FiniteSet { return sortedSet(m.keys) }
 
