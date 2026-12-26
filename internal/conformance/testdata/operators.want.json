@@ -1,0 +1,1669 @@
+{
+ "quint": "0.35.0",
+ "cases": {
+  "c_add": {
+   "rust": {
+    "value": "5"
+   },
+   "typescript": {
+    "value": "5"
+   }
+  },
+  "c_add_big": {
+   "rust": {
+    "value": "9223372036854775808"
+   },
+   "typescript": {
+    "value": "9223372036854775808"
+   }
+  },
+  "c_and": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_and_lazy": {
+   "rust": {
+    "value": "false"
+   },
+   "typescript": {
+    "value": "false"
+   }
+  },
+  "c_and_strict": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_append": {
+   "rust": {
+    "value": "[10, 20, 30, 40]"
+   },
+   "typescript": {
+    "value": "[10, 20, 30, 40]"
+   }
+  },
+  "c_arg_strict": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_assert": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_assert_false": {
+   "rust": {
+    "error": "QNT508"
+   },
+   "typescript": {
+    "error": "QNT508"
+   }
+  },
+  "c_big_back": {
+   "rust": {
+    "value": "9223372036854775807"
+   },
+   "typescript": {
+    "value": "9223372036854775807"
+   }
+  },
+  "c_big_eq": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_bool": {
+   "rust": {
+    "value": "Set(false, true)"
+   },
+   "typescript": {
+    "value": "Set(false, true)"
+   }
+  },
+  "c_calls_again": {
+   "rust": {
+    "value": "109764000"
+   },
+   "typescript": {
+    "value": "109764000"
+   }
+  },
+  "c_calls_once": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_calls_sets": {
+   "rust": {
+    "value": "Set(Set(), Set(4))"
+   },
+   "typescript": {
+    "value": "Set(Set(), Set(4))"
+   }
+  },
+  "c_concat": {
+   "rust": {
+    "value": "[10, 20, 30, 1]"
+   },
+   "typescript": {
+    "value": "[10, 20, 30, 1]"
+   }
+  },
+  "c_contains": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_contains_set": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_destructure": {
+   "rust": {
+    "value": "Set(3, 6)"
+   },
+   "typescript": {
+    "value": "Set(3, 6)"
+   }
+  },
+  "c_div": {
+   "rust": {
+    "value": "3"
+   },
+   "typescript": {
+    "value": "3"
+   }
+  },
+  "c_div_edge": {
+   "rust": {
+    "value": "9223372036854775808"
+   },
+   "typescript": {
+    "value": "9223372036854775808"
+   }
+  },
+  "c_div_neg": {
+   "rust": {
+    "value": "-3"
+   },
+   "typescript": {
+    "value": "-3"
+   }
+  },
+  "c_div_neg2": {
+   "rust": {
+    "value": "-3"
+   },
+   "typescript": {
+    "value": "-3"
+   }
+  },
+  "c_div_neg3": {
+   "rust": {
+    "value": "3"
+   },
+   "typescript": {
+    "value": "3"
+   }
+  },
+  "c_div_zero": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_exclude": {
+   "rust": {
+    "value": "Set(1, 3, 5)"
+   },
+   "typescript": {
+    "value": "Set(1, 3, 5)"
+   }
+  },
+  "c_exists": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_exists_strict": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_exists_strict2": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_field": {
+   "rust": {
+    "value": "(1, \"x\")"
+   },
+   "typescript": {
+    "value": "(1, \"x\")"
+   }
+  },
+  "c_field_names": {
+   "rust": {
+    "value": "Set(\"a\", \"b\")"
+   },
+   "typescript": {
+    "value": "Set(\"a\", \"b\")"
+   }
+  },
+  "c_filter": {
+   "rust": {
+    "value": "Set(2, 4, 6)"
+   },
+   "typescript": {
+    "value": "Set(2, 4, 6)"
+   }
+  },
+  "c_filter_none": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_flatten": {
+   "rust": {
+    "value": "Set(1, 2, 3)"
+   },
+   "typescript": {
+    "value": "Set(1, 2, 3)"
+   }
+  },
+  "c_flatten_to": {
+   "rust": {
+    "value": "Set(1, 2, 4, 5)"
+   },
+   "typescript": {
+    "value": "Set(1, 2, 4, 5)"
+   }
+  },
+  "c_fold": {
+   "rust": {
+    "value": "10"
+   },
+   "typescript": {
+    "value": "10"
+   }
+  },
+  "c_fold_empty": {
+   "rust": {
+    "value": "9"
+   },
+   "typescript": {
+    "value": "9"
+   }
+  },
+  "c_foldl": {
+   "rust": {
+    "value": "[2, 4, 6]"
+   },
+   "typescript": {
+    "value": "[2, 4, 6]"
+   }
+  },
+  "c_foldl_order": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_foldr": {
+   "rust": {
+    "value": "[3, 2, 1]"
+   },
+   "typescript": {
+    "value": "[3, 2, 1]"
+   }
+  },
+  "c_foldr_order": {
+   "rust": {
+    "value": "95"
+   },
+   "typescript": {
+    "value": "95"
+   }
+  },
+  "c_forall": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_forall_strict": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_forall_strict2": {
+   "rust": {
+    "value": "false"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_get": {
+   "rust": {
+    "value": "\"two\""
+   },
+   "typescript": {
+    "value": "\"two\""
+   }
+  },
+  "c_get_missing": {
+   "rust": {
+    "error": "QNT507"
+   },
+   "typescript": {
+    "error": "QNT507"
+   }
+  },
+  "c_get_set_key": {
+   "rust": {
+    "value": "\"x\""
+   },
+   "typescript": {
+    "value": "\"x\""
+   }
+  },
+  "c_gt": {
+   "rust": {
+    "value": "(false, false, true)"
+   },
+   "typescript": {
+    "value": "(false, false, true)"
+   }
+  },
+  "c_gte": {
+   "rust": {
+    "value": "(false, true, true)"
+   },
+   "typescript": {
+    "value": "(false, true, true)"
+   }
+  },
+  "c_head": {
+   "rust": {
+    "value": "10"
+   },
+   "typescript": {
+    "value": "10"
+   }
+  },
+  "c_head_empty": {
+   "rust": {
+    "error": "QNT505"
+   },
+   "typescript": {
+    "error": "QNT505"
+   }
+  },
+  "c_huge_in_tuple": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_iff": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_iff_strict": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_implies": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_implies_lazy": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_in": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_in_maps_to_int": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_in_tuples_of_int": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_indices": {
+   "rust": {
+    "value": "Set(0, 1, 2)"
+   },
+   "typescript": {
+    "value": "Set(0, 1, 2)"
+   }
+  },
+  "c_indices_empty": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_int_eq": {
+   "rust": {
+    "value": "(false, true, false, false, true)"
+   },
+   "typescript": {
+    "value": "(false, true, false, false, true)"
+   }
+  },
+  "c_int_exclude": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_int_in": {
+   "rust": {
+    "value": "(true, true, true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, true, true, false, true)"
+   }
+  },
+  "c_int_intersect": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_int_intersect2": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_int_map": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_int_size": {
+   "rust": {
+    "error": "QNT501"
+   },
+   "typescript": {
+    "error": "QNT514"
+   }
+  },
+  "c_intersect": {
+   "rust": {
+    "value": "Set(2, 3)"
+   },
+   "typescript": {
+    "value": "Set(2, 3)"
+   }
+  },
+  "c_is_finite": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_ite_cond": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_ite_lazy": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_keys": {
+   "rust": {
+    "value": "Set(1, 2)"
+   },
+   "typescript": {
+    "value": "Set(1, 2)"
+   }
+  },
+  "c_length": {
+   "rust": {
+    "value": "(3, 0)"
+   },
+   "typescript": {
+    "value": "(3, 0)"
+   }
+  },
+  "c_let_def": {
+   "rust": {
+    "value": "8"
+   },
+   "typescript": {
+    "value": "8"
+   }
+  },
+  "c_let_lazy": {
+   "rust": {
+    "value": "5"
+   },
+   "typescript": {
+    "value": "5"
+   }
+  },
+  "c_let_shadow": {
+   "rust": {
+    "value": "30"
+   },
+   "typescript": {
+    "value": "30"
+   }
+  },
+  "c_let_used": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_list": {
+   "rust": {
+    "value": "[3, 1, 3]"
+   },
+   "typescript": {
+    "value": "[3, 1, 3]"
+   }
+  },
+  "c_list_eq": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_lists_up_to": {
+   "rust": {
+    "value": "Set([], [1], [2], [1, 1], [1, 2], [2, 1], [2, 2])"
+   },
+   "typescript": {
+    "value": "Set([], [1], [2], [1, 1], [1, 2], [2, 1], [2, 2])"
+   }
+  },
+  "c_lists_up_to_zero": {
+   "rust": {
+    "value": "Set([])"
+   },
+   "typescript": {
+    "value": "Set([])"
+   }
+  },
+  "c_local_capture": {
+   "rust": {
+    "value": "Set(3, 12, 27)"
+   },
+   "typescript": {
+    "value": "Set(3, 12, 27)"
+   }
+  },
+  "c_local_name": {
+   "rust": {
+    "value": "7"
+   },
+   "typescript": {
+    "value": "7"
+   }
+  },
+  "c_local_nested": {
+   "rust": {
+    "value": "61"
+   },
+   "typescript": {
+    "value": "61"
+   }
+  },
+  "c_local_twice": {
+   "rust": {
+    "value": "14"
+   },
+   "typescript": {
+    "value": "14"
+   }
+  },
+  "c_lt": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_lte": {
+   "rust": {
+    "value": "(true, true, false)"
+   },
+   "typescript": {
+    "value": "(true, true, false)"
+   }
+  },
+  "c_map": {
+   "rust": {
+    "value": "Set(0, 1, 2)"
+   },
+   "typescript": {
+    "value": "Set(0, 1, 2)"
+   }
+  },
+  "c_map_by": {
+   "rust": {
+    "value": "Map(1 -\u003e 1, 2 -\u003e 4, 3 -\u003e 9)"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e 1, 2 -\u003e 4, 3 -\u003e 9)"
+   }
+  },
+  "c_map_empty_eq": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_map_eq": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_map_set": {
+   "rust": {
+    "value": "Set(Set(1), Set(1, 2))"
+   },
+   "typescript": {
+    "value": "Set(Set(1), Set(1, 2))"
+   }
+  },
+  "c_map_set_missing": {
+   "rust": {
+    "error": "QNT507"
+   },
+   "typescript": {
+    "error": "QNT507"
+   }
+  },
+  "c_map_set_op": {
+   "rust": {
+    "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
+   }
+  },
+  "c_match": {
+   "rust": {
+    "value": "[3, 0, 9]"
+   },
+   "typescript": {
+    "value": "[3, 0, 9]"
+   }
+  },
+  "c_match_nested": {
+   "rust": {
+    "value": "34"
+   },
+   "typescript": {
+    "value": "34"
+   }
+  },
+  "c_match_other": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_mk_map": {
+   "rust": {
+    "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
+   }
+  },
+  "c_mk_map_twice": {
+   "rust": {
+    "value": "Map(1 -\u003e \"b\")"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"b\")"
+   }
+  },
+  "c_mod": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_mod_neg": {
+   "rust": {
+    "value": "-1"
+   },
+   "typescript": {
+    "value": "-1"
+   }
+  },
+  "c_mod_neg2": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_mod_zero": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT501"
+   }
+  },
+  "c_mul_big": {
+   "rust": {
+    "value": "18446744073709551616"
+   },
+   "typescript": {
+    "value": "18446744073709551616"
+   }
+  },
+  "c_mul_edge": {
+   "rust": {
+    "value": "9223372036854775807"
+   },
+   "typescript": {
+    "value": "9223372036854775807"
+   }
+  },
+  "c_name_def": {
+   "rust": {
+    "value": "Set(2, 3)"
+   },
+   "typescript": {
+    "value": "Set(2, 3)"
+   }
+  },
+  "c_name_fold": {
+   "rust": {
+    "error": "crash"
+   },
+   "typescript": {
+    "error": "QNT404"
+   }
+  },
+  "c_name_map": {
+   "rust": {
+    "error": "crash"
+   },
+   "typescript": {
+    "error": "QNT404"
+   }
+  },
+  "c_neg": {
+   "rust": {
+    "value": "-3"
+   },
+   "typescript": {
+    "value": "-3"
+   }
+  },
+  "c_neg_big": {
+   "rust": {
+    "value": "9223372036854775808"
+   },
+   "typescript": {
+    "value": "9223372036854775808"
+   }
+  },
+  "c_nested": {
+   "rust": {
+    "value": "Map((1, { a: Set(B) }) -\u003e [Set(Set(1)), Set()])"
+   },
+   "typescript": {
+    "value": "Map((1, { a: Set(B) }) -\u003e [Set(Set(1)), Set()])"
+   }
+  },
+  "c_not": {
+   "rust": {
+    "value": "(false, true)"
+   },
+   "typescript": {
+    "value": "(false, true)"
+   }
+  },
+  "c_nth": {
+   "rust": {
+    "value": "(10, 30)"
+   },
+   "typescript": {
+    "value": "(10, 30)"
+   }
+  },
+  "c_nth_after": {
+   "rust": {
+    "error": "QNT510"
+   },
+   "typescript": {
+    "error": "QNT510"
+   }
+  },
+  "c_nth_before": {
+   "rust": {
+    "error": "QNT510"
+   },
+   "typescript": {
+    "error": "QNT510"
+   }
+  },
+  "c_nth_far": {
+   "rust": {
+    "error": "QNT510"
+   },
+   "typescript": {
+    "error": "QNT510"
+   }
+  },
+  "c_only": {
+   "rust": {
+    "value": "5"
+   },
+   "typescript": {
+    "value": "5"
+   }
+  },
+  "c_only_none": {
+   "rust": {
+    "error": "QNT505"
+   },
+   "typescript": {
+    "error": "QNT505"
+   }
+  },
+  "c_only_two": {
+   "rust": {
+    "error": "QNT505"
+   },
+   "typescript": {
+    "error": "QNT505"
+   }
+  },
+  "c_or": {
+   "rust": {
+    "value": "(false, true, true)"
+   },
+   "typescript": {
+    "value": "(false, true, true)"
+   }
+  },
+  "c_or_lazy": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_or_strict": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_pow": {
+   "rust": {
+    "value": "1024"
+   },
+   "typescript": {
+    "value": "1024"
+   }
+  },
+  "c_pow_big": {
+   "rust": {
+    "value": "115792089237316195423570985008687907853269984665640564039457584007913129639936"
+   },
+   "typescript": {
+    "value": "115792089237316195423570985008687907853269984665640564039457584007913129639936"
+   }
+  },
+  "c_pow_neg": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_pow_of_one": {
+   "rust": {
+    "value": "(1, 0, 1, -1)"
+   },
+   "typescript": {
+    "value": "(1, 0, 1, -1)"
+   }
+  },
+  "c_pow_zero": {
+   "rust": {
+    "value": "1"
+   },
+   "typescript": {
+    "value": "1"
+   }
+  },
+  "c_pow_zero_zero": {
+   "rust": {
+    "error": "QNT503"
+   },
+   "typescript": {
+    "error": "QNT503"
+   }
+  },
+  "c_powerset": {
+   "rust": {
+    "value": "Set(Set(), Set(1), Set(2), Set(3), Set(1, 2), Set(1, 3), Set(2, 3), Set(1, 2, 3))"
+   },
+   "typescript": {
+    "value": "Set(Set(), Set(1), Set(2), Set(3), Set(1, 2), Set(1, 3), Set(2, 3), Set(1, 2, 3))"
+   }
+  },
+  "c_powerset_empty": {
+   "rust": {
+    "value": "Set(Set())"
+   },
+   "typescript": {
+    "value": "Set(Set())"
+   }
+  },
+  "c_powerset_eq": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_powerset_in": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_powerset_size": {
+   "rust": {
+    "error": "QNT601"
+   },
+   "typescript": {
+    "value": "1180591620717411303424"
+   }
+  },
+  "c_put": {
+   "rust": {
+    "value": "Map(1 -\u003e \"one\", 2 -\u003e \"two\", 3 -\u003e \"three\")"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"one\", 2 -\u003e \"two\", 3 -\u003e \"three\")"
+   }
+  },
+  "c_put_middle": {
+   "rust": {
+    "value": "Map(1 -\u003e 1, 2 -\u003e 2, 3 -\u003e 3)"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e 1, 2 -\u003e 2, 3 -\u003e 3)"
+   }
+  },
+  "c_put_old": {
+   "rust": {
+    "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"uno\", 2 -\u003e \"two\")"
+   }
+  },
+  "c_range": {
+   "rust": {
+    "value": "[1, 2, 3]"
+   },
+   "typescript": {
+    "value": "[1, 2, 3]"
+   }
+  },
+  "c_range_big": {
+   "rust": {
+    "value": "[4294967296, 4294967297]"
+   },
+   "typescript": {
+    "value": "[4294967296, 4294967297]"
+   }
+  },
+  "c_range_bigger": {
+   "rust": {
+    "value": "[9223372036854775806, 9223372036854775807, 9223372036854775808]"
+   },
+   "typescript": {
+    "value": "[]"
+   }
+  },
+  "c_range_empty": {
+   "rust": {
+    "value": "[]"
+   },
+   "typescript": {
+    "value": "[]"
+   }
+  },
+  "c_range_reversed": {
+   "rust": {
+    "value": "[]"
+   },
+   "typescript": {
+    "value": "[4, 3, 2]"
+   }
+  },
+  "c_record": {
+   "rust": {
+    "value": "{ a: \"x\", b: 1 }"
+   },
+   "typescript": {
+    "value": "{ a: \"x\", b: 1 }"
+   }
+  },
+  "c_record_eq": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_replace_after": {
+   "rust": {
+    "error": "QNT510"
+   },
+   "typescript": {
+    "error": "QNT510"
+   }
+  },
+  "c_replace_at": {
+   "rust": {
+    "value": "[10, 99, 30]"
+   },
+   "typescript": {
+    "value": "[10, 99, 30]"
+   }
+  },
+  "c_replace_before": {
+   "rust": {
+    "error": "QNT510"
+   },
+   "typescript": {
+    "error": "QNT510"
+   }
+  },
+  "c_select": {
+   "rust": {
+    "value": "[3, 4]"
+   },
+   "typescript": {
+    "value": "[3, 4]"
+   }
+  },
+  "c_set": {
+   "rust": {
+    "value": "Set(1, 2, 3)"
+   },
+   "typescript": {
+    "value": "Set(1, 2, 3)"
+   }
+  },
+  "c_set_by": {
+   "rust": {
+    "value": "Map(1 -\u003e 6)"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e 6)"
+   }
+  },
+  "c_set_by_missing": {
+   "rust": {
+    "error": "QNT507"
+   },
+   "typescript": {
+    "error": "QNT507"
+   }
+  },
+  "c_set_empty": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_set_eq": {
+   "rust": {
+    "value": "(true, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true)"
+   }
+  },
+  "c_set_nested": {
+   "rust": {
+    "value": "Set(Set(), Set(1, 2))"
+   },
+   "typescript": {
+    "value": "Set(Set(), Set(1, 2))"
+   }
+  },
+  "c_set_of_maps": {
+   "rust": {
+    "value": "Set(Map(1 -\u003e \"a\", 2 -\u003e \"a\"), Map(1 -\u003e \"a\", 2 -\u003e \"b\"), Map(1 -\u003e \"b\", 2 -\u003e \"a\"), Map(1 -\u003e \"b\", 2 -\u003e \"b\"))"
+   },
+   "typescript": {
+    "value": "Set(Map(1 -\u003e \"a\", 2 -\u003e \"a\"), Map(1 -\u003e \"a\", 2 -\u003e \"b\"), Map(1 -\u003e \"b\", 2 -\u003e \"a\"), Map(1 -\u003e \"b\", 2 -\u003e \"b\"))"
+   }
+  },
+  "c_set_of_maps_in": {
+   "rust": {
+    "value": "(true, false, false)"
+   },
+   "typescript": {
+    "value": "(true, false, false)"
+   }
+  },
+  "c_set_of_maps_no_key": {
+   "rust": {
+    "value": "Set(Map())"
+   },
+   "typescript": {
+    "value": "Set(Map())"
+   }
+  },
+  "c_set_of_maps_no_value": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_set_of_maps_nothing": {
+   "rust": {
+    "value": "Set(Map())"
+   },
+   "typescript": {
+    "value": "Set(Map())"
+   }
+  },
+  "c_set_of_maps_size": {
+   "rust": {
+    "value": "59049"
+   },
+   "typescript": {
+    "value": "59049"
+   }
+  },
+  "c_set_to_map": {
+   "rust": {
+    "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e \"a\", 2 -\u003e \"b\")"
+   }
+  },
+  "c_set_to_map_again": {
+   "rust": {
+    "value": "Map(1 -\u003e 3)"
+   },
+   "typescript": {
+    "value": "Map(1 -\u003e 5)"
+   }
+  },
+  "c_size": {
+   "rust": {
+    "value": "(1, 0)"
+   },
+   "typescript": {
+    "value": "(1, 0)"
+   }
+  },
+  "c_slice": {
+   "rust": {
+    "value": "[20, 30]"
+   },
+   "typescript": {
+    "value": "[20, 30]"
+   }
+  },
+  "c_slice_after": {
+   "rust": {
+    "error": "QNT506"
+   },
+   "typescript": {
+    "error": "QNT506"
+   }
+  },
+  "c_slice_before": {
+   "rust": {
+    "error": "QNT506"
+   },
+   "typescript": {
+    "error": "QNT506"
+   }
+  },
+  "c_slice_empty": {
+   "rust": {
+    "value": "[]"
+   },
+   "typescript": {
+    "value": "[]"
+   }
+  },
+  "c_slice_far": {
+   "rust": {
+    "error": "QNT506"
+   },
+   "typescript": {
+    "error": "QNT506"
+   }
+  },
+  "c_slice_reversed": {
+   "rust": {
+    "error": "QNT506"
+   },
+   "typescript": {
+    "error": "QNT506"
+   }
+  },
+  "c_spread": {
+   "rust": {
+    "value": "{ a: 5, b: \"x\" }"
+   },
+   "typescript": {
+    "value": "{ a: 5, b: \"x\" }"
+   }
+  },
+  "c_spread_twice": {
+   "rust": {
+    "value": "{ a: 8, b: \"x\" }"
+   },
+   "typescript": {
+    "value": "{ a: 8, b: \"x\" }"
+   }
+  },
+  "c_spread_two": {
+   "rust": {
+    "value": "{ a: 5, b: \"y\" }"
+   },
+   "typescript": {
+    "value": "{ a: 5, b: \"y\" }"
+   }
+  },
+  "c_string_eq": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_string_set": {
+   "rust": {
+    "value": "Set(\"\", \"a\", \"b\")"
+   },
+   "typescript": {
+    "value": "Set(\"\", \"a\", \"b\")"
+   }
+  },
+  "c_sub_big": {
+   "rust": {
+    "value": "-9223372036854775809"
+   },
+   "typescript": {
+    "value": "-9223372036854775809"
+   }
+  },
+  "c_subseteq": {
+   "rust": {
+    "value": "(true, false, true, true)"
+   },
+   "typescript": {
+    "value": "(true, false, true, true)"
+   }
+  },
+  "c_tail": {
+   "rust": {
+    "value": "[20, 30]"
+   },
+   "typescript": {
+    "value": "[20, 30]"
+   }
+  },
+  "c_tail_empty": {
+   "rust": {
+    "error": "QNT505"
+   },
+   "typescript": {
+    "error": "QNT505"
+   }
+  },
+  "c_tail_one": {
+   "rust": {
+    "value": "[]"
+   },
+   "typescript": {
+    "value": "[]"
+   }
+  },
+  "c_to": {
+   "rust": {
+    "value": "Set(1, 2, 3, 4)"
+   },
+   "typescript": {
+    "value": "Set(1, 2, 3, 4)"
+   }
+  },
+  "c_to_empty": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_to_empty_eq": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_to_empty_size": {
+   "rust": {
+    "value": "0"
+   },
+   "typescript": {
+    "value": "0"
+   }
+  },
+  "c_to_eq": {
+   "rust": {
+    "value": "(true, true)"
+   },
+   "typescript": {
+    "value": "(true, true)"
+   }
+  },
+  "c_to_huge_eq": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_to_huge_in": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_to_one": {
+   "rust": {
+    "value": "Set(4)"
+   },
+   "typescript": {
+    "value": "Set(4)"
+   }
+  },
+  "c_to_size": {
+   "rust": {
+    "value": "1000000000"
+   },
+   "typescript": {
+    "value": "1000000000"
+   }
+  },
+  "c_tuple": {
+   "rust": {
+    "value": "(1, \"a\", true)"
+   },
+   "typescript": {
+    "value": "(1, \"a\", true)"
+   }
+  },
+  "c_tuple_eq": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_tuple_item": {
+   "rust": {
+    "value": "(1, \"a\")"
+   },
+   "typescript": {
+    "value": "(1, \"a\")"
+   }
+  },
+  "c_tuples": {
+   "rust": {
+    "value": "Set((1, \"a\"), (1, \"b\"), (2, \"a\"), (2, \"b\"))"
+   },
+   "typescript": {
+    "value": "Set((1, \"a\"), (1, \"b\"), (2, \"a\"), (2, \"b\"))"
+   }
+  },
+  "c_tuples3": {
+   "rust": {
+    "value": "4"
+   },
+   "typescript": {
+    "value": "4"
+   }
+  },
+  "c_tuples_empty": {
+   "rust": {
+    "value": "Set()"
+   },
+   "typescript": {
+    "value": "Set()"
+   }
+  },
+  "c_tuples_eq": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_tuples_finite": {
+   "rust": {
+    "value": "true"
+   },
+   "typescript": {
+    "value": "true"
+   }
+  },
+  "c_tuples_in": {
+   "rust": {
+    "value": "(true, false)"
+   },
+   "typescript": {
+    "value": "(true, false)"
+   }
+  },
+  "c_tuples_no_size": {
+   "rust": {
+    "value": "0"
+   },
+   "typescript": {
+    "value": "0"
+   }
+  },
+  "c_twice": {
+   "rust": {
+    "value": "7"
+   },
+   "typescript": {
+    "value": "7"
+   }
+  },
+  "c_twice_lambda": {
+   "rust": {
+    "value": "45"
+   },
+   "typescript": {
+    "value": "45"
+   }
+  },
+  "c_twice_nested": {
+   "rust": {
+    "value": "4"
+   },
+   "typescript": {
+    "value": "4"
+   }
+  },
+  "c_union": {
+   "rust": {
+    "value": "Set(1, 2, 3)"
+   },
+   "typescript": {
+    "value": "Set(1, 2, 3)"
+   }
+  },
+  "c_union_to": {
+   "rust": {
+    "value": "Set(1, 2, 4, 5)"
+   },
+   "typescript": {
+    "value": "Set(1, 2, 4, 5)"
+   }
+  },
+  "c_unit": {
+   "rust": {
+    "value": "()"
+   },
+   "typescript": {
+    "value": "()"
+   }
+  },
+  "c_variant": {
+   "rust": {
+    "value": "(A(1), B, C({ x: 1, y: (2, \"z\") }))"
+   },
+   "typescript": {
+    "value": "(A(1), B, C({ x: 1, y: (2, \"z\") }))"
+   }
+  },
+  "c_variant_eq": {
+   "rust": {
+    "value": "(true, false, false, true)"
+   },
+   "typescript": {
+    "value": "(true, false, false, true)"
+   }
+  },
+  "c_variant_set": {
+   "rust": {
+    "value": "Set(A(1), A(2), B)"
+   },
+   "typescript": {
+    "value": "Set(A(1), A(2), B)"
+   }
+  },
+  "c_with": {
+   "rust": {
+    "value": "{ a: 5, b: \"x\" }"
+   },
+   "typescript": {
+    "value": "{ a: 5, b: \"x\" }"
+   }
+  }
+ }
+}

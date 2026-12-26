@@ -1,0 +1,167 @@
+// Package ir reads the flat form of a spec, as `quint compile --target=json` prints it.
+package ir
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+)
+
+// Spec is one module that has the definitions of all others.
+type Spec struct {
+	Vars []string
+	Defs []*Def
+}
+
+// Def is the definition of an operator or a value.
+type Def struct {
+	Name string `json:"name"`
+	// Qualifier is pureval, puredef, val, def, action, nondet, temporal, run, invariant
+	// or observation.
+	Qualifier string `json:"qualifier"`
+	// Expr is a lambda if the definition has parameters.
+	Expr *Expr `json:"expr"`
+}
+
+// Expr is an expression.
+type Expr struct {
+	// Kind is name, bool, int, str, app, lambda or let.
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	// Value is the literal of a bool, an int or a str.
+	Value json.RawMessage `json:"value"`
+	// Opcode and Args belong to an app.
+	Opcode string  `json:"opcode"`
+	Args   []*Expr `json:"args"`
+	// Params belong to a lambda, and Opdef to a let. Expr is the body of either.
+	Params []Param `json:"params"`
+	Opdef  *Def    `json:"opdef"`
+	Expr   *Expr   `json:"expr"`
+}
+
+// Param is a parameter of a lambda.
+type Param struct {
+	Name string `json:"name"`
+}
+
+// ReadFile reads a file with the output of `quint compile --target=json`.
+func ReadFile(path string) (*Spec, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	spec, err := Read(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return spec, nil
+}
+
+// Read reads the output of `quint compile --target=json`.
+func Read(r io.Reader) (*Spec, error) {
+	var file struct {
+		Errors  []json.RawMessage `json:"errors"`
+		Modules []struct {
+			Name         string            `json:"name"`
+			Declarations []json.RawMessage `json:"declarations"`
+		} `json:"modules"`
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &file); err != nil {
+		return nil, fmt.Errorf("this is no output of quint compile: %w", err)
+	}
+	if len(file.Errors) > 0 {
+		return nil, fmt.Errorf("quint found errors in the spec: %s", file.Errors[0])
+	}
+	if len(file.Modules) != 1 {
+		return nil, fmt.Errorf("want one flat module, and got %d", len(file.Modules))
+	}
+	spec := &Spec{}
+	for _, raw := range file.Modules[0].Declarations {
+		var d struct {
+			Kind string `json:"kind"`
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(raw, &d); err != nil {
+			return nil, err
+		}
+		switch d.Kind {
+		case "var":
+			spec.Vars = append(spec.Vars, d.Name)
+		case "def":
+			def := &Def{}
+			if err := json.Unmarshal(raw, def); err != nil {
+				return nil, fmt.Errorf("%s: %w", d.Name, err)
+			}
+			if def.Expr == nil {
+				return nil, fmt.Errorf("%s has no body", d.Name)
+			}
+			spec.Defs = append(spec.Defs, def)
+		case "const":
+			return nil, fmt.Errorf("the constant %s has no value. Check a module that imports this one with values", d.Name)
+		case "typedef":
+		case "assume":
+			return nil, errors.New("assume is not supported yet")
+		default:
+			return nil, fmt.Errorf("unknown declaration %s", d.Kind)
+		}
+	}
+	return spec, nil
+}
+
+// Find returns the full name of a definition. A definition of the main module has its own
+// name, and one that comes from another module has a longer one, as in main::module::name.
+//
+// A short name of the second kind is good only if `quint compile` got it with --invariant.
+// Quint leaves out definitions that nothing uses, so without that, another definition with
+// the same end may be the only one left, and it would be the wrong one.
+func (s *Spec) Find(name string) (string, error) {
+	var similar []string
+	for _, d := range s.Defs {
+		if d.Name == name {
+			return name, nil
+		}
+		if strings.HasSuffix(d.Name, "::"+name) && !strings.HasPrefix(d.Name, "q::") {
+			similar = append(similar, d.Name)
+		}
+	}
+	var resolved []string
+	for _, full := range s.invariants() {
+		if slices.Contains(similar, full) {
+			resolved = append(resolved, full)
+		}
+	}
+	switch {
+	case len(resolved) == 1:
+		return resolved[0], nil
+	case len(similar) == 0:
+		return "", fmt.Errorf("the spec has no definition %s", name)
+	}
+	return "", fmt.Errorf("the spec has no definition %s. Use a full name, such as %s, or give the name to quint compile with --invariant",
+		name, strings.Join(similar, " or "))
+}
+
+// invariants returns the full names of what quint compile got with --invariant. It puts
+// them into q::inv.
+func (s *Spec) invariants() []string {
+	var names []string
+	for _, d := range s.Defs {
+		if d.Name != "q::inv" {
+			continue
+		}
+		for _, e := range slices.Concat(d.Expr.Args, []*Expr{d.Expr}) {
+			if e.Kind == "name" && !slices.Contains(names, e.Name) {
+				names = append(names, e.Name)
+			}
+		}
+	}
+	return names
+}

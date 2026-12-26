@@ -1,0 +1,92 @@
+{
+ "quint": "0.35.0",
+ "models": {
+  "arguments_model": {
+   "states": 76,
+   "holds": {
+    "differ": false,
+    "sum": false
+   }
+  },
+  "choices_model": {
+   "states": 265,
+   "holds": {
+    "alwaysLow": true,
+    "logIsShort": true,
+    "small": false
+   }
+  },
+  "conditions_model": {
+   "states": 60,
+   "holds": {
+    "low": false,
+    "not21": false,
+    "not22": true,
+    "not23": false,
+    "not25": true,
+    "not26": false
+   }
+  },
+  "ghosts_model": {
+   "states": 28,
+   "holds": {
+    "lastIsTrue": true,
+    "neverNine": false
+   }
+  },
+  "leases_checked_model": {
+   "states": 98,
+   "holds": {
+    "holderWrites": false,
+    "onceEach": true,
+    "onlyHolders": true
+   }
+  },
+  "leases_unchecked_model": {
+   "states": 248,
+   "holds": {
+    "holderWrites": false,
+    "onceEach": true,
+    "onlyHolders": false
+   }
+  },
+  "locals_model": {
+   "states": 34,
+   "holds": {
+    "not33": false,
+    "not34": true,
+    "not42": true
+   }
+  },
+  "sets_model": {
+   "states": 200,
+   "holds": {
+    "pairIsSmall": true,
+    "twoIsThere": false
+   }
+  },
+  "targets_model": {
+   "states": 6,
+   "holds": {
+    "not2": false,
+    "not9": true,
+    "small": true
+   }
+  },
+  "types_model": {
+   "states": 4,
+   "holds": {
+    "typeOk": true,
+    "typeWrong": false
+   }
+  },
+  "wide_model": {
+   "states": 12678,
+   "holds": {
+    "inside": true,
+    "nearStart": false,
+    "neverCrossed": false
+   }
+  }
+ }
+}

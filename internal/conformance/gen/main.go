@@ -1,0 +1,255 @@
+// Command gen records what Quint does in the cases of the conformance suite.
+//
+//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|models]
+//
+// It needs Quint, Node.js and what Quint downloads. The tests need none of them.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ymmt2005/goint/internal/conformance"
+)
+
+var backends = []string{"typescript", "rust"}
+
+func main() {
+	log.SetFlags(0)
+	quint := flag.String("quint", "quint", "the quint program")
+	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
+	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
+	only := flag.String("only", "", "record only the operators, or only the models, which take longer")
+	flag.Parse()
+	if err := errors.Join(record(*quint, *dir, *only), builtins(*builtin, *dir)); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func record(quint, dir, only string) error {
+	quint, err := exec.LookPath(quint)
+	if err != nil {
+		return err
+	}
+	// Quint runs in another directory.
+	if quint, err = filepath.Abs(quint); err != nil {
+		return err
+	}
+	if dir, err = filepath.Abs(dir); err != nil {
+		return err
+	}
+	if work, err = os.MkdirTemp("", "conformance"); err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	switch only {
+	case "operators":
+		return operators(quint, dir)
+	case "models":
+		return models(quint, dir)
+	case "":
+	default:
+		return fmt.Errorf("there is no part %q", only)
+	}
+	return both(func() error { return operators(quint, dir) }, func() error { return models(quint, dir) })
+}
+
+// builtins records the names of the operators that Quint has.
+func builtins(file, dir string) error {
+	if file == "" {
+		return nil
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, m := range regexp.MustCompile(`(?m)^  (?:pure |action |temporal |run )?(?:def|val|action|temporal|run) (\w+(?:::\w+)*)`).FindAllSubmatch(b, -1) {
+		names = append(names, string(m[1]))
+	}
+	slices.Sort(names)
+	return write(filepath.Join(dir, "testdata", "builtins.json"), slices.Compact(names))
+}
+
+// work is a temporary directory. Quint runs in it, since it leaves files behind.
+var work string
+
+// both runs two functions at the same time.
+func both(f, g func() error) error {
+	c := make(chan error)
+	go func() { c <- f() }()
+	err := g()
+	return errors.Join(<-c, err)
+}
+
+func operators(quint, dir string) error {
+	b, err := os.ReadFile(filepath.Join(dir, "operators.qnt"))
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, m := range regexp.MustCompile(`(?m)^  def (c_\w+)`).FindAllSubmatch(b, -1) {
+		names = append(names, string(m[1]))
+	}
+
+	// Quint drops definitions that nothing uses, so the initial action uses all of them.
+	uses := make([]string, len(names))
+	for i, n := range names {
+		uses[i] = n + " == " + n
+	}
+	source := strings.Replace(string(b), "  // CASES\n", "  action init = all { n' = 0, "+strings.Join(uses, ", ")+" }\n", 1)
+	spec := filepath.Join(work, "operators.qnt")
+	if err := os.WriteFile(spec, []byte(source), 0o600); err != nil {
+		return err
+	}
+
+	version, err := output(quint, "", "--version")
+	if err != nil {
+		return err
+	}
+	suite := conformance.Suite{Quint: strings.TrimSpace(version), Cases: map[string]map[string]conformance.Result{}}
+	for _, backend := range backends {
+		answers, err := repl(quint, spec, backend, names)
+		if err != nil {
+			return fmt.Errorf("%s: %w", backend, err)
+		}
+		for name, a := range answers {
+			if suite.Cases[name] == nil {
+				suite.Cases[name] = map[string]conformance.Result{}
+			}
+			suite.Cases[name][backend] = a
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(suite.Cases)) {
+		if c := suite.Cases[name]; c["typescript"] != c["rust"] {
+			fmt.Printf("the backends differ in %s: %+v\n", name, c)
+		}
+	}
+
+	compiled, err := output(quint, "", "compile", spec, "--target=json", "--main=operators")
+	if err != nil {
+		return err
+	}
+	ir, err := shrink([]byte(compiled))
+	if err != nil {
+		return err
+	}
+	if err := write(filepath.Join(dir, "testdata", "operators.want.json"), suite); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "testdata", "operators.ir.json"), ir, 0o644)
+}
+
+// shrink leaves out what goint does not read, which is most of the output.
+func shrink(b []byte) ([]byte, error) {
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	err := json.Compact(&out, fmt.Appendf(nil, `{"main":%s,"errors":%s,"modules":%s}`, all["main"], all["errors"], all["modules"]))
+	return append(out.Bytes(), '\n'), err
+}
+
+func output(quint, stdin string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, quint, args...)
+	cmd.Dir = work
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd.Stdin = strings.NewReader(stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	// Quint before 0.35.1 loses the end of a long output to a pipe, but not to a file.
+	f, err := os.CreateTemp(work, "output")
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	cmd.Stdout = f
+	runErr := cmd.Run()
+	out, err := os.ReadFile(f.Name())
+	if err != nil {
+		return "", err
+	}
+	if runErr != nil {
+		return "", fmt.Errorf("quint %s: %w\n%s%s", args[0], runErr, out, stderr.Bytes())
+	}
+	return string(out), nil
+}
+
+var code = regexp.MustCompile(`^runtime error:\s+Error \[(QNT\d+)\]`)
+
+// crash is the result if Quint ends without an answer.
+const crash = "crash"
+
+// repl asks the REPL of Quint for the value of each name. A case can end the REPL, so it
+// starts another one for the cases after that.
+func repl(quint, spec, backend string, names []string) (map[string]conformance.Result, error) {
+	answers := map[string]conformance.Result{}
+	for len(names) > 0 {
+		some, err := session(quint, spec, backend, names)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(answers, some)
+		if names = names[len(some):]; len(names) > 0 {
+			answers[names[0]] = conformance.Result{Error: crash}
+			names = names[1:]
+		}
+	}
+	return answers, nil
+}
+
+// session returns the answers up to the first case that ends the REPL.
+func session(quint, spec, backend string, names []string) (map[string]conformance.Result, error) {
+	var in strings.Builder
+	for _, n := range names {
+		// The marks tell which answer belongs to which name.
+		fmt.Fprintf(&in, "\"<%s>\"\n%s\n", n, n)
+	}
+	in.WriteString("\"<end>\"\n.exit\n")
+	out, err := output(quint, in.String(), "repl", "--quiet", "--backend="+backend, "--require="+spec+"::operators")
+	if err != nil {
+		return nil, err
+	}
+	answers := map[string]conformance.Result{}
+	for i, n := range names {
+		next := "end"
+		if i+1 < len(names) {
+			next = names[i+1]
+		}
+		_, rest, ok := strings.Cut(out, "\"<"+n+">\"")
+		answer, _, ok2 := strings.Cut(rest, "\"<"+next+">\"")
+		if !ok {
+			return nil, fmt.Errorf("the REPL does not get to %s:\n%s", n, out)
+		}
+		if !ok2 {
+			return answers, nil
+		}
+		answer = strings.TrimSpace(answer)
+		if m := code.FindStringSubmatch(answer); m != nil {
+			answers[n] = conformance.Result{Error: m[1]}
+			continue
+		}
+		v, err := parse(answer)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", n, err)
+		}
+		answers[n] = conformance.Result{Value: v.String()}
+	}
+	return answers, nil
+}
