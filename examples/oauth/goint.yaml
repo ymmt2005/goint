@@ -1,0 +1,201 @@
+# yaml-language-server: $schema=../../goint.schema.json
+#
+# What must come out of the checks of these specs.
+#
+# Without breaks and keeps, every invariant of the module holds, and some state reaches each of its observations.
+# Otherwise, each invariant under breaks is false in some state, and those under keeps are true in every state.
+#
+# A mutant leaves out or changes one rule of a model. An invariant must notice that. Otherwise, the model does not check the
+# rule at all. The old text occurs once in the file. The schema explains every key.
+models:
+  # code_flow.qnt
+  - module: code_flow_design
+    mutants:
+      - name: a code works more than once
+        breaks: codeWorksOnce
+        old: 'not(code.in(redeemed)),'
+        new: 'true,'
+      - name: the server compares the verifier only if the request had a challenge
+        breaks: noForeignAccount
+        changes:
+          - old: 'PKCE implies challenge != NO_CHALLENGE,'
+            new: 'true,'
+          - old: 'PKCE implies code.challenge == verifier'
+            new: 'PKCE implies code.challenge.in(Set(verifier, NO_CHALLENGE))'
+      - name: the client accepts the name of any server that it knows
+        breaks: victimIsSafe
+        old: 'ISS implies iss == server,'
+        new: 'ISS implies iss.in(SERVERS),'
+  - module: code_flow_leak
+    mutants:
+      - name: the victim agrees to a request that the client made for somebody else
+        breaks: victimIsSafe
+        old: '(CONSENT and user == "victim") implies victimAgrees(challenge),'
+        new: '(CONSENT and user == "victim") implies challenge.in(flows.keys()),'
+  - module: code_flow_leak_mistaken
+    breaks: victimIsSafe
+  - module: code_flow_leak_silent
+    breaks: victimIsSafe
+    keeps: noForeignAccount
+  - module: code_flow_no_iss
+    breaks: victimIsSafe
+    keeps: noForeignAccount
+  - module: code_flow_no_pkce
+    breaks: noForeignAccount
+    keeps: victimIsSafe
+  - module: code_flow_no_pkce_leak
+    breaks: victimIsSafe
+
+  # device.qnt
+  - module: device_design
+    mutants:
+      - name: a device code gives a token each time
+        breaks: deviceCodeWorksOnce
+        old: phases' = phases.set(device, Redeemed(user)),
+        new: tokens.length() < 3, phases' = phases,
+      - name: any client can redeem a device code
+        breaks: deviceCodeIsBoundToClient
+        old: 'def isRightClient(client: str): bool = client == "tv-app"'
+        new: 'def isRightClient(client: str): bool = client.in(CLIENTS)'
+      - name: another site can send the answer for a person
+        breaks: onlyAnAnswerApproves
+        old: '(user, device).in(pages)'
+        new: 'true'
+      - name: a later answer replaces the first one
+        breaks: answerIsFinal
+        old: 'def isUndecided(device: str): bool = phases.get(device) == Waiting'
+        new: 'def isUndecided(device: str): bool = phases.get(device).in(Set(Waiting, Denied))'
+      - name: an approved device code does not expire
+        breaks: expiredCodeIsUseless
+        old: phases' = phases.set(device, Expired),
+        new: phases' = if (phases.get(device) == Waiting) phases.set(device, Expired) else phases,
+  - module: device_link_approves
+    breaks: [phishingFails, onlyAnAnswerApproves]
+
+  # refresh.qnt
+  - module: refresh_design
+    mutants:
+      - name: the end of a grant leaves its access tokens
+        breaks: deadGrantHasNoTokens
+        old: alive' = false, access' = Set(),
+        new: alive' = false, access' = access,
+      - name: the server accepts an old refresh token
+        breaks: tokenWorksOnce
+        old: 'def isReplay(token: int): bool = token.in(spent)'
+        new: 'def isReplay(token: int): bool = false'
+  - module: refresh_no_rotation
+    breaks: theftIsNoticed
+  - module: refresh_no_detection
+    breaks: theftIsNoticed
+    keeps: tokenWorksOnce
+  - module: refresh_not_atomic
+    breaks: [tokenWorksOnce, theftIsNoticed, deadGrantHasNoTokens]
+
+  # client_assertion.qnt
+  - module: client_assertion_design
+    mutants:
+      - name: a signed authorization request is good as a login
+        breaks: attackerIsRefused
+        old: 'jwt.purpose == Login,'
+        new: 'true,'
+      - name: the server does not remember the assertions of clients
+        breaks: assertionWorksOnce
+        old: 'not(jwt.in(remembered)),'
+        new: 'true,'
+      - name: the server accepts an expired assertion of a client
+        breaks: assertionWorksOnce
+        old: 'not(jwt.id.in(expired)),'
+        new: 'true,'
+  - module: client_assertion_token_endpoint
+    breaks: attackerIsRefused
+    keeps: assertionWorksOnce
+
+  # jwt_grant.qnt
+  - module: jwt_grant_design
+    mutants:
+      - name: the key of any trusted provider is good for each issuer
+        breaks: victimIsSafe
+        old: 'a.signer == a.issuer,'
+        new: 'a.signer.in(PROVIDERS),'
+      - name: the server does not remember the assertions of providers
+        breaks: assertionWorksOnce
+        old: 'not(a.in(remembered)),'
+        new: 'true,'
+      - name: the server accepts an expired assertion of a provider
+        breaks: assertionWorksOnce
+        old: 'not(a.id.in(expired)),'
+        new: 'true,'
+  - module: jwt_grant_any_audience
+    breaks: victimIsSafe
+  - module: jwt_grant_by_subject
+    breaks: victimIsSafe
+
+  # dpop.qnt
+  - module: dpop_design
+    mutants:
+      - name: a proof for another URL is good
+        breaks: stolenTokenIsUseless
+        old: 'def isRightUrl(p: Proof): bool = p.url == "honest-api"'
+        new: 'def isRightUrl(p: Proof): bool = true'
+      - name: a proof with an old nonce is good
+        breaks: stolenTokenIsUseless
+        old: 'def isFresh(p: Proof): bool = p.time == now'
+        new: 'def isFresh(p: Proof): bool = p.time <= now'
+      - name: a proof with another key is good
+        breaks: stolenTokenIsUseless
+        old: 'p.key == "client",'
+        new: 'true,'
+      - name: the server does not remember proofs
+        breaks: proofWorksOnce
+        old: 'not(p.in(used)),'
+        new: 'true,'
+  - module: dpop_bearer
+    breaks: stolenTokenIsUseless
+  - module: dpop_no_nonce
+    breaks: stolenTokenIsUseless
+    keeps: proofWorksOnce
+
+  # id_token.qnt
+  - module: id_token_design
+    mutants:
+      - name: an ID token for another client is good
+        breaks: victimIsSafe
+        old: 't.audience == "client",'
+        new: 'true,'
+      - name: the key of any provider is good for each issuer
+        breaks: victimIsSafe
+        old: 'def isSigned(t: IdToken): bool = t.signer == t.issuer'
+        new: 'def isSigned(t: IdToken): bool = true'
+      - name: the client does not compare the provider with that of the session
+        breaks: noForeignAccount
+        old: 't.issuer == sessions.get(browser),'
+        new: 'true,'
+      - name: a session accepts another response
+        breaks: noForeignAccount
+        old: 'def isOpen(browser: str): bool = signIns.forall(s => s.browser != browser)'
+        new: 'def isOpen(browser: str): bool = true'
+  - module: id_token_no_nonce
+    breaks: [victimIsSafe, noForeignAccount]
+  - module: id_token_by_subject
+    breaks: victimIsSafe
+
+  # key_rotation.qnt
+  - module: key_rotation_design
+    mutants:
+      - name: the server signs with a new key too early
+        breaks: goodTokensAreAccepted
+        old: 'WAITS implies now >= publishedAt + COPY_LIFETIME,'
+        new: 'WAITS implies now > publishedAt,'
+      - name: the server withdraws the old key while its last token is good
+        breaks: goodTokensAreAccepted
+        old: 'KEEPS_OLD implies now > switchedAt + LIFETIME,'
+        new: 'KEEPS_OLD implies now >= switchedAt + LIFETIME,'
+      - name: a verifier never forgets a key
+        breaks: oldKeyEnds
+        old: 'val current = if (fetches) published else copy'
+        new: 'val current = if (fetches) copy.union(published) else copy'
+  - module: key_rotation_fetch
+  - module: key_rotation_at_once
+    breaks: goodTokensAreAccepted
+  - module: key_rotation_withdrawn_early
+    breaks: goodTokensAreAccepted

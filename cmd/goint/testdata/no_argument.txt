@@ -1,0 +1,3 @@
+$ goint verify
+goint verify: want one file, got 0
+exit code 2

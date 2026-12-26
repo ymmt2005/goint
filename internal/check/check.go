@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"runtime/metrics"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/ymmt2005/goint/internal/eval"
 	"github.com/ymmt2005/goint/internal/ir"
@@ -29,12 +31,22 @@ type Options struct {
 	Invariants []string
 	// Observations are what some state should reach.
 	Observations []string
+	// StopWhenReached ends the search after the level in which a state reaches one of them.
+	StopWhenReached bool
 	// Workers is how many goroutines search. 0 stands for one for each core.
 	Workers int
-	// MaxStates ends the search as soon as it finds more states. 0 stands for no limit. The
-	// result then leaves out the level that the search was at. If a step in that level has
-	// a mistake, it depends on chance whether Run returns that instead.
+	// MaxStates ends the search as soon as it finds more states. 0 stands for no limit. The search still looks at
+	// those that it has found by then. Which ones these are depends on chance, except that all states with fewer steps
+	// are among them. So a violation or a mistake in the last level may not show every time.
 	MaxStates int
+	// MaxHeap ends the search in the same way, after a garbage collection that leaves more bytes than this in use. 0
+	// stands for no limit. MaxStates alone does not protect the memory, since states can grow. The search looks at this
+	// when it finds a new state, so what a single evaluation needs has no limit.
+	MaxHeap uint64
+	// MaxSteps ends the search after the states with so many steps. 0 stands for no limit.
+	MaxSteps int
+	// Progress is nil, or called after each level with the number of states and steps so far.
+	Progress func(states, steps int)
 
 	// noSkip runs every branch in every state, for tests.
 	noSkip bool
@@ -42,13 +54,19 @@ type Options struct {
 
 // Result is what a search found.
 type Result struct {
-	// States is the number of different states with at most Depth steps.
+	// States is the number of different states with at most Depth steps. If the search ended at MaxStates or MaxHeap, there
+	// are more with Depth steps.
 	States int
 	// Depth is the number of steps to the farthest state.
 	Depth int
 	// Complete reports whether the search visited every state. Otherwise, an invariant
 	// that is not in Violated may still be false somewhere.
 	Complete bool
+	// Limit is what ended the search before it was complete, if it was not a violation or an observation.
+	Limit Limit
+	// Stepped reports whether the step was possible after any state at all. Otherwise, only
+	// the initial states were checked.
+	Stepped bool
 	// Violated has a shortest trace for each invariant that is false.
 	Violated map[string]*Trace
 	// Reached has a shortest trace for each observation that a state reached.
@@ -58,6 +76,16 @@ type Result struct {
 	// other invariants may be false in this level, too.
 	Mistake *SpecError
 }
+
+// Limit is one of the limits in Options.
+type Limit int32
+
+const (
+	NoLimit Limit = iota
+	StatesLimit
+	HeapLimit
+	StepsLimit
+)
 
 // Trace is a run of a spec.
 type Trace struct {
@@ -74,6 +102,8 @@ type Trace struct {
 // a map does not have. Run returns it for the first such state. If an invariant is false
 // in an earlier one or in the same one, it is in the Result instead.
 type SpecError struct {
+	// Property is what the mistake is in, or empty if it is in the initial action or the step.
+	Property string
 	// Err has an *eval.Mistake inside, for errors.As, if goint could tell where the mistake is.
 	Err error
 	// Trace leads to the state. It is empty if the mistake is in the initial action.
@@ -81,7 +111,11 @@ type SpecError struct {
 }
 
 func (e *SpecError) Error() string {
-	return fmt.Sprintf("after %d steps: %v", max(0, len(e.Trace.States)-1), e.Err)
+	in := ""
+	if e.Property != "" {
+		in = e.Property + ": "
+	}
+	return fmt.Sprintf("after %d steps: %s%v", max(0, len(e.Trace.States)-1), in, e.Err)
 }
 func (e *SpecError) Unwrap() error { return e.Err }
 
@@ -98,8 +132,10 @@ type search struct {
 
 	// found counts the states, for o.MaxStates.
 	found atomic.Int64
-	// full becomes true if there are too many.
-	full atomic.Bool
+	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then.
+	heavy atomic.Bool
+	// limit is the Limit that ended the search.
+	limit atomic.Int32
 	// stop makes the workers stop.
 	stop atomic.Bool
 }
@@ -109,10 +145,12 @@ type worker struct {
 	// These are memory for one state.
 	state    eval.State
 	row, key []uint32
+	// stepped is true if a step was possible.
+	stepped bool
 }
 
-// errFull says that the search found more than MaxStates.
-var errFull = errors.New("too many states")
+// errFull says that the search must not add more states.
+var errFull = errors.New("too many states, or too large ones")
 
 // Run searches all states of a spec. If the spec assumes something that is false, it returns
 // an error.
@@ -142,6 +180,9 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 		})
 	}
 	defer s.stopWith(ctx)()
+	if o.MaxHeap > 0 {
+		defer s.watchHeap()()
+	}
 	for _, a := range spec.Assumptions {
 		// There is no state yet, so an assumption cannot read a variable.
 		holds, err := s.workers[0].Holds(a.Def, nil)
@@ -167,12 +208,12 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 		w := s.workers[0]
 		err := w.Next(b, nil, s.adder(w, nil, nil, origin{parent: noRef, step: step{branch: uint32(i)}}))
 		if err := s.stopped(ctx); err == errFull {
-			return r, nil
+			return s.last(ctx, 1, r)
 		} else if err != nil {
 			return nil, err
 		}
 		if err != nil {
-			return nil, &SpecError{s.explainStep(err, s.o.Init, nil), &Trace{Vars: s.model.Vars}}
+			return nil, &SpecError{Err: s.explainStep(err, s.o.Init, nil), Trace: &Trace{Vars: s.model.Vars}}
 		}
 	}
 	branches := s.model.Branches(s.o.Step)
@@ -193,7 +234,14 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 		if err := s.properties(ctx, level, r); err != nil {
 			return nil, err
 		}
-		if len(r.Violated) > 0 {
+		if len(r.Violated) > 0 || s.o.StopWhenReached && len(r.Reached) > 0 {
+			return r, nil
+		}
+		if s.o.Progress != nil {
+			s.o.Progress(r.States, r.Depth)
+		}
+		if s.o.MaxSteps > 0 && r.Depth >= s.o.MaxSteps {
+			r.Limit = StepsLimit
 			return r, nil
 		}
 		at, err := s.each(ctx, level, func(w *worker, i int) error {
@@ -209,15 +257,19 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			}
 			return nil
 		})
+		for _, w := range s.workers {
+			r.Stepped = r.Stepped || w.stepped
+		}
 		if err == errFull {
-			return r, nil
+			r.Depth++
+			return s.last(ctx, len(level), r)
 		}
 		if err != nil && at == len(level) {
 			return nil, err
 		}
 		if err != nil {
 			t := s.trace(level[at])
-			return nil, &SpecError{s.explainStep(err, s.o.Step, t.States[len(t.States)-1]), t}
+			return nil, &SpecError{Err: s.explainStep(err, s.o.Step, t.States[len(t.States)-1]), Trace: t}
 		}
 		if level = s.store.next(len(level)); len(level) == 0 {
 			r.Complete = true
@@ -226,17 +278,77 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 	}
 }
 
+// last looks at the states that a full search has found, but not looked at. before is the number of states in the level
+// before.
+func (s *search) last(ctx context.Context, before int, r *Result) (*Result, error) {
+	r.Limit = Limit(s.limit.Swap(int32(NoLimit)))
+	s.stop.Store(false)
+	if ctx.Err() != nil {
+		// The context may have set stop just before.
+		return nil, ctx.Err()
+	}
+	level := s.store.next(before)
+	r.States += len(level)
+	if err := s.properties(ctx, level, r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
 // adder returns a function that adds the states after a state, which is nil for an initial
 // action. o is the origin of the first one.
 func (s *search) adder(w *worker, before eval.State, beforeRow []uint32, o origin) func(eval.State) {
 	return func(st eval.State) {
+		w.stepped = w.stepped || before != nil
 		s.store.number(w.row, st, before, beforeRow)
-		if s.store.add(w.row, o) && s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates) {
-			s.full.Store(true)
-			s.stop.Store(true)
+		if s.store.add(w.row, o) {
+			switch {
+			case s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates):
+				s.end(StatesLimit)
+			case s.heavy.Load():
+				s.end(HeapLimit)
+			}
 		}
 		o.nth++
 	}
+}
+
+// end makes the workers stop at a limit. The first one counts.
+func (s *search) end(l Limit) {
+	s.limit.CompareAndSwap(int32(NoLimit), int32(l))
+	s.stop.Store(true)
+}
+
+// watchHeap sets heavy when it is time. The result ends that.
+func (s *search) watchHeap() (stop func()) {
+	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	look := func() bool {
+		metrics.Read(live)
+		if live[0].Value.Uint64() <= s.o.MaxHeap {
+			return false
+		}
+		s.heavy.Store(true)
+		return true
+	}
+	if look() {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(10 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if look() {
+					return
+				}
+			}
+		}
+	}()
+	return func() { close(done) }
 }
 
 // stopWith makes the search stop when the context ends, and what follows it as well. The result
@@ -253,7 +365,7 @@ func (s *search) stopped(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.full.Load() {
+	if Limit(s.limit.Load()) != NoLimit {
 		return errFull
 	}
 	return nil
@@ -354,7 +466,7 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 	t := s.trace(level[at])
 	f := err.(*failure)
 	err = s.explain(f.error, func(x *eval.Explainer) error { return x.Property(f.property, t.States[len(t.States)-1]) })
-	mistake := &SpecError{fmt.Errorf("%s: %w", f.property, err), t}
+	mistake := &SpecError{Property: f.property, Err: err, Trace: t}
 	if len(r.Violated) == 0 {
 		return mistake
 	}

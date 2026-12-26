@@ -6,10 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/ymmt2005/goint/internal/effects"
+	"github.com/ymmt2005/goint/internal/compile"
 	"github.com/ymmt2005/goint/internal/ir"
 	"github.com/ymmt2005/goint/internal/resolve"
-	"github.com/ymmt2005/goint/internal/types"
 )
 
 // SameProgram compares two programs from certain definitions on. It returns an error if they
@@ -149,17 +148,7 @@ func FromSource(p *resolve.Program, main string, compiled *ir.Spec, init, step s
 	if err != nil {
 		return nil, nil, err
 	}
-	if p, err = p.With(m, []string{init, step}, properties); err != nil {
-		return nil, nil, err
-	}
-	info, err := types.Check(p)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := effects.Check(p, info); err != nil {
-		return nil, nil, err
-	}
-	got, names, err := p.Flatten()
+	got, names, err := compile.Module(p, m, []string{init, step}, properties)
 	if err != nil {
 		return nil, nil, err
 	}

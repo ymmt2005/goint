@@ -1,0 +1,3 @@
+$ goint verify testdata/bank.qnt --main=small --no-invariant --observation=never
+[not observed] No reachable state satisfies never (6 states, up to 2 steps, TIME)
+exit code 1

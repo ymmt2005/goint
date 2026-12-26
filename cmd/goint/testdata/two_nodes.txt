@@ -1,0 +1,5 @@
+$ goint verify testdata/bank.qnt --main=two_nodes
+[ok] No violation found (6 states, up to 5 steps, TIME)
+Checked invariants: fine
+[warning] Not checked, since an import hides them or gives them a prefix: p::l::below, p::l::sane, q::l::below, q::l::sane
+exit code 0

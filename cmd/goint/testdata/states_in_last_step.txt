@@ -1,0 +1,4 @@
+$ goint verify testdata/bank.qnt --main=endless --max-steps=3 --max-states=3
+[incomplete] The search stopped at --max-states=3. No violation so far (4 states, up to 3 steps, TIME)
+Checked invariants: natural
+exit code 3

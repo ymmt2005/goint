@@ -1,0 +1,3 @@
+$ goint verify no.qnt
+there is no file no.qnt
+exit code 2

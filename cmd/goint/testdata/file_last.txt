@@ -1,0 +1,35 @@
+$ goint verify --invariants short testdata/bank.qnt --main=ordered
+State 0
+  accounts = Map("a" -> Open({ balance: 5, owner: "ann" }), "b" -> Closed)
+  seen = Set(0, 1)
+  log = []
+  last = ("", 0)
+
+State 1
+  > id = "a"
+  > amount = 2
+  > pay(id = "a", amount = 2)
+  accounts.get("a").Open.balance: 5 -> 3
+  seen: removed 0
+  seen: added 2
+  log[0]: added 2
+  last._1: "" -> "a"
+  last._2: 0 -> 2
+
+State 2
+  > id = "a"
+  > amount = 2
+  > pay(id = "a", amount = 2)
+  accounts.get("a").Open.balance: 3 -> 1
+  log[1]: added 2
+
+State 2 in full
+  accounts = Map("a" -> Open({ balance: 1, owner: "ann" }), "b" -> Closed)
+  seen = Set(1, 2)
+  log = [2, 2]
+  last = ("a", 2)
+
+[violation] short: false after 2 steps
+
+Found a violation (6 states, up to 2 steps, TIME)
+exit code 1

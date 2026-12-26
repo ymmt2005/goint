@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/conformance"
+	"github.com/ymmt2005/goint/internal/suite"
 )
 
 var (
@@ -31,18 +31,7 @@ func examples(quint, dir string) error {
 	if err != nil {
 		return err
 	}
-	list, err := os.ReadFile(filepath.Join(dir, "checks.txt"))
-	if err != nil {
-		return err
-	}
-	checks, err := parseChecks(string(list))
-	if err != nil {
-		return err
-	}
-	if list, err = os.ReadFile(filepath.Join(dir, "mutants.txt")); err != nil {
-		return err
-	}
-	mutants, err := parseMutants(string(list))
+	list, err := suite.Read(filepath.Join(dir, "goint.yaml"))
 	if err != nil {
 		return err
 	}
@@ -61,72 +50,84 @@ func examples(quint, dir string) error {
 		return err
 	}
 
-	want.Checks = make([]conformance.Check, len(checks)+len(mutants))
-	compiled := map[string]bool{}
-	for i, c := range checks {
-		src := sources[home[c.module]]
+	// The checks are pointers until all are there, since each goroutine sets its own.
+	var checks []*conformance.Check
+	add := func(c conformance.Check) *conformance.Check {
+		checks = append(checks, &c)
+		return &c
+	}
+	mutants := 0
+	for _, m := range list.Models {
+		src := sources[home[m.Module]]
 		if src == nil {
-			return fmt.Errorf("checks.txt: no file has the module %s", c.module)
+			return fmt.Errorf("goint.yaml: no file has the module %s", m.Module)
+		}
+		for _, inv := range slices.Concat(m.Breaks, m.Keeps) {
+			if !slices.Contains(src.invariants, inv) {
+				return fmt.Errorf("goint.yaml: %s has no invariant %s", src.name, inv)
+			}
 		}
 		spec := filepath.Join(dir, src.name)
-		out := &want.Checks[i]
-		*out = conformance.Check{Name: c.module + " " + c.want, Source: src.name, IR: c.module + ".ir.json"}
-		if !compiled[c.module] {
-			compiled[c.module] = true
+		ir := m.Module + ".ir.json"
+		g.start(func() error {
+			return compile(quint, spec, m.Module, slices.Concat(src.invariants, src.observations), filepath.Join(testdata, ir))
+		})
+		if m.Holds() {
+			out := add(conformance.Check{Name: m.Module + " holds", Source: src.name, IR: ir, Holds: src.invariants, Reached: src.observations})
 			g.start(func() error {
-				return compile(quint, spec, c.module, slices.Concat(src.invariants, src.observations), filepath.Join(testdata, c.module+".ir.json"))
-			})
-		}
-		if c.want == "holds" {
-			out.Holds, out.Reached = src.invariants, src.observations
-			g.start(func() error {
-				log, err := verify(quint, spec, c.module, "--search-observations")
+				log, err := verify(quint, spec, m.Module, "--search-observations")
 				if err != nil {
 					return err
 				}
 				if strings.Contains(log, "was not observed") {
-					return fmt.Errorf("%s: TLC does not reach every observation:\n%s", c.module, log)
+					return fmt.Errorf("%s: TLC does not reach every observation:\n%s", m.Module, log)
 				}
-				out.States, err = states(c.module, log)
+				out.States, err = states(m.Module, log)
 				return err
 			})
-			continue
 		}
-		inv, holds := c.want[1:], c.want[0] == '+'
-		if !slices.Contains(src.invariants, inv) {
-			return fmt.Errorf("checks.txt: %s has no invariant %s", src.name, inv)
+		for _, inv := range m.Breaks {
+			add(conformance.Check{Name: m.Module + " breaks " + inv, Source: src.name, IR: ir, Violated: inv})
+			g.start(func() error { return expect(quint, spec, m.Module, inv, false) })
 		}
-		if holds {
-			out.Holds = []string{inv}
-		} else {
-			out.Violated = inv
+		for _, inv := range m.Keeps {
+			add(conformance.Check{Name: m.Module + " keeps " + inv, Source: src.name, IR: ir, Holds: []string{inv}})
+			g.start(func() error { return expect(quint, spec, m.Module, inv, true) })
 		}
-		g.start(func() error { return expect(quint, spec, c.module, inv, holds) })
-	}
-	for i, m := range mutants {
-		src := sources[home[m.module]]
-		if src == nil || !slices.Contains(src.invariants, m.breaks) {
-			return fmt.Errorf("mutants.txt: %s: there is no module %s with the invariant %s", m.name, m.module, m.breaks)
+		for _, mu := range m.Mutants {
+			// The specs do not import each other, so that one file is enough.
+			files, err := mu.Apply(src.name, func(name string) (string, error) {
+				if name != src.name {
+					return "", fmt.Errorf("%s is not the file of %s", name, m.Module)
+				}
+				return src.text, nil
+			})
+			if err != nil {
+				return err
+			}
+			mutants++
+			file := fmt.Sprintf("mutant%d", mutants)
+			spec := filepath.Join(work, file+".qnt")
+			if err := os.WriteFile(spec, []byte(files[src.name]), 0o600); err != nil {
+				return err
+			}
+			g.start(func() error {
+				return compile(quint, spec, m.Module, mu.Breaks, filepath.Join(testdata, file+".ir.json"))
+			})
+			for _, inv := range mu.Breaks {
+				if !slices.Contains(src.invariants, inv) {
+					return fmt.Errorf("goint.yaml: the mutant %q: %s has no invariant %s", mu.Name, src.name, inv)
+				}
+				add(conformance.Check{Name: "mutant: " + mu.Name + " breaks " + inv, Source: src.name, IR: file + ".ir.json", Violated: inv})
+				g.start(func() error { return expect(quint, spec, m.Module, inv, false) })
+			}
 		}
-		text, err := m.apply(src.text)
-		if err != nil {
-			return err
-		}
-		file := fmt.Sprintf("mutant%d", i+1)
-		spec := filepath.Join(work, file+".qnt")
-		if err := os.WriteFile(spec, []byte(text), 0o600); err != nil {
-			return err
-		}
-		want.Checks[len(checks)+i] = conformance.Check{
-			Name: "mutant: " + m.name, Source: src.name, IR: file + ".ir.json", Violated: m.breaks,
-		}
-		g.start(func() error {
-			return compile(quint, spec, m.module, []string{m.breaks}, filepath.Join(testdata, file+".ir.json"))
-		})
-		g.start(func() error { return expect(quint, spec, m.module, m.breaks, false) })
 	}
 	if err := g.wait(); err != nil {
 		return err
+	}
+	for _, c := range checks {
+		want.Checks = append(want.Checks, *c)
 	}
 	return write(filepath.Join(testdata, "want.json"), want)
 }
@@ -170,92 +171,4 @@ func names(re *regexp.Regexp, text string) []string {
 		out = append(out, m[1])
 	}
 	return out
-}
-
-// expectation is a line of checks.txt.
-type expectation struct{ module, want string }
-
-func parseChecks(text string) ([]expectation, error) {
-	var out []expectation
-	for line := range strings.Lines(text) {
-		line, _, _ = strings.Cut(line, "#")
-		f := strings.Fields(line)
-		if len(f) == 0 {
-			continue
-		}
-		if len(f) != 2 || f[1] != "holds" && !strings.HasPrefix(f[1], "+") && !strings.HasPrefix(f[1], "-") {
-			return nil, fmt.Errorf("checks.txt: cannot read %q", strings.TrimSpace(line))
-		}
-		out = append(out, expectation{f[0], f[1]})
-	}
-	return out, nil
-}
-
-// mutant is a change of a spec that must break an invariant.
-type mutant struct {
-	name, module, breaks string
-	changes              []change
-}
-
-type change struct{ from, to string }
-
-// parseMutants reads mutants.txt. An empty line ends a mutant.
-func parseMutants(text string) ([]mutant, error) {
-	var out []mutant
-	var m mutant
-	end := func() error {
-		if m.name == "" && m.module == "" && m.breaks == "" && m.changes == nil {
-			return nil
-		}
-		if m.name == "" || m.module == "" || m.breaks == "" || m.changes == nil ||
-			slices.ContainsFunc(m.changes, func(c change) bool { return c.to == "" }) {
-			return fmt.Errorf("mutants.txt: the mutant %q is not complete", m.name)
-		}
-		out = append(out, m)
-		m = mutant{}
-		return nil
-	}
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		key, rest, _ := strings.Cut(line, " ")
-		rest = strings.TrimSpace(rest)
-		var err error
-		switch key {
-		case "":
-			err = end()
-		case "mutant":
-			m.name = rest
-		case "module":
-			m.module = rest
-		case "breaks":
-			m.breaks = rest
-		case "-":
-			m.changes = append(m.changes, change{from: rest})
-		case "+":
-			if len(m.changes) == 0 || m.changes[len(m.changes)-1].to != "" {
-				return nil, fmt.Errorf("mutants.txt: %q does not follow a line with -", line)
-			}
-			m.changes[len(m.changes)-1].to = rest
-		default:
-			if key[0] != '#' {
-				err = fmt.Errorf("mutants.txt: cannot read %q", line)
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return out, end()
-}
-
-// apply returns the text of the mutant.
-func (m mutant) apply(text string) (string, error) {
-	var errs []error
-	for _, c := range m.changes {
-		if n := strings.Count(text, c.from); n != 1 {
-			errs = append(errs, fmt.Errorf("mutants.txt: %s: %q occurs %d times, want 1", m.name, c.from, n))
-		}
-		text = strings.Replace(text, c.from, c.to, 1)
-	}
-	return text, errors.Join(errs...)
 }

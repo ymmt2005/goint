@@ -563,7 +563,7 @@ module main { import Common.*
 			t.Errorf("%s\n got %v\nwant %s", c.src, err, c.want)
 			continue
 		}
-		if got := strings.ReplaceAll(err.Error(), filepath.Dir(path)+"/", ""); !strings.HasPrefix(got, c.want) {
+		if got := strings.ReplaceAll(err.Error(), filepath.Dir(path)+string(filepath.Separator), ""); !strings.HasPrefix(got, c.want) {
 			t.Errorf("%s\n got %s\nwant %s", c.src, got, c.want)
 		}
 	}
@@ -680,7 +680,7 @@ module main { import P.*
 		_, err = check.Run(t.Context(), spec, check.Options{Init: names[0], Step: names[0]})
 		got := ""
 		if err != nil {
-			got = strings.ReplaceAll(err.Error(), filepath.Dir(path)+"/", "")
+			got = strings.ReplaceAll(err.Error(), filepath.Dir(path)+string(filepath.Separator), "")
 		}
 		if got != c.want {
 			t.Errorf("%s\n got %q\nwant %q", c.src, got, c.want)

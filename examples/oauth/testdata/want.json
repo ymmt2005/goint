@@ -1,15 +1,14 @@
 {
  "quint": "0.35.1",
  "sources": {
-  "checks.txt": "3c6330336a184e84a6c2be0a6e47a3ae31d32a7eca3f762b96a253a7a64edb99",
   "client_assertion.qnt": "c8d9623efd6d7b1b9a581db1253f453733f813d5175c3c3629f1f93868247b55",
   "code_flow.qnt": "73d4c2181d619b9e562f80d33d5fe14e312a0684b3bb0e3e7ba819afdf3c097a",
   "device.qnt": "ddfd354707643a22c2fbe37d93e7a13285a7a2aabcc70baecaf4233e156e54ba",
   "dpop.qnt": "8dda7eb5dd69d42f12d57c064cd8fb8cb19b88a17a1d183991ecba0edbee2cda",
+  "goint.yaml": "ae20fded1ab097c8d883c7c9b19108115cabe14716415d06f63b7b11db93f4e3",
   "id_token.qnt": "b122f2dbe3f1f22b333bd8db5c26aae5a0b7157ae9c7058189c05be6abb81187",
   "jwt_grant.qnt": "79e2d7a4b20afac391b01e7b81d03da8235cc8c2dcd3f9e080bf764465405b85",
   "key_rotation.qnt": "13525b2880f5388042b9184a55d441efef27beddf54c1edb2c44ac7871f547e9",
-  "mutants.txt": "66f7c7bb5c5a634b392f43de6ce9af38e6328a85d493aa29c3210d5eed7ecb51",
   "refresh.qnt": "db6a02943783e9438e9403564ccfce85277934c577420f3ee2f23b666d9467ce"
  },
  "checks": [
@@ -30,6 +29,24 @@
    "states": 5208
   },
   {
+   "name": "mutant: a code works more than once breaks codeWorksOnce",
+   "source": "code_flow.qnt",
+   "ir": "mutant1.ir.json",
+   "violated": "codeWorksOnce"
+  },
+  {
+   "name": "mutant: the server compares the verifier only if the request had a challenge breaks noForeignAccount",
+   "source": "code_flow.qnt",
+   "ir": "mutant2.ir.json",
+   "violated": "noForeignAccount"
+  },
+  {
+   "name": "mutant: the client accepts the name of any server that it knows breaks victimIsSafe",
+   "source": "code_flow.qnt",
+   "ir": "mutant3.ir.json",
+   "violated": "victimIsSafe"
+  },
+  {
    "name": "code_flow_leak holds",
    "source": "code_flow.qnt",
    "ir": "code_flow_leak.ir.json",
@@ -46,19 +63,25 @@
    "states": 843
   },
   {
-   "name": "code_flow_leak_mistaken -victimIsSafe",
+   "name": "mutant: the victim agrees to a request that the client made for somebody else breaks victimIsSafe",
+   "source": "code_flow.qnt",
+   "ir": "mutant4.ir.json",
+   "violated": "victimIsSafe"
+  },
+  {
+   "name": "code_flow_leak_mistaken breaks victimIsSafe",
    "source": "code_flow.qnt",
    "ir": "code_flow_leak_mistaken.ir.json",
    "violated": "victimIsSafe"
   },
   {
-   "name": "code_flow_leak_silent -victimIsSafe",
+   "name": "code_flow_leak_silent breaks victimIsSafe",
    "source": "code_flow.qnt",
    "ir": "code_flow_leak_silent.ir.json",
    "violated": "victimIsSafe"
   },
   {
-   "name": "code_flow_leak_silent +noForeignAccount",
+   "name": "code_flow_leak_silent keeps noForeignAccount",
    "source": "code_flow.qnt",
    "ir": "code_flow_leak_silent.ir.json",
    "holds": [
@@ -66,13 +89,13 @@
    ]
   },
   {
-   "name": "code_flow_no_iss -victimIsSafe",
+   "name": "code_flow_no_iss breaks victimIsSafe",
    "source": "code_flow.qnt",
    "ir": "code_flow_no_iss.ir.json",
    "violated": "victimIsSafe"
   },
   {
-   "name": "code_flow_no_iss +noForeignAccount",
+   "name": "code_flow_no_iss keeps noForeignAccount",
    "source": "code_flow.qnt",
    "ir": "code_flow_no_iss.ir.json",
    "holds": [
@@ -80,7 +103,13 @@
    ]
   },
   {
-   "name": "code_flow_no_pkce +victimIsSafe",
+   "name": "code_flow_no_pkce breaks noForeignAccount",
+   "source": "code_flow.qnt",
+   "ir": "code_flow_no_pkce.ir.json",
+   "violated": "noForeignAccount"
+  },
+  {
+   "name": "code_flow_no_pkce keeps victimIsSafe",
    "source": "code_flow.qnt",
    "ir": "code_flow_no_pkce.ir.json",
    "holds": [
@@ -88,13 +117,7 @@
    ]
   },
   {
-   "name": "code_flow_no_pkce -noForeignAccount",
-   "source": "code_flow.qnt",
-   "ir": "code_flow_no_pkce.ir.json",
-   "violated": "noForeignAccount"
-  },
-  {
-   "name": "code_flow_no_pkce_leak -victimIsSafe",
+   "name": "code_flow_no_pkce_leak breaks victimIsSafe",
    "source": "code_flow.qnt",
    "ir": "code_flow_no_pkce_leak.ir.json",
    "violated": "victimIsSafe"
@@ -119,13 +142,43 @@
    "states": 483
   },
   {
-   "name": "device_link_approves -phishingFails",
+   "name": "mutant: a device code gives a token each time breaks deviceCodeWorksOnce",
+   "source": "device.qnt",
+   "ir": "mutant5.ir.json",
+   "violated": "deviceCodeWorksOnce"
+  },
+  {
+   "name": "mutant: any client can redeem a device code breaks deviceCodeIsBoundToClient",
+   "source": "device.qnt",
+   "ir": "mutant6.ir.json",
+   "violated": "deviceCodeIsBoundToClient"
+  },
+  {
+   "name": "mutant: another site can send the answer for a person breaks onlyAnAnswerApproves",
+   "source": "device.qnt",
+   "ir": "mutant7.ir.json",
+   "violated": "onlyAnAnswerApproves"
+  },
+  {
+   "name": "mutant: a later answer replaces the first one breaks answerIsFinal",
+   "source": "device.qnt",
+   "ir": "mutant8.ir.json",
+   "violated": "answerIsFinal"
+  },
+  {
+   "name": "mutant: an approved device code does not expire breaks expiredCodeIsUseless",
+   "source": "device.qnt",
+   "ir": "mutant9.ir.json",
+   "violated": "expiredCodeIsUseless"
+  },
+  {
+   "name": "device_link_approves breaks phishingFails",
    "source": "device.qnt",
    "ir": "device_link_approves.ir.json",
    "violated": "phishingFails"
   },
   {
-   "name": "device_link_approves -onlyAnAnswerApproves",
+   "name": "device_link_approves breaks onlyAnAnswerApproves",
    "source": "device.qnt",
    "ir": "device_link_approves.ir.json",
    "violated": "onlyAnAnswerApproves"
@@ -147,19 +200,31 @@
    "states": 724
   },
   {
-   "name": "refresh_no_rotation -theftIsNoticed",
+   "name": "mutant: the end of a grant leaves its access tokens breaks deadGrantHasNoTokens",
+   "source": "refresh.qnt",
+   "ir": "mutant10.ir.json",
+   "violated": "deadGrantHasNoTokens"
+  },
+  {
+   "name": "mutant: the server accepts an old refresh token breaks tokenWorksOnce",
+   "source": "refresh.qnt",
+   "ir": "mutant11.ir.json",
+   "violated": "tokenWorksOnce"
+  },
+  {
+   "name": "refresh_no_rotation breaks theftIsNoticed",
    "source": "refresh.qnt",
    "ir": "refresh_no_rotation.ir.json",
    "violated": "theftIsNoticed"
   },
   {
-   "name": "refresh_no_detection -theftIsNoticed",
+   "name": "refresh_no_detection breaks theftIsNoticed",
    "source": "refresh.qnt",
    "ir": "refresh_no_detection.ir.json",
    "violated": "theftIsNoticed"
   },
   {
-   "name": "refresh_no_detection +tokenWorksOnce",
+   "name": "refresh_no_detection keeps tokenWorksOnce",
    "source": "refresh.qnt",
    "ir": "refresh_no_detection.ir.json",
    "holds": [
@@ -167,19 +232,19 @@
    ]
   },
   {
-   "name": "refresh_not_atomic -tokenWorksOnce",
+   "name": "refresh_not_atomic breaks tokenWorksOnce",
    "source": "refresh.qnt",
    "ir": "refresh_not_atomic.ir.json",
    "violated": "tokenWorksOnce"
   },
   {
-   "name": "refresh_not_atomic -theftIsNoticed",
+   "name": "refresh_not_atomic breaks theftIsNoticed",
    "source": "refresh.qnt",
    "ir": "refresh_not_atomic.ir.json",
    "violated": "theftIsNoticed"
   },
   {
-   "name": "refresh_not_atomic -deadGrantHasNoTokens",
+   "name": "refresh_not_atomic breaks deadGrantHasNoTokens",
    "source": "refresh.qnt",
    "ir": "refresh_not_atomic.ir.json",
    "violated": "deadGrantHasNoTokens"
@@ -199,13 +264,31 @@
    "states": 1111
   },
   {
-   "name": "client_assertion_token_endpoint -attackerIsRefused",
+   "name": "mutant: a signed authorization request is good as a login breaks attackerIsRefused",
+   "source": "client_assertion.qnt",
+   "ir": "mutant12.ir.json",
+   "violated": "attackerIsRefused"
+  },
+  {
+   "name": "mutant: the server does not remember the assertions of clients breaks assertionWorksOnce",
+   "source": "client_assertion.qnt",
+   "ir": "mutant13.ir.json",
+   "violated": "assertionWorksOnce"
+  },
+  {
+   "name": "mutant: the server accepts an expired assertion of a client breaks assertionWorksOnce",
+   "source": "client_assertion.qnt",
+   "ir": "mutant14.ir.json",
+   "violated": "assertionWorksOnce"
+  },
+  {
+   "name": "client_assertion_token_endpoint breaks attackerIsRefused",
    "source": "client_assertion.qnt",
    "ir": "client_assertion_token_endpoint.ir.json",
    "violated": "attackerIsRefused"
   },
   {
-   "name": "client_assertion_token_endpoint +assertionWorksOnce",
+   "name": "client_assertion_token_endpoint keeps assertionWorksOnce",
    "source": "client_assertion.qnt",
    "ir": "client_assertion_token_endpoint.ir.json",
    "holds": [
@@ -227,13 +310,31 @@
    "states": 6175
   },
   {
-   "name": "jwt_grant_any_audience -victimIsSafe",
+   "name": "mutant: the key of any trusted provider is good for each issuer breaks victimIsSafe",
+   "source": "jwt_grant.qnt",
+   "ir": "mutant15.ir.json",
+   "violated": "victimIsSafe"
+  },
+  {
+   "name": "mutant: the server does not remember the assertions of providers breaks assertionWorksOnce",
+   "source": "jwt_grant.qnt",
+   "ir": "mutant16.ir.json",
+   "violated": "assertionWorksOnce"
+  },
+  {
+   "name": "mutant: the server accepts an expired assertion of a provider breaks assertionWorksOnce",
+   "source": "jwt_grant.qnt",
+   "ir": "mutant17.ir.json",
+   "violated": "assertionWorksOnce"
+  },
+  {
+   "name": "jwt_grant_any_audience breaks victimIsSafe",
    "source": "jwt_grant.qnt",
    "ir": "jwt_grant_any_audience.ir.json",
    "violated": "victimIsSafe"
   },
   {
-   "name": "jwt_grant_by_subject -victimIsSafe",
+   "name": "jwt_grant_by_subject breaks victimIsSafe",
    "source": "jwt_grant.qnt",
    "ir": "jwt_grant_by_subject.ir.json",
    "violated": "victimIsSafe"
@@ -253,19 +354,43 @@
    "states": 5432
   },
   {
-   "name": "dpop_bearer -stolenTokenIsUseless",
+   "name": "mutant: a proof for another URL is good breaks stolenTokenIsUseless",
+   "source": "dpop.qnt",
+   "ir": "mutant18.ir.json",
+   "violated": "stolenTokenIsUseless"
+  },
+  {
+   "name": "mutant: a proof with an old nonce is good breaks stolenTokenIsUseless",
+   "source": "dpop.qnt",
+   "ir": "mutant19.ir.json",
+   "violated": "stolenTokenIsUseless"
+  },
+  {
+   "name": "mutant: a proof with another key is good breaks stolenTokenIsUseless",
+   "source": "dpop.qnt",
+   "ir": "mutant20.ir.json",
+   "violated": "stolenTokenIsUseless"
+  },
+  {
+   "name": "mutant: the server does not remember proofs breaks proofWorksOnce",
+   "source": "dpop.qnt",
+   "ir": "mutant21.ir.json",
+   "violated": "proofWorksOnce"
+  },
+  {
+   "name": "dpop_bearer breaks stolenTokenIsUseless",
    "source": "dpop.qnt",
    "ir": "dpop_bearer.ir.json",
    "violated": "stolenTokenIsUseless"
   },
   {
-   "name": "dpop_no_nonce -stolenTokenIsUseless",
+   "name": "dpop_no_nonce breaks stolenTokenIsUseless",
    "source": "dpop.qnt",
    "ir": "dpop_no_nonce.ir.json",
    "violated": "stolenTokenIsUseless"
   },
   {
-   "name": "dpop_no_nonce +proofWorksOnce",
+   "name": "dpop_no_nonce keeps proofWorksOnce",
    "source": "dpop.qnt",
    "ir": "dpop_no_nonce.ir.json",
    "holds": [
@@ -287,19 +412,43 @@
    "states": 157872
   },
   {
-   "name": "id_token_no_nonce -victimIsSafe",
+   "name": "mutant: an ID token for another client is good breaks victimIsSafe",
+   "source": "id_token.qnt",
+   "ir": "mutant22.ir.json",
+   "violated": "victimIsSafe"
+  },
+  {
+   "name": "mutant: the key of any provider is good for each issuer breaks victimIsSafe",
+   "source": "id_token.qnt",
+   "ir": "mutant23.ir.json",
+   "violated": "victimIsSafe"
+  },
+  {
+   "name": "mutant: the client does not compare the provider with that of the session breaks noForeignAccount",
+   "source": "id_token.qnt",
+   "ir": "mutant24.ir.json",
+   "violated": "noForeignAccount"
+  },
+  {
+   "name": "mutant: a session accepts another response breaks noForeignAccount",
+   "source": "id_token.qnt",
+   "ir": "mutant25.ir.json",
+   "violated": "noForeignAccount"
+  },
+  {
+   "name": "id_token_no_nonce breaks victimIsSafe",
    "source": "id_token.qnt",
    "ir": "id_token_no_nonce.ir.json",
    "violated": "victimIsSafe"
   },
   {
-   "name": "id_token_no_nonce -noForeignAccount",
+   "name": "id_token_no_nonce breaks noForeignAccount",
    "source": "id_token.qnt",
    "ir": "id_token_no_nonce.ir.json",
    "violated": "noForeignAccount"
   },
   {
-   "name": "id_token_by_subject -victimIsSafe",
+   "name": "id_token_by_subject breaks victimIsSafe",
    "source": "id_token.qnt",
    "ir": "id_token_by_subject.ir.json",
    "violated": "victimIsSafe"
@@ -319,6 +468,24 @@
    "states": 7592
   },
   {
+   "name": "mutant: the server signs with a new key too early breaks goodTokensAreAccepted",
+   "source": "key_rotation.qnt",
+   "ir": "mutant26.ir.json",
+   "violated": "goodTokensAreAccepted"
+  },
+  {
+   "name": "mutant: the server withdraws the old key while its last token is good breaks goodTokensAreAccepted",
+   "source": "key_rotation.qnt",
+   "ir": "mutant27.ir.json",
+   "violated": "goodTokensAreAccepted"
+  },
+  {
+   "name": "mutant: a verifier never forgets a key breaks oldKeyEnds",
+   "source": "key_rotation.qnt",
+   "ir": "mutant28.ir.json",
+   "violated": "oldKeyEnds"
+  },
+  {
    "name": "key_rotation_fetch holds",
    "source": "key_rotation.qnt",
    "ir": "key_rotation_fetch.ir.json",
@@ -333,184 +500,16 @@
    "states": 15692
   },
   {
-   "name": "key_rotation_at_once -goodTokensAreAccepted",
+   "name": "key_rotation_at_once breaks goodTokensAreAccepted",
    "source": "key_rotation.qnt",
    "ir": "key_rotation_at_once.ir.json",
    "violated": "goodTokensAreAccepted"
   },
   {
-   "name": "key_rotation_withdrawn_early -goodTokensAreAccepted",
+   "name": "key_rotation_withdrawn_early breaks goodTokensAreAccepted",
    "source": "key_rotation.qnt",
    "ir": "key_rotation_withdrawn_early.ir.json",
    "violated": "goodTokensAreAccepted"
-  },
-  {
-   "name": "mutant: a code works more than once",
-   "source": "code_flow.qnt",
-   "ir": "mutant1.ir.json",
-   "violated": "codeWorksOnce"
-  },
-  {
-   "name": "mutant: the server compares the verifier only if the request had a challenge",
-   "source": "code_flow.qnt",
-   "ir": "mutant2.ir.json",
-   "violated": "noForeignAccount"
-  },
-  {
-   "name": "mutant: the client accepts the name of any server that it knows",
-   "source": "code_flow.qnt",
-   "ir": "mutant3.ir.json",
-   "violated": "victimIsSafe"
-  },
-  {
-   "name": "mutant: the victim agrees to a request that the client made for somebody else",
-   "source": "code_flow.qnt",
-   "ir": "mutant4.ir.json",
-   "violated": "victimIsSafe"
-  },
-  {
-   "name": "mutant: a device code gives a token each time",
-   "source": "device.qnt",
-   "ir": "mutant5.ir.json",
-   "violated": "deviceCodeWorksOnce"
-  },
-  {
-   "name": "mutant: any client can redeem a device code",
-   "source": "device.qnt",
-   "ir": "mutant6.ir.json",
-   "violated": "deviceCodeIsBoundToClient"
-  },
-  {
-   "name": "mutant: another site can send the answer for a person",
-   "source": "device.qnt",
-   "ir": "mutant7.ir.json",
-   "violated": "onlyAnAnswerApproves"
-  },
-  {
-   "name": "mutant: a later answer replaces the first one",
-   "source": "device.qnt",
-   "ir": "mutant8.ir.json",
-   "violated": "answerIsFinal"
-  },
-  {
-   "name": "mutant: an approved device code does not expire",
-   "source": "device.qnt",
-   "ir": "mutant9.ir.json",
-   "violated": "expiredCodeIsUseless"
-  },
-  {
-   "name": "mutant: the end of a grant leaves its access tokens",
-   "source": "refresh.qnt",
-   "ir": "mutant10.ir.json",
-   "violated": "deadGrantHasNoTokens"
-  },
-  {
-   "name": "mutant: the server accepts an old refresh token",
-   "source": "refresh.qnt",
-   "ir": "mutant11.ir.json",
-   "violated": "tokenWorksOnce"
-  },
-  {
-   "name": "mutant: a signed authorization request is good as a login",
-   "source": "client_assertion.qnt",
-   "ir": "mutant12.ir.json",
-   "violated": "attackerIsRefused"
-  },
-  {
-   "name": "mutant: the server does not remember the assertions of clients",
-   "source": "client_assertion.qnt",
-   "ir": "mutant13.ir.json",
-   "violated": "assertionWorksOnce"
-  },
-  {
-   "name": "mutant: the server accepts an expired assertion of a client",
-   "source": "client_assertion.qnt",
-   "ir": "mutant14.ir.json",
-   "violated": "assertionWorksOnce"
-  },
-  {
-   "name": "mutant: the key of any trusted provider is good for each issuer",
-   "source": "jwt_grant.qnt",
-   "ir": "mutant15.ir.json",
-   "violated": "victimIsSafe"
-  },
-  {
-   "name": "mutant: the server does not remember the assertions of providers",
-   "source": "jwt_grant.qnt",
-   "ir": "mutant16.ir.json",
-   "violated": "assertionWorksOnce"
-  },
-  {
-   "name": "mutant: the server accepts an expired assertion of a provider",
-   "source": "jwt_grant.qnt",
-   "ir": "mutant17.ir.json",
-   "violated": "assertionWorksOnce"
-  },
-  {
-   "name": "mutant: a proof for another URL is good",
-   "source": "dpop.qnt",
-   "ir": "mutant18.ir.json",
-   "violated": "stolenTokenIsUseless"
-  },
-  {
-   "name": "mutant: a proof with an old nonce is good",
-   "source": "dpop.qnt",
-   "ir": "mutant19.ir.json",
-   "violated": "stolenTokenIsUseless"
-  },
-  {
-   "name": "mutant: a proof with another key is good",
-   "source": "dpop.qnt",
-   "ir": "mutant20.ir.json",
-   "violated": "stolenTokenIsUseless"
-  },
-  {
-   "name": "mutant: the server does not remember proofs",
-   "source": "dpop.qnt",
-   "ir": "mutant21.ir.json",
-   "violated": "proofWorksOnce"
-  },
-  {
-   "name": "mutant: an ID token for another client is good",
-   "source": "id_token.qnt",
-   "ir": "mutant22.ir.json",
-   "violated": "victimIsSafe"
-  },
-  {
-   "name": "mutant: the key of any provider is good for each issuer",
-   "source": "id_token.qnt",
-   "ir": "mutant23.ir.json",
-   "violated": "victimIsSafe"
-  },
-  {
-   "name": "mutant: the client does not compare the provider with that of the session",
-   "source": "id_token.qnt",
-   "ir": "mutant24.ir.json",
-   "violated": "noForeignAccount"
-  },
-  {
-   "name": "mutant: a session accepts another response",
-   "source": "id_token.qnt",
-   "ir": "mutant25.ir.json",
-   "violated": "noForeignAccount"
-  },
-  {
-   "name": "mutant: the server signs with a new key too early",
-   "source": "key_rotation.qnt",
-   "ir": "mutant26.ir.json",
-   "violated": "goodTokensAreAccepted"
-  },
-  {
-   "name": "mutant: the server withdraws the old key while its last token is good",
-   "source": "key_rotation.qnt",
-   "ir": "mutant27.ir.json",
-   "violated": "goodTokensAreAccepted"
-  },
-  {
-   "name": "mutant: a verifier never forgets a key",
-   "source": "key_rotation.qnt",
-   "ir": "mutant28.ir.json",
-   "violated": "oldKeyEnds"
   }
  ]
 }

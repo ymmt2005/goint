@@ -450,6 +450,24 @@ All in 0.35.1.
   reads. Their signatures in `builtinSignatures.ts` have the variable `r` for this in the result only, or not at all.
 - With deep nesting, it ends with `Maximum call stack size exceeded`.
 
+### 24. An empty `--invariant` checks nothing
+
+0.35.1, `quint verify --backend=tlc`.
+
+```quint
+module counter {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 3, n' = n + 1 }
+  invariant small = n < 3
+}
+```
+
+`--invariant=` says `[ok] No violation found`, although `small` is false after 3 steps, and is checked without the flag. This happens in a
+script with `--invariant="$INV"` where the variable is not set. The empty text becomes `and()`, which is true. It should be an error, since
+there is `--no-invariant`. `--invariants "$INVS"` does the same. Without the quotes, Quint gets no value at all, and checks the declared
+invariants.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.

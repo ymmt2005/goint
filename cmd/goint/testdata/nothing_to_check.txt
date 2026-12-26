@@ -1,0 +1,3 @@
+$ goint verify testdata/bank.qnt --main=nothing_to_check
+the module nothing_to_check has no invariant to check. --no-invariant accepts that. An import hides these or gives them a prefix: b::short, b::rich, b::fair
+exit code 2

@@ -35,7 +35,7 @@ func check(t *testing.T, p *resolve.Program) string {
 	if err = Check(p, info); err == nil {
 		return ""
 	}
-	return strings.ReplaceAll(err.Error(), filepath.Dir(p.Modules[0].Pos.File.Path)+"/", "")
+	return strings.ReplaceAll(err.Error(), filepath.Dir(p.Modules[0].Pos.File.Path)+string(filepath.Separator), "")
 }
 
 // TestMessages checks what a mistake says. That it is found is a matter of the conformance suite.

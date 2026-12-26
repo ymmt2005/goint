@@ -1,0 +1,3 @@
+$ goint verify testdata/bank.qnt --main=bank
+testdata/bank.qnt:17:58: [QNT500] Uninitialized const START. Use: import bank(START=<value>).*
+exit code 2

@@ -1,0 +1,8 @@
+$ goint verify testdata/bank.qnt --main=inline_start --no-invariant
+What the initial action did before the mistake
+  > by = 2
+
+[failure] testdata/bank.qnt:115:10: [QNT503] Division by zero
+    in the initial action, after 0 steps
+
+exit code 2

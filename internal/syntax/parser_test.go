@@ -3,6 +3,7 @@ package syntax
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,35 @@ func TestDeepReadings(t *testing.T) {
 		b.WriteString("}\n")
 		if _, err := Parse("x.qnt", b.String()); err != nil {
 			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}
+
+func TestSplitExprs(t *testing.T) {
+	for src, want := range map[string][]string{
+		"a":                              {"a"},
+		" a , b":                         {"a", "b"},
+		"(a or b) and c, (d)":            {"(a or b) and c", "(d)"},
+		"f(a, b), [1, 2] == x, {a, b}.c": {"f(a, b)", "[1, 2] == x", "{a, b}.c"},
+		`s == "a, (b // ", c`:            {`s == "a, (b // "`, "c"},
+		"a,":                             {"a"},
+		"a,,b":                           {"a", "", "b"},
+		",a":                             {"", "a"},
+		" ":                              nil,
+		"// a":                           nil,
+		// A comment must not hide the comma or the bracket after it.
+		"a // it's (1, b":                   {"a"},
+		"a, // the \"first\n b /* (, */ ,c": {"a", "b", "c"},
+		"\n a,  /// always, true\n b\n":     {"a", "b"},
+		"a /* , */ + 1, b":                  {"a /* , */ + 1", "b"},
+	} {
+		if got, err := SplitExprs("x", src); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, %v, want %q", src, got, err, want)
+		}
+	}
+	for _, src := range []string{`a, "b`, "a /* b, c", "a, #"} {
+		if got, err := SplitExprs("x", src); err == nil {
+			t.Errorf("%q: got %q", src, got)
 		}
 	}
 }

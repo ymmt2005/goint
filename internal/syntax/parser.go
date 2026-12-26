@@ -53,6 +53,42 @@ func ParseExpr(path, src string) (e *Expr, err error) {
 	return e, nil
 }
 
+// SplitExprs splits a list of expressions at its commas. It leaves out the comments around them. Like Quint, it accepts a
+// comma after the last one. If there is nothing between two commas, that one is empty.
+func SplitExprs(path, src string) ([]string, error) {
+	tokens, e := scan(&File{Path: path}, src)
+	if e != nil {
+		return nil, Errors{e}
+	}
+	var out []string
+	depth, start, end := 0, -1, -1
+	for _, t := range tokens {
+		switch {
+		case t.kind == doc:
+			continue
+		case t.kind == eof && start < 0:
+			return out, nil
+		case t.kind == eof || t.is(",") && depth == 0:
+			one := ""
+			if start >= 0 {
+				one = src[start:end]
+			}
+			out = append(out, one)
+			start = -1
+			continue
+		case t.is("(") || t.is("[") || t.is("{"):
+			depth++
+		case t.is(")") || t.is("]") || t.is("}"):
+			depth--
+		}
+		if start < 0 {
+			start = t.pos
+		}
+		end = t.end
+	}
+	return out, nil
+}
+
 func parse(path, src string, read func(p *parser)) (err error) {
 	p := &parser{file: &File{Path: path}, skip: map[int]bool{}}
 	defer func() {

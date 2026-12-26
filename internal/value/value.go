@@ -145,6 +145,9 @@ func NewTuple(elems ...Value) *Tuple {
 func (t *Tuple) Hash() uint64   { return t.h }
 func (t *Tuple) String() string { return join("(", t.elems, ")") }
 
+// Elems returns the elements. Do not change them.
+func (t *Tuple) Elems() []Value { return t.elems }
+
 // At returns an element, counted from 0.
 func (t *Tuple) At(i int) Value {
 	if i < 0 || i >= len(t.elems) {

@@ -1,0 +1,4 @@
+$ goint verify testdata/bank.qnt --main=small --no-invariant --observation=never --max-steps=1
+[incomplete] The search stopped at --max-steps=1 (3 states, up to 1 step, TIME)
+Observations not reached so far: never
+exit code 3

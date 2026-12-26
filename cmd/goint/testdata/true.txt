@@ -1,0 +1,5 @@
+$ goint verify testdata/bank.qnt --main=small --invariant=true
+[ok] No violation found (6 states, up to 2 steps, TIME)
+Reached observations: paid
+[warning] No state reaches these observations: never
+exit code 0

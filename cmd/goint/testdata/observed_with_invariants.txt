@@ -1,0 +1,23 @@
+$ goint verify testdata/bank.qnt --main=small --observation=paid
+State 0
+  accounts = Map("a" -> Open({ balance: 5, owner: "ann" }), "b" -> Closed)
+  seen = Set(0, 1)
+  log = []
+  last = ("", 0)
+
+State 1
+  > id = "a"
+  > amount = 2
+  > pay(id = "a", amount = 2)
+  accounts.get("a").Open.balance: 5 -> 3
+  seen: removed 0
+  seen: added 2
+  log[0]: added 2
+  last._1: "" -> "a"
+  last._2: 0 -> 2
+
+[observed] paid: true after 1 step
+
+Stopped there (3 states, up to 1 step, TIME)
+Checked invariants, but only up to there: short, rich, fair
+exit code 0

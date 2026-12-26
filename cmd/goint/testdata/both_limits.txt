@@ -1,0 +1,6 @@
+$ goint verify testdata/bank.qnt --main=small --max-states=1 --max-steps=5
+[incomplete] The search stopped at --max-states=1. No violation so far (2 states, up to 1 step, TIME)
+Checked invariants: short, rich, fair
+Reached observations: paid
+Observations not reached so far: never
+exit code 3

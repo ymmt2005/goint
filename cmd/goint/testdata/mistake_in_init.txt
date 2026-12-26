@@ -1,0 +1,6 @@
+$ goint verify testdata/bank.qnt --main=small --init=all{share(1,0)>0,init}
+[failure] testdata/bank.qnt:14:50: [QNT503] Division by zero
+    in share(total = 1, people = 0)
+    in the initial action, after 0 steps
+
+exit code 2

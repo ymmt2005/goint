@@ -1,0 +1,5 @@
+$ goint verify testdata/bank.qnt --main=takes_two --max-steps=2
+[incomplete] The search stopped at --max-steps=2. No violation so far (3 states, up to 2 steps, TIME)
+Checked invariants: fine
+[warning] Not checked, since an import hides them or gives them a prefix: endless::natural
+exit code 3

@@ -1,0 +1,287 @@
+{
+ "quint": "0.35.1",
+ "calls": {
+  "": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main counter --invariant positive": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --init=from(2) --step=toTwo": {
+   "ok": true,
+   "status": "ok",
+   "states": 1
+  },
+  "--main=counter --init=from(3) --step=stay": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=(n \u003c 9 or n \u003e 1) and n \u003e= 0, (n \u003c 3)": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=(n \u003c 9 or n \u003e 1) and n \u003e= 0, (n \u003c 9)": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=even": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=n + 1": {
+   "ok": false
+  },
+  "--main=counter --invariant=n \u003c 9": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=n \u003e ": {
+   "ok": false
+  },
+  "--main=counter --invariant=nothing": {
+   "ok": false
+  },
+  "--main=counter --invariant=positive --invariant=small": {
+   "ok": false
+  },
+  "--main=counter --invariant=positive --invariants small": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=positive --max-steps=1": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=positive --observation=two --search-observations": {
+   "ok": false
+  },
+  "--main=counter --invariant=positive --search-observations": {
+   "ok": true,
+   "status": "ok",
+   "states": 4,
+   "missing": "nine"
+  },
+  "--main=counter --invariant=positive and small": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=positive,": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=positive, // the first (, one\n small": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=positive, Set(1, 2).contains(n) or n \u003e= 0": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=positive, n \u003c 9": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariant=positive, small": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariant=true": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariants": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariants ": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariants positive n \u003c 9": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariants positive small": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --invariants positive, n \u003c 9": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --invariants positive, small": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --no-invariant": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=counter --no-invariant --invariant=small": {
+   "ok": false
+  },
+  "--main=counter --no-invariant --observation=n == 7": {
+   "ok": false,
+   "status": "not observed",
+   "states": 4
+  },
+  "--main=counter --no-invariant --observation=nine": {
+   "ok": false,
+   "status": "not observed",
+   "states": 4
+  },
+  "--main=counter --no-invariant --observation=nine --observation=n == 1": {
+   "ok": true,
+   "status": "observed"
+  },
+  "--main=counter --no-invariant --observation=two": {
+   "ok": true,
+   "status": "observed"
+  },
+  "--main=counter --nothing": {
+   "ok": false
+  },
+  "--main=counter --observation=nine": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=counter --observation=nothing": {
+   "ok": false
+  },
+  "--main=counter --observation=two": {
+   "ok": true,
+   "status": "observed"
+  },
+  "--main=counter --step=1 \u003e 2": {
+   "ok": false,
+   "status": "failure"
+  },
+  "--main=counter --step=any { toTwo, stay }": {
+   "ok": true,
+   "status": "ok",
+   "states": 3
+  },
+  "--main=counter --step=never": {
+   "ok": true,
+   "status": "ok",
+   "states": 1
+  },
+  "--main=counter --step=nothing": {
+   "ok": false
+  },
+  "--main=counter --step=small": {
+   "ok": false
+  },
+  "--main=counter --step=stay": {
+   "ok": true,
+   "status": "ok",
+   "states": 1
+  },
+  "--main=counter --step=toTwo": {
+   "ok": true,
+   "status": "ok",
+   "states": 3
+  },
+  "--main=exported": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=hidden": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=instance": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=instance --invariant=n \u003c 9 --search-observations": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=member": {
+   "ok": false,
+   "status": "failure"
+  },
+  "--main=mistake": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=mistake --invariant=divides": {
+   "ok": false,
+   "status": "failure"
+  },
+  "--main=mistaken_observation": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=mistaken_observation --no-invariant": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=mistaken_observation --no-invariant --search-observations": {
+   "ok": false,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=nothing": {
+   "ok": false
+  },
+  "--main=plain": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=plain --no-invariant": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=prefixed": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=prefixed --invariant=b::below": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=two_instances": {
+   "ok": true,
+   "status": "ok",
+   "states": 4
+  },
+  "--main=two_instances --search-observations": {
+   "ok": true,
+   "status": "ok",
+   "states": 4,
+   "missing": "atN"
+  }
+ }
+}

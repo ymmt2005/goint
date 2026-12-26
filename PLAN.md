@@ -82,12 +82,15 @@ mapping mangled variable names back, choosing free ports, and searching log text
 | `internal/types` | Type inference: polymorphism, row types for records, sum types |
 | `internal/effects` | Which variables a definition reads and updates; the modes `pure`, `def`, `action`, `temporal` |
 | `internal/ir` | The flat program after instances are expanded |
+| `internal/compile` | From a module to its flat program, with all checks |
 | `internal/value` | Immutable values with canonical form, order and hash; conversion to Go types |
 | `internal/eval` | Compiles the IR to Go closures; built-in operators |
 | `internal/check` | State search, invariants, observations, counterexamples, state graph |
 | `internal/sim` | Random runs, and `run` tests |
 | `internal/itf` | Reads and writes ITF traces, for exchange with other tools |
 | `internal/mbt` | Histories, coverage, replay, typed decoding for `go test` |
+| `internal/suite` | Reads `goint.yaml`. `goint.schema.json` describes the format for editors, and a test compares the two |
+| `internal/report` | Values, and traces with what each step changed, for people to read |
 | `cmd/goint` | Command line |
 
 All packages stay internal until the public API is designed in milestone 6. Then the root package `goint` will load a spec and hand out
@@ -138,13 +141,17 @@ really reads, and goint stops with an internal error if the analysis missed some
 **7. Strict where Quint is silent.**
 goint reports what would make a check pass without checking anything:
 
-- an invariant that an import hides, so that nobody checks it
+- an invariant that an import hides or gives a prefix, so that nobody checks it
 - an invariant that no mutant or variant breaks (in `goint check`)
 - an `observation` that is never reached
 - a search that stopped at a limit. It is "incomplete", and never "ok"
 
 **8. No external process and few dependencies.**
-The core uses only the standard library.
+The core uses only the standard library. `goint check` reads its `goint.yaml` with `github.com/goccy/go-yaml`, which has no dependencies itself.
+
+**9. The same on Linux, Windows and macOS.**
+goint uses only what the standard library has on all three, and has the same defaults on each. The CI of this repository will run the tests on
+all of them. Only the programs that record results from Quint may need Unix.
 
 ## Testing Go code against a spec
 
@@ -187,7 +194,7 @@ the module, a changed spec would show an old, cached pass. So `mbt.Load` refuses
 | Command | Does |
 |---|---|
 | `goint check` | Checks models, variants and mutants, as a `goint.yaml` beside the specs lists them |
-| `goint verify FILE` | Checks one module, with flags like those of `quint verify` |
+| `goint verify FILE` | Checks one module, with the flags of `quint verify` that say what to check |
 | `goint run`, `goint test` | Simulates, and runs `run` tests |
 | `goint generate [-check]` | Writes the cases and histories for Go tests |
 | `goint gen` | Writes Go types for the types of a spec |
@@ -282,7 +289,7 @@ be refused if it is wrong with all calls written out.
 
 ### 3. The command line for daily use
 
-- `check` with models, variants, mutants and observations; `verify`; readable counterexamples that mark what each step changed.
+- `verify`; `check` with models, variants, mutants and observations; readable counterexamples that mark what each step changed.
 - `check` and `verify` say if no step was possible at all, such as with `--step="1 > 2"`. The invariants then hold for no good reason. Quint says `[ok]`.
 - `README.md`, with a benchmark against `quint verify --backend=tlc` and a script that repeats it: time, CPU time and peak memory, summed
   over all processes that a command starts.
@@ -293,6 +300,37 @@ be refused if it is wrong with all calls written out.
   conformance suite, and where it differs on purpose, the difference is listed with a spec that reproduces it. It does not say that goint is
   more correct than Quint.
 - **Done when** it replaces `quint verify --backend=tlc` in a real CI job, after running beside it for a while with equal results.
+
+`goint verify` works. `internal/conformance/verify.go` has calls with these flags, and what Quint with TLC gives for them. The test in `cmd/goint` lists
+where goint differs on purpose:
+
+- It always looks for the observations of the module, since this costs no second search. It warns about one that no state reaches.
+- `--max-steps` is a limit, while TLC ignores it. There is also `--max-states`, with a default, and `--max-memory`, because an endless spec would
+  fill the memory. The second one is for states that grow, as with a log without a bound: 30,000 of them can need 7 GB.
+  A search that stops at a limit has an exit code of its own, so that a script cannot take it for a success.
+- A violation has the exit code 1, and a mistake in the arguments or the spec 2. Quint gives 1 for both, so a script that expects a violation
+  has to search the output, or else a misspelled name counts as one.
+- It refuses to check nothing, unless there is `--no-invariant`. It warns if no step is possible, and about invariants that nobody checks, because an import hides them or
+  gives them a prefix.
+
+`goint check` reads `goint.yaml`. `examples/oauth/goint.yaml` shows what `internal/suite` reads already. The rest comes with the command:
+
+| Key | Meaning |
+|---|---|
+| `module` | The module to check. goint finds it in the `.qnt` files beside `goint.yaml` |
+| `file` | Only if two files have the module |
+| `init`, `step`, `max-states` | As the flags of `goint verify`. They count for the mutants of the model, too |
+| `states` | The number of states, for a model that must hold. It notices a change that nobody meant |
+| `breaks`, `keeps` | One or more invariants that must be false in some state, and those that must hold. Without both, everything in the module holds, and some state reaches each observation |
+| `mutants` | Only for a model that must hold, since an invariant could be false already otherwise. Each has a `name`, `breaks`, `old` and `new`. `old` occurs exactly once, and `new` replaces it. `in` names another file that the module needs |
+| `changes` | For a mutant with several changes: a list of `old`, `new` and `in` |
+| `testdata` | Accepted, but not used before `goint generate` |
+| `skip` | Files that nobody checks yet |
+
+- An invariant that no variant and no mutant breaks is an error, since it could hold for no good reason.
+- An invariant in one of the files that no model checks is an error, too. Otherwise a design could get lost, and its mutants still break.
+- A mutant that runs into a mistake, or whose text is not there, does not count as broken.
+- `-run` checks only some, and turns off the first two rules. It is an error if it finds none.
 
 ### 4. Simulation and `run` tests
 
@@ -345,7 +383,7 @@ A checker that misses a violation is worse than no checker. So:
     TLC could check that each state is in the set that goint found.
   - Each milestone adds its part: syntax in 1, types and effects in 2, both with their error codes, and `run` tests in 4.
 - **Examples.** `examples/oauth/` has models of public protocols, with checks and mutants. The suite runs all of them with goint, and
-  compares the results with TLC. `goint check` of milestone 3 replaces the two lists there.
+  compares the results with TLC.
 - **Differential tests.** For each spec of the corpus, compare with `quint`: AST, types, number of distinct states, result, and
   length of the shortest counterexample. This is a CI job of its own, and the only place that needs Node.js and Java.
 - **Generated specs.** Generate well-typed expressions and actions. Compare the values with Quint's evaluators, and the number of

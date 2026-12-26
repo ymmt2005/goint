@@ -59,6 +59,118 @@ type Module struct {
 	names map[string]entries
 }
 
+// Properties returns the names of the invariants, or of the observations, that the module declares or
+// imports, in the order of the source. As in Quint, a name with a prefix is not among them: a module that
+// imports several instances may start only one of them. The others are those with a prefix, and those in a module that this
+// one needs but that no name here stands for.
+func (p *Program) Properties(m *Module, qualifier string) (names, others []string) {
+	type property struct {
+		name string
+		e    *entry
+	}
+	var ps []property
+	for name, es := range m.names {
+		if e, _ := es.choose(); e.Decl.Kind == syntax.OpDef && e.Decl.Qualifier == qualifier {
+			ps = append(ps, property{name, e})
+		}
+	}
+	slices.SortFunc(ps, func(a, b property) int {
+		return cmp.Or(
+			cmp.Compare(a.e.from.Pos.Offset, b.e.from.Pos.Offset),
+			cmp.Compare(a.e.Decl.Pos.Offset, b.e.Decl.Pos.Offset),
+			cmp.Compare(a.name, b.name))
+	})
+	// covers reports whether a check of one of some properties is also one of r.
+	covers := func(some []*Ref, r *Ref) bool {
+		return slices.ContainsFunc(some, func(o *Ref) bool {
+			return o.Decl == r.Decl && (o.sameCopy(r) || !p.dependsOnCopy(r.Decl))
+		})
+	}
+	var known, prefixed []*Ref
+	for _, q := range ps {
+		if !strings.Contains(q.name, "::") {
+			names = append(names, q.name)
+			known = append(known, &q.e.Ref)
+		}
+	}
+	for _, q := range ps {
+		if !covers(known, &q.e.Ref) {
+			others = append(others, q.name)
+			prefixed = append(prefixed, &q.e.Ref)
+		}
+	}
+	for _, c := range p.copies(m) {
+		for _, d := range c.module.Decls {
+			r := &Ref{Decl: d, module: c.module, hops: c.hops}
+			if d.Kind == syntax.OpDef && d.Qualifier == qualifier && !covers(known, r) && !covers(prefixed, r) {
+				others = append(others, c.name(m, d))
+			}
+		}
+	}
+	return names, others
+}
+
+// moduleCopy is a module, and the instances that lead to it.
+type moduleCopy struct {
+	module *Module
+	hops   []hop
+}
+
+// name returns a name for a definition of the copy that tells a reader of the module from where it is. A spec may not be able
+// to use it.
+func (c moduleCopy) name(from *Module, d *syntax.Decl) string {
+	var parts []string
+	at := from.Name
+	enter := func(module string) {
+		if module != at {
+			parts = append(parts, module)
+		}
+	}
+	for _, h := range c.hops {
+		enter(h.owner.Name)
+		parts = append(parts, cmp.Or(prefixOf(h.inst), h.inst.Module))
+		at = h.inst.Module
+	}
+	enter(c.module.Name)
+	return join(append(parts, d.Name)...)
+}
+
+// copies returns what a module imports, directly or not, once for each way through different instances.
+func (p *Program) copies(m *Module) []moduleCopy {
+	var out []moduleCopy
+	var walk func(c moduleCopy)
+	bring := func(c moduleCopy, d *syntax.Decl) {
+		next := moduleCopy{module: p.byName[d.Module], hops: c.hops}
+		if d.Kind == syntax.Instance {
+			next.hops = append(slices.Clone(c.hops), hop{owner: c.module, inst: d})
+		}
+		if slices.ContainsFunc(out, func(o moduleCopy) bool {
+			return o.module == next.module && (&Ref{hops: o.hops}).sameCopy(&Ref{hops: next.hops})
+		}) {
+			return
+		}
+		out = append(out, next)
+		walk(next)
+	}
+	walk = func(c moduleCopy) {
+		imported := map[string]bool{}
+		for _, d := range c.module.Decls {
+			if d.Kind == syntax.Import || d.Kind == syntax.Instance {
+				imported[d.Module], imported[d.As] = true, true
+				bring(c, d)
+			}
+		}
+		for _, d := range c.module.Decls {
+			// An export of what is not imported is an import, too.
+			if d.Kind == syntax.Export && !imported[d.Module] {
+				bring(c, d)
+			}
+		}
+	}
+	walk(moduleCopy{module: m})
+	return out
+}
+
 // Load reads a file and all files that it imports. If the error is of the type syntax.Errors,
 // the spec has mistakes.
 func Load(path string) (*Program, error) {

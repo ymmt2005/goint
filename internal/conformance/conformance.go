@@ -69,7 +69,7 @@ type Check struct {
 // depend on.
 func HashSources(dir string) (map[string]string, error) {
 	out := map[string]string{}
-	for _, pattern := range []string{"*.qnt", "*.txt"} {
+	for _, pattern := range []string{"*.qnt", "*.yaml"} {
 		files, err := filepath.Glob(filepath.Join(dir, pattern))
 		if err != nil {
 			return nil, err

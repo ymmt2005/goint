@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -91,13 +92,13 @@ func testCancel(t *testing.T, spec *ir.Spec) {
 	}
 }
 
-// TestLimitInsideLevel checks that MaxStates holds if one step leads to too many states.
+// TestLimitInsideLevel checks that a single step that leads to too many states ends soon after MaxStates.
 func TestLimitInsideLevel(t *testing.T) {
 	r, err := Run(t.Context(), load(t, "many_mistake"), Options{Init: "q::init", Step: "q::step", MaxStates: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.States != 1 || r.Complete {
+	if r.States <= 1000 || r.States > 1000+runtime.GOMAXPROCS(0) || r.Complete {
 		t.Errorf("%d states, complete %v", r.States, r.Complete)
 	}
 }

@@ -1,0 +1,11 @@
+$ goint verify testdata/bank.qnt --main=inline --no-invariant
+State 0
+  n = 0
+
+What the next step did before the mistake
+  > by = 2
+
+[failure] testdata/bank.qnt:84:10: [QNT503] Division by zero
+    in the step, after 0 steps
+
+exit code 2

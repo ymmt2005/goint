@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "goint.yaml",
+  "description": "What must come out of the checks of the Quint specs in a directory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["models"],
+  "properties": {
+    "models": {
+      "description": "The modules to check. Without breaks and keeps, everything in a module must hold: all its invariants are true in every state, and some state reaches each of its observations. This leaves out what the module imports with a prefix, as in import X as x.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/model" }
+    },
+    "testdata": {
+      "description": "The data that the specs give to Go tests. goint accepts this key, but does nothing with it yet."
+    }
+  },
+  "$defs": {
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module"],
+      "properties": {
+        "module": {
+          "description": "The Quint module.",
+          "$ref": "#/$defs/name"
+        },
+        "breaks": {
+          "description": "One or more invariants that must each be false in some state. This is for a variant of a design, such as one without a defense, to show what the defense is for.",
+          "$ref": "#/$defs/names"
+        },
+        "keeps": {
+          "description": "One or more invariants that must be true in every state, although this is a variant of a design. The other invariants of the module do not matter.",
+          "$ref": "#/$defs/names"
+        },
+        "mutants": {
+          "description": "Changes that each break a rule of the model. An invariant must notice that, or else the model does not check the rule at all.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/mutant" }
+        }
+      },
+      "not": {
+        "$comment": "A mutant proves something only if everything holds without it.",
+        "required": ["mutants"],
+        "anyOf": [{ "required": ["breaks"] }, { "required": ["keeps"] }]
+      }
+    },
+    "mutant": {
+      "description": "A mutant with one change has old and new itself. One with several has a list of changes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "breaks"],
+      "properties": {
+        "name": {
+          "description": "What is wrong in the mutant, in plain words. No other mutant of the model has the same name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "breaks": {
+          "description": "One or more invariants that must each be false in some state.",
+          "$ref": "#/$defs/names"
+        },
+        "in": { "$ref": "#/$defs/in" },
+        "old": { "$ref": "#/$defs/old" },
+        "new": { "$ref": "#/$defs/new" },
+        "changes": {
+          "description": "The changes, if there are several. goint makes them in this order.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["old", "new"],
+            "properties": {
+              "in": { "$ref": "#/$defs/in" },
+              "old": { "$ref": "#/$defs/old" },
+              "new": { "$ref": "#/$defs/new" }
+            }
+          }
+        }
+      },
+      "oneOf": [
+        { "required": ["old", "new"], "not": { "required": ["changes"] } },
+        {
+          "required": ["changes"],
+          "not": { "anyOf": [{ "required": ["in"] }, { "required": ["old"] }, { "required": ["new"] }] }
+        }
+      ]
+    },
+    "in": {
+      "description": "The file to change, in the same directory. The default is the file with the module.",
+      "type": "string",
+      "pattern": "^[^/\\\\]+\\.qnt$"
+    },
+    "old": {
+      "description": "The text to replace. It must occur exactly once in the file. Use quotes or |- for a text with a colon, a hash or a brace.",
+      "type": "string",
+      "minLength": 1
+    },
+    "new": {
+      "description": "The text to put there. An empty one, as in '', deletes the old text.",
+      "type": "string"
+    },
+    "names": {
+      "anyOf": [
+        { "$ref": "#/$defs/name" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } }
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

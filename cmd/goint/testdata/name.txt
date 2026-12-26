@@ -1,0 +1,3 @@
+$ goint verify testdata/bank.qnt --main=small --invariant=nothing
+<expression "nothing">:1:1: [QNT404] Name 'nothing' not found
+exit code 2

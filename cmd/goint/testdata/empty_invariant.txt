@@ -1,0 +1,3 @@
+$ goint verify testdata/bank.qnt --invariant=
+goint verify: invalid value "" for flag -invariant: there is no invariant in it. --no-invariant checks none
+exit code 2

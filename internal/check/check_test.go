@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -226,7 +227,7 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Complete || r.States == 0 || r.States > 20 {
+	if r.Complete || r.States <= 20 || r.States > 20+runtime.GOMAXPROCS(0) {
 		t.Errorf("%d states, complete %v", r.States, r.Complete)
 	}
 

@@ -14,11 +14,9 @@ take the rule away, and the checker finds the attack.
 | `id_token.qnt` | Sign-in with an ID token | OpenID Connect Core 1.0 |
 | `key_rotation.qnt` | Replacing the key that signs tokens | OpenID Connect Core 1.0 |
 
-`checks.txt` lists what must hold in each variant of a model, and what must fail. For example, without PKCE a forged response signs the
-victim in to the account of the attacker.
-
-`mutants.txt` changes one rule of a design at a time, and names the invariant that must notice. Every invariant has a variant or a mutant
-that breaks it, so none of them holds for no reason.
+`goint.yaml` lists what must hold in each variant of a model, and what must fail. For example, without PKCE a forged response signs the
+victim in to the account of the attacker. It also has mutants: each changes one rule of a design, and names the invariant that must notice.
+Every invariant has a variant or a mutant that breaks it, so none of them holds for no reason.
 
 The comments of the models use two words of Quint and TLA+. An *invariant* must be true in every state. A *ghost* is a variable that only
 the invariants and observations read: it records what happened, and is not part of the protocol.
@@ -37,11 +35,12 @@ These parts have no model:
 
 ## Running them
 
-With Quint and TLC:
+With goint, or with Quint and TLC:
 
 ```
+goint verify code_flow.qnt --main=code_flow_design
+goint verify code_flow.qnt --main=code_flow_no_iss --invariant=victimIsSafe
 quint verify code_flow.qnt --main=code_flow_design --backend=tlc
-quint verify code_flow.qnt --main=code_flow_no_iss --backend=tlc --invariant=victimIsSafe
 ```
 
 `go test ./internal/conformance` runs all checks and mutants with goint, and compares the results with those of TLC in `testdata/`. After a

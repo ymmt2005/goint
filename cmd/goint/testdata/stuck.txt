@@ -1,0 +1,6 @@
+$ goint verify testdata/bank.qnt --main=small --step=stuck
+[ok] No violation found (1 state, up to 0 steps, TIME)
+Checked invariants: short, rich, fair
+[warning] No state reaches these observations: paid, never
+[warning] The step is not possible in any state, so only the initial states were checked
+exit code 0
