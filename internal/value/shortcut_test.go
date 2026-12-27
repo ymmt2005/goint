@@ -1,0 +1,140 @@
+package value
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"testing"
+)
+
+// checkSame compares a value with one that has no shortcuts behind it.
+func checkSame(t *testing.T, what string, got, want Value) {
+	t.Helper()
+	if got.String() != want.String() || got.Hash() != want.Hash() || !Equal(got, want) || Compare(got, want) != 0 {
+		t.Fatalf("%s: got %v, want %v", what, got, want)
+	}
+}
+
+// TestShortcuts compares the operators that return one of their arguments if that is the answer with simple ones. The arguments
+// must stay as they are.
+func TestShortcuts(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 1))
+	random := func() []Value {
+		var out []Value
+		for range r.IntN(9) {
+			out = append(out, Int(r.IntN(10)))
+		}
+		return out
+	}
+	set := func(elems []Value) Set {
+		// A set keeps the slice.
+		elems = slices.Clone(elems)
+		if len(elems) == 0 && r.IntN(2) == 0 {
+			return Interval(Int(3), Int(2))
+		}
+		if r.IntN(4) == 0 {
+			// The same as described set, if there is one.
+			if s := NewSet(slices.Clone(elems)...); len(s.Elems()) > 0 {
+				first, last := s.Elems()[0], s.Elems()[len(s.Elems())-1]
+				if d := Interval(first, last); Equal(d, s) {
+					return d
+				}
+			}
+		}
+		return NewSet(elems...)
+	}
+	same := map[string]int{}
+	for range 20_000 {
+		a, b := random(), random()
+		x, y := set(a), set(b)
+		before := fmt.Sprint(NewSet(slices.Clone(a)...), NewSet(slices.Clone(b)...))
+
+		union := Union(x, y)
+		checkSame(t, fmt.Sprintf("%v and %v", x, y), union, NewSet(slices.Concat(a, b)...))
+		if union == x || union == y {
+			same["union"]++
+		}
+
+		mask := r.IntN(1 << 10)
+		if r.IntN(3) == 0 {
+			mask = 1<<10 - 1
+		}
+		keep := func(v Value) bool { return mask>>v.(Int)&1 != 0 }
+		var asked []Value
+		filtered := Filter(x, func(v Value) bool { asked = append(asked, v); return keep(v) })
+		checkSame(t, fmt.Sprintf("%v filtered with %b", x, mask), filtered, NewSet(slices.DeleteFunc(slices.Clone(a), func(v Value) bool { return !keep(v) })...))
+		if !slices.Equal(asked, x.Finite().Elems()) {
+			t.Fatalf("the filter of %v asked for %v", x, asked)
+		}
+		if filtered == x {
+			same["filter"]++
+		}
+
+		c := random()
+		checkSame(t, "flatten", Flatten(NewSet(x, y, set(c))), NewSet(slices.Concat(a, b, c)...))
+
+		if fmt.Sprint(x.Finite(), y.Finite()) != before {
+			t.Fatalf("%s became %v %v", before, x, y)
+		}
+
+		keys := []Value{Int(0), Int(1), Int(2)}
+		vals := []Value{Int(r.IntN(3)), Int(r.IntN(3)), Int(r.IntN(3))}
+		m := NewMap(slices.Clone(keys), slices.Clone(vals))
+		old := m.String()
+		i, v := r.IntN(3), Int(r.IntN(3))
+		changed := m.Set(keys[i], v)
+		want := slices.Clone(vals)
+		want[i] = v
+		checkSame(t, "set", changed, NewMap(slices.Clone(keys), want))
+		if m.String() != old {
+			t.Fatalf("%s became %v", old, m)
+		}
+		if changed == m {
+			same["set"]++
+		}
+
+		rec := NewRecord(ShapeOf("a", "b", "c"), slices.Clone(vals))
+		old, j, u := rec.String(), r.IntN(3), Int(r.IntN(3))
+		names := []string{"a", "b", "c"}
+		with := rec.With([]string{names[i], names[j]}, []Value{v, u})
+		want = slices.Clone(vals)
+		want[i], want[j] = v, u
+		checkSame(t, "with", with, NewRecord(ShapeOf(names...), want))
+		if rec.String() != old {
+			t.Fatalf("%s became %v", old, rec)
+		}
+		if with == rec {
+			same["with"]++
+		}
+	}
+	for _, name := range []string{"with", "union", "filter", "set"} {
+		if n := same[name]; n < 1000 || n > 19_000 {
+			t.Errorf("%s returned its argument %d times", name, n)
+		}
+	}
+}
+
+// TestShortcutsNeedNoMemory checks the cases that a search meets again and again.
+func TestShortcutsNeedNoMemory(t *testing.T) {
+	large, small, none := NewSet(ints(1, 2, 3, 4, 5, 6)...), NewSet(ints(2, 5)...), NewSet()
+	m := NewMap(ints(1, 2), ints(3, 4))
+	nested := NewSet(none, large)
+	yes, no := func(Value) bool { return true }, func(Value) bool { return false }
+	rec, names, vals := record("a", 1, "b", 2).(*Record), []string{"b", "a"}, ints(2, 1)
+	key, val, big1, big2 := Value(Int(2)), Value(Int(4)), Value(Int(1<<40)), Value(Int(1<<41))
+	for name, f := range map[string]func(){
+		"union, right":   func() { Union(large, small) },
+		"union, left":    func() { Union(small, large) },
+		"union, nothing": func() { Union(none, large) },
+		"filter, all":    func() { Filter(large, yes) },
+		"filter, none":   func() { Filter(large, no) },
+		"flatten":        func() { Flatten(nested) },
+		"set":            func() { m.Set(key, val) },
+		"with":           func() { rec.With(names, vals) },
+		"compare":        func() { CompareInt(big1, big2) },
+	} {
+		if n := testing.AllocsPerRun(100, f); n > 0 {
+			t.Errorf("%s: %v allocations", name, n)
+		}
+	}
+}

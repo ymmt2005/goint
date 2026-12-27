@@ -321,7 +321,22 @@ func (c *compiler) over(fn *function, v *core.Over) (out code) {
 		set, p, reads := args[0], params[0], slices.Collect(body.reads.all())
 		out.run = func(w *Worker, f frame) value.Value {
 			found, early := false, total && w.sets(reads)
-			for e := range set(w, f).(value.Set).All() {
+			of := set(w, f).(value.Set)
+			if finite, ok := of.(*value.FiniteSet); ok {
+				// This is the same without an iterator, which would need memory each time.
+				for _, e := range finite.Elems() {
+					w.poll()
+					f[p] = e
+					if truth(run(w, f)) == hit {
+						found = true
+						if early {
+							break
+						}
+					}
+				}
+				return value.Bool(found == hit)
+			}
+			for e := range of.All() {
 				w.poll()
 				f[p] = e
 				if truth(run(w, f)) == hit {
@@ -337,26 +352,55 @@ func (c *compiler) over(fn *function, v *core.Over) (out code) {
 	}
 	out.partial = true
 	call := func(w *Worker, f frame) builtin.Call {
-		return func(args ...value.Value) value.Value {
-			w.poll()
-			for i, p := range params {
-				f[p] = args[i]
-			}
-			return run(w, f)
-		}
+		c := w.callback()
+		c.f, c.run, c.params = f, run, params
+		return c.call
 	}
 	if op := builtin.Over[v.Name]; op != nil {
 		x := args[0]
-		out.run = func(w *Worker, f frame) value.Value { return op(x(w, f), call(w, f)) }
+		out.run = func(w *Worker, f frame) value.Value {
+			v := op(x(w, f), call(w, f))
+			w.active--
+			return v
+		}
 		return out
 	}
 	op, x, y := builtin.OverTwo[v.Name], args[0], args[1]
 	out.run = func(w *Worker, f frame) value.Value {
 		a := x(w, f)
 		b := y(w, f)
-		return op(a, b, call(w, f))
+		v := op(a, b, call(w, f))
+		w.active--
+		return v
 	}
 	return out
+}
+
+// callback is an operator that is an argument of a builtin one, which calls it for each element. A worker uses them again and
+// again, since a new function each time would need memory.
+type callback struct {
+	f      frame
+	run    expr
+	params []int
+	call   builtin.Call
+}
+
+// callback returns one that no operator in progress uses. The caller counts w.active down when the operator is done.
+func (w *Worker) callback() *callback {
+	if w.active == len(w.callbacks) {
+		c := &callback{}
+		c.call = func(a, b value.Value) value.Value {
+			w.poll()
+			c.f[c.params[0]] = a
+			if len(c.params) > 1 {
+				c.f[c.params[1]] = b
+			}
+			return c.run(w, c.f)
+		}
+		w.callbacks = append(w.callbacks, c)
+	}
+	w.active++
+	return w.callbacks[w.active-1]
 }
 
 func (c *compiler) logic(fn *function, v *core.Logic, in *info) expr {

@@ -134,7 +134,17 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			}, a.Pos)
 		}
 		out.run = func(w *Worker, f frame) {
-			for v := range set(w, f).(value.Set).All() {
+			of := set(w, f).(value.Set)
+			if finite, ok := of.(*value.FiniteSet); ok {
+				// This is the same without an iterator, which would need memory each time.
+				for _, v := range finite.Elems() {
+					w.poll()
+					f[s] = v
+					in(w, f)
+				}
+				return
+			}
+			for v := range of.All() {
 				w.poll()
 				f[s] = v
 				in(w, f)
