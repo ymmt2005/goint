@@ -17,11 +17,13 @@ import (
 type Explainer struct {
 	w        *Worker
 	branches map[int][]*Branch
+	// Tried is how many ways through an action it took so far.
+	Tried int
 }
 
 // Explainer returns an explainer. It stops soon after stop becomes true.
 func (m *Model) Explainer(stop *atomic.Bool) *Explainer {
-	return &Explainer{m.Worker(stop), map[int][]*Branch{}}
+	return &Explainer{w: m.Worker(stop), branches: map[int][]*Branch{}}
 }
 
 // Event is an action that a step took, or a value that it chose. Among the calls around a mistake, it can also be a call of any other definition.
@@ -127,6 +129,7 @@ func (x *Explainer) step(condition int, path map[*core.Any]int, from, to State) 
 	w.path, w.notes = path, w.notes[:0]
 	fn := w.m.conditions[condition]
 	arrive := func(w *Worker, _ frame) {
+		x.Tried++
 		if err := w.missing(); err != nil {
 			panic(&Mistake{Err: err, Done: w.done()})
 		}

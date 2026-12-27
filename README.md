@@ -1,5 +1,7 @@
 # goint
 
+[![Test](https://github.com/ymmt2005/goint/actions/workflows/test.yaml/badge.svg)](https://github.com/ymmt2005/goint/actions/workflows/test.yaml)
+
 goint checks [Quint](https://quint.sh) specs. It is written in Go, and is a single program without Node.js, Java or downloads at run time.
 
 It reads the same `.qnt` files as Quint, and visits every state that a spec can reach, as `quint verify --backend=tlc` does. The editor

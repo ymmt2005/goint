@@ -43,15 +43,14 @@ func (n *Numbers) Of(path string) (int, error) {
 // Real returns the absolute path of a directory without symbolic links.
 func Real(dir string) (string, error) {
 	switch {
-	case filepath.IsAbs(dir):
 	case runtime.GOOS == "windows":
-		// There, a path can also start with a drive or a root only, and ../ goes back in the text.
+		// There, ../ goes back in the text, also after a link. EvalSymlinks does not know that, so the text must be clean before. A path can also start with a drive or a root only.
 		abs, err := filepath.Abs(dir)
 		if err != nil {
 			return "", err
 		}
 		dir = abs
-	default:
+	case !filepath.IsAbs(dir):
 		// The working directory can have the name of a link, from the shell. ../ leads out of where that link leads to, so nothing may clean the text before EvalSymlinks.
 		wd, err := os.Getwd()
 		if err != nil {

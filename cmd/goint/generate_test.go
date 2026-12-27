@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -180,6 +181,11 @@ func TestLinks(t *testing.T) {
 			t.Skipf("without links: %v", err)
 		}
 	}
+	// up is where ../ leads to from home/specs: out of the directory that the link leads to, or on Windows back in the text of the path.
+	up, upHolds, upBreaks := "repo", 1, 0
+	if runtime.GOOS == "windows" {
+		up, upHolds, upBreaks = "home", 0, 1
+	}
 	holding := func(args ...string) (n, broken int) {
 		t.Helper()
 		_, stdout, stderr := goint(t, append([]string{"check", "--run=holds"}, args...)...)
@@ -195,8 +201,7 @@ func TestLinks(t *testing.T) {
 	}{
 		// The list of c is a link, and it is about the spec in c.
 		{".", []string{"repo/specs", "third/c"}, 1, 1}, {".", []string{"third/c", "repo/specs"}, 1, 1}, {".", []string{"third/..."}, 0, 1},
-		// ../b is beside the directory that the link leads to.
-		{"home/specs", []string{"../b"}, 1, 0}, {"home/specs", []string{"../b", at("home/b")}, 1, 1}, {"home/specs", []string{at("home/b"), "../b"}, 1, 1}, {"home/specs", []string{"../b", at("repo/b")}, 1, 0},
+		{"home/specs", []string{"../b"}, upHolds, upBreaks}, {"home/specs", []string{"../b", at("home/b")}, upHolds, 1}, {"home/specs", []string{at("home/b"), "../b"}, upHolds, 1}, {"home/specs", []string{"../b", at("repo/b")}, 1, upBreaks},
 		{".", []string{"outside", "home/specs", "repo/specs", "repo/specs/in/.."}, 1, 0},
 	} {
 		t.Chdir(at(c.in))
@@ -205,7 +210,7 @@ func TestLinks(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ in, arg, root string }{
-		{".", "outside", "repo"}, {".", "home/specs", "repo"}, {"home/specs", ".", "repo"}, {"home/specs", "../b", "repo"}, {"home", "specs/...", "repo"}, {"outside", "", "repo"},
+		{".", "outside", "repo"}, {".", "home/specs", "repo"}, {"home/specs", ".", "repo"}, {"home/specs", "../b", up}, {"home", "specs/...", "repo"}, {"outside", "", "repo"},
 		{"home/specs", at("home/b"), "home"}, {".", "third/c", "third"},
 	} {
 		t.Chdir(at(c.in))

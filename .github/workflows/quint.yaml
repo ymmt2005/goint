@@ -1,0 +1,47 @@
+name: Newest Quint
+
+# Records again what Quint and TLC give for the conformance suite, with the newest release of Quint. It fails if anything differs from the
+# files in internal/conformance/testdata, which also have the version of Quint.
+
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [syntax, types, effects, operators, models, verify, runs, tests, traces, examples, upstream, random]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: npm install --ignore-scripts --prefix "$RUNNER_TEMP/quint" @informalsystems/quint@latest
+      # Quint downloads its evaluator and TLC when it needs them first. The recorder starts Quint many times at once.
+      - name: Let Quint download its programs
+        env:
+          SPEC: internal/conformance/testdata/quint-examples/language-features/weakFairness.qnt
+        run: |
+          quint="$RUNNER_TEMP/quint/node_modules/.bin/quint"
+          "$quint" --version
+          "$quint" run --max-samples=1 "$SPEC"
+          "$quint" verify --backend=tlc "$SPEC"
+      - name: Record
+        run: >-
+          go run ./internal/conformance/gen
+          -quint "$RUNNER_TEMP/quint/node_modules/.bin/quint"
+          -builtin "$RUNNER_TEMP/quint/node_modules/@informalsystems/quint/dist/src/builtin.qnt"
+          -only "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - run: git diff --exit-code
