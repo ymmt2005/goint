@@ -13,7 +13,7 @@ goint is young. [PLAN.md](PLAN.md) says what is done and what comes next.
 
 ## Getting started
 
-With Go 1.27 or later, on Linux, macOS or Windows:
+The [releases](https://github.com/ymmt2005/goint/releases) have programs for Linux, macOS and Windows, on amd64 and arm64. Or with Go 1.27 or later:
 
 ```
 go install github.com/ymmt2005/goint/cmd/goint@latest
