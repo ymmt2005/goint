@@ -1,0 +1,85 @@
+name: Release
+
+# Publishes the version in cmd/goint/version.go, unless it has a release already or a suffix such as -dev.
+# A pull request that changes how this works builds everything, and publishes nothing.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [.github/workflows/release.yaml, .goreleaser.yaml, scripts/third-party-licenses.sh, cmd/goint/version.go]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+  # Without this, a third run would take the place of the one that waits, and its version would get no release.
+  queue: max
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - if: github.event_name == 'pull_request'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --snapshot --clean
+      - id: version
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash # with this, a failure in a pipe is one of the step
+        run: |
+          version=$(go run ./cmd/goint --version | cut -d' ' -f2)
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate -q '.[] | select(.draft | not) | .tag_name' > "$RUNNER_TEMP/tags"
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$version is not for a release"
+          elif grep -qFx "v$version" "$RUNNER_TEMP/tags"; then
+            echo "v$version has a release"
+          else
+            echo "v$version needs a release"
+            echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.tag
+        run: go test ./...
+
+  publish:
+    needs: check
+    if: needs.check.outputs.tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # What others wrote to the cache must not get into a release.
+          cache: false
+      # GoReleaser wants a tag, but only here. GitHub makes the real one.
+      - run: git tag "$TAG"
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

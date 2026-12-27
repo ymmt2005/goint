@@ -34,7 +34,7 @@ Usage:
   goint test FILE [flags]            run the tests of a module
   goint typecheck FILE...            look for mistakes in syntax, names, types and effects
 
-goint COMMAND --help lists the flags.
+goint COMMAND --help lists the flags, and goint --version prints the version.
 `
 
 func main() {
@@ -85,6 +85,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return typecheck(ctx, args[1:], stdout, stderr)
 	case "verify":
 		return verify(ctx, args[1:], stdout, stderr)
+	case "version", "-version", "--version":
+		fmt.Fprintln(stdout, "goint "+version)
+		return 0
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
