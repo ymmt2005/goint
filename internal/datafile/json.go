@@ -78,7 +78,7 @@ func (w *writer) add(text []byte) {
 	w.look()
 }
 
-// value writes a value on one line. docs/data-files.md has the rules.
+// value writes a value on one line. manual/src/data-files.md has the rules.
 func (w *writer) value(v value.Value) {
 	switch v := v.(type) {
 	case *value.Str:

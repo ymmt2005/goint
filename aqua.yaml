@@ -1,0 +1,10 @@
+# The tools for the manual. aqua (https://aquaproj.github.io) installs them, and aqua-checksums.json has their checksums.
+checksum:
+  enabled: true
+  require_checksum: true
+registries:
+  - type: standard
+    ref: v4.611.0
+packages:
+  - name: rust-lang/mdBook@v0.5.4
+  - name: lycheeverse/lychee@lychee-v0.24.2

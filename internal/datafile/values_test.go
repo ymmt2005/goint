@@ -88,7 +88,7 @@ func TestValues(t *testing.T) {
 	t.Logf("%d values", n)
 }
 
-// same reports whether some JSON says what a value is. It is the reverse of writer.value, and only knows what docs/data-files.md says.
+// same reports whether some JSON says what a value is. It is the reverse of writer.value, and only knows what manual/src/data-files.md says.
 func same(v value.Value, j any) bool {
 	list := func(vs []value.Value) bool {
 		js, ok := j.([]any)

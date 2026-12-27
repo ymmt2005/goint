@@ -1,2 +1,4 @@
 /dist/
 /THIRD_PARTY_LICENSES
+/manual/book/
+__pycache__/

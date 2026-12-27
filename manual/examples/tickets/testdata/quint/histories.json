@@ -1,0 +1,10 @@
+{"version": 1, "histories": [
+[{"did": {"buyer": "", "step": "init"}, "page": {"ann": "Choosing", "bob": "Choosing"}, "sold": 0},
+ {"did": {"buyer": "ann", "step": "choose"}, "page": {"ann": "Paying", "bob": "Choosing"}},
+ {"did": {"buyer": "ann", "step": "pay"}, "page": {"ann": "Done", "bob": "Choosing"}, "sold": 1}],
+[{"did": {"buyer": "", "step": "init"}, "page": {"ann": "Choosing", "bob": "Choosing"}, "sold": 0},
+ {"did": {"buyer": "ann", "step": "choose"}, "page": {"ann": "Paying", "bob": "Choosing"}},
+ {"did": {"buyer": "bob", "step": "choose"}, "page": {"ann": "Paying", "bob": "Paying"}},
+ {"did": {"buyer": "ann", "step": "pay"}, "page": {"ann": "Done", "bob": "Paying"}, "sold": 1},
+ {"did": {"buyer": "bob", "step": "pay"}, "page": {"ann": "Done", "bob": "Done"}}]
+]}

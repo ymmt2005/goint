@@ -1,0 +1,55 @@
+name: Manual
+
+# Builds the manual and checks its links. On main, it also publishes it: https://ymmt2005.github.io/goint/
+# The tests run the examples in it, and find an include or a link to a file that is not there.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# One after the other, so that an older manual never goes online after a newer one.
+concurrency:
+  group: manual-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@611554c6f0137ba41c8dd15aca8bee82504ea461 # v4.1.1
+        with:
+          aqua_version: v2.66.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # test.yaml has the same, but would not stop a wrong manual from going online.
+      - run: go test -run Manual ./cmd/goint ./mbt && go test ./manual/...
+      - run: mdbook build manual
+      # Only links inside the manual, so that no other site can fail this. The page for errors has links from the root of the site.
+      - run: lychee --offline --include-fragments --root-dir "$PWD/manual/book" --exclude-path 404.html 'manual/book/*.html'
+      - if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: manual/book
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

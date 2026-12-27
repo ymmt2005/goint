@@ -1,0 +1,18 @@
+models:
+  - module: tickets
+    mutants:
+      - name: nobody looks for a seat
+        breaks: neverOversold
+        changes:
+          - old: "sold < SEATS,"
+            new: "true,"
+          - old: if (sold < SEATS) sold + 1 else sold
+            new: sold + 1
+      - name: a buyer pays again and again
+        breaks: neverOversold
+        old: |-
+          page.get(b) == Paying,
+              sold' = if (sold < SEATS) sold + 1 else sold,
+        new: |-
+          page.get(b) != Choosing,
+              sold' = sold + 1,

@@ -92,25 +92,8 @@ func TestWithGo(t *testing.T) {
 	// Bugs in the code. Both kinds of tests find the first one, and only a history the others.
 	change("login.go", code, "c.wrong >= maxWrong", "c.wrong > maxWrong")
 	run(failed, false, "--- FAIL: TestCases", "--- FAIL: TestHistories", "The spec up to there")
-	// The README shows this test and this bug.
-	readme := strings.ReplaceAll(read("../README.md"), "\r\n", "\n")
-	block := func(start string) string {
-		i := strings.Index(readme, "```"+start)
-		if i < 0 {
-			t.Fatalf("the README has no block with %q", start)
-		}
-		text, _, _ := strings.Cut(readme[i+len("```"):], "```")
-		return text
-	}
-	if shown := strings.TrimPrefix(block("go\nfunc TestHistories"), "go\n"); !strings.Contains(read(example+"login_test.go"), shown) {
-		t.Errorf("the example has no\n%s", shown)
-	}
-	var lines []string
-	for line := range strings.Lines(strings.Trim(block("\nstate 5: the server"), "\n")) {
-		lines = append(lines, strings.TrimSpace(line))
-	}
 	change("login.go", code, "	s.codes[person] = c\n	return err", "	return err")
-	run(failed, false, append(lines, "--- FAIL: TestHistories")...)
+	run(failed, false, "--- FAIL: TestHistories")
 	change("login.go", code, "s.Now().Add(validFor)", "s.codes[person].expires.Add(validFor)")
 	run(failed, false, "--- FAIL: TestHistories")
 	write("login.go", code)
@@ -145,4 +128,59 @@ func TestWithGo(t *testing.T) {
 	run(failed, false, "--- FAIL: TestCases")
 	write("login_test.go", tests)
 	run(passed, false)
+}
+
+// TestManual puts the bug of the manual into its shop. The test of the shop must fail as the manual says.
+func TestManual(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("there is no go command")
+	}
+	if testing.Short() {
+		t.Skip("this compiles a program")
+	}
+	repo, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	dir := t.TempDir()
+	const example, check = "../manual/examples/tickets/", "	if s.sold >= s.Seats {\n		return errSoldOut\n	}\n	s.sold++"
+	files := map[string]string{
+		"go.mod": "module example.com/tickets\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => " + filepath.ToSlash(repo) + "\n",
+		"go.sum": read("../go.sum"),
+	}
+	for _, name := range []string{"shop.go", "shop_test.go", "tickets.qnt", "tickets_histories.qnt"} {
+		files[name] = read(example + name)
+	}
+	if !strings.Contains(files["shop.go"], check) {
+		t.Fatalf("the shop has no\n%s", check)
+	}
+	files["shop.go"] = strings.Replace(files["shop.go"], check, "	s.sold++", 1)
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("go", "test", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "GOWORK=off")
+	out, err := cmd.CombinedOutput()
+	_, shown, _ := strings.Cut(read("../manual/src/go.md"), "```text\n")
+	shown, _, ok := strings.Cut(shown, "```")
+	if err == nil || !ok {
+		t.Fatalf("there is no failure, or the manual shows none\n%s", out)
+	}
+	for line := range strings.Lines(shown) {
+		line, _, _ = strings.Cut(strings.TrimSpace(line), " (0.")
+		if !strings.Contains(string(out), line) {
+			t.Errorf("go test does not say %q:\n%s", line, out)
+		}
+	}
 }

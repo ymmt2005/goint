@@ -99,7 +99,7 @@ func (g *graph) spec(seed uint64) string {
 		"action historyStep = any {\n" + mixed("", steps...) + "  }"})...) + "\n}"
 }
 
-// runs is the rule as docs/data-files.md has it, in the simplest form: among all shortest ways to a state with a new kind, the one whose states come first.
+// runs is the rule as manual/src/data-files.md has it, in the simplest form: among all shortest ways to a state with a new kind, the one whose states come first.
 func (g *graph) runs() [][]int {
 	covered := map[int]bool{g.kinds[0]: true}
 	// way returns the first way with n steps to a new kind.

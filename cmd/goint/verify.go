@@ -133,7 +133,7 @@ func limits(fs *flag.FlagSet, v *verification) {
 	})
 }
 
-// parseFlags reads the flags, which can stand before and after the other arguments. It returns these.
+// parseFlags reads the flags, which can stand before and after the other arguments. It returns these. After --, there are no more flags.
 func parseFlags(fs *flag.FlagSet, args []string, usage string, help io.Writer) ([]string, error) {
 	fs.SetOutput(io.Discard)
 	var others []string
@@ -148,6 +148,9 @@ func parseFlags(fs *flag.FlagSet, args []string, usage string, help io.Writer) (
 		}
 		if fs.NArg() == 0 {
 			return others, nil
+		}
+		if read := len(args) - fs.NArg(); read > 0 && args[read-1] == "--" {
+			return append(others, fs.Args()...), nil
 		}
 		others = append(others, fs.Arg(0))
 		args = fs.Args()[1:]

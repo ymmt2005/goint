@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -440,6 +442,25 @@ func TestInterrupted(t *testing.T) {
 		code := run(ctx, strings.Fields(args), &stdout, &stderr)
 		if code != exitNoAnswer || strings.Contains(stdout.String(), "[ok]") || !strings.HasSuffix(stderr.String(), "interrupted\n") {
 			t.Errorf("%s: exit code %d\n%s%s", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+// TestDoubleDash looks at --, which ends the flags of each command.
+func TestDoubleDash(t *testing.T) {
+	for _, c := range [][2]string{
+		{"-- -a.qnt -b.qnt", "-a.qnt -b.qnt"},
+		{"a.qnt -- -b.qnt -main=x", "a.qnt -b.qnt -main=x"},
+		{"-main=m a.qnt -- b.qnt -c.qnt", "a.qnt b.qnt -c.qnt"},
+		{"-main m -- -a.qnt -- -b.qnt", "-a.qnt -- -b.qnt"},
+		{"a.qnt -main=m b.qnt", "a.qnt b.qnt"},
+		{"a.qnt --", "a.qnt"},
+	} {
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		fs.String("main", "", "")
+		got, err := parseFlags(fs, strings.Fields(c[0]), "", io.Discard)
+		if err != nil || strings.Join(got, " ") != c[1] {
+			t.Errorf("%s: %q, %v", c[0], got, err)
 		}
 	}
 }

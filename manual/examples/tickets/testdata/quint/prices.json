@@ -1,0 +1,14 @@
+{"version": 1, "cases": [
+{"age": 0, "member": false, "want": 0},
+{"age": 0, "member": true, "want": 0},
+{"age": 5, "member": false, "want": 0},
+{"age": 5, "member": true, "want": 0},
+{"age": 6, "member": false, "want": 800},
+{"age": 6, "member": true, "want": 800},
+{"age": 17, "member": false, "want": 800},
+{"age": 17, "member": true, "want": 800},
+{"age": 18, "member": false, "want": 1200},
+{"age": 18, "member": true, "want": 800},
+{"age": 80, "member": false, "want": 1200},
+{"age": 80, "member": true, "want": 800}
+]}

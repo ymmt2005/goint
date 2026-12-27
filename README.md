@@ -9,7 +9,7 @@ plugins and the other tools of Quint still work on your specs.
 
 It can also test real code against a spec: directly in Go tests, and through JSON files in any other language.
 
-goint is young. [PLAN.md](PLAN.md) says what is done and what comes next.
+**[The manual](https://ymmt2005.github.io/goint/)** explains how to install and use it. goint is young: [PLAN.md](PLAN.md) says what is done and what comes next.
 
 ## Getting started
 
@@ -52,21 +52,8 @@ State 3 in full
 Found a violation (4 states, up to 3 steps, 500µs)
 ```
 
-`goint verify` takes the flags of `quint verify --backend=tlc` that say what to check, such as `--main`, `--invariant` and `--observation`. It has
-none for Java, servers or the amount of output. Its exit code tells a violation from a mistake in the spec. `goint verify --help` has the details.
-
-`goint run` is for specs with too many states: it goes random ways, and checks the invariants there. It takes the flags of `quint run` that say what
-to check. `goint test` runs the tests of a spec, which are the definitions with a name that ends with `Test`. It takes the flags of `quint test`, and shows each
-step of a test that fails. Both show the messages of `q::debug`.
-
-`goint typecheck` only looks for mistakes in the files that it gets, for an editor, a hook or a library. It prints nothing if there are none.
-
-With `--out-itf trace.json`, `verify`, `run` and `test` write their traces in the [Informal Trace Format](https://apalache-mc.org/docs/adr/015adr-trace.html) of Apalache, for other tools.
-
-## Checking a whole project
-
-A `goint.yaml` lists the models of a directory, the variants that must fail, and mutants. A mutant changes one rule of a spec, and names the
-invariant that has to notice. With the step of the counter corrected to `n < 2`:
+A `goint.yaml` lists the models of a project, and mutants. A mutant puts a mistake into a spec, and names the invariant that has to notice.
+With the step of the counter corrected to `n < 2`:
 
 ```yaml
 models:
@@ -85,43 +72,12 @@ $ goint check
 2 of 2 checks came out as they must
 ```
 
-`goint check` runs all of it. It also fails if no variant or mutant breaks an invariant, since that one could hold for no good reason, and if
-the list lacks a model. `goint check ./...` runs all lists of a repository, and also finds `.qnt` files that nothing uses. [goint.schema.json](goint.schema.json) explains every key, and [examples/oauth](examples/oauth) is a larger example:
-models of OAuth 2.1 and OpenID Connect with an attacker.
+From here:
 
-## Testing code against a spec
-
-A checked design says nothing about the code. The package `mbt` compares the two in a Go test. A module of the spec gives *histories*: runs with the state after each step, which together have every
-kind of step that the spec tells apart. The test makes each step happen in the code:
-
-```go
-func TestHistories(t *testing.T) {
-	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login.qnt", Module: "login_histories"}) {
-		t.Run(strconv.Itoa(i), func(t *testing.T) {
-			d := newDriver()
-			h.Replay(t, func(n int) error { return d.step(h.States[n].Did.Step) }, d.compare)
-		})
-	}
-}
-```
-
-If the code differs, the test shows the last steps. Here, the server forgot to save the number of wrong entries:
-
-```
-state 5: the server has {Did:{Step:guess Answer:wrong} Code:{State:Open Wrong:0} Sent:2 Uses:0}, want {Did:{Step:guess Answer:wrong} Code:{State:Open Wrong:1} Sent:2 Uses:0}
-The spec up to there, with what each step changed:
-  0: code = {"state": "Open", "wrong": 0}, did = {"answer": "", "step": "init"}, sent = 1, uses = 0
-  1: code = {"state": "Expired", "wrong": 0}, did = {"answer": "", "step": "expire"}
-  2: did = {"answer": "expired", "step": "guess"}
-  3: did = {"answer": "expired", "step": "last"}
-  4: code = {"state": "Open", "wrong": 0}, did = {"answer": "", "step": "send"}, sent = 2
-  5: code = {"state": "Open", "wrong": 1}, did = {"answer": "wrong", "step": "guess"}
-```
-
-For code that only decides something, a module gives *cases*: inputs with their answers. [examples/login](examples/login) has both kinds, with a small server.
-
-This test runs the spec itself, so there is nothing to generate. For tests in any other language, `goint generate` writes the same data as JSON, and `goint generate -check` says in CI whether the files
-are up to date. [docs/data-files.md](docs/data-files.md) describes the format. A Go test can read such a file, too, if the spec is not in its Go module.
+- [Your first check](https://ymmt2005.github.io/goint/first-check.html) finds and fixes a mistake in a small ticket shop.
+- [Moving from Quint](https://ymmt2005.github.io/goint/moving-from-quint.html) has the commands that take the place of Quint's.
+- [Testing Go code](https://ymmt2005.github.io/goint/go.html) and [code in other languages](https://ymmt2005.github.io/goint/other-languages.html) against a spec.
+- [examples/oauth](examples/oauth) has models of OAuth 2.1 and OpenID Connect with an attacker, and [examples/login](examples/login) a small server that is tested against its spec.
 
 ## Benchmark
 
