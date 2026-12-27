@@ -34,7 +34,17 @@ Then move `goint.exe` to a directory in your `PATH`.
 
 ### Check the download
 
-`checksums.txt` in the same release has the SHA-256 checksum of each file:
+GitHub signs a list of the files of each release, an *attestation*.
+With the [GitHub CLI](https://cli.github.com) and `gh auth login`, you can check that a file is really from a release of goint, and that nobody changed it since:
+
+```bash
+gh release verify-asset "$FILE" -R ymmt2005/goint
+```
+
+Do this before you unpack the file.
+On Windows, the file is `goint.zip` in the example above.
+
+Without the GitHub CLI, compare the file with `checksums.txt`, which has the SHA-256 checksum of each file:
 
 ```bash
 curl -fsSLO https://github.com/ymmt2005/goint/releases/latest/download/checksums.txt
@@ -42,10 +52,13 @@ sha256sum --ignore-missing -c checksums.txt
 ```
 
 On macOS, the second command is `shasum -a 256 --ignore-missing -c checksums.txt`.
+This finds a damaged download.
+It says nothing about where the files come from, since the checksums are from the same place.
 
 ### Install a certain version
 
 Use the version in place of `latest/download`, as in `https://github.com/ymmt2005/goint/releases/download/v0.1.0/goint_linux_amd64.tar.gz`.
+For `gh release verify-asset`, put the version before the file, as in `gh release verify-asset v0.1.0 "$FILE" -R ymmt2005/goint`.
 A release never changes after it is published.
 
 ## Install with Go

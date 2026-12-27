@@ -21,9 +21,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install goint
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL "https://github.com/ymmt2005/goint/releases/download/$GOINT_VERSION/goint_linux_amd64.tar.gz" |
-            sudo tar -xz -C /usr/local/bin goint
+          cd "$RUNNER_TEMP"
+          gh release download "$GOINT_VERSION" -R ymmt2005/goint -p goint_linux_amd64.tar.gz
+          gh release verify-asset "$GOINT_VERSION" goint_linux_amd64.tar.gz -R ymmt2005/goint
+          sudo tar -xzf goint_linux_amd64.tar.gz -C /usr/local/bin goint
       - run: goint check ./...
       - run: goint generate -check ./...
 ```
@@ -32,6 +36,7 @@ Leave out the last line if no `goint.yaml` has `testdata`.
 
 - **Use a certain version**, and not the latest one.
   Then a new version of goint never changes the result of an old commit.
+- **`verify-asset`** checks with [GitHub's signature](installation.md#check-the-download) that the file is really from that release, and fails the job otherwise.
 - **There is nothing to cache.** The program is a few megabytes, and needs nothing else.
 
 In any other CI, the same two commands do it.
