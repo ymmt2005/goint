@@ -3,7 +3,6 @@ package check
 import (
 	"cmp"
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
@@ -38,8 +37,7 @@ func Declared(variable string) string { return variable[strings.LastIndex(variab
 
 // Value returns the value of a variable in a state, and its number. Two values of a variable are equal if and only if their numbers are. The numbers mean nothing else, and differ from run to run.
 func (g *Graph) Value(state uint32, variable int) (v value.Value, number uint32) {
-	number = g.store.row(g.states[state])[variable]
-	return g.store.vars[variable].value(number), number
+	return g.store.value(g.states[state], variable)
 }
 
 // Visit is Run, and also returns the graph if the search visited every state.
@@ -66,15 +64,12 @@ func (s *search) makeGraph(ctx context.Context) (*Graph, error) {
 	// numbers has the number of each state, by its place in the store.
 	var numbers [shardCount][]uint32
 	for i := range numbers {
-		numbers[i] = make([]uint32, s.store.shards[i].rows.n)
-	}
-	if uint64(len(g.states)) >= 1<<32 {
-		return nil, errors.New("there are more than 2^32 states")
+		numbers[i] = make([]uint32, s.store.shards[i].n)
 	}
 	for i, r := range g.states {
-		numbers[r%shardCount][r>>shardBits] = uint32(i)
+		numbers[r.shard()][r.place()] = uint32(i)
 	}
-	number := func(r ref) uint32 { return numbers[r%shardCount][r>>shardBits] }
+	number := func(r ref) uint32 { return numbers[r.shard()][r.place()] }
 
 	g.first = make([]int, len(g.states)+1)
 	for _, w := range s.workers {
@@ -118,10 +113,10 @@ func (s *search) makeGraph(ctx context.Context) (*Graph, error) {
 }
 
 func (g *Graph) compare(a, b uint32) int {
-	x, y := g.store.row(g.states[a]), g.store.row(g.states[b])
 	for _, i := range g.byName {
-		if x[i] != y[i] {
-			return value.Compare(g.store.vars[i].value(x[i]), g.store.vars[i].value(y[i]))
+		x, n := g.Value(a, i)
+		if y, m := g.Value(b, i); n != m {
+			return value.Compare(x, y)
 		}
 	}
 	return 0

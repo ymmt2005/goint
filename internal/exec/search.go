@@ -217,7 +217,7 @@ type Branch struct {
 	setup []func(w *Worker, f frame) frame
 	body  step
 
-	// Reads are the places of the variables in a state that the branch depends on. The next states are the same for two states with the same values of these.
+	// Reads are the places of the variables in a state that the branch depends on. They are in ascending order. The next states are the same for two states with the same values of these.
 	Reads []int
 	// path says which part of each any{} around the branch leads to it.
 	path map[*core.Any]int

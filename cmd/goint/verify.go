@@ -252,7 +252,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 		if len(invs) > 0 {
 			found = ". No violation so far"
 		}
-		fmt.Fprintf(stdout, "[incomplete] The search stopped at %s%s (%s)\n", v.flagOf(r.Limit), found, searched)
+		fmt.Fprintf(stdout, "[incomplete] The search stopped at %s%s (%s)\n", v.limitText(r.Limit), found, searched)
 		if r.Limit == check.HeapLimit {
 			fmt.Fprintln(stdout, "If a list or a set in the state grows without end, more memory does not help")
 		}
@@ -336,8 +336,8 @@ func progress(w io.Writer, text func(...int) string) func(...int) {
 	}
 }
 
-// flagOf returns the flag that sets a limit, with its value.
-func (v *verification) flagOf(l check.Limit) string {
+// limitText says what a search stopped at: the flag that sets the limit, with its value, if there is one.
+func (v *verification) limitText(l check.Limit) string {
 	switch l {
 	case check.StatesLimit:
 		return fmt.Sprintf("--max-states=%d", v.maxStates)
@@ -345,6 +345,8 @@ func (v *verification) flagOf(l check.Limit) string {
 		return fmt.Sprintf("--max-memory=%.3g", v.maxMemory/gigabyte)
 	case check.StepsLimit:
 		return fmt.Sprintf("--max-steps=%d", v.maxSteps)
+	case check.StoreLimit:
+		return "the most states that goint can keep"
 	}
 	return ""
 }

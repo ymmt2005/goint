@@ -6,7 +6,7 @@ Each buyer in the shop is on one of three pages, so 4 buyers give up to 3<sup>4<
 ## When goint stops
 
 goint stops at 10 million states or 4 GB of memory, whatever comes first.
-`--max-states` and `--max-memory` change that, and 0 stands for no limit.
+`--max-states` and `--max-memory` change that, and 0 stands for no limit but the one of goint itself, which is about four billion states.
 You can also limit the number of steps.
 This is [a shop with 10 seats and 20 buyers](https://github.com/ymmt2005/goint/tree/main/manual/examples/large/shop.qnt):
 
@@ -66,5 +66,5 @@ If that is not enough, look for these:
 ## Memory
 
 goint keeps all states in memory, and uses all processors.
-As a rough measure, a million states of a small spec take a few hundred megabytes.
+As a rough measure, ten million states of a small spec take one or two gigabytes.
 TLC also uses the disk, so `quint verify --backend=tlc` can check models that are too large for goint.

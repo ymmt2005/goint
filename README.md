@@ -86,18 +86,18 @@ Intel Core Ultra 9 285, median of 3 runs:
 
 | Model | States | | Time | CPU time | Memory |
 |---|--:|---|--:|--:|--:|
-| `code_flow_design` | 5208 | goint | 0.02 s | 0.2 s | 68 MB |
-| `code_flow_design` | 5208 | Quint with TLC | 3.7 s | 6.0 s | 731 MB |
-| `code_flow_design` | 5208 | the same with a small heap | 3.7 s | 6.0 s | 641 MB |
-| `two_phase_6` | 50816 | goint | 0.06 s | 0.7 s | 96 MB |
-| `two_phase_6` | 50816 | Quint with TLC | 3.8 s | 8.0 s | 901 MB |
-| `two_phase_6` | 50816 | the same with a small heap | 3.8 s | 7.0 s | 856 MB |
-| `two_phase_7` | 296448 | goint | 0.4 s | 4.2 s | 262 MB |
-| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 14 s | 2361 MB |
-| `two_phase_7` | 296448 | the same with a small heap | 5.8 s | 14 s | 907 MB |
-| `two_phase_8` | 1745408 | goint | 2.2 s | 29 s | 642 MB |
-| `two_phase_8` | 1745408 | Quint with TLC | 8.2 s | 53 s | 3866 MB |
-| `two_phase_8` | 1745408 | the same with a small heap | 19 s | 60 s | 958 MB |
+| `code_flow_design` | 5208 | goint | 0.02 s | 0.2 s | 50 MB |
+| `code_flow_design` | 5208 | Quint with TLC | 3.7 s | 7.0 s | 696 MB |
+| `code_flow_design` | 5208 | the same with a small heap | 3.7 s | 6.0 s | 636 MB |
+| `two_phase_6` | 50816 | goint | 0.05 s | 0.5 s | 52 MB |
+| `two_phase_6` | 50816 | Quint with TLC | 3.7 s | 8.0 s | 914 MB |
+| `two_phase_6` | 50816 | the same with a small heap | 3.8 s | 7.0 s | 857 MB |
+| `two_phase_7` | 296448 | goint | 0.3 s | 3.3 s | 121 MB |
+| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 15 s | 2549 MB |
+| `two_phase_7` | 296448 | the same with a small heap | 5.7 s | 14 s | 900 MB |
+| `two_phase_8` | 1745408 | goint | 1.7 s | 22 s | 295 MB |
+| `two_phase_8` | 1745408 | Quint with TLC | 8.2 s | 54 s | 3764 MB |
+| `two_phase_8` | 1745408 | the same with a small heap | 19 s | 60 s | 954 MB |
 
 - CPU time and memory are the sums over all processes that a command starts, and memory is the peak. On Linux, the CPU time of Quint is up to a
   second too low for each of its three processes.

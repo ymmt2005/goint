@@ -50,7 +50,7 @@ type Options struct {
 
 // Result is what a search found.
 type Result struct {
-	// States is the number of different states with at most Depth steps. If the search ended at MaxStates or MaxHeap, there
+	// States is the number of different states with at most Depth steps. If the search ended at any Limit but StepsLimit, there
 	// are more with Depth steps.
 	States int
 	// Depth is the number of steps to the farthest state.
@@ -73,7 +73,7 @@ type Result struct {
 	Mistake *SpecError
 }
 
-// Limit is one of the limits in Options.
+// Limit is what can end a search early: one of the limits in Options, or StoreLimit.
 type Limit int32
 
 const (
@@ -81,6 +81,8 @@ const (
 	StatesLimit
 	HeapLimit
 	StepsLimit
+	// StoreLimit is the most states that goint can keep, whatever the options say: about four billion.
+	StoreLimit
 )
 
 // Trace is a run of a spec.
@@ -121,9 +123,11 @@ type search struct {
 	explaining
 	model *exec.Model
 	o     Options
-	store *store
-	// done has what each branch of the step ran on. It is nil for a branch that depends on
-	// all variables.
+	// init and step are the branches of these actions.
+	init, step []*exec.Branch
+	store      *store
+	// done has what the branches of the step ran on, except for those that depend on all
+	// variables.
 	done []*done
 	// workers stay the same during the search, since each keeps its memory.
 	workers []*worker
@@ -146,8 +150,13 @@ type search struct {
 type worker struct {
 	*exec.Worker
 	// These are memory for one state.
-	state    exec.State
-	row, key []uint32
+	state exec.State
+	// row is the row of the state, and next that of a state after it.
+	row, next, key []uint32
+	// skip says which branches of the step need not run on the state.
+	skip []bool
+	// ran counts how often each branch of the step ran, for tests.
+	ran []int
 	// stepped is true if a step was possible.
 	stepped bool
 	// taken has the steps that the worker took, for Visit.
@@ -173,13 +182,15 @@ func runSearch(ctx context.Context, p *core.Program, o Options, graph bool) (*se
 		return nil, nil, err
 	}
 	vars := len(s.model.Vars)
-	s.store = newStore(vars)
+	s.init, s.step = s.model.Branches(Init), s.model.Branches(Step)
+	s.store = newStore(vars, max(len(s.init), len(s.step)))
 	if o.Workers <= 0 {
 		o.Workers = runtime.GOMAXPROCS(0)
 	}
 	for range o.Workers {
 		s.workers = append(s.workers, &worker{
-			Worker: s.model.Worker(&s.stop), state: make(exec.State, vars), row: make([]uint32, vars), key: make([]uint32, 0, vars+2),
+			Worker: s.model.Worker(&s.stop), state: make(exec.State, vars),
+			row: make([]uint32, vars), next: make([]uint32, vars), key: make([]uint32, 0, vars),
 		})
 	}
 	defer s.stopWith(ctx)()
@@ -249,11 +260,11 @@ func (s *search) assumptions(ctx context.Context) error {
 
 func (s *search) run(ctx context.Context) (*Result, error) {
 	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}}
-	for i, b := range s.model.Branches(Init) {
+	for i, b := range s.init {
 		w := s.workers[0]
-		err := w.Next(b, nil, s.adder(w, nil, nil, origin{parent: noRef, step: step{branch: uint32(i)}}))
+		err := w.Next(b, nil, s.adder(w, nil, noRef, step{branch: uint32(i)}))
 		if err := s.stopped(ctx); err == errFull {
-			return s.last(ctx, 1, r)
+			return s.last(ctx, nil, r)
 		} else if err != nil {
 			return nil, err
 		}
@@ -261,23 +272,21 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			return nil, &SpecError{Err: s.explainStep(err, Init, nil), Trace: &Trace{Vars: s.model.Vars}}
 		}
 	}
-	branches := s.model.Branches(Step)
-	for _, b := range branches {
-		var d *done
-		// A graph needs the steps of every state.
-		if len(b.Reads) < len(s.model.Vars) && !s.o.noSkip && !s.graph {
-			d = newDone(b.Reads)
-		}
-		s.done = append(s.done, d)
+	// A graph needs the steps of every state.
+	if !s.o.noSkip && !s.graph {
+		s.done = doneOf(s.store, s.step)
 	}
-	level := s.store.next(1)
+	for _, w := range s.workers {
+		w.skip, w.ran = make([]bool, len(s.step)), make([]int, len(s.step))
+	}
+	level := s.store.next(nil)
 	if len(level) == 0 {
 		return nil, errors.New("the initial action allows no state")
 	}
 	s.initial = len(level)
-	for depth := uint32(0); ; depth++ {
+	for depth := 0; ; depth++ {
 		r.States += len(level)
-		r.Depth = int(depth)
+		r.Depth = depth
 		if s.graph {
 			s.visited = append(s.visited, level...)
 		}
@@ -295,13 +304,20 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			return r, nil
 		}
 		at, err := s.each(ctx, level, func(w *worker, i int) error {
-			row := s.store.row(level[i])
-			for j, b := range branches {
-				if s.done[j] != nil && s.done[j].before(row, depth, uint32(i), w.key) {
+			clear(w.skip)
+			for _, d := range s.done {
+				if d.before(level[i], w.row, uint32(i), w.key) {
+					for _, j := range d.branches {
+						w.skip[j] = true
+					}
+				}
+			}
+			for j, b := range s.step {
+				if w.skip[j] {
 					continue
 				}
-				o := origin{parent: level[i], depth: depth + 1, step: step{from: uint32(i), branch: uint32(j)}}
-				if err := w.Next(b, w.state, s.adder(w, w.state, row, o)); err != nil {
+				w.ran[j]++
+				if err := w.Next(b, w.state, s.adder(w, w.state, level[i], step{from: uint32(i), branch: uint32(j)})); err != nil {
 					return err
 				}
 			}
@@ -312,7 +328,7 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 		}
 		if err == errFull {
 			r.Depth++
-			return s.last(ctx, len(level), r)
+			return s.last(ctx, level, r)
 		}
 		if err != nil && at == len(level) {
 			return nil, err
@@ -321,16 +337,19 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			t := s.trace(level[at])
 			return nil, &SpecError{Err: s.explainStep(err, Step, t.States[len(t.States)-1]), Trace: t}
 		}
-		if level = s.store.next(len(level)); len(level) == 0 {
+		for _, d := range s.done {
+			d.next()
+		}
+		if level = s.store.next(level); len(level) == 0 {
 			r.Complete = true
 			return r, nil
 		}
 	}
 }
 
-// last looks at the states that a full search has found, but not looked at. before is the number of states in the level
-// before.
-func (s *search) last(ctx context.Context, before int, r *Result) (*Result, error) {
+// last looks at the states that a full search has found, but not looked at. before is the level before, or nil if they are
+// initial states.
+func (s *search) last(ctx context.Context, before []ref, r *Result) (*Result, error) {
 	r.Limit = Limit(s.limit.Swap(int32(NoLimit)))
 	s.stop.Store(false)
 	if ctx.Err() != nil {
@@ -349,15 +368,19 @@ func (s *search) last(ctx context.Context, before int, r *Result) (*Result, erro
 	return r, nil
 }
 
-// adder returns a function that adds the states after a state, which is nil for an initial
-// action. o is the origin of the first one.
-func (s *search) adder(w *worker, before exec.State, beforeRow []uint32, o origin) func(exec.State) {
-	return func(st exec.State) {
+// adder returns a function that adds the states after a state, which is nil and noRef for an
+// initial action. st is the step to the first one.
+func (s *search) adder(w *worker, before exec.State, from ref, st step) func(exec.State) {
+	return func(next exec.State) {
 		w.stepped = w.stepped || before != nil
-		s.store.number(w.row, st, before, beforeRow)
-		at, isNew := s.store.add(w.row, o)
+		s.store.number(w.next, next, before, w.row)
+		at, isNew := s.store.add(w.next, st)
+		if at == noRef {
+			s.end(StoreLimit)
+			return
+		}
 		if s.graph && before != nil {
-			w.taken = append(w.taken, taken{o.parent, at})
+			w.taken = append(w.taken, taken{from, at})
 		}
 		if isNew && s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates) {
 			s.end(StatesLimit)
@@ -366,7 +389,7 @@ func (s *search) adder(w *worker, before exec.State, beforeRow []uint32, o origi
 		if (isNew || s.graph) && s.heavy.Load() {
 			s.end(HeapLimit)
 		}
-		o.nth++
+		st.nth++
 	}
 }
 
@@ -442,7 +465,7 @@ func (s *search) each(ctx context.Context, level []ref, f func(w *worker, i int)
 				return
 			}
 			for i := end - chunk; i < min(end, len(level)) && !s.stop.Load(); i++ {
-				s.store.read(w.state, s.store.row(level[i]))
+				s.store.read(level[i], w.state, w.row)
 				if e := f(w, i); e != nil {
 					mu.Lock()
 					if i < at {

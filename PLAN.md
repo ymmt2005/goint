@@ -133,13 +133,19 @@ Integers use `int64` and move to `big.Int` on overflow. TLC stops at 32 bits.
 **5. The search is exact and deterministic.**
 Breadth-first, level by level, on all cores. States are compared in full and not only by a 64-bit fingerprint, so no state is
 lost to a collision. The store numbers the different values of each variable, and keeps a state as a row of these numbers. This is exact,
-and takes a fraction of the memory of the values. The same spec always gives the same counts, and the same shortest counterexample, however many
+and takes a fraction of the memory of the values. A row is packed: a number has only as many bits as the search has needed for this variable so far.
+The row also has the number of the branch that led to the state, which often fits into bits that nothing else uses.
+Besides the row, a state needs 4 bytes for the state before it, and 6 to 12 in the index. A model with 15 variables and 22 million
+states takes about 40 bytes for each, with the records of decision 6. The store can have about four billion states. The same spec always gives the same counts, and the same shortest counterexample, however many
 cores run it. A fingerprint mode for very large models can come later, and must print the risk.
 
 **6. Do not repeat work.**
 The step is split at its `any` into branches, and goint finds out which variables each branch depends on.
 If two states agree on these variables, a branch runs for only one of them.
 Many specs have variables that only record something for an invariant, so this saves most of the work in some models.
+For this, goint records on which states the branches ran, once for all branches that depend on the same variables. The record points to the
+states and does not copy their values, so it needs 10 to 16 bytes for each combination of values. Some records save nearly nothing, but goint
+keeps them, since whether a record will help shows only later.
 Results of pure definitions are also kept for a while, by their arguments.
 Neither changes a result, and tests compare with both turned off.
 A mistake in finding out what a branch reads would hide states, and so violations. So every run of a branch also records what it
@@ -436,7 +442,30 @@ Not started. [Issue 1](https://github.com/ymmt2005/goint/issues/1) has the desig
 These come only if somebody needs them:
 
 - Inductive invariants, symmetry reduction, states on disk, a fingerprint mode.
+- States in even less memory, see below.
 - A language server or a REPL.
+
+#### Succinct data structures for the states
+
+An experiment on 2026-12-28 measured how many bits the values of a state need, without the index, in `two_phase_7` and in a model with 15 variables
+and 7 million states. The time of a lookup is that in a made-up set of 2 million rows with 15 variables, on one core:
+
+| | `two_phase_7` | 15 variables | Index | Lookup |
+|---|--:|--:|---|--:|
+| Packed rows, as they are | 32 bits | 64 bits | 50 to 100 bits more | 0.2 µs |
+| Wavelet tree for each variable | 24 | 48 | the same | not measured |
+| Run-length Burrows-Wheeler transform, estimated from its runs | 41 | 88 | none | not measured |
+| Trie of the sorted rows, as LOUDS | 12 | 17 | none | 0.8 µs |
+| The same trie, as DFUDS | a bit more | a bit more | none | 1.7 µs |
+| LOUDS on bit vectors that can grow | more | more | none | 4 µs |
+
+- The trie is the best by far, and it needs no index. But a static one cannot grow. Bit vectors that can grow, also adaptive ones, are at best as fast
+  as static ones. The search does not need them, since it goes level by level: it could sort the new states of a level, compare them with the older ones
+  in one pass, and merge tries from time to time.
+- The states come in level order, and the states before them ascend. So LOUDS could store the state before each one in 2 bits and not 32. This
+  needs numbers for the states in level order.
+- By a rough estimate, this could store three to four times as many states in the same memory. It is a new search and not a new store, though: the records of what the
+  branches ran on, the order of the steps and the traces all need another form. This pays for models with hundreds of millions of states.
 
 ## One meaning for a spec
 

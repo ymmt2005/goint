@@ -11,7 +11,6 @@ import (
 
 	"github.com/ymmt2005/goint/internal/conformance"
 	"github.com/ymmt2005/goint/internal/core"
-	"github.com/ymmt2005/goint/internal/value"
 )
 
 // aPlace is a place in the file with the models. TestPlaces checks places.
@@ -122,73 +121,6 @@ func TestCollisions(t *testing.T) {
 			if got := outcome(Run(t.Context(), p, o)); got != want {
 				t.Errorf("%s with the hash mask %x:\n%s\nwant:\n%s", name, mask, got, want)
 			}
-		}
-	}
-}
-
-// TestRows reads old rows while others are added.
-func TestRows(t *testing.T) {
-	r := rows[value.Value]{columns: 2}
-	const n = 5 * pageSize
-	seen := make(chan uint32, n)
-	go func() {
-		defer close(seen)
-		for i := range n {
-			seen <- r.add([]value.Value{value.Int(i), value.Int(-i)})
-		}
-	}()
-	for i := range seen {
-		if got := r.at(i); got[0] != value.Value(value.Int(i)) || got[1] != value.Value(-value.Int(i)) {
-			t.Fatalf("row %d is %v", i, got)
-		}
-	}
-}
-
-// TestOrder checks that the first step to a state counts, and the first run of a branch,
-// although another worker comes earlier with a later one.
-func TestOrder(t *testing.T) {
-	at := func(from, branch, nth uint32) step { return step{from, branch, nth} }
-	s := newStore(1)
-	add := func(parent ref, depth uint32, st step) { s.add([]uint32{7}, origin{parent, depth, st}) }
-	add(5, 1, at(5, 0, 0))
-	for _, c := range []struct {
-		depth uint32
-		at    step
-		want  step
-	}{
-		{1, at(5, 0, 1), at(5, 0, 0)},
-		{1, at(4, 2, 2), at(4, 2, 2)},
-		{1, at(4, 1, 3), at(4, 1, 3)},
-		{1, at(4, 1, 2), at(4, 1, 2)},
-		{1, at(4, 2, 0), at(4, 1, 2)},
-		// An earlier place in a later level does not count.
-		{2, at(0, 0, 0), at(4, 1, 2)},
-	} {
-		add(ref(c.at.from), c.depth, c.at)
-		level := s.next(10)
-		for i := range s.shards {
-			s.shards[i].old = 0
-		}
-		if o := s.origin(level[0]); len(level) != 1 || o.step != c.want || o.parent != ref(c.want.from) {
-			t.Errorf("after %+v: %+v", c, o)
-		}
-	}
-
-	d := newDone([]int{1})
-	for _, c := range []struct {
-		state     []uint32
-		depth, at uint32
-		want      bool
-	}{
-		{[]uint32{1, 9}, 3, 5, false},
-		{[]uint32{2, 9}, 3, 6, true},
-		{[]uint32{2, 9}, 3, 4, false},
-		{[]uint32{3, 9}, 3, 5, true},
-		{[]uint32{3, 9}, 4, 0, true},
-		{[]uint32{3, 8}, 4, 0, false},
-	} {
-		if got := d.before(c.state, c.depth, c.at, nil); got != c.want {
-			t.Errorf("%+v: got %v", c, got)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -488,6 +489,68 @@ func TestPlacesOfLargeParts(t *testing.T) {
 			if !strings.HasPrefix(at, "11:") {
 				t.Errorf("%s, %s: got %v, want a place in line 11", holder, name, err)
 			}
+		}
+	}
+}
+
+// TestExplainAllocates checks that explaining a long trace does not repeat what the search did only once: a branch that it
+// skipped, and a constant. It counts allocations, since they show all work, and hardly depend on the computer.
+func TestExplainAllocates(t *testing.T) {
+	for name, step := range map[string]string{
+		"branch":   "any { all { sets.contains(Set(1)), nondet s = sets.oneOf() val t = s.union(Set(99)) all { t.size() == 2, cfg' = t, clock' = 0 } }, all { clock' = clock + 1, cfg' = cfg } }",
+		"constant": "{ nondet s = 1.to(10).powerset().filter(s => s.size() == 2 and s.contains(1)).oneOf() all { s == Set(1, 2), clock' = clock + 1, cfg' = s } }",
+	} {
+		p, err := program(t, "module main { var clock: int var cfg: Set[int] pure val sets = 1.to(10).powerset() action init = all { clock' = 0, cfg' = Set(1, 2) } action step = "+step+" val inv = clock < 300 }", "inv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, r, err := runSearch(t.Context(), p, Options{Workers: 1, Invariants: []int{2}}, false)
+		if err != nil || len(r.Violated) != 1 || len(s.traces[0].States) != 301 {
+			t.Fatalf("%s: %+v, error %v", name, r, err)
+		}
+		s.x, s.traces[0].Steps = nil, nil
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		s.explainTraces()
+		runtime.ReadMemStats(&after)
+		if steps := s.traces[0].Steps; len(steps) != 301 || steps[300] == nil {
+			t.Errorf("%s: %d steps have an explanation", name, len(steps))
+		}
+		if n := (after.Mallocs - before.Mallocs) / 300; n > 200 {
+			t.Errorf("%s: %d allocations for each step", name, n)
+		}
+	}
+}
+
+// TestInitialBranches checks the actions of initial states if the initial action has more branches than the step.
+func TestInitialBranches(t *testing.T) {
+	const n = 9
+	var spec, any []string
+	for i := range n {
+		spec = append(spec, fmt.Sprintf("action a%d = all { x' = %d, y' = 7 } val seen%d = x == %d", i, i, i, i))
+		any = append(any, fmt.Sprintf("a%d", i))
+	}
+	var seen []string
+	o := Options{}
+	for i := range n {
+		seen, o.Observations = append(seen, fmt.Sprintf("seen%d", i)), append(o.Observations, 2+i)
+	}
+	p, err := program(t, "module main { var x: int var y: int "+strings.Join(spec, " ")+" action init = any { "+strings.Join(any, ", ")+" } action step = all { x' = x + 10, y' = y, x < 20 } }", seen...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Run(t.Context(), p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.States != 3*n {
+		t.Errorf("%d states, want %d", r.States, 3*n)
+	}
+	for i, c := range o.Observations {
+		if r.Reached[c] == nil {
+			t.Errorf("seen%d was not reached", i)
+		} else if got := events(r.Reached[c].Steps[0], false); !strings.Contains(got, any[i]) {
+			t.Errorf("the state %d comes from %q, want %s", i, got, any[i])
 		}
 	}
 }

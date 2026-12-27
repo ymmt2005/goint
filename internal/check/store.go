@@ -1,6 +1,7 @@
 package check
 
 import (
+	"math/bits"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -11,8 +12,9 @@ import (
 
 // The store numbers the different values of each variable, and keeps a state as a row of
 // these numbers. Most states differ from others in a few variables only, so this takes much
-// less memory than the values. The rows have no pointers, so the garbage collector does
-// not look into them. Nothing is lost: two states are the same if and only if their rows are.
+// less memory than the values. A row has only as many bits for a number as the search has
+// needed so far. The rows have no pointers, so the garbage collector does not look into
+// them. Nothing is lost: two states are the same if and only if their rows are.
 //
 // The numbers depend on which worker comes first. So they say whether two values are
 // equal, and nothing else may depend on them.
@@ -22,41 +24,40 @@ const (
 	pageSize = 1 << pageBits
 )
 
-// rows is a list of rows with the same number of columns. It only grows, and the rows
-// never move. So one goroutine can read those that it knows about while another one adds
-// more.
-type rows[T any] struct {
-	columns int
-	pages   atomic.Pointer[[][]T]
-	n       uint32
+// list only grows, and its elements never move. So one goroutine can read those that it
+// knows about while another one adds more.
+type list[T any] struct {
+	pages atomic.Pointer[[]*[pageSize]T]
+	n     uint32
 }
 
-func (r *rows[T]) at(i uint32) []T {
-	from := int(i%pageSize) * r.columns
-	return (*r.pages.Load())[i>>pageBits][from : from+r.columns : from+r.columns]
-}
+func (l *list[T]) at(i uint32) *T { return &(*l.pages.Load())[i>>pageBits][i%pageSize] }
 
-func (r *rows[T]) add(row []T) uint32 {
-	i := r.n
+func (l *list[T]) add(v T) uint32 {
+	i := l.n
 	if i%pageSize == 0 {
-		var pages [][]T
-		if old := r.pages.Load(); old != nil {
+		var pages []*[pageSize]T
+		if old := l.pages.Load(); old != nil {
 			pages = *old
 		}
-		pages = append(pages, make([]T, pageSize*r.columns))
-		r.pages.Store(&pages)
+		pages = append(pages, new([pageSize]T))
+		l.pages.Store(&pages)
 	}
-	copy(r.at(i), row)
-	r.n++
+	*l.at(i) = v
+	l.n++
 	return i
 }
 
 // index finds the place of something in a list by its hash.
 type index struct {
-	// places has the places plus 1, and 0 where nothing is. hashes has a part of each hash.
-	places, hashes []uint32
-	n              int
+	// places has the places plus 1, and 0 where nothing is. tags has a part of each hash.
+	places []uint32
+	tags   []uint8
+	n      int
 }
+
+// tag returns a part of a hash that put does not use.
+func tag(h uint64) uint8 { return uint8(h >> 48) }
 
 func (x *index) find(h uint64, same func(place uint32) bool) (uint32, bool) {
 	if len(x.places) == 0 {
@@ -64,7 +65,7 @@ func (x *index) find(h uint64, same func(place uint32) bool) (uint32, bool) {
 	}
 	mask := uint64(len(x.places) - 1)
 	for i := h & mask; x.places[i] != 0; i = (i + 1) & mask {
-		if p := x.places[i] - 1; x.hashes[i] == uint32(h>>32) && same(p) {
+		if p := x.places[i] - 1; x.tags[i] == tag(h) && same(p) {
 			return p, true
 		}
 	}
@@ -73,11 +74,11 @@ func (x *index) find(h uint64, same func(place uint32) bool) (uint32, bool) {
 
 // add adds a place that find does not find. hash returns the hash of an earlier one.
 func (x *index) add(h uint64, place uint32, hash func(place uint32) uint64) {
-	if 4*(x.n+1) > 3*len(x.places) {
+	if 5*(x.n+1) > 4*len(x.places) {
 		old := x.places
 		// The length stays a power of 2, for the mask.
 		size := max(8, 2*len(old))
-		x.places, x.hashes = make([]uint32, size), make([]uint32, size)
+		x.places, x.tags = make([]uint32, size), make([]uint8, size)
 		for _, p := range old {
 			if p != 0 {
 				x.put(hash(p-1), p)
@@ -94,7 +95,7 @@ func (x *index) put(h uint64, p uint32) {
 	for x.places[i] != 0 {
 		i = (i + 1) & mask
 	}
-	x.places[i], x.hashes[i] = p, uint32(h>>32)
+	x.places[i], x.tags[i] = p, tag(h)
 }
 
 const (
@@ -120,47 +121,145 @@ func hashRow(row []uint32) uint64 {
 	return h
 }
 
-// numbers gives the different values of a variable their numbers.
+// numbers gives the different values of a variable their numbers, from 0 on without a gap.
 type numbers struct {
+	mu     sync.Mutex
+	vals   list[value.Value]
 	shards [shardCount]struct {
 		mu    sync.RWMutex
 		index index
-		vals  rows[value.Value]
 	}
 }
 
 func (n *numbers) of(v value.Value) uint32 {
 	shard, h := split(v.Hash())
 	s := &n.shards[shard]
-	same := func(i uint32) bool { return value.Equal(s.vals.at(i)[0], v) }
+	same := func(i uint32) bool { return value.Equal(n.value(i), v) }
 	s.mu.RLock()
 	i, ok := s.index.find(h, same)
 	s.mu.RUnlock()
-	if !ok {
-		s.mu.Lock()
-		if i, ok = s.index.find(h, same); !ok {
-			i = s.vals.add([]value.Value{v})
-			s.index.add(h, i, func(i uint32) uint64 {
-				_, h := split(s.vals.at(i)[0].Hash())
-				return h
-			})
-		}
-		s.mu.Unlock()
+	if ok {
+		return i
 	}
-	if i >= 1<<(32-shardBits) {
-		panic("goint: a variable has more than 2^32 values")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i, ok = s.index.find(h, same); ok {
+		return i
 	}
-	return i<<shardBits | shard
+	n.mu.Lock()
+	i = n.vals.add(v)
+	n.mu.Unlock()
+	s.index.add(h, i, func(i uint32) uint64 {
+		_, h := split(n.value(i).Hash())
+		return h
+	})
+	return i
 }
 
-func (n *numbers) value(i uint32) value.Value {
-	return n.shards[i%shardCount].vals.at(i >> shardBits)[0]
+func (n *numbers) value(i uint32) value.Value { return *n.vals.at(i) }
+
+// layout says where a packed row has the number of each variable. Behind them, it has a
+// field for the branch that led to the state. This one does not count when the store compares
+// states.
+type layout struct {
+	fields []field
+	// words is the length of a packed row.
+	words int
 }
+
+// field is a part of a word. A number is never in two words.
+type field struct {
+	word         uint32
+	shift, width uint8
+}
+
+// newLayout returns a layout with fields of so many bits, each up to 32.
+func newLayout(widths []uint8) *layout {
+	l := &layout{fields: make([]field, len(widths))}
+	order := make([]int, len(widths))
+	for i := range order {
+		order[i] = i
+	}
+	// With the widest ones first, the others fill what these leave.
+	slices.SortStableFunc(order, func(a, b int) int { return int(widths[b]) - int(widths[a]) })
+	var used []uint8
+	for _, i := range order {
+		w := slices.IndexFunc(used, func(u uint8) bool { return u+widths[i] <= 32 })
+		if w < 0 {
+			w, used = len(used), append(used, 0)
+		}
+		l.fields[i] = field{uint32(w), used[w], widths[i]}
+		used[w] += widths[i]
+	}
+	l.words = len(used)
+	return l
+}
+
+func (f field) get(packed []uint32) uint32 {
+	// A shift of a uint64 by up to 32 bits keeps what the mask needs.
+	return uint32(uint64(packed[f.word]) >> f.shift & (1<<f.width - 1))
+}
+
+// set sets a field that is 0.
+func (f field) set(packed []uint32, n uint32) { packed[f.word] |= n << f.shift }
+
+func (l *layout) branch() field { return l.fields[len(l.fields)-1] }
+
+// fits reports whether each number has enough bits.
+func (l *layout) fits(row []uint32) bool {
+	for i, n := range row {
+		if bits.Len32(n) > int(l.fields[i].width) {
+			return false
+		}
+	}
+	return true
+}
+
+// pack sets packed, which is all 0, to a row that fits.
+func (l *layout) pack(packed, row []uint32) {
+	for i, n := range row {
+		l.fields[i].set(packed, n)
+	}
+}
+
+func (l *layout) unpack(row, packed []uint32) {
+	for i := range row {
+		row[i] = l.fields[i].get(packed)
+	}
+}
+
+func (l *layout) equal(packed, row []uint32) bool {
+	for i, n := range row {
+		if l.fields[i].get(packed) != n {
+			return false
+		}
+	}
+	return true
+}
+
+// page has pageSize packed rows with the same layout.
+type page struct {
+	*layout
+	data []uint32
+}
+
+func newPage(l *layout) *page { return &page{l, make([]uint32, pageSize*l.words)} }
+
+func (p *page) row(i uint32) []uint32 { return p.data[int(i)*p.words : int(i+1)*p.words] }
 
 // ref says where the store has a state: the shard, and the place in it.
-type ref uint64
+type ref uint32
 
 const noRef = ^ref(0)
+
+// maxPlaces is how many states a shard can have, so that each has a ref, and noRef is not
+// one of them. Only tests change it.
+var maxPlaces uint32 = 1<<(32-shardBits) - 1
+
+func (r ref) shard() uint32 { return uint32(r) % shardCount }
+func (r ref) place() uint32 { return uint32(r) >> shardBits }
+
+func refOf(shard, place uint32) ref { return ref(place<<shardBits | shard) }
 
 // step says how the search found a state. If it finds a state in several ways, the first
 // one in the order of a single worker counts.
@@ -181,36 +280,38 @@ func (s step) before(t step) bool {
 	return s.nth < t.nth
 }
 
-// origin is what the store has about a state besides its values.
-type origin struct {
-	parent ref
-	depth  uint32
-	step
-}
-
 // store has all states that the search found.
 type store struct {
-	vars   []numbers
-	shards [shardCount]struct {
-		mu      sync.Mutex
-		index   index
-		rows    rows[uint32]
-		origins rows[origin]
-		// old is how many of the states belong to a level that next returned.
-		old uint32
-	}
+	vars []numbers
+	// layout is for new pages. Its fields only get wider.
+	layout atomic.Pointer[layout]
+	mu     sync.Mutex
+	shards [shardCount]shard
 }
 
-func newStore(vars int) *store {
+type shard struct {
+	mu    sync.Mutex
+	index index
+	n     uint32
+	// A reader needs no lock for a state that it knows about. Another goroutine can add a
+	// state to the same page, or replace a page by one with wider fields.
+	pages atomic.Pointer[[]*page]
+	// parents has the state before each of those that next returned, and steps how the
+	// search found each of the others. The branch gets into the row when it is certain.
+	parents list[ref]
+	steps   []step
+	// memory is for a row.
+	memory []uint32
+}
+
+// newStore returns a store for states that come from so many branches.
+func newStore(vars, branches int) *store {
 	s := &store{vars: make([]numbers, vars)}
+	widths := make([]uint8, vars+1)
+	widths[vars] = uint8(bits.Len(uint(max(1, branches) - 1)))
+	s.layout.Store(newLayout(widths))
 	for i := range s.shards {
-		s.shards[i].rows.columns = vars
-		s.shards[i].origins.columns = 1
-	}
-	for i := range s.vars {
-		for j := range s.vars[i].shards {
-			s.vars[i].shards[j].vals.columns = 1
-		}
+		s.shards[i].memory = make([]uint32, vars)
 	}
 	return s
 }
@@ -228,73 +329,162 @@ func (s *store) number(row []uint32, st, before exec.State, beforeRow []uint32) 
 }
 
 // add adds a state, and returns its place. isNew reports whether the store did not have it.
-func (s *store) add(row []uint32, o origin) (at ref, isNew bool) {
-	shard, h := split(hashRow(row))
-	sh := &s.shards[shard]
+// The place is noRef if there is no space for it.
+func (s *store) add(row []uint32, st step) (at ref, isNew bool) {
+	k, h := split(hashRow(row))
+	sh := &s.shards[k]
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	if i, ok := sh.index.find(h, func(i uint32) bool { return slices.Equal(sh.rows.at(i), row) }); ok {
-		// Another worker may have found it in the same level, but later in the order.
-		if old := &sh.origins.at(i)[0]; old.depth == o.depth && o.step.before(old.step) {
-			*old = o
-		}
-		return ref(i)<<shardBits | ref(shard), false
+	same := func(i uint32) bool {
+		l, packed := sh.packed(i)
+		return l.equal(packed, row)
 	}
-	i := sh.rows.add(row)
-	sh.origins.add([]origin{o})
+	if i, ok := sh.index.find(h, same); ok {
+		// Another worker may have found it in the same level, but later in the order.
+		if old := sh.parents.n; i >= old && st.before(sh.steps[i-old]) {
+			sh.steps[i-old] = st
+		}
+		return refOf(k, i), false
+	}
+	if sh.n >= maxPlaces {
+		return noRef, false
+	}
+	i := sh.n
+	sh.put(s, row)
+	sh.n++
+	sh.steps = append(sh.steps, st)
 	sh.index.add(h, i, func(i uint32) uint64 {
-		_, h := split(hashRow(sh.rows.at(i)))
+		l, packed := sh.packed(i)
+		l.unpack(sh.memory, packed)
+		_, h := split(hashRow(sh.memory))
 		return h
 	})
-	return ref(i)<<shardBits | ref(shard), true
+	return refOf(k, i), true
 }
 
-func (s *store) row(r ref) []uint32 { return s.shards[r%shardCount].rows.at(uint32(r >> shardBits)) }
-
-func (s *store) origin(r ref) *origin {
-	return &s.shards[r%shardCount].origins.at(uint32(r >> shardBits))[0]
+// put sets the row at place n.
+func (sh *shard) put(s *store, row []uint32) {
+	var pages []*page
+	if old := sh.pages.Load(); old != nil {
+		pages = *old
+	}
+	at := sh.n % pageSize
+	if at == 0 {
+		pages = append(pages, newPage(s.layoutFor(row)))
+		sh.pages.Store(&pages)
+	}
+	last := pages[len(pages)-1]
+	if !last.fits(row) {
+		wider := newPage(s.layoutFor(row))
+		for i := range at {
+			last.unpack(sh.memory, last.row(i))
+			wider.pack(wider.row(i), sh.memory)
+			wider.branch().set(wider.row(i), last.branch().get(last.row(i)))
+		}
+		// Others may be reading the old list and the old page.
+		pages = slices.Clone(pages)
+		pages[len(pages)-1] = wider
+		sh.pages.Store(&pages)
+		last = wider
+	}
+	last.pack(last.row(at), row)
 }
 
-// read sets st to the state in a row.
-func (s *store) read(st exec.State, row []uint32) {
+// layoutFor returns a layout that a row fits, for a new page.
+func (s *store) layoutFor(row []uint32) *layout {
+	if l := s.layout.Load(); l.fits(row) {
+		return l
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var widths []uint8
+	for _, f := range s.layout.Load().fields {
+		widths = append(widths, f.width)
+	}
+	for i, n := range row {
+		widths[i] = max(widths[i], uint8(bits.Len32(n)))
+	}
+	l := newLayout(widths)
+	s.layout.Store(l)
+	return l
+}
+
+func (sh *shard) packed(place uint32) (*layout, []uint32) {
+	p := (*sh.pages.Load())[place>>pageBits]
+	return p.layout, p.row(place % pageSize)
+}
+
+// packed returns the row of a state, and its layout.
+func (s *store) packed(r ref) (*layout, []uint32) { return s.shards[r.shard()].packed(r.place()) }
+
+// value returns the value of a variable in a state, and its number.
+func (s *store) value(r ref, variable int) (value.Value, uint32) {
+	l, packed := s.packed(r)
+	n := l.fields[variable].get(packed)
+	return s.vars[variable].value(n), n
+}
+
+// read sets st to a state, and row to its numbers.
+func (s *store) read(r ref, st exec.State, row []uint32) {
+	l, packed := s.packed(r)
+	l.unpack(row, packed)
 	for i, n := range row {
 		st[i] = s.vars[i].value(n)
 	}
 }
 
-// next returns the states since the last call, in the order of a single worker. before is
-// the number of states in the level before.
-func (s *store) next(before int) []ref {
+// origin returns the state before one that next has returned, or noRef for an initial one, and
+// the branch between them.
+func (s *store) origin(r ref) (parent ref, branch int) {
+	l, packed := s.packed(r)
+	return *s.shards[r.shard()].parents.at(r.place()), int(l.branch().get(packed))
+}
+
+// next returns the states since the last call, in the order of a single worker. last is
+// what it returned then, or nil if these are the initial states.
+func (s *store) next(last []ref) []ref {
 	// at has where the states that come from each state start in the level.
-	at := make([]uint32, before+1)
-	each := func(f func(r ref, o *origin)) {
-		for i := range s.shards {
-			sh := &s.shards[i]
-			for j := sh.old; j < sh.origins.n; j++ {
-				f(ref(j)<<shardBits|ref(i), &sh.origins.at(j)[0])
-			}
+	at := make([]uint32, max(1, len(last))+1)
+	for i := range s.shards {
+		for _, st := range s.shards[i].steps {
+			at[st.from+1]++
 		}
 	}
-	each(func(_ ref, o *origin) { at[o.from+1]++ })
-	for i := range before {
+	for i := range at[1:] {
 		at[i+1] += at[i]
 	}
-	level := make([]ref, at[before])
+	level := make([]ref, at[len(at)-1])
 	end := slices.Clone(at)
-	each(func(r ref, o *origin) {
-		level[end[o.from]] = r
-		end[o.from]++
-	})
-	for i := range before {
+	for i := range s.shards {
+		sh := &s.shards[i]
+		for j, st := range sh.steps {
+			level[end[st.from]] = refOf(uint32(i), sh.parents.n+uint32(j))
+			end[st.from]++
+		}
+	}
+	stepTo := func(r ref) step {
+		sh := &s.shards[r.shard()]
+		return sh.steps[r.place()-sh.parents.n]
+	}
+	for i := range at[1:] {
 		slices.SortFunc(level[at[i]:at[i+1]], func(a, b ref) int {
-			if s.origin(a).before(s.origin(b).step) {
+			if stepTo(a).before(stepTo(b)) {
 				return -1
 			}
 			return 1
 		})
 	}
 	for i := range s.shards {
-		s.shards[i].old = s.shards[i].origins.n
+		sh := &s.shards[i]
+		for _, st := range sh.steps {
+			parent := noRef
+			if last != nil {
+				parent = last[st.from]
+			}
+			l, packed := sh.packed(sh.parents.add(parent))
+			l.branch().set(packed, st.branch)
+		}
+		sh.steps = sh.steps[:0]
 	}
 	return level
 }

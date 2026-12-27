@@ -60,11 +60,13 @@ func (s *search) explainStep(err error, action int, from exec.State) error {
 // trace returns the way to a state. Its steps follow when the search is over.
 func (s *search) trace(r ref) *Trace {
 	t := &storedTrace{Trace: &Trace{Vars: s.model.Vars}}
-	for ; r != noRef; r = s.store.origin(r).parent {
+	row := make([]uint32, len(s.model.Vars))
+	for r != noRef {
 		st := make(exec.State, len(s.model.Vars))
-		s.store.read(st, s.store.row(r))
+		s.store.read(r, st, row)
 		t.States = append(t.States, st)
 		t.refs = append(t.refs, r)
+		r, _ = s.store.origin(r)
 	}
 	slices.Reverse(t.States)
 	slices.Reverse(t.refs)
@@ -86,7 +88,8 @@ func (s *search) explainTraces() {
 			r := t.refs[i]
 			events, ok := known[r]
 			if !ok && !s.late.Load() {
-				events = x.Step(action, int(s.store.origin(r).branch), from, to)
+				_, branch := s.store.origin(r)
+				events = x.Step(action, branch, from, to)
 				known[r] = events
 			}
 			t.Steps = append(t.Steps, events)
