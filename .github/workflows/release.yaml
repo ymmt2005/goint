@@ -63,6 +63,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,3 +84,16 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # GitHub signs a release only if it is immutable. So this fails if somebody has turned that off in the settings, or if a file is not the one from here.
+      - run: |
+          for wait in 5 10 20 40; do
+            gh release verify "$TAG" && break
+            sleep "$wait"
+          done
+          for file in dist/*.tar.gz dist/*.zip dist/checksums.txt; do
+            gh release verify-asset "$TAG" "$file"
+          done
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

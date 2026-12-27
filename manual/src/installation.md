@@ -34,8 +34,10 @@ Then move `goint.exe` to a directory in your `PATH`.
 
 ### Check the download
 
-GitHub signs a list of the files of each release, an *attestation*.
-With the [GitHub CLI](https://cli.github.com) and `gh auth login`, you can check that a file is really from a release of goint, and that nobody changed it since:
+goint has [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) enabled.
+Once a release is out, nobody can change its files or move its tag, not even the owner of the repository.
+GitHub also signs a list of the files, an *attestation*.
+With the [GitHub CLI](https://cli.github.com) and `gh auth login`, you can check that a file is really from a release of goint, and that nobody changed it on the way:
 
 ```bash
 gh release verify-asset "$FILE" -R ymmt2005/goint
@@ -59,7 +61,7 @@ It says nothing about where the files come from, since the checksums are from th
 
 Use the version in place of `latest/download`, as in `https://github.com/ymmt2005/goint/releases/download/v0.1.0/goint_linux_amd64.tar.gz`.
 For `gh release verify-asset`, put the version before the file, as in `gh release verify-asset v0.1.0 "$FILE" -R ymmt2005/goint`.
-A release never changes after it is published.
+Since releases are immutable, a version always gives you the same files.
 
 ## Install with Go
 

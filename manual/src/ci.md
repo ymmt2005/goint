@@ -36,6 +36,7 @@ Leave out the last line if no `goint.yaml` has `testdata`.
 
 - **Use a certain version**, and not the latest one.
   Then a new version of goint never changes the result of an old commit.
+  The files of a version cannot change either, since goint has [immutable releases](installation.md#check-the-download).
 - **`verify-asset`** checks with [GitHub's signature](installation.md#check-the-download) that the file is really from that release, and fails the job otherwise.
 - **There is nothing to cache.** The program is a few megabytes, and needs nothing else.
 
