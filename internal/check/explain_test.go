@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/ymmt2005/goint/internal/compile"
 	"github.com/ymmt2005/goint/internal/conformance"
@@ -335,12 +335,12 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
-// TestExplainCosts checks that explaining neither costs a result nor takes much longer than
-// the search, which skips a branch that would lead to the same states again.
+// TestExplainCosts checks that explaining takes only the branch that the search took for a step, and each step once, although several traces have it.
+// It counts, since the time depends on the computer and on what else runs there.
 func TestExplainCosts(t *testing.T) {
 	p, err := program(t, `module main { var clock: int
   var cfg: Set[int]
-  action reset = { nondet s = 1.to(18).powerset().oneOf()
+  action reset = { nondet s = 1.to(8).powerset().oneOf()
     all { cfg' = s, clock' = 0 } }
   action tick = all { clock' = clock + 1, cfg' = Set() }
   action init = all { clock' = 0, cfg' = Set() }
@@ -352,9 +352,7 @@ func TestExplainCosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-	defer cancel()
-	r, err := Run(ctx, p, Options{Invariants: []int{2}, Observations: []int{3, 4, 5}})
+	s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Observations: []int{3, 4, 5}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,6 +361,10 @@ func TestExplainCosts(t *testing.T) {
 	}
 	if s := describe(r); strings.Contains(s, unexplained) {
 		t.Error("a step has no explanation")
+	}
+	// The longest trace goes from 0 to 400, and the others are the start of it.
+	if n := s.explainer().Tried; n != 401 {
+		t.Errorf("it took %d ways to explain 401 steps", n)
 	}
 }
 
@@ -415,14 +417,15 @@ func TestExplainStops(t *testing.T) {
 	}
 	trace := &Trace{Vars: s.model.Vars, States: [][]value.Value{{value.Int(0)}, {value.Int(1)}}}
 	s.traces = []*storedTrace{{Trace: trace, refs: []ref{0, 1}}}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer s.stopWith(ctx)()
-	cancel()
-	for start := time.Now(); !s.late.Load() || !s.stop.Load(); time.Sleep(time.Millisecond) {
-		if time.Since(start) > 5*time.Second {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer s.stopWith(ctx)()
+		cancel()
+		synctest.Wait()
+		if !s.late.Load() || !s.stop.Load() {
 			t.Fatal("the end of the context stops nothing")
 		}
-	}
+	})
 	// There is no store, so to explain a step would crash.
 	s.explainTraces()
 	if len(trace.Steps) != 2 || trace.Steps[0] != nil || trace.Steps[1] != nil {
