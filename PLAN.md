@@ -591,7 +591,7 @@ A checker that misses a violation is worse than no checker. So:
 
 - `.github/workflows/test.yaml` runs `go vet` and all tests on Linux, Windows and macOS, for each push to `main` and each pull request. On Linux, it also runs the race detector on all packages but the
   conformance suite, and checks the format of the code and `go.mod`.
-- `.github/workflows/quint.yaml` runs once a week. It records the conformance suite again with the newest Quint and TLC, and fails if a file in `testdata` changes. Each part is a job of its own. If it fails for a new release, look
+- `.github/workflows/quint.yaml` runs once a week. It records the conformance suite again with the newest Quint and TLC, and fails if a file in `testdata` changes. Each part is a job of its own, and one job before them downloads Quint for all. If it fails for a new release, look
   at the differences, follow the ones that are right, and commit the new records. This is the only place that needs Node.js and Java.
 
 ## Risks

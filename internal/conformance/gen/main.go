@@ -189,8 +189,11 @@ func operators(quint, dir string) error {
 	return write(filepath.Join(dir, "testdata", "operators.want.json"), suite)
 }
 
+// limit is how long a run of Quint can take. The slowest one that ends takes 45 seconds on a fast computer.
+var limit = 5 * time.Minute
+
 func output(quint, stdin string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(interrupted, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(interrupted, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, quint, args...)
 	cmd.Dir = work
@@ -215,6 +218,9 @@ func output(quint, stdin string, args ...string) (string, error) {
 	defer stderr.Close()
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	runErr := cmd.Run()
+	if runErr != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		runErr = fmt.Errorf("it did not end in %v: %w", limit, ctx.Err())
+	}
 	out, err := os.ReadFile(stdout.Name())
 	if err != nil {
 		return "", err

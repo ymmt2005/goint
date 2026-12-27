@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,8 +27,8 @@ type group struct {
 }
 
 // slots limits how many functions of all groups run at the same time. Each run of TLC
-// takes about 10 seconds, most of it on one core.
-var slots = make(chan struct{}, 8)
+// takes about 10 seconds, most of it on one core, and much memory.
+var slots = make(chan struct{}, min(8, runtime.GOMAXPROCS(0)))
 
 func (g *group) start(f func() error) {
 	g.wg.Go(func() {
