@@ -111,6 +111,10 @@ var VerifyCalls = [][]string{
 	{"--main=exported_instance"},
 	{"--main=no_initial_state"},
 	{"--main=first_in_line"},
+	{"--main=choose"},
+	{"--main=choose", "--search-observations"},
+	{"--main=choose", "--invariant=n != 7"},
+	{"--main=choose_nothing"},
 }
 
 // Run is what both evaluators of quint run give for RunCalls.

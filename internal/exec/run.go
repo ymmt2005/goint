@@ -18,6 +18,8 @@ type Runner struct {
 	w *Worker
 	// state is where a simulation is. It is nil before the initial action.
 	state State
+	// at is its number, or 0 if nothing has read it.
+	at uint64
 }
 
 // RunTrace is what a run did.
@@ -26,6 +28,28 @@ type RunTrace struct {
 	States []State
 	// Steps has the actions and choices that led to each state.
 	Steps [][]Event
+	// Messages are those of q::debug, also from choices that turned out to be impossible.
+	Messages []Message
+}
+
+// Message is what q::debug says. A definition without parameters keeps its value, so it has only one for each state, as in Quint. If it reads no variable, it has only one in all, and in Quint only a pure val does that.
+type Message struct {
+	Text  string
+	Value value.Value
+	// State is the number of the state that the run was going to, or of the one in which it evaluated a property.
+	State int
+}
+
+// say adds a message to the trace, if there is one.
+func (w *Worker) say(text string, v value.Value) {
+	if w.trace == nil {
+		return
+	}
+	state := len(w.trace.States)
+	if w.looks {
+		state--
+	}
+	w.trace.Messages = append(w.trace.Messages, Message{text, value.Settle(v), state})
 }
 
 // Runner returns a runner of a model with the option Runs. It stops soon after stop becomes true.
@@ -50,7 +74,7 @@ func (r *Runner) Run(condition int, seed uint64) (ok, random bool, trace *RunTra
 // Begin starts a simulation without a state. The same seed gives the same choices on every system.
 func (r *Runner) Begin(seed uint64) {
 	r.w.start(seed)
-	r.state = nil
+	r.state, r.at = nil, 0
 }
 
 // Do runs an action. If it is possible, the simulation goes on in the state that it makes. A variable that the action does not set is nil there. As in Quint, that is a
@@ -59,7 +83,7 @@ func (r *Runner) Do(condition int) (ok bool, err error) {
 	w := r.w
 	w.notes, w.since = w.notes[:0], 0
 	fn := w.m.conditions[condition]
-	err = w.in(r.state, func() {
+	err = r.in(func() {
 		// The loop over the steps can be long.
 		w.poll()
 		if ok = fn.run(w, w.push(fn.slots)); ok && w.trace != nil {
@@ -74,14 +98,30 @@ func (r *Runner) Do(condition int) (ok bool, err error) {
 	if free == nil {
 		free = make(State, len(w.next))
 	}
-	r.state, w.next = w.next, free
+	r.state, w.next, r.at = w.next, free, 0
 	return true, nil
 }
 
+// in runs f in the state of the simulation. The properties and the next step share the values of the definitions there.
+func (r *Runner) in(f func()) error {
+	return r.w.in(r.state, func() {
+		if r.at == 0 {
+			r.at = r.w.at
+		}
+		r.w.at = r.at
+		f()
+	})
+}
+
 // Holds evaluates a property in the state of the simulation.
-func (r *Runner) Holds(condition int) (bool, error) {
-	r.w.notes, r.w.since = r.w.notes[:0], 0
-	return r.w.Holds(condition, r.state)
+func (r *Runner) Holds(condition int) (ok bool, err error) {
+	w := r.w
+	w.notes, w.since = w.notes[:0], 0
+	w.looks = true
+	defer func() { w.looks = false }()
+	fn := w.m.conditions[condition]
+	err = r.in(func() { ok = truth(fn.value.run(w, w.push(fn.slots))) })
+	return ok && err == nil, err
 }
 
 // State is where the simulation is. It is valid until the next call of Do.

@@ -67,6 +67,8 @@ type State []value.Value
 type Model struct {
 	// Vars are the names of the variables, in the order of a state.
 	Vars []string
+	// Debugs is true if the program calls q::debug.
+	Debugs bool
 
 	conditions, assumptions []*function
 	count                   int
@@ -130,6 +132,8 @@ type Worker struct {
 	// trace has the states of a run so far, if it is explained. since is the number of the first note after the last of them.
 	trace *RunTrace
 	since int
+	// looks is true while a run evaluates a property.
+	looks bool
 }
 
 // back is what follows a call.
@@ -330,6 +334,8 @@ type info struct {
 	free bits
 	// partial says that the evaluation can fail, such as a read of a missing key.
 	partial bool
+	// says is true if it calls q::debug in a model that explains. Its value must not be kept for longer than Quint keeps one, since each evaluation has a message.
+	says bool
 	// weight estimates how much work the evaluation is.
 	weight int
 }
@@ -338,7 +344,7 @@ const maxWeight = 1 << 20
 
 func (i *info) add(j info) {
 	i.reads, i.free = i.reads.union(j.reads), i.free.union(j.free)
-	i.partial = i.partial || j.partial
+	i.partial, i.says = i.partial || j.partial, i.says || j.says
 	i.weight = min(i.weight+j.weight, maxWeight)
 }
 

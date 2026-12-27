@@ -13,13 +13,11 @@ import (
 var unsupported = map[string]string{
 	"always": temporal, "eventually": temporal, "next": temporal, "orKeep": temporal, "mustChange": temporal,
 	"enabled": temporal, "weakFair": temporal, "strongFair": temporal, "leadsTo": temporal,
-	"allLists":           "the set of all lists is infinite",
-	"chooseSome":         "it is not clear yet which element it must give",
-	"q::debug":           "it is planned",
+	"allLists":           "the set of all lists is infinite. Use allListsUpTo",
 	"apalache::generate": "it is only for Apalache",
 }
 
-const temporal = "temporal properties are not planned yet"
+const temporal = "goint cannot check temporal properties yet"
 
 // total has the operators that never fail on arguments of the right types. There are three exceptions: a set can have too many elements to put it into another value, an operator can
 // need the elements of Int or Nat, also in an exists or a forall, and an integer can be too large for the memory. If a quantifier stops before such a mistake, its result is still right,
@@ -36,7 +34,7 @@ func (c *compiler) value(fn *function, v core.Value) code {
 	if c.m.Explain && pos.File != nil {
 		out.run = located(out.run, pos)
 	}
-	if !out.constant && c.has(Constants) && out.reads.empty() && out.free.empty() {
+	if !out.constant && !out.says && c.has(Constants) && out.reads.empty() && out.free.empty() {
 		l, run := &cell{}, out.run
 		out.run = func(w *Worker, f frame) value.Value { return l.get(w, f, run) }
 		out.constant = true
@@ -255,7 +253,17 @@ func (c *compiler) op(fn *function, v *core.Op) (out code) {
 	}
 	args := c.values(fn, v.Args, &out.info)
 	out.partial = out.partial || !total[v.Name]
-	if f := builtin.One[v.Name]; f != nil {
+	if v.Name == "q::debug" {
+		msg, x := args[0], args[1]
+		out.says = c.m.Explain
+		c.m.Debugs = true
+		out.run = func(w *Worker, fr frame) value.Value {
+			m := msg(w, fr)
+			v := x(w, fr)
+			w.say(m.(*value.Str).Text(), v)
+			return v
+		}
+	} else if f := builtin.One[v.Name]; f != nil {
 		x := args[0]
 		out.run = func(w *Worker, fr frame) value.Value { return f(x(w, fr)) }
 	} else if f := builtin.Two[v.Name]; f != nil {

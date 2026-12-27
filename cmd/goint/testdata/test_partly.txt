@@ -1,10 +1,10 @@
 $ goint test testdata/wallet.qnt --main=partly --seed=1
 ok      goodTest (1 sample)
-failed  debugTest (it cannot run)
+failed  listsTest (it cannot run)
 
-debugTest
+listsTest
 
-[failure] testdata/wallet.qnt:60:31: [QNT501] the operator q::debug is not supported: it is planned
+[failure] testdata/wallet.qnt:60:31: [QNT501] the operator allLists is not supported: the set of all lists is infinite. Use allListsUpTo
 
 [failure] 1 of 2 tests failed (1 sample, TIME)
 exit code 1

@@ -39,6 +39,9 @@ Flags:
 type simulation struct {
 	target
 	maxSteps int
+	// traces is how many traces to write if no sample ends the simulation.
+	traces int
+	out    traceFiles
 	random
 }
 
@@ -78,7 +81,7 @@ func (r *random) set(fs *flag.FlagSet) {
 }
 
 func parseRun(args []string, help io.Writer) (*simulation, error) {
-	s := &simulation{maxSteps: 20}
+	s := &simulation{maxSteps: 20, traces: 1}
 	fs := flag.NewFlagSet("goint run", flag.ContinueOnError)
 	s.target.flags(fs, "stop at the first sample in which this `expression` becomes true, and fail if there is none")
 	s.random.flags(fs, "how `many` samples to take. Each is one random way")
@@ -88,11 +91,21 @@ func parseRun(args []string, help io.Writer) (*simulation, error) {
 		}
 		return err
 	})
+	s.out.flag(fs, "write the trace to this `file`, in the Informal Trace Format. {seq} in the name stands for the number of the trace. If there is no violation and no --observation is reached, it is that of the longest sample")
+	fs.Func("n-traces", "write `many` traces with --out-itf, those of the longest samples. A violation or an --observation has only one, with the number 0 (default 1)", func(t string) (err error) {
+		if s.traces, err = strconv.Atoi(t); err == nil && s.traces < 1 {
+			err = errors.New("must be at least 1")
+		}
+		return err
+	})
 	files, err := parseFlags(fs, spread(args), runUsage, help)
 	if err != nil {
 		return nil, err
 	}
 	s.random.set(fs)
+	if s.traces > s.samples {
+		return nil, fmt.Errorf("--n-traces=%d is more than the number of samples, which is %d", s.traces, s.samples)
+	}
 	return s, s.target.set(files)
 }
 
@@ -123,29 +136,61 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 	}
 	invs, obs := q.invariants, q.observations
 	p := progress(stderr, func(n ...int) string { return report.Count(n[0], "sample") + " so far" })
+	longest := 0
+	if s.out.pattern != "" {
+		longest = s.traces
+	}
 	r, err := sim.Simulate(ctx, q.program, sim.Simulation{
 		Invariants: conditions(invs), Observations: conditions(obs),
-		StopWhenReached: len(s.observations) > 0, MaxSteps: s.maxSteps,
+		StopWhenReached: len(s.observations) > 0, MaxSteps: s.maxSteps, Longest: longest,
 		Options:  sim.Options{Seed: s.seed, Samples: s.samples},
 		Progress: func(samples int) { p(samples) },
 	})
 	names := report.NewNames(q.program)
+	write := func(status string, ts ...*check.Trace) error {
+		for i, t := range ts {
+			if err := s.out.write(s.file, status, s.out.path("", i, s.traces > 1), t); err != nil {
+				return err
+			}
+		}
+		s.out.say(stdout)
+		return nil
+	}
 	repeat := func() { fmt.Fprintf(stdout, "Repeat it with --seed=%#x\n", r.Seed) }
 	if e := (*check.SpecError)(nil); errors.As(err, &e) {
 		report.Mistake(stdout, names, e, propertyOf(slices.Concat(invs, obs)))
 		repeat()
+		if err := write("failure", e.Trace); err != nil {
+			return fail(err)
+		}
 		return exitNoAnswer
 	}
 	if err != nil {
 		return fail(err)
 	}
 
+	// first writes the messages of q::debug in the first sample.
+	first := func() {
+		switch {
+		case r.First == nil:
+			return
+		case len(r.First.Messages) == 0:
+			fmt.Fprintf(stdout, "The first sample (--seed=%#x) has no message of q::debug. Another one can have some\n\n", s.seed)
+			return
+		}
+		fmt.Fprintf(stdout, "The first sample (--seed=%#x)\n", s.seed)
+		report.Messages(stdout, r.First)
+		fmt.Fprintln(stdout)
+	}
 	ran := fmt.Sprintf("%s, %v", report.Count(r.Samples, "sample"), time.Since(start).Round(100*time.Microsecond))
 	switch {
 	case len(r.Violated) > 0:
 		report.Trace(stdout, names, r.Trace)
 		fmt.Fprintf(stdout, "[violation] %s: false after %s (%s)\n", texts(pick(invs, r.Violated)), report.Count(len(r.Trace.States)-1, "step"), ran)
 		repeat()
+		if err := write("violation", r.Trace); err != nil {
+			return fail(err)
+		}
 		return exitNo
 	case len(r.Reached) > 0:
 		report.Trace(stdout, names, r.Trace)
@@ -154,11 +199,16 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "Checked invariants, but only up to there: %s\n", texts(invs))
 		}
 		repeat()
+		if err := write("observed", r.Trace); err != nil {
+			return fail(err)
+		}
 		return 0
 	case r.Impossible == r.Samples:
+		first()
 		return fail(fmt.Errorf("the initial action was not possible in %s", report.Count(r.Samples, "sample")))
 	}
 
+	first()
 	code := 0
 	if len(s.observations) > 0 {
 		code = exitNo
@@ -197,6 +247,9 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 	}
 	if r.Longest == 0 && s.maxSteps > 0 {
 		fmt.Fprintln(stdout, "[warning] The step was not possible in any sample, so only initial states were checked")
+	}
+	if err := write("ok", r.Traces...); err != nil {
+		return fail(err)
 	}
 	return code
 }

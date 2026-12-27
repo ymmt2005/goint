@@ -29,10 +29,14 @@ Flags:
     	how many samples to take. Each is one random way (default 10000, or 1 with --seed)
   -max-steps steps
     	how many steps a sample has at most (default 20)
+  -n-traces many
+    	write many traces with --out-itf, those of the longest samples. A violation or an --observation has only one, with the number 0 (default 1)
   -no-invariant
     	check no invariant
   -observation expression
     	stop at the first sample in which this expression becomes true, and fail if there is none
+  -out-itf file
+    	write the trace to this file, in the Informal Trace Format. {seq} in the name stands for the number of the trace. If there is no violation and no --observation is reached, it is that of the longest sample
   -seed number
     	a number that decides all random choices, to repeat a result
   -step action

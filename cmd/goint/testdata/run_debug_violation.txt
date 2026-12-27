@@ -1,0 +1,33 @@
+$ goint run testdata/debug.qnt --invariant=small --seed=1
+State 0
+  debug: start 0
+  debug: checked 0
+  debug: seen 0
+  n = 0
+
+State 1
+  > k = 466
+  debug: choice 466
+  debug: checked 466
+  debug: seen 466
+  n: 0 -> 466
+
+State 2
+  > k = 520
+  debug: choice 520
+  debug: checked 986
+  debug: seen 986
+  n: 466 -> 986
+
+State 3
+  > k = 591
+  debug: choice 591
+  debug: checked 1577
+  n: 986 -> 1577
+
+State 3 in full
+  n = 1577
+
+[violation] small: false after 3 steps (1 sample, TIME)
+Repeat it with --seed=0x1
+exit code 1

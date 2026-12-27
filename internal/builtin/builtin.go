@@ -41,6 +41,14 @@ var One = map[string]func(a value.Value) value.Value{
 		}
 		return e[0]
 	},
+	// The order of value.Compare is the same in every run, so this is always the same element. For integers, it is the smallest one, as in TLC and in the manual of Quint.
+	"chooseSome": func(s v) v {
+		e := set(s).Finite().Elems()
+		if len(e) == 0 {
+			value.Fail("QNT505", "Called 'chooseSome' on an empty set")
+		}
+		return e[0]
+	},
 	"setToMap": func(s v) v { return mapOf("setToMap", set(s).Finite().Elems()) },
 	"keys":     func(m v) v { return m.(*value.Map).Keys() },
 	"length":   func(l v) v { return value.Int(len(list(l))) },

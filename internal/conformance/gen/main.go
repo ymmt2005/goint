@@ -1,6 +1,6 @@
 // Command gen records what Quint does in the cases of the conformance suite.
 //
-//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|effects|models|verify|runs|tests|random|upstream|examples]
+//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|effects|models|verify|runs|tests|random|upstream|traces|examples]
 //
 // It needs Quint, Node.js and what Quint downloads. The tests need none of them.
 package main
@@ -32,7 +32,7 @@ func main() {
 	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
 	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
 	examples := flag.String("examples", "examples/oauth", "a directory with examples")
-	only := flag.String("only", "", "record only this part: operators, syntax, types, effects, models, verify, runs, tests, random, upstream or examples")
+	only := flag.String("only", "", "record only this part: operators, syntax, types, effects, models, verify, runs, tests, random, upstream, traces or examples")
 	kind := flag.String("kind", "", "with -only random, record only this kind of specs")
 	first := flag.Int("first", 0, "with -only random, the number of the first batch. With another one than 0, the tests compare goint on specs that are new to it")
 	flag.Parse()
@@ -83,7 +83,9 @@ func record(quint, dir, exampleDir, only, kind string, first int) error {
 	case "random":
 		return randomSpecs(quint, dir, kind, first)
 	case "upstream":
-		return upstreamTests(quint, dir)
+		return errors.Join(upstreamTests(quint, dir), exampleRuns(quint, dir))
+	case "traces":
+		return traces(quint, dir)
 	case "examples":
 		return examples(quint, exampleDir)
 	case "":
@@ -99,6 +101,8 @@ func record(quint, dir, exampleDir, only, kind string, first int) error {
 		runCalls(quint, dir),
 		runTests(quint, dir),
 		upstreamTests(quint, dir),
+		exampleRuns(quint, dir),
+		traces(quint, dir),
 		randomSpecs(quint, dir, "", 0),
 		examples(quint, exampleDir),
 	)

@@ -41,6 +41,7 @@ Flags:
 
 // verification has the flags of goint verify.
 type verification struct {
+	out traceFiles
 	target
 	maxStates, maxSteps int
 	// maxMemory is in bytes. 0 stands for no limit.
@@ -90,6 +91,7 @@ func parseVerify(args []string, help io.Writer) (*verification, error) {
 	fs.Func("temporal", "not supported yet", func(string) error {
 		return errors.New("goint cannot check temporal properties yet")
 	})
+	v.out.flag(fs, "write the trace of a violation or an --observation to this `file`, in the Informal Trace Format. Several traces have the numbers 0, 1 and so on, for which {seq} in the name stands. Without it, the first one gets this name, and the others have their number in it")
 	limits(fs, v)
 	fs.Func("max-steps", "look only at states after at most so many `steps` (default: no limit)", func(s string) (err error) {
 		if v.maxSteps, err = strconv.Atoi(s); err == nil && v.maxSteps < 1 {
@@ -183,8 +185,20 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	r, err := check.Run(ctx, q.program, o)
 	took := time.Since(start).Round(100 * time.Microsecond)
 	short := report.NewNames(q.program)
+	write := func(status string, gs []*group) error {
+		for i, g := range gs {
+			if err := v.out.write(v.file, status, v.out.path("", i, i > 0), g.trace); err != nil {
+				return err
+			}
+		}
+		v.out.say(stdout)
+		return nil
+	}
 	if e := (*check.SpecError)(nil); errors.As(err, &e) {
 		report.Mistake(stdout, short, e, propertyOf(slices.Concat(invs, obs)))
+		if err := write("failure", []*group{{trace: e.Trace}}); err != nil {
+			return fail(err)
+		}
 		return exitNoAnswer
 	}
 	if err != nil && ctx.Err() != nil {
@@ -197,7 +211,8 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	v.states, v.stuck, v.full = r.States, r.Complete && !r.Stepped, r.Limit == check.HeapLimit
 	searched := fmt.Sprintf("%s, up to %s, %v", report.Count(r.States, "state"), report.Count(r.Depth, "step"), took)
 	if len(r.Violated) > 0 {
-		for _, g := range byTrace(invs, r.Violated) {
+		gs := byTrace(invs, r.Violated)
+		for _, g := range gs {
 			report.Trace(stdout, short, g.trace)
 			fmt.Fprintf(stdout, "[violation] %s: false after %s\n\n", texts(g.properties), report.Count(len(g.trace.States)-1, "step"))
 		}
@@ -205,16 +220,23 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 			report.Mistake(stdout, short, r.Mistake, propertyOf(slices.Concat(invs, obs)), slices.Collect(maps.Values(r.Violated))...)
 		}
 		fmt.Fprintf(stdout, "Found a violation (%s)\n", searched)
+		if err := write("violation", gs); err != nil {
+			return fail(err)
+		}
 		return exitNo
 	}
 	if len(v.observations) > 0 && len(r.Reached) > 0 {
-		for _, g := range byTrace(obs, r.Reached) {
+		gs := byTrace(obs, r.Reached)
+		for _, g := range gs {
 			report.Trace(stdout, short, g.trace)
 			fmt.Fprintf(stdout, "[observed] %s: true after %s\n\n", texts(g.properties), report.Count(len(g.trace.States)-1, "step"))
 		}
 		fmt.Fprintf(stdout, "Stopped there (%s)\n", searched)
 		if len(invs) > 0 {
 			fmt.Fprintf(stdout, "Checked invariants, but only up to there: %s\n", texts(invs))
+		}
+		if err := write("observed", gs); err != nil {
+			return fail(err)
 		}
 		return 0
 	}
@@ -265,6 +287,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	if v.stuck {
 		fmt.Fprintln(stdout, "[warning] The step is not possible in any state, so only the initial states were checked")
 	}
+	v.out.say(stdout)
 	return code
 }
 

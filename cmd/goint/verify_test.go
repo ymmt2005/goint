@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -282,6 +283,33 @@ func TestReadme(t *testing.T) {
 	write("goint.yaml", list)
 	if code, stdout, stderr := goint(t, "check", dir); code != 0 || stdout != checked {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
+	}
+}
+
+// TestReadmeNumbers checks what the README says about the size of the conformance suite.
+func TestReadmeNumbers(t *testing.T) {
+	b, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream, own := 0, 0
+	for _, modules := range readUpstream(t).Files {
+		for _, results := range modules {
+			upstream += len(results)
+		}
+	}
+	for _, results := range readTests(t).Modules {
+		own += len(results)
+	}
+	readme := strings.Join(strings.Fields(string(b)), " ")
+	for _, s := range []string{
+		fmt.Sprintf("%d calls of `quint verify` with TLC", len(conformance.VerifyCalls)),
+		fmt.Sprintf("%d calls of `quint run`", len(conformance.RunCalls)),
+		fmt.Sprintf("%d tests with `quint test`, %d of them from the examples of Quint", own+upstream, upstream),
+	} {
+		if !strings.Contains(readme, s) {
+			t.Errorf("the README does not say %q", s)
+		}
 	}
 }
 

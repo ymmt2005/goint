@@ -38,3 +38,42 @@ const (
 	// UpstreamSamples is how often a test with random choices runs.
 	UpstreamSamples = "1000"
 )
+
+// ExampleFlags are the flags with which Quint's own script checks its examples. Files without flags are not here.
+var ExampleFlags = map[string][]string{
+	"classic/distributed/Bakery/bakery.qnt":                             {"--main=verification", "--invariant=correctness"},
+	"classic/distributed/ClockSync/clockSync6.qnt":                      {"--main=clock_sync4", "--invariant=skew_inv"},
+	"classic/distributed/ConsensusAlgorithm/ConsensusAlg.qnt":           {"--main=badValues"},
+	"classic/distributed/ConsensusAlgorithm/KSetAgreementConsensus.qnt": {"--main=KSetBadValues"},
+	"classic/distributed/LamportMutex/LamportMutex.qnt":                 {"--main=LamportMutex_3_10", "--init=Init", "--step=Next"},
+	"classic/distributed/Paxos/Paxos.qnt":                               {"--main=Paxos_val2_accept3_quorum2"},
+	"classic/distributed/ReadersWriters/ReadersWriters.qnt":             {"--main=ReadersWriters_5", "--init=Init", "--step=Next"},
+	"classic/distributed/TeachingConcurrency/mutex.qnt":                 {"--invariant=correctness"},
+	"classic/distributed/TeachingConcurrency/teaching.qnt":              {"--invariant=correctness"},
+	"classic/distributed/TwoPhaseCommit/two_phase_commit.qnt":           {"--main=two_phase_commit_3"},
+	"classic/distributed/ewd840/ewd840.qnt":                             {"--main=ewd840_3", "--invariant=TerminationDetection"},
+	"classic/sequential/BinSearch/BinSearch.qnt":                        {"--main=BinSearch10"},
+	"cosmos/ics20/bank.qnt":                                             {"--main=bankTests"},
+	"cosmos/ics20/denomTrace.qnt":                                       {"--main=properChannelsTests"},
+	"cosmos/ics20/ics20.qnt":                                            {"--main=ics20Test"},
+	"cosmos/ics23/ics23.qnt":                                            {"--main=trees", "--init=Init", "--step=Next"},
+	"cosmos/lightclient/Lightclient.qnt":                                {"--main=Lightclient_4_3_correct", "--init=Init", "--step=Next"},
+	"cosmos/tendermint/TendermintModels.qnt":                            {"--init=n4_f1::Init", "--step=n4_f1::Next", "--invariant=n4_f1::Agreement"},
+	"cosmwasm/zero-to-hero/vote.qnt":                                    {"--main=state"},
+	"games/secret-santa/secret_santa.qnt":                               {"--main=quint_team_secret_santa"},
+	"puzzles/prisoners/prisoners.qnt":                                   {"--main=prisoners3"},
+	"solidity/ERC20/erc20.qnt":                                          {"--main=erc20Tests"},
+	"solidity/GradualPonzi/gradualPonzi.qnt":                            {"--main=gradualPonziTest"},
+	"solidity/SimplePonzi/simplePonzi.qnt":                              {"--main=simplePonziTest"},
+	"spells/BoundedUInt.qnt":                                            {"--main=BoundedUInt8Test"},
+}
+
+// ExampleRuns is what quint run gives for the examples, by the file and the evaluator: the word in brackets, or empty if it does not run.
+type ExampleRuns struct {
+	// Quint is the version of Quint.
+	Quint string                       `json:"quint"`
+	Files map[string]map[string]string `json:"files"`
+}
+
+// ExampleSamples is how often each of them runs.
+const ExampleSamples = "100"

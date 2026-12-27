@@ -1,0 +1,313 @@
+{
+ "quint": "0.35.1",
+ "files": {
+  "classic/distributed/Bakery/bakery.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/ClockSync/clockSync6.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/ConsensusAlgorithm/ConsensusAlg.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/ConsensusAlgorithm/KSetAgreementConsensus.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/DiningPhilosophers/DiningPhilosophers5.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/LamportMutex/LamportMutex.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/Paxos/Paxos.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "classic/distributed/Paxos/Voting.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "classic/distributed/ReadersWriters/ReadersWriters.qnt": {
+   "rust": "failure",
+   "typescript": "failure"
+  },
+  "classic/distributed/ReliableBroadcast/reliablebc.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/TeachingConcurrency/mutex.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/TeachingConcurrency/teaching.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/TwoLayeredCache/two_layered_cache.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/TwoPhaseCommit/two_phase_commit.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/TwoPhaseCommit/two_phase_commit_modules.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "classic/distributed/ewd426/ewd426.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/ewd426/ewd426_3.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/ewd426/ewd426_4.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/distributed/ewd840/ewd840.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "classic/sequential/BinSearch/BinSearch.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cosmos/bank/bank.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmos/bank/bankTest.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cosmos/ics20/bank.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cosmos/ics20/base.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmos/ics20/denomTrace.qnt": {
+   "rust": "failure",
+   "typescript": "failure"
+  },
+  "cosmos/ics20/ics20.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cosmos/ics23/ics23.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cosmos/lightclient/Blockchain.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmos/lightclient/LCVerificationApi.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmos/lightclient/Lightclient.qnt": {
+   "rust": "endless",
+   "typescript": "endless"
+  },
+  "cosmos/lightclient/typedefs.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmos/tendermint/Tendermint.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmos/tendermint/TendermintModels.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cosmos/tendermint/TendermintTest.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cosmwasm/zero-to-hero/vote.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "cryptography/hashes/hashes.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cryptography/hashes/hashesTest.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "cryptography/utxo/utxo.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "games/mafia_werewolf/play_mafia.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "games/rock_paper_scissors/play_rock_paper_scissors.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "games/secret-santa/secret_santa.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "games/tictactoe/tictactoe.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/booleans.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/counters.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/generate.qnt": {
+   "rust": "endless",
+   "typescript": "ok"
+  },
+  "language-features/importFrom.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/imports.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/instances.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/instancesFrom.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/integers.qnt": {
+   "rust": "failure",
+   "typescript": "failure"
+  },
+  "language-features/lists.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/maps.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/nondetEx.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/option.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/records.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/sets.qnt": {
+   "rust": "failure",
+   "typescript": "failure"
+  },
+  "language-features/strongFairness.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/tuples.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "language-features/weakFairness.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "puzzles/prisoners/prisoners.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "puzzles/river/river.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "solidity/ERC20/erc20.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "solidity/GradualPonzi/gradualPonzi.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "solidity/SimpleAuction/SimpleAuction.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "solidity/SimplePonzi/simplePonzi.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "solidity/icse23-fig7/lottery.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "spells/BoundedUInt.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "spells/basicSpells.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "spells/commonSpells.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "spells/rareSpells.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "tutorials/booleans.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "tutorials/coin.qnt": {
+   "rust": "failure",
+   "typescript": "ok"
+  },
+  "tutorials/hello.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "tutorials/integers.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "tutorials/repl/kettle.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  },
+  "tutorials/sets.qnt": {
+   "rust": "",
+   "typescript": ""
+  },
+  "verification/defaultOpNames.qnt": {
+   "rust": "ok",
+   "typescript": "ok"
+  }
+ }
+}

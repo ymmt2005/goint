@@ -40,6 +40,24 @@
    "status": "ok",
    "states": 4
   },
+  "--main=choose": {
+   "ok": true,
+   "status": "ok",
+   "states": 3
+  },
+  "--main=choose --invariant=n != 7": {
+   "ok": false,
+   "status": "violation"
+  },
+  "--main=choose --search-observations": {
+   "ok": true,
+   "status": "ok",
+   "states": 3
+  },
+  "--main=choose_nothing": {
+   "ok": false,
+   "status": "failure"
+  },
   "--main=counter": {
    "ok": false,
    "status": "violation"

@@ -258,3 +258,31 @@ module endless {
   run longTest = 1000000000.reps(i => n' = i).expect(n < 0)
   run manyTest = any { n' = 1, n' = 2 }
 }
+
+// The element that chooseSome gives is not free: these have one order in TLC and in goint.
+module choose {
+  var n: int
+  var s: Set[int]
+  action init = all { n' = Set(3, 1, 2).chooseSome(), s' = Set(5, 7) }
+  action step = all { s != Set(), n' = s.chooseSome(), s' = s.exclude(Set(s.chooseSome())) }
+  invariant order = Set((1, Set(5, 7)), (5, Set(7)), (7, Set())).contains((n, s))
+  invariant known = Set(1, 5, 7).contains(n)
+  invariant other = Set(4, 9).filter(x => x > n).fold(0, (a, b) => a + b) == 0 or Set(4, 9).filter(x => x > n).chooseSome() > n
+  observation last = s == Set()
+}
+
+module choose_nothing {
+  var n: int
+  action init = n' = 0
+  action step = n' = Set(1, 2).filter(x => x > 5).chooseSome()
+  invariant any_value = n < 9
+}
+
+// The initial action reads a variable, which has no value there, but only for one choice. The step reads it, too, so an evaluator that keeps the value could take it for the next sample.
+module reads_too_early {
+  var n: int
+  val last = n
+  action init = { nondet k = 1.to(9).oneOf() if (k > 8) n' = last + 1 else n' = k }
+  action step = all { last > 100, n' = n }
+  invariant below = last < 100
+}

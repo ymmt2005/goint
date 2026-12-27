@@ -52,6 +52,44 @@
     "longest": 3
    }
   },
+  "--main=choose": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=choose --invariant=n != 7": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=choose --search-observations": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=choose_nothing": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
   "--main=counter": {
    "rust": {
     "ok": false,

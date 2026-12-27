@@ -1,0 +1,20 @@
+$ goint run testdata/debug.qnt --invariant=positive --max-steps=2 --seed=1 --max-samples=5
+The first sample (--seed=0x1)
+State 0
+  debug: start 0
+  debug: other 0
+  debug: seen 0
+State 1
+  debug: choice 466
+  debug: other 466
+  debug: seen 466
+State 2
+  debug: choice 520
+  debug: other 986
+  debug: seen 986
+
+[ok] No violation found (5 samples, TIME)
+Checked invariants: positive
+Steps in a sample: 2 to 2, and 2.0 on average
+[warning] No sample reached these observations: high
+exit code 0

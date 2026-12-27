@@ -57,7 +57,7 @@ module attempts {
 module partly {
   var x: int
   action init = x' = 0
-  run debugTest = init.expect(q::debug("x", x) == 0)
+  run listsTest = init.expect(Set(x).allLists() == Set())
   run goodTest = init.expect(x == 0)
 }
 

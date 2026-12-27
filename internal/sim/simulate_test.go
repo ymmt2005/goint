@@ -42,7 +42,7 @@ func models(t *testing.T) []model {
 		"../../examples/oauth/refresh.qnt":          nil,
 		"../../benchmark/two_phase.qnt":             {"two_phase_6"},
 		"../conformance/verify.qnt": {
-			"counter", "random", "mistake", "ring", "two_instances", "mistake_after_reached", "mistake_on_one_way", "forgets",
+			"counter", "random", "mistake", "ring", "two_instances", "mistake_after_reached", "mistake_on_one_way", "forgets", "reads_too_early",
 		},
 	} {
 		p, err := resolve.Load(file)
@@ -106,14 +106,18 @@ func text(o *Outcome, err error) string {
 	if c.Trace != nil && len(c.Trace.States) > 0 {
 		last = fmt.Sprint(len(c.Trace.States), c.Trace.States[len(c.Trace.States)-1])
 	}
-	c.Trace = nil
-	return fmt.Sprintf("%+v %s %v", c, last, err)
+	var traces []string
+	for _, t := range c.Traces {
+		traces = append(traces, fmt.Sprint(t.States))
+	}
+	c.Trace, c.Traces, c.long = nil, nil, nil
+	return fmt.Sprintf("%+v %s %v %q", c, last, err, traces)
 }
 
 // TestSteps checks each step of a sample against the exhaustive search, which has other code for the actions. It must allow the step.
 func TestSteps(t *testing.T) {
 	forModels(t, func(t *testing.T, p *core.Program, o Simulation) {
-		if strings.HasSuffix(t.Name(), "/forgets") {
+		if strings.HasSuffix(t.Name(), "/forgets") || strings.HasSuffix(t.Name(), "/reads_too_early") {
 			t.Skip("the search does not allow its step")
 		}
 		all, err := exec.New(p, exec.Options{})
@@ -172,7 +176,7 @@ func TestWorkers(t *testing.T) {
 	ended := new(atomic.Int32)
 	t.Run("models", func(t *testing.T) {
 		forModels(t, func(t *testing.T, p *core.Program, o Simulation) {
-			o.Samples = 300
+			o.Samples, o.Longest = 300, 3
 			for _, stop := range []bool{false, true} {
 				o.StopWhenReached = stop
 				// With 2, the first sample of mistake_on_one_way has no mistake.
@@ -206,6 +210,7 @@ func simple(t *testing.T, p *core.Program, o Simulation) (*Outcome, error) {
 		t.Fatal(err)
 	}
 	out := &Outcome{Observed: make([]int, len(o.Observations)), Shortest: 1 << 30}
+	var good []*check.Trace
 	for i := range o.Samples {
 		out.Samples++
 		seed := o.Seed + uint64(i)
@@ -264,6 +269,7 @@ func simple(t *testing.T, p *core.Program, o Simulation) (*Outcome, error) {
 			out.Impossible++
 			continue
 		}
+		good = append(good, traceOf(m, r.Trace()))
 		out.Steps += steps
 		out.Shortest, out.Longest = min(out.Shortest, steps), max(out.Longest, steps)
 		for i, p := range o.Observations {
@@ -275,6 +281,8 @@ func simple(t *testing.T, p *core.Program, o Simulation) (*Outcome, error) {
 	if out.Impossible == out.Samples {
 		out.Shortest = 0
 	}
+	slices.SortStableFunc(good, func(a, b *check.Trace) int { return len(b.States) - len(a.States) })
+	out.Traces = good[:min(o.Longest, len(good))]
 	return out, nil
 }
 

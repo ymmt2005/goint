@@ -20,6 +20,8 @@ Flags:
     	run the definitions whose name matches this regular expression (default Test$)
   -max-samples often
     	how often a test with random choices runs (default 10000, or 1 with --seed)
+  -out-itf file
+    	write a trace of each test to this file, in the Informal Trace Format. {test} in the name stands for the name of the test, and {seq} for its number. If a test passes, it is the trace of the first sample
   -seed number
     	a number that decides all random choices, to repeat a result
 exit code 0

@@ -1,6 +1,6 @@
 # goint: Quint for Go, in Go
 
-Status: milestones 0 to 5 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
+Status: milestones 0 to 6 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
 
 goint follows the latest release of Quint, which is 0.35.1 now.
 
@@ -95,6 +95,7 @@ mapping mangled variable names back, choosing free ports, and searching log text
 | `internal/datafile` | The data for tests: cases, the choice of histories, and their JSON |
 | `internal/suite` | Reads `goint.yaml`. `goint.schema.json` describes the format for editors, and a test compares the two |
 | `internal/paths` | Which file or directory a path stands for, by asking the system |
+| `internal/itf` | Traces in the Informal Trace Format, for other tools |
 | `internal/report` | Values, and traces with what each step changed, for people to read |
 | `cmd/goint` | Command line |
 | `mbt` | The only public package: cases and histories in Go tests |
@@ -214,7 +215,6 @@ Left out, and why:
 | `goint verify FILE` | Checks one module, with the flags of `quint verify` that say what to check |
 | `goint run`, `goint test` | Simulates, and runs `run` tests |
 | `goint generate [-check]` | Writes the cases and histories for tests |
-| `goint typecheck` | Reports errors only. Not built yet |
 
 `check` and `generate` take `DIR/...` for every `goint.yaml` below a directory. `check` then also reports a `.qnt` file that nothing uses, and one with invariants that only
 `testdata` or tests import.
@@ -375,7 +375,7 @@ Decisions:
 - Where the two evaluators of Quint differ, goint does as the one in TypeScript.
 - A `nondet` is only possible in an action or a run, as the manual of Quint says. So no value is random, and `run` can remember states in which the invariants are true.
 - `goint run` refuses `then` in a step, since it goes through a state in which nothing checks the invariants.
-- `q::debug` is left for later.
+- `q::debug` came with milestone 6.
 
 ### 5. Cases and histories, and `mbt`
 
@@ -408,10 +408,37 @@ How it is tested:
 - ITF, and the remaining operators.
 - **Done when** the upstream examples run, except for a published list with a reason for each.
 
-### 7. Later, if somebody needs it
+Done. All 77 examples are part of the suite. `goint run` gives another result than Quint's TypeScript evaluator for three of them. `goint verify` does not get through three steps of 17 of them within 20,000 states, mostly since they have more.
+[docs/differences.md](docs/differences.md) has both lists, and `TestExamples` fails if one of them is wrong.
 
-- Temporal properties with fairness: search for fair cycles in the state graph.
-- Symmetry reduction, states on disk, a fingerprint mode.
+Decisions:
+
+- `q::debug` shows the messages of one sample, the one that goint explains. The messages of thousands of samples that run side by side are of no use. `goint verify` ignores them, as Quint does.
+- `chooseSome` gives the first element in the order of goint, which is the smallest one for integers. The manual of Quint does the same in its example, and so does TLC.
+- `allLists` is refused, since the manual says that it cannot be used in simulation or verification. `apalache::generate` is only for Apalache.
+- `--out-itf` writes the states that Quint writes. The file has no time, so that the same call writes the same file.
+- The number in the name of a trace depends on the flags, and not on the result, so that a script knows the name of the file.
+- The sample that goint explains evaluates everything, also what the fast runs skip in a state that they know.
+- `--mbt`, which adds the picks to a trace, is left out: `goint generate` has better data for tests.
+
+### 7. `goint typecheck`
+
+A command that only looks for mistakes in syntax, names, types and effects, for editors, hooks and libraries, which have no `init`. The checks exist, and the other commands do them before they run.
+
+### 8. Temporal properties
+
+A design comes first. The outline:
+
+- `always(p)`, `eventually(p)` and `always(p implies eventually(q))`, with weak and strong fairness: a search for fair loops in the state graph. Other formulas are refused.
+- A counterexample is a path and a loop.
+- `goint check` gets them, too, so that a mutant can break one.
+- **Done when** goint agrees with TLC, and with a simple second implementation on random graphs and formulas.
+
+### Not planned
+
+These come only if somebody needs them:
+
+- Inductive invariants, symmetry reduction, states on disk, a fingerprint mode.
 - A language server or a REPL.
 
 ## One meaning for a spec

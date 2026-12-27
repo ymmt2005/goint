@@ -158,8 +158,8 @@ func TestExecKnowsAllOperators(t *testing.T) {
 	}
 	ran := 0
 	for _, name := range builtIns(t) {
-		if slices.Contains([]string{"Int", "Nat", "Bool", "assign", "q::debug"}, name) {
-			// The first ones are no calls, and all models have an assign. TestOutput has the last one.
+		if slices.Contains([]string{"Int", "Nat", "Bool", "assign"}, name) {
+			// The first ones are no calls, and all models have an assign.
 			continue
 		}
 		write := calls[strings.Replace(name, "::", "_", 1)]
@@ -193,7 +193,7 @@ func TestExecKnowsAllOperators(t *testing.T) {
 
 // notInSuite are the operators that goint does not have.
 var notInSuite = []string{
-	"allLists", "apalache::generate", "chooseSome", "enabled", "eventually", "leadsTo", "mustChange", "next", "orKeep", "q::debug", "strongFair", "weakFair",
+	"allLists", "apalache::generate", "enabled", "eventually", "leadsTo", "mustChange", "next", "orKeep", "strongFair", "weakFair",
 }
 
 // TestSuiteUsesAllOperators keeps the suite complete: each operator that works must be compared with Quint.
@@ -213,7 +213,7 @@ func TestSuiteUsesAllOperators(t *testing.T) {
 		}
 		walk(e.Body)
 	}
-	for _, file := range []string{"operators.qnt", "models.qnt", "verify.qnt", "tests.qnt"} {
+	for _, file := range []string{"operators.qnt", "models.qnt", "verify.qnt", "tests.qnt", "traces.qnt"} {
 		for _, m := range load(t, file).Modules {
 			for _, d := range m.Decls {
 				walk(d.Expr)

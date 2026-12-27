@@ -125,3 +125,63 @@ func recordTests(results conformance.Results, mu *sync.Mutex, quint, spec, modul
 	}
 	return nil
 }
+
+var noInvariant = regexp.MustCompile(`invariant to check|no invariant`)
+
+// exampleRuns records what quint run gives for the examples of Quint.
+func exampleRuns(quint, dir string) error {
+	version, err := output(quint, "", "--version")
+	if err != nil {
+		return err
+	}
+	want := conformance.ExampleRuns{Quint: strings.TrimSpace(version), Files: map[string]map[string]string{}}
+	root := filepath.Join(dir, conformance.UpstreamDir)
+	var g group
+	var mu sync.Mutex
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || filepath.Ext(path) != ".qnt" {
+			return err
+		}
+		file, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		file = filepath.ToSlash(file)
+		results := map[string]string{}
+		want.Files[file] = results
+		for _, backend := range backends {
+			g.start(func() error {
+				args := append([]string{"run", path, "--backend=" + backend, "--max-samples=" + conformance.ExampleSamples}, conformance.ExampleFlags[file]...)
+				text, err := output(quint, "", args...)
+				if err != nil && noInvariant.MatchString(err.Error()) {
+					text, err = output(quint, "", append(args, "--no-invariant")...)
+				}
+				if err != nil {
+					text = err.Error()
+				}
+				status := ""
+				if m := runStatus.FindStringSubmatch(text); m != nil {
+					status = map[string]string{"warning": "ok", "error": "failure"}[m[1]]
+					if status == "" {
+						status = m[1]
+					}
+				}
+				if status == "" && !strings.Contains(text, "error:") {
+					status = "endless"
+				}
+				if strings.Contains(text, "Runtime error") {
+					status = "failure"
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				results[backend] = status
+				return nil
+			})
+		}
+		return nil
+	})
+	if err := errors.Join(err, g.wait()); err != nil {
+		return err
+	}
+	return write(filepath.Join(dir, "testdata", "quint-examples.want.json"), want)
+}

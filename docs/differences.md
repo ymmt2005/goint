@@ -33,7 +33,7 @@ goint does not have these flags:
 
 - About Java, servers and Apalache's own checking: `--server-endpoint`, `--tlc-config`, `--apalache-version`, `--apalache-config`,
   `--random-transitions`, `--inductive-invariant`.
-- About output: `--verbosity`, `--out`, `--out-itf`.
+- About output: `--verbosity`, `--out`.
 - For the backend Veil: `--proofs`, `--trust-smt`, `--synthesize-invariant`, `--symbolic`, `--mbt`, `--state-constraints`.
 
 It refuses `--temporal`, since it does not check temporal properties.
@@ -41,7 +41,8 @@ It refuses `--temporal`, since it does not check temporal properties.
 goint stops at 10 million states or 4 GB of memory, unless `--max-states` and `--max-memory` say something else. TLC goes on, and keeps what
 does not fit into the memory on the disk.
 
-goint does not have these operators, and says so if a spec uses one: `chooseSome`, `allLists`, `q::debug`, `apalache::generate`, and the temporal ones.
+goint does not have these operators, and says so if a spec uses one: `allLists`, `apalache::generate`, and the temporal ones.
+`chooseSome` can give another element than TLC for a set of anything but integers. So a result should not depend on which one it is.
 `then`, `expect`, `reps` and `fail` are only for `goint test`. A definition that nothing uses may have any of them.
 
 ## Random runs
@@ -66,9 +67,10 @@ Where the two evaluators of Quint differ, goint does as the one in TypeScript. `
 | `--main=counter --invariants "1 / (n - 2) < 9" "n < 2"`: a mistake in one invariant, while another one is false. The same for an observation with a mistake | It depends on their order. For an observation, the mistake | The violation |
 | `--main=forgets`: an action that leaves out a variable, which nothing reads | Says nothing | Goes on, and warns, since it is a mistake for `verify`. A read of such a variable is a mistake, as in Quint. If it is only an argument that nothing reads, goint may go on, and Quint does not |
 | `tutorials/coin.qnt` of Quint's examples: a range of numbers that do not fit in 64 bits, such as `0.to(2^256 - 1)`, in a `nondet` or elsewhere. The same for `goint test` and `goint verify` | TypeScript takes it, and Rust stops with an error | An error. In a condition, write `0 <= x and x < 2^256`. In a `nondet`, `Int` and `Nat` are possible, and give numbers of up to 256 bits |
+| `--main=choose`: `chooseSome` | An error, since the simulators do not have it. `quint verify` does | Gives the first element in goint's order. For integers it is the smallest one, as in TLC |
 | `--main=ring`, `--main=first_in_line`, `--main=exported_instance` | | See the sections about `/` and `fold`, and [a bug of Quint](quint-issues.md) |
 
-`goint run` does not have these flags: `--out`, `--out-itf`, `--n-traces`, `--verbosity` and `--hide` for the output, `--n-threads`, `--mbt`, and `--witnesses`,
+`goint run` does not have these flags: `--out`, `--verbosity` and `--hide` for the output, `--n-threads`, `--mbt`, and `--witnesses`,
 which is deprecated. The same `--seed` gives other choices than in Quint.
 
 ## Tests
@@ -112,7 +114,60 @@ prefix, goint says `innerTest`. `--match` looks at these names. Its expressions 
 **The same `--seed` gives other choices than in Quint.** The two evaluators of Quint also differ in this. In goint, a seed gives the same choices on Linux, Windows
 and macOS.
 
-goint does not have the flags `--out`, `--out-itf` and `--verbosity` of `quint test`, which are about output. `--backend` changes nothing.
+goint does not have the flags `--out` and `--verbosity` of `quint test`, which are about output. `--backend` changes nothing.
+
+## Messages of `q::debug`
+
+`goint run` and `goint test` run many samples at the same time, and show the messages of only one: the sample that fails, or else the first one. Quint shows those of all samples. So no message does not mean that no
+sample came there. `goint verify` shows none, as with Quint.
+
+A message stands below the state to which the step was going, also if the step turned out to be impossible there. The messages and their order are those of the TypeScript evaluator (`traces.qnt`), except for one point: a `val`
+that reads no variable, and is not a `pure val`, has only one message, and in Quint one for each state.
+
+An `exists` or `forall` with a `q::debug` in it goes through all elements, as in Quint. So the check of a very large range can take long.
+
+## Traces in the format ITF
+
+The files of `--out-itf` have the same states as those of `quint test` (`internal/conformance/traces.qnt`), except for these points:
+
+- If a step of a test fails, as in `assertTest`, Quint adds a state without variables. goint ends the trace before it.
+- If a `nondet` or an `any` stands around a whole test, as in `takenBackTest`, it takes the states back when a later step is not possible. Quint keeps them. goint still shows the messages from there.
+- For a test from an instance, `{test}` has `_` in place of `::`, since Windows allows no colon in the name of a file. Two tests with names that differ only in this, or on Windows and macOS only in capital letters, write the same file, unless there is a `{seq}`.
+- A mistake before the first state gives a file without states.
+- There is no time in the file, so the same call writes the same file.
+- `status` says how the trace ends: `ok`, `violation`, `observed` or `failure`, and `passed` or `failed` for a test.
+- Without `{seq}` in the name, goint puts the number of a trace before the first dot of the file's name. Quint takes the first dot of the whole path, so `./a.json` does not work ([44](quint-issues.md)).
+- `goint verify` writes a file, too. `quint verify --backend=tlc` does not, though it takes the flag.
+- With `--n-traces=2` or more, the files of `goint run` always have a number. A violation ends the run, so there is only the file with the number 0. An older file with another number stays.
+- If `goint verify` finds several traces, the first one gets the name as it is, and the others their number.
+- A set that is infinite is `#unserializable`, and so is one with more than 4,096 elements if goint did not have to list them, such as `1.to(5000)`. A string that is no text in UTF-8 is an error.
+
+## The examples of Quint
+
+All 77 examples of Quint are in `internal/conformance/testdata/quint-examples`, with the flags of Quint's own script. Their types are correct for goint, too. `goint test` gives the results of
+`quint test`, except for the differences above. `goint run` and the TypeScript evaluator of `quint run` agree on all but these:
+
+| Example | Quint | goint |
+|---|---|---|
+| `language-features/sets.qnt` | An error, since it has no `chooseSome` | Works |
+| `tutorials/coin.qnt` | TypeScript works. Rust stops with an error | An error, since the numbers of a range do not fit in 64 bits |
+| `language-features/generate.qnt` | TypeScript works. Rust did not end within two minutes | Refuses `apalache::generate` |
+
+Some examples are only libraries, without an `init` and a `step`. Three have a mistake that both find: `ReadersWriters.qnt`, `denomTrace.qnt` and `integers.qnt`. `Lightclient.qnt` does not end in any of them.
+
+Quint's table says that `quint verify`, with Apalache and three steps, works for nearly all of them. Apalache does not visit each state, and goint does. The test of goint does the same three steps, but stops at 20,000 states, to be fast.
+It does not come to the end for these. With its usual limits, goint searches `ewd426.qnt` and `ics23.qnt` completely in 3 seconds, and `teaching.qnt` for the three steps:
+
+| Example | Why |
+|---|---|
+| `classic/distributed/ClockSync/clockSync6.qnt`, `cosmos/ics20/bank.qnt`, `cosmos/lightclient/Lightclient.qnt` | A `nondet` takes any integer or an element of a huge set |
+| `cosmos/tendermint/TendermintModels.qnt` | It needs a powerset that is too large |
+| `classic/distributed/TeachingConcurrency/teaching.qnt`, `classic/distributed/ConsensusAlgorithm/KSetAgreementConsensus.qnt`, `classic/distributed/ewd426/ewd426.qnt`, `cosmos/ics23/ics23.qnt` | Too many initial states |
+| `classic/distributed/ConsensusAlgorithm/ConsensusAlg.qnt`, `cosmos/bank/bankTest.qnt`, `cosmwasm/zero-to-hero/vote.qnt`, `cryptography/utxo/utxo.qnt`, `solidity/ERC20/erc20.qnt`, `solidity/SimplePonzi/simplePonzi.qnt` | Too many states after one or two steps |
+| `solidity/GradualPonzi/gradualPonzi.qnt` | Too many values for a `nondet` that lead nowhere |
+| `tutorials/coin.qnt`, `language-features/generate.qnt` | As above |
+
+The table also has checks of `--temporal` and `--inductive-invariant`, which goint does not have. goint checks the other properties of these examples.
 
 ## Modules and names
 

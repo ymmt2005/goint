@@ -39,6 +39,8 @@ Flags:
     	check no invariant
   -observation expression
     	stop at the first state in which this expression is true, and fail if there is none
+  -out-itf file
+    	write the trace of a violation or an --observation to this file, in the Informal Trace Format. Several traces have the numbers 0, 1 and so on, for which {seq} in the name stands. Without it, the first one gets this name, and the others have their number in it
   -search-observations
     	goint always does this. The flag is there for Quint's sake (default true)
   -step action

@@ -1,0 +1,3403 @@
+{
+ "quint": "0.35.1",
+ "tests": {
+  "assertTest": {
+   "messages": [
+    "start 0",
+    "assert 0"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "conditionsTest": {
+   "messages": [
+    "start 0",
+    "condition true",
+    "then true",
+    "left false",
+    "a true",
+    "exists 1",
+    "exists 2",
+    "exists 3",
+    "filter 1",
+    "filter 2",
+    "filter 3",
+    "fold 1",
+    "fold 3",
+    "fold 6",
+    "local 1"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "constantsTest": {
+   "messages": [
+    "start 0",
+    "constant 1",
+    "constant 1",
+    "constant 1",
+    "in a call 5",
+    "in a call 5",
+    "the text of a text \"text\"",
+    "inner value 1",
+    "value 1",
+    "text 1"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "earlyTest": {
+   "messages": [
+    "start 0",
+    "early exists 1",
+    "early exists 2",
+    "early exists 3",
+    "early forall 1",
+    "early forall 2",
+    "early forall 3"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "failedTest": {
+   "messages": [
+    "start 0",
+    "expect 1"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "messagesTest": {
+   "messages": [
+    "start 0",
+    "in all 0",
+    "doubled 0",
+    "argument 5",
+    "doubled 10",
+    "plus 6",
+    "plus 7",
+    "twice 6",
+    "q::debug(n+1) 6"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "5"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "5"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "5"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "5"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "5"
+        },
+        "x",
+        true
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 2
+      },
+      "big": {
+       "#bigint": "-1180591620717411303422"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "5"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "5"
+         }
+        ]
+       },
+       {
+        "x": {
+         "#bigint": "6"
+        },
+        "y": [
+         {
+          "#bigint": "5"
+         },
+         {
+          "#bigint": "6"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "5"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ],
+        [
+         {
+          "#bigint": "6"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "11"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "6"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "oneStateTest": {
+   "messages": [
+    "start 0"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "takenBackTest": {
+   "messages": [
+    "start 0",
+    "last 1"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 2
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "valuesOfMessagesTest": {
+   "messages": [
+    "start 0",
+    "set Set(1, 2)",
+    "record { a: \"s\", b: 1 }",
+    "list [(1, true)]",
+    "map Map(1 -\u003e \"a\")",
+    "variant Pair((1, false))",
+    "plain variant Idle",
+    "interval Set(1, 2, 3)"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  },
+  "valuesTest": {
+   "messages": [
+    "start 0"
+   ],
+   "itf": {
+    "states": [
+     {
+      "#meta": {
+       "index": 0
+      },
+      "big": {
+       "#bigint": "-1180591620717411303424"
+      },
+      "list": [],
+      "maps": {
+       "#map": []
+      },
+      "n": {
+       "#bigint": "0"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": []
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Idle",
+       "value": {
+        "#tup": []
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "",
+        false
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 1
+      },
+      "big": {
+       "#bigint": "-1180591620717411303423"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Holds",
+       "value": {
+        "a": {
+         "#bigint": "1"
+        },
+        "b": {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "1"
+        },
+        "x",
+        true
+       ]
+      }
+     },
+     {
+      "#meta": {
+       "index": 2
+      },
+      "big": {
+       "#bigint": "-1180591620717411303422"
+      },
+      "list": [
+       {
+        "x": {
+         "#bigint": "1"
+        },
+        "y": [
+         {
+          "#bigint": "0"
+         },
+         {
+          "#bigint": "1"
+         }
+        ]
+       },
+       {
+        "x": {
+         "#bigint": "-2"
+        },
+        "y": [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#bigint": "-2"
+         }
+        ]
+       }
+      ],
+      "maps": {
+       "#map": [
+        [
+         {
+          "#bigint": "-2"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ],
+        [
+         {
+          "#bigint": "1"
+         },
+         {
+          "#map": [
+           [
+            "e",
+            {
+             "#set": []
+            }
+           ],
+           [
+            "t",
+            {
+             "#set": [
+              false,
+              true
+             ]
+            }
+           ]
+          ]
+         }
+        ]
+       ]
+      },
+      "n": {
+       "#bigint": "-1"
+      },
+      "pairs": {
+       "#map": [
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "1"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "1"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "1"
+           }
+          ]
+         },
+         {
+          "#bigint": "2"
+         }
+        ],
+        [
+         {
+          "#tup": [
+           {
+            "#bigint": "2"
+           },
+           {
+            "#bigint": "2"
+           }
+          ]
+         },
+         {
+          "#bigint": "4"
+         }
+        ]
+       ]
+      },
+      "sets": {
+       "#set": [
+        {
+         "#set": []
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "1"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          },
+          {
+           "#bigint": "3"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "2"
+          }
+         ]
+        },
+        {
+         "#set": [
+          {
+           "#bigint": "3"
+          }
+         ]
+        }
+       ]
+      },
+      "text": "a \\ and é",
+      "traces::i::kind": {
+       "tag": "Pair",
+       "value": {
+        "#tup": [
+         {
+          "#bigint": "4"
+         },
+         true
+        ]
+       }
+      },
+      "tuple": {
+       "#tup": [
+        {
+         "#bigint": "-2"
+        },
+        "x",
+        true
+       ]
+      }
+     }
+    ],
+    "vars": [
+     "big",
+     "list",
+     "maps",
+     "n",
+     "pairs",
+     "sets",
+     "text",
+     "traces::i::kind",
+     "tuple"
+    ]
+   }
+  }
+ },
+ "run": [
+  "start 0",
+  "seen 0",
+  "constant 0",
+  "also 0",
+  "seen 1",
+  "constant 0",
+  "also 1",
+  "back 1",
+  "seen 0",
+  "constant 0",
+  "also 0",
+  "seen 1",
+  "constant 0",
+  "also 1",
+  "back 1",
+  "seen 0",
+  "constant 0",
+  "also 0"
+ ]
+}

@@ -1,6 +1,210 @@
 {
  "quint": "0.35.1",
  "files": {
+  "classic/distributed/ClockSync/clockSync6.qnt": {
+   "clock_sync": {
+    "absTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "decreasingRangeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "emptyTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "filterMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findFirstTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "getOrElseTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "hasTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "isPrefixOfTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "lastTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listSortedTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveAllTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "maxTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "minTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requireTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requiresTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setAddTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setByWithDefaultTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "takeWhileTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "transformValuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "unwrapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "valuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    }
+   }
+  },
   "classic/distributed/ConsensusAlgorithm/ConsensusAlg.qnt": {
    "badValues": {
     "consensusDisagreementTest": {
@@ -644,6 +848,82 @@
     }
    }
   },
+  "cosmos/tendermint/TendermintModels.qnt": {
+   "TendermintModels": {
+    "TendermintModels::n4_f1::decisionTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n4_f1::noProposeTwiceTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n4_f1::timeoutProposeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n4_f2::decisionTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n4_f2::noProposeTwiceTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n4_f2::timeoutProposeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n5_f2::decisionTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n5_f2::noProposeTwiceTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "TendermintModels::n5_f2::timeoutProposeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    }
+   }
+  },
   "cosmos/tendermint/TendermintTest.qnt": {
    "TendermintTest": {
     "decisionTest": {
@@ -705,6 +985,618 @@
      }
     },
     "hplainTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    }
+   }
+  },
+  "cryptography/utxo/utxo.qnt": {
+   "utxo": {
+    "absTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "decreasingRangeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "emptyTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "filterMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findFirstTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "getOrElseTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "hasTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "isPrefixOfTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "lastTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listSortedTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveAllTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "maxTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "minTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requireTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requiresTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setAddTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setByWithDefaultTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "takeWhileTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "transformValuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "unwrapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "valuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    }
+   }
+  },
+  "games/mafia_werewolf/play_mafia.qnt": {
+   "mafia": {
+    "absTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "decreasingRangeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "emptyTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "filterMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findFirstTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "getOrElseTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "hasTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "isPrefixOfTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "lastTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listSortedTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveAllTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "maxTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "minTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requireTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requiresTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setAddTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setByWithDefaultTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "takeWhileTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "transformValuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "unwrapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "valuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    }
+   }
+  },
+  "games/secret-santa/secret_santa.qnt": {
+   "secret_santa": {
+    "absTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "decreasingRangeTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "emptyTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "filterMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findFirstTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "findTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "getOrElseTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "hasTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "isPrefixOfTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "lastTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listMapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "listSortedTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveAllTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "mapRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "maxTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "minTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requireTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "requiresTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setAddTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setByWithDefaultTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "setRemoveTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "takeWhileTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "transformValuesTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "unwrapTest": {
+     "rust": {
+      "passed": true
+     },
+     "typescript": {
+      "passed": true
+     }
+    },
+    "valuesTest": {
      "rust": {
       "passed": true
      },

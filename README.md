@@ -55,7 +55,9 @@ none for Java, servers or the amount of output. Its exit code tells a violation 
 
 `goint run` is for specs with too many states: it goes random ways, and checks the invariants there. It takes the flags of `quint run` that say what
 to check. `goint test` runs the tests of a spec, which are the definitions with a name that ends with `Test`. It takes the flags of `quint test`, and shows each
-step of a test that fails.
+step of a test that fails. Both show the messages of `q::debug`.
+
+With `--out-itf trace.json`, all three write their traces in the [Informal Trace Format](https://apalache-mc.org/docs/adr/015adr-trace.html) of Apalache, for other tools.
 
 ## Checking a whole project
 
@@ -160,9 +162,9 @@ It fails if goint and TLC do not find the same number of states.
 ## Does it give the same results as Quint?
 
 The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: 240 expressions in `quint repl` and in TLC, about 700 small specs
-for the parser, the type checker and the effect checker, 73 calls of `quint verify` with TLC, 99 calls of `quint run`, 390 tests
-with `quint test`, 199 of them from the examples of Quint, and the 66 results of the OAuth example. A generator adds random specs for every construct
-of the language: 5,000 texts for the parser, 4,000 specs with one small change, 12,000 expressions, 300 tests, and 46 state machines for TLC.
+for the parser, the type checker and the effect checker, 77 calls of `quint verify` with TLC, 103 calls of `quint run`, 499 tests
+with `quint test`, 308 of them from the examples of Quint, all 77 examples with `quint run`, and the 66 results of the OAuth example. A generator adds random specs for nearly every
+construct of the language: 5,000 texts for the parser, 4,000 specs with one small change, 12,000 expressions, 300 tests, and 46 state machines for TLC.
 `go test ./...` runs goint on all of them and compares it with the recorded results. To record them again with your own Quint:
 
 ```
@@ -177,7 +179,7 @@ difference that is not in the list, please report it.
 ## What goint does not do
 
 - Symbolic checking, and proofs. `quint verify --backend=apalache` works on the same files.
-- Temporal properties.
+- Temporal properties, and inductive invariants.
 - TLA+, as input or output.
 
 ## License

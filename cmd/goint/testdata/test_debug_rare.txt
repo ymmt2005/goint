@@ -1,0 +1,6 @@
+$ goint test testdata/debug.qnt --main=rare --seed=1
+ok      quietTest (1 sample)
+
+There is no message of q::debug in the first sample of each test. Another one can have some
+[ok] 1 test passed (1 sample, TIME)
+exit code 0

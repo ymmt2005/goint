@@ -1,0 +1,6 @@
+$ goint run testdata/debug.qnt --main=rare --no-invariant --seed=1 --max-samples=5
+The first sample (--seed=0x1) has no message of q::debug. Another one can have some
+
+[ok] No violation found (5 samples, TIME)
+Steps in a sample: 5 to 5, and 5.0 on average
+exit code 0

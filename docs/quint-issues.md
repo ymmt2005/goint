@@ -803,6 +803,17 @@ module joined {
 Both tests pass. The manual allows only values and temporal formulas in `and`, `or` and `implies`, and an operand of `==` must be a value. It is the same with `not`, the condition of `if`, and `forall` and `exists`. In an action, the effect checker refuses the
 same: for `action s = init and true`, it says ``Using an action as an argument of `and` is only allowed in temporal definitions``. A `run` can be anything that a `temporal` definition can be, so nothing looks at it there.
 
+### 44. `--out-itf` with several traces: a dot in a directory breaks the name
+
+0.35.1. `quint run spec.qnt --n-traces=2 --out-itf=./a.json` crashes with an error of Node.js, since it tries to write to a wrong place. `a.json` works, and gives `a0.json` and `a1.json`.
+
+`expandOutputTemplate` in `cliHelpers.ts` puts the number before the first dot of the whole path, and not of the file's name. So for `./a.json` the number comes before the `/`. A path such as `../out/a.json` or
+`v1.2/a.json` has the same problem.
+
+### 45. `quint verify --backend=tlc --out-itf` writes nothing
+
+0.35.1. With a violation, the call says nothing about the flag, and there is no file. With Apalache, there is one.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.

@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"runtime"
@@ -21,6 +22,8 @@ type Simulation struct {
 	StopWhenReached bool
 	// MaxSteps is the number of steps in a sample. A sample is shorter if a step is not possible.
 	MaxSteps int
+	// Longest is how many traces to return if no sample ends the simulation.
+	Longest int
 	Options
 	// Progress is called from time to time, if it is not nil.
 	Progress func(samples int)
@@ -49,6 +52,19 @@ type Outcome struct {
 	Unset []string
 	// Shortest and Longest are the numbers of steps in a sample, and Steps is their sum.
 	Shortest, Longest, Steps int
+	// Traces are those of the longest samples, and the first ones of the same length. Simulation.Longest says how many.
+	Traces []*check.Trace
+	// First is the trace of the first sample if the program calls q::debug.
+	First *check.Trace
+
+	// long has the longest samples in this order.
+	long []length
+}
+
+// length is the number of steps of a sample.
+type length struct {
+	sample int64
+	steps  int
 }
 
 // Simulate runs samples of a spec. If the spec has a mistake in a state, the error is a *check.SpecError. The outcome is there, too, and
@@ -70,7 +86,7 @@ func Simulate(ctx context.Context, p *core.Program, o Simulation) (*Outcome, err
 	samplers := make([]*sampler, len(outs))
 	for i := range outs {
 		outs[i] = &Outcome{Observed: make([]int, len(o.Observations)), Shortest: math.MaxInt}
-		samplers[i] = &sampler{o: &o, r: m.Runner(&shared.stop), seen: make([]bool, len(o.Observations)), unset: make([]bool, len(m.Vars))}
+		samplers[i] = &sampler{o: &o, r: m.Runner(&shared.stop), seen: make([]bool, len(o.Observations)), unset: make([]bool, len(m.Vars)), known: new(known)}
 	}
 	var last int64
 	done := make(chan struct{})
@@ -81,7 +97,7 @@ func Simulate(ctx context.Context, p *core.Program, o Simulation) (*Outcome, err
 			if s.run(o.Seed + uint64(sample)) {
 				return true
 			}
-			outs[worker].add(s)
+			outs[worker].add(s, sample)
 			return false
 		})
 	}()
@@ -109,6 +125,31 @@ func Simulate(ctx context.Context, p *core.Program, o Simulation) (*Outcome, err
 	}
 	if all.Impossible == all.Samples {
 		all.Shortest = 0
+	}
+	if !m.Debugs && o.Longest == 0 {
+		return all, nil
+	}
+	again, err := o.explainer(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	// This is the first use of the model, since it keeps the values of some definitions, and then their messages do not come again.
+	if m.Debugs {
+		if _, all.First, err = again(0, false); err != nil {
+			return nil, err
+		}
+	}
+	for _, out := range outs {
+		for _, l := range out.long {
+			all.keep(l, o.Longest)
+		}
+	}
+	for _, l := range all.long {
+		_, t, err := again(l.sample, false)
+		if err != nil {
+			return nil, err
+		}
+		all.Traces = append(all.Traces, t)
 	}
 	return all, nil
 }
@@ -141,17 +182,27 @@ func (o *Simulation) watch(done chan struct{}, samples func() int) {
 }
 
 // add counts a sample that did not end the simulation.
-func (o *Outcome) add(s *sampler) {
+func (o *Outcome) add(s *sampler, sample int64) {
 	if s.steps < 0 {
 		o.Impossible++
 		return
 	}
+	o.keep(length{sample, s.steps}, s.o.Longest)
 	o.Steps += s.steps
 	o.Shortest, o.Longest = min(o.Shortest, s.steps), max(o.Longest, s.steps)
 	for i, seen := range s.seen {
 		if seen {
 			o.Observed[i]++
 		}
+	}
+}
+
+// keep adds a sample to the n longest ones if it is one of them.
+func (o *Outcome) keep(l length, n int) {
+	at, _ := slices.BinarySearchFunc(o.long, l, func(a, b length) int { return cmp.Or(cmp.Compare(b.steps, a.steps), cmp.Compare(a.sample, b.sample)) })
+	if at < n {
+		o.long = slices.Insert(o.long, at, l)
+		o.long = o.long[:min(n, len(o.long))]
 	}
 }
 
@@ -170,7 +221,8 @@ type sampler struct {
 	err      error
 	property int
 
-	known known
+	// known is nil for a sample that must evaluate everything, since somebody sees the messages.
+	known *known
 	// violated are the invariants that are false in the last state.
 	violated []int
 	// unset says which variables had no value in a state of any sample.
@@ -250,7 +302,10 @@ func (s *sampler) run(seed uint64) (ends bool) {
 // look checks the invariants and the observations in the state of the sample. A violation counts more than a mistake.
 func (s *sampler) look() (ends bool) {
 	state, n := s.r.State(), len(s.seen)
-	at, ok := s.known.find(state, n)
+	at, ok := -1, false
+	if s.known != nil {
+		at, ok = s.known.find(state, n)
+	}
 	if ok {
 		for i, o := range s.known.observed[at*n : (at+1)*n] {
 			s.seen[i] = s.seen[i] || o
@@ -305,21 +360,16 @@ func (s *sampler) look() (ends bool) {
 
 // explain runs the sample that ended the simulation again, to say what happened.
 func (o *Simulation) explain(ctx context.Context, p *core.Program, sample int) (*Outcome, error) {
-	m, err := exec.New(p, exec.Options{Runs: true, Explain: true})
+	out := &Outcome{Samples: sample + 1, Seed: o.Seed + uint64(sample)}
+	again, err := o.explainer(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	var stop atomic.Bool
-	defer context.AfterFunc(ctx, func() { stop.Store(true) })()
-	s := &sampler{o: o, r: m.Runner(&stop), seen: make([]bool, len(o.Observations)), unset: make([]bool, len(m.Vars))}
-	out := &Outcome{Samples: sample + 1, Seed: o.Seed + uint64(sample)}
-	if !s.run(out.Seed) {
-		return nil, errOther
-	}
-	if err := ctx.Err(); err != nil {
+	s, trace, err := again(int64(sample), true)
+	if err != nil {
 		return nil, err
 	}
-	out.Trace = traceOf(m, s.r.Trace())
+	out.Trace = trace
 	if s.err != nil {
 		return out, &check.SpecError{Property: s.property, Trace: out.Trace, Err: s.err}
 	}
@@ -332,4 +382,25 @@ func (o *Simulation) explain(ctx context.Context, p *core.Program, sample int) (
 		}
 	}
 	return out, nil
+}
+
+// explainer returns a function that runs a sample again, to say what happened. ends is what the sample did before.
+func (o *Simulation) explainer(ctx context.Context, p *core.Program) (func(sample int64, ends bool) (*sampler, *check.Trace, error), error) {
+	m, err := exec.New(p, exec.Options{Runs: true, Explain: true})
+	if err != nil {
+		return nil, err
+	}
+	return func(sample int64, ends bool) (*sampler, *check.Trace, error) {
+		var stop atomic.Bool
+		defer context.AfterFunc(ctx, func() { stop.Store(true) })()
+		s := &sampler{o: o, r: m.Runner(&stop), seen: make([]bool, len(o.Observations)), unset: make([]bool, len(m.Vars))}
+		ended := s.run(o.Seed + uint64(sample))
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		if ended != ends {
+			return nil, nil, errOther
+		}
+		return s, traceOf(m, s.r.Trace()), nil
+	}, nil
 }

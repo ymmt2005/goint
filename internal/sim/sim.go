@@ -21,6 +21,8 @@ type Options struct {
 	Seed uint64
 	// Samples is how often a test runs, if it makes random choices.
 	Samples int
+	// Traces explains the first sample of a test that passes, too.
+	Traces bool
 	// Workers is how many samples run at the same time. 0 stands for the number of processors. It makes no difference to the result.
 	Workers int
 	// Off switches off optimizations, for tests.
@@ -35,14 +37,15 @@ type Result struct {
 	// Samples counts the samples up to the first one that failed.
 	Samples int
 
+	// Trace has the states up to the failure. If the test passes, it is that of the first sample, and only there with the option Traces or if the program calls q::debug.
+	Trace *check.Trace
+
 	// The others are only there if the test failed.
 
 	// Seed repeats the failure in one sample.
 	Seed uint64
 	// Err is the mistake, with an *exec.Mistake inside. It is nil if the test is false.
 	Err error
-	// Trace has the states up to the failure.
-	Trace *check.Trace
 }
 
 // Test runs the conditions of a program as tests, and calls report for each of them. It returns an error only if the spec cannot run, or if the context ends.
@@ -83,9 +86,13 @@ func Test(ctx context.Context, p *core.Program, o Options, report func(*Result))
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		seed := o.Seed
 		if !r.OK {
-			r.Seed = o.Seed + uint64(r.Samples-1)
-			if err := explain(ctx, p, r); err != nil {
+			seed += uint64(r.Samples - 1)
+			r.Seed = seed
+		}
+		if !r.OK || o.Traces || m.Debugs {
+			if err := explain(ctx, p, r, seed); err != nil {
 				return err
 			}
 		}
@@ -120,19 +127,19 @@ func (s *counters) search(workers int, from, samples int64, run func(worker int,
 // errOther means that the way that a sample takes depends on more than its seed. It must not pass for a good result.
 var errOther = errors.New("a sample gave another result when it ran again to explain it. This is a bug of goint")
 
-// explain runs a sample that failed again, to say what happened.
-func explain(ctx context.Context, p *core.Program, r *Result) error {
+// explain runs a sample again, to say what happened.
+func explain(ctx context.Context, p *core.Program, r *Result, seed uint64) error {
 	m, err := exec.New(p, exec.Options{Runs: true, Tests: true, Explain: true})
 	if err != nil {
 		return err
 	}
 	var stop atomic.Bool
 	defer context.AfterFunc(ctx, func() { stop.Store(true) })()
-	ok, _, t, err := m.Runner(&stop).Run(r.Test, r.Seed)
+	ok, _, t, err := m.Runner(&stop).Run(r.Test, seed)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if ok && err == nil {
+	if (ok && err == nil) != r.OK {
 		return errOther
 	}
 	r.Err, r.Trace = err, traceOf(m, t)
@@ -140,7 +147,7 @@ func explain(ctx context.Context, p *core.Program, r *Result) error {
 }
 
 func traceOf(m *exec.Model, t *exec.RunTrace) *check.Trace {
-	out := &check.Trace{Vars: m.Vars, Steps: t.Steps}
+	out := &check.Trace{Vars: m.Vars, Steps: t.Steps, Messages: t.Messages}
 	for _, s := range t.States {
 		out.States = append(out.States, []value.Value(s))
 	}

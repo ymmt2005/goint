@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -81,6 +82,51 @@ func (n Names) Events(w io.Writer, es []exec.Event) {
 	}
 }
 
+// messages has those of q::debug, by the number of their state.
+type messages map[int][]exec.Message
+
+func messagesOf(t *check.Trace) messages {
+	out := messages{}
+	for _, m := range t.Messages {
+		out[m.State] = append(out[m.State], m)
+	}
+	return out
+}
+
+func (ms messages) write(w io.Writer, state int) {
+	for _, m := range ms[state] {
+		fmt.Fprintf(w, "  debug: %s %s\n", m.Text, pretty(m.Value, 2, utf8.RuneCountInString(m.Text)+10))
+	}
+}
+
+// rest writes the messages that belong to no state of the trace. A step was not possible, or a test went back since a later one was not.
+func (ms messages) rest(w io.Writer, states int) {
+	later := slices.DeleteFunc(slices.Sorted(maps.Keys(ms)), func(state int) bool { return state < states })
+	for _, state := range later {
+		switch {
+		case state > states:
+			fmt.Fprintf(w, "On the way to state %d, which was not possible in the end\n", state)
+		case state == 0:
+			fmt.Fprintln(w, "Before the first state")
+		default:
+			fmt.Fprintln(w, "After the last state")
+		}
+		ms.write(w, state)
+	}
+}
+
+// Messages writes only the messages of q::debug in a trace, each with the number of its state.
+func Messages(w io.Writer, t *check.Trace) {
+	ms := messagesOf(t)
+	for i := range t.States {
+		if ms[i] != nil {
+			fmt.Fprintf(w, "State %d\n", i)
+			ms.write(w, i)
+		}
+	}
+	ms.rest(w, len(t.States))
+}
+
 // Trace writes the first state, and what each step did and changed. If there was more than one step, the last state
 // follows in full.
 func Trace(w io.Writer, names Names, t *check.Trace) {
@@ -88,9 +134,11 @@ func Trace(w io.Writer, names Names, t *check.Trace) {
 	for _, v := range t.Vars {
 		vars = append(vars, names.Of(v))
 	}
+	ms := messagesOf(t)
 	for i, s := range t.States {
 		fmt.Fprintf(w, "State %d\n", i)
 		names.Events(w, t.Steps[i])
+		ms.write(w, i)
 		if i == 0 {
 			state(w, vars, s)
 			continue
@@ -113,6 +161,10 @@ func Trace(w io.Writer, names Names, t *check.Trace) {
 	if n := len(t.States) - 1; n > 1 {
 		fmt.Fprintf(w, "State %d in full\n", n)
 		state(w, vars, t.States[n])
+	}
+	ms.rest(w, len(t.States))
+	if n := len(t.Messages); n > 0 && t.Messages[n-1].State >= len(t.States) {
+		fmt.Fprintln(w)
 	}
 }
 

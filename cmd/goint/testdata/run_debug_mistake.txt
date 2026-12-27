@@ -1,0 +1,35 @@
+$ goint run testdata/debug.qnt --invariant=mistaken --seed=1
+State 0
+  debug: start 0
+  debug: divisor 0
+  debug: seen 0
+  n = 0
+
+State 1
+  > k = 466
+  debug: choice 466
+  debug: divisor 466
+  debug: seen 466
+  n: 0 -> 466
+
+State 2
+  > k = 520
+  debug: choice 520
+  debug: divisor 986
+  debug: seen 986
+  n: 466 -> 986
+
+State 3
+  > k = 591
+  debug: choice 591
+  debug: divisor 1577
+  n: 986 -> 1577
+
+State 3 in full
+  n = 1577
+
+[failure] testdata/debug.qnt:39:57: [QNT503] Division by zero
+    in the property mistaken, after 3 steps
+
+Repeat it with --seed=0x1
+exit code 2

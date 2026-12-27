@@ -92,6 +92,8 @@ type Trace struct {
 	// chose. If a step can do so in more than one way, this is the first of them. It is nil for
 	// a state if the context ended before goint found out.
 	Steps [][]exec.Event
+	// Messages are those of q::debug. A search has none.
+	Messages []exec.Message
 }
 
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that

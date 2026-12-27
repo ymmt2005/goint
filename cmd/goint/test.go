@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -8,9 +9,11 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
 	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/exec"
@@ -38,6 +41,7 @@ Flags:
 type testRun struct {
 	file, main string
 	match      *regexp.Regexp
+	out        traceFiles
 	random
 }
 
@@ -54,6 +58,7 @@ func parseTest(args []string, help io.Writer) (*testRun, error) {
 		return err
 	})
 	t.random.flags(fs, "how `often` a test with random choices runs")
+	t.out.flag(fs, "write a trace of each test to this `file`, in the Informal Trace Format. {test} in the name stands for the name of the test, and {seq} for its number. If a test passes, it is the trace of the first sample")
 	files, err := parseFlags(fs, args, testUsage, help)
 	if err != nil {
 		return nil, err
@@ -111,10 +116,14 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 		}
 		return false, errors.New(msg)
 	}
+	debugs := false
 	prepare := func(tests []string) (*core.Program, error) {
 		program, err := compile.ForTests(p, m, tests)
 		if err == nil {
-			_, err = exec.New(program, exec.Options{Runs: true, Tests: true})
+			var m *exec.Model
+			if m, err = exec.New(program, exec.Options{Runs: true, Tests: true}); err == nil {
+				debugs = m.Debugs
+			}
 		}
 		return program, err
 	}
@@ -141,11 +150,29 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 	names := report.NewNames(program)
 	var bad []*sim.Result
 	samples := 0
-	o := sim.Options{Seed: t.seed, Samples: t.samples}
+	o := sim.Options{Seed: t.seed, Samples: t.samples, Traces: t.out.pattern != ""}
+	// wrong is the first error of a file. The results come first.
+	var wrong error
+	write := func(name, status string, trace *check.Trace) {
+		numbered := len(tests) > 1 && !strings.Contains(t.out.pattern, "{test}")
+		wrong = cmp.Or(wrong, t.out.write(t.file, status, t.out.path(name, slices.Index(tests, name), numbered), trace))
+	}
+	messages := false
 	err = sim.Test(ctx, program, o, func(r *sim.Result) {
 		samples += r.Samples
+		if t.out.pattern != "" {
+			status := "passed"
+			if !r.OK {
+				status = "failed"
+			}
+			write(able[r.Test], status, r.Trace)
+		}
+		messages = messages || r.Trace != nil && len(r.Trace.Messages) > 0
 		if r.OK {
 			fmt.Fprintf(w, "ok      %s (%s)\n", able[r.Test], report.Count(r.Samples, "sample"))
+			if r.Trace != nil {
+				report.Messages(w, r.Trace)
+			}
 			return
 		}
 		bad = append(bad, r)
@@ -157,6 +184,7 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 	for _, name := range tests {
 		if broken[name] != nil {
 			fmt.Fprintf(w, "failed  %s (it cannot run)\n", name)
+			write(name, "failed", new(check.Trace))
 		}
 	}
 	for _, r := range bad {
@@ -175,14 +203,18 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 		}
 	}
 	fmt.Fprintln(w)
+	t.out.say(w)
+	if debugs && !messages {
+		fmt.Fprintln(w, "There is no message of q::debug in the first sample of each test. Another one can have some")
+	}
 	if len(others) > 0 {
 		fmt.Fprintf(w, "[warning] Not run, since they are temporal, or have parameters or no Boolean value: %s\n", strings.Join(others, ", "))
 	}
 	ran := fmt.Sprintf("%s, %v", report.Count(samples, "sample"), time.Since(start).Round(100*time.Microsecond))
 	if n := len(bad) + len(broken); n > 0 {
 		fmt.Fprintf(w, "[failure] %d of %s failed (%s)\n", n, report.Count(len(tests), "test"), ran)
-		return true, nil
+		return true, wrong
 	}
 	fmt.Fprintf(w, "[ok] %s passed (%s)\n", report.Count(len(tests), "test"), ran)
-	return false, nil
+	return false, wrong
 }

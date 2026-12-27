@@ -1,0 +1,7 @@
+$ goint run testdata/debug.qnt --main=impossible --no-invariant --seed=1 --max-samples=5
+The first sample (--seed=0x1)
+Before the first state
+  debug: in init 1
+
+the initial action was not possible in 5 samples
+exit code 2
