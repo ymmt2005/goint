@@ -1,5 +1,10 @@
 {
  "quint": "0.35.1",
+ "flags": [
+  "help",
+  "out",
+  "version"
+ ],
  "specs": {
   "action_no_boolean": {
    "types": {

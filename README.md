@@ -57,7 +57,9 @@ none for Java, servers or the amount of output. Its exit code tells a violation 
 to check. `goint test` runs the tests of a spec, which are the definitions with a name that ends with `Test`. It takes the flags of `quint test`, and shows each
 step of a test that fails. Both show the messages of `q::debug`.
 
-With `--out-itf trace.json`, all three write their traces in the [Informal Trace Format](https://apalache-mc.org/docs/adr/015adr-trace.html) of Apalache, for other tools.
+`goint typecheck` only looks for mistakes in the files that it gets, for an editor, a hook or a library. It prints nothing if there are none.
+
+With `--out-itf trace.json`, `verify`, `run` and `test` write their traces in the [Informal Trace Format](https://apalache-mc.org/docs/adr/015adr-trace.html) of Apalache, for other tools.
 
 ## Checking a whole project
 

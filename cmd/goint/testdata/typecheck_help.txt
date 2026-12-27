@@ -1,0 +1,18 @@
+$ goint typecheck --help
+goint typecheck FILE...
+
+Looks for mistakes in the syntax, the names, the types and the effects of the files and of all that they import. It looks at
+every definition, also at those that nothing uses, and evaluates none. So a file needs no init, step or value for a constant.
+
+It prints nothing if there is no mistake. Otherwise, each mistake is a line on the standard error, which starts with its place:
+FILE:LINE:COLUMN: [CODE] TEXT
+
+The other commands do the same before they run something.
+
+Exit codes:
+  0  there is no mistake
+  1  a file has a mistake. An import of a file that is not there is one, too
+  2  there is no answer, since the arguments are wrong, or one of the files in them is not there
+
+The exit codes and the form of a line stay the same in later versions. The text of a mistake can change.
+exit code 0

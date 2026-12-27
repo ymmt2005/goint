@@ -9,6 +9,7 @@ Usage:
   goint verify FILE [flags]          check the invariants of a module in every state
   goint run FILE [flags]             check the invariants of a module on random ways
   goint test FILE [flags]            run the tests of a module
+  goint typecheck FILE...            look for mistakes in syntax, names, types and effects
 
 goint COMMAND --help lists the flags.
 exit code 2

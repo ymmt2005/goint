@@ -10,10 +10,8 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
-	"github.com/ymmt2005/goint/internal/lower"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/sim"
-	"github.com/ymmt2005/goint/internal/types"
 )
 
 // choicePlaces are the arguments of built-in operators that can be an action with a nondet. The numbers count the conditions in the call that
@@ -286,9 +284,8 @@ func TestRandomChoices(t *testing.T) {
 // isCorrect reports whether a spec has no mistakes in its types and effects. An invariant with a list has one, for example.
 func isCorrect(t *testing.T, text string) bool {
 	t.Helper()
-	p := loadText(t, text)
-	info, err := types.Check(p)
-	return err == nil && lower.Check(p, info) == nil
+	_, err := compile.Check(loadText(t, text))
+	return err == nil
 }
 
 // loadText reads a spec from memory, since the tests have thousands of them.

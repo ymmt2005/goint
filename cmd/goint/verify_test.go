@@ -157,7 +157,7 @@ func TestVerifyLikeQuint(t *testing.T) {
 	}
 }
 
-// TestFlags checks that goint has every flag of quint verify and quint test, or that the document says that it does not.
+// TestFlags checks that goint has every flag of the same command of Quint, or that the document says that it does not.
 func TestFlags(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/differences.md")
 	if err != nil {
@@ -171,17 +171,27 @@ func TestFlags(t *testing.T) {
 	if err := json.Unmarshal(b, &want); err != nil {
 		t.Fatal(err)
 	}
+	if b, err = os.ReadFile(recorded + "testdata/types.want.json"); err != nil {
+		t.Fatal(err)
+	}
+	var types conformance.Types
+	if err := json.Unmarshal(b, &types); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		command string
 		flags   []string
 		// The list of the missing flags is between these.
 		from, to string
+		// least is how many flags there must be, or else the record is wrong.
+		least int
 	}{
-		{"verify", want.Flags, "goint does not have these flags:", "It refuses `--temporal`"},
-		{"run", readRuns(t).Flags, "`goint run` does not have these flags:", "The same `--seed`"},
-		{"test", readTests(t).Flags, "goint does not have the flags", "of `quint test`"},
+		{"verify", want.Flags, "goint does not have these flags:", "It refuses `--temporal`", 8},
+		{"run", readRuns(t).Flags, "`goint run` does not have these flags:", "The same `--seed`", 8},
+		{"test", readTests(t).Flags, "goint does not have the flags", "of `quint test`", 8},
+		{"typecheck", types.Flags, "`goint typecheck` does not have the flag", "of `quint typecheck`", 3},
 	} {
-		if len(c.flags) < 8 {
+		if len(c.flags) < c.least {
 			t.Fatalf("%s: only %d flags", c.command, len(c.flags))
 		}
 		_, list, _ := strings.Cut(string(doc), c.from)
@@ -425,7 +435,7 @@ func TestInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, args := range []string{"verify testdata/wallet.qnt --main=wallet --no-invariant", "run testdata/wallet.qnt --main=wallet --no-invariant", "test testdata/wallet.qnt --main=wallet",
-		"check testdata/good", "generate testdata/data --root testdata/data -check"} {
+		"typecheck testdata/wallet.qnt", "check testdata/good", "generate testdata/data --root testdata/data -check"} {
 		var stdout, stderr bytes.Buffer
 		code := run(ctx, strings.Fields(args), &stdout, &stderr)
 		if code != exitNoAnswer || strings.Contains(stdout.String(), "[ok]") || !strings.HasSuffix(stderr.String(), "interrupted\n") {

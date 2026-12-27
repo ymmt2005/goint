@@ -1,0 +1,2 @@
+$ goint typecheck testdata/typecheck/library.qnt
+exit code 0

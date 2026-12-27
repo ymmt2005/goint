@@ -1,0 +1,3 @@
+$ goint typecheck testdata/typecheck/library.qnt --out=x
+goint typecheck: flag provided but not defined: -out
+exit code 2

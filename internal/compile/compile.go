@@ -53,14 +53,20 @@ func program(p *resolve.Program, err error) (*core.Program, error) {
 	return lower.Program(p, info)
 }
 
+// Check checks the types and the effects of all modules, also of definitions that nothing uses. If the error is of the type syntax.Errors, the spec has mistakes.
+func Check(p *resolve.Program) (*types.Info, error) {
+	info, err := types.Check(p)
+	if err != nil {
+		return nil, err
+	}
+	return info, lower.Check(p, info)
+}
+
 // Tests returns the names of the tests of a module. These are the definitions with a name that match accepts, whatever they start with. The others are the names of those that are
 // no tests, since they are temporal, or have parameters or no Boolean value. If the error is of the type syntax.Errors, the spec has mistakes.
 func Tests(p *resolve.Program, main *resolve.Module, match func(name string) bool) (tests, others []string, err error) {
-	info, err := types.Check(p)
+	info, err := Check(p)
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := lower.Check(p, info); err != nil {
 		return nil, nil, err
 	}
 	for _, o := range main.Operators() {

@@ -25,7 +25,7 @@ These are calls of `goint verify` and `quint verify --backend=tlc` with `interna
 | `--main=mistaken_observation --no-invariant` | Says `[ok]` | Always looks for the observations, so it finds the mistake |
 | `--main=mistaken_observation --no-invariant --search-observations` | Says `[ok]`, and then finds the mistake | Finds the mistake |
 
-The exit code of goint is 1 only for a violation, or if no state reaches an `--observation`. For the observations of the module itself, there is only a
+The exit code of `goint verify` is 1 only for a violation, or if no state reaches an `--observation`. For the observations of the module itself, there is only a
 warning. A mistake in the arguments or the spec gives 2, and a search that stopped at a limit gives 3. Quint gives 1 for all that it does not call
 `[ok]` or `[observed]`.
 
@@ -189,6 +189,13 @@ It is similar with an expression in parentheses on the line after a definition, 
 definition helps.
 
 ## Types
+
+`goint typecheck` is `quint typecheck`, for one file or several. `goint typecheck` does not have the flag `--out` of `quint typecheck`.
+
+Its exit code is 1 for a mistake in a spec, as in Quint, also for an import of a file that is not there. It is 2 if the arguments are wrong, or if one of the files in them is not there.
+
+goint reports only the first mistake in the syntax of a file, all mistakes in the names, and one mistake in the types and one in the effects for each definition. It looks at these one after another: while there is a mistake in the
+syntax, or an import of a file that is not there, it says nothing about the names, and so on.
 
 goint accepts these, and Quint refuses them:
 

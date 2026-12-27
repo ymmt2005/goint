@@ -1,0 +1,5 @@
+$ goint typecheck testdata/typecheck/effects.qnt
+testdata/typecheck/effects.qnt:3:21: [QNT202] Multiple updates of variable n in all
+testdata/typecheck/effects.qnt:5:3: [QNT200] pure val pureReads reads n, so its qualifier must be val
+testdata/typecheck/effects.qnt:9:21: [QNT202] Multiple updates of variable m in all
+exit code 1

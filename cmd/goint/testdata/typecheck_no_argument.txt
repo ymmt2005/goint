@@ -1,0 +1,3 @@
+$ goint typecheck
+goint typecheck: want at least one file
+exit code 2

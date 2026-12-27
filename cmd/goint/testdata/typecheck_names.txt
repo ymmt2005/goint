@@ -1,0 +1,4 @@
+$ goint typecheck testdata/typecheck/names.qnt
+testdata/typecheck/names.qnt:3:11: [QNT404] Name 'nothing' not found
+testdata/typecheck/names.qnt:3:21: [QNT404] Name 'unknown' not found
+exit code 1

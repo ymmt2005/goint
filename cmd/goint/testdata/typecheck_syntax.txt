@@ -1,0 +1,3 @@
+$ goint typecheck testdata/typecheck/syntax.qnt
+testdata/typecheck/syntax.qnt:1:28: [QNT000] expected ',', but found '}'
+exit code 1

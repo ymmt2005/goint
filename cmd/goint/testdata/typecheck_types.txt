@@ -1,0 +1,4 @@
+$ goint typecheck testdata/typecheck/types.qnt
+testdata/typecheck/types.qnt:3:22: [QNT000] this has the type str, but argument 1 of twice must have the type int
+testdata/typecheck/types.qnt:4:22: [QNT000] this has the type bool, but argument 2 of Set must have the type int
+exit code 1

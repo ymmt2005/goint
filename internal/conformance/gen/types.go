@@ -17,7 +17,11 @@ func typeCases(quint, dir, exampleDir string) error {
 	if err != nil {
 		return err
 	}
-	want := conformance.Types{Quint: strings.TrimSpace(version), Specs: map[string]conformance.Typed{}}
+	flags, err := flagsOf(quint, "typecheck")
+	if err != nil {
+		return err
+	}
+	want := conformance.Types{Quint: strings.TrimSpace(version), Flags: flags, Specs: map[string]conformance.Typed{}}
 	specs, err := conformance.Specs(filepath.Join(dir, "types.txt"))
 	if err != nil {
 		return err

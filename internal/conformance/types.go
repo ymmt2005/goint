@@ -18,6 +18,8 @@ import (
 type Types struct {
 	// Quint is the version of Quint.
 	Quint string `json:"quint"`
+	// Flags are the flags of quint typecheck, without the dashes.
+	Flags []string `json:"flags"`
 	// Specs has them for each file, and for each text of types.txt.
 	Specs map[string]Typed `json:"specs"`
 }

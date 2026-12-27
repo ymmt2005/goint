@@ -15,9 +15,9 @@ import (
 
 // The exit codes.
 const (
-	// exitNo means that goint knows the answer, and it is no: an invariant is false, or no state reaches an observation.
+	// exitNo means that goint knows the answer, and it is no: an invariant is false, or no state reaches an observation. For goint typecheck, a mistake in a spec is this answer.
 	exitNo = 1
-	// exitNoAnswer is for wrong arguments, a file that is not there, a mistake in a spec, and an interrupt. A script that
+	// exitNoAnswer is for wrong arguments, a file that is not there, an interrupt, and in the commands that run a spec for a mistake in it. A script that
 	// expects a violation must not take these for one.
 	exitNoAnswer = 2
 	// exitIncomplete is for a search that found nothing before it stopped at a limit.
@@ -32,6 +32,7 @@ Usage:
   goint verify FILE [flags]          check the invariants of a module in every state
   goint run FILE [flags]             check the invariants of a module on random ways
   goint test FILE [flags]            run the tests of a module
+  goint typecheck FILE...            look for mistakes in syntax, names, types and effects
 
 goint COMMAND --help lists the flags.
 `
@@ -80,6 +81,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return simulate(ctx, args[1:], stdout, stderr)
 	case "test":
 		return test(ctx, args[1:], stdout, stderr)
+	case "typecheck":
+		return typecheck(ctx, args[1:], stdout, stderr)
 	case "verify":
 		return verify(ctx, args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":

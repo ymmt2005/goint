@@ -54,7 +54,7 @@ var exampleMistakes = []string{"classic/distributed/ReadersWriters/ReadersWriter
 
 var lastStatus = regexp.MustCompile(`(?m)^\[(ok|incomplete|violation|failure|observed|not observed)\]`)
 
-// TestExamples runs all examples of Quint with goint run and goint verify.
+// TestExamples runs all examples of Quint with goint run and goint verify, and gives them to goint typecheck.
 func TestExamples(t *testing.T) {
 	b, err := os.ReadFile(recorded + "testdata/quint-examples.want.json")
 	if err != nil {
@@ -72,11 +72,13 @@ func TestExamples(t *testing.T) {
 	list, _, _ = strings.Cut(list, "\n## ")
 	root := recorded + conformance.UpstreamDir
 	files := 0
+	all := []string{"typecheck"}
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || filepath.Ext(path) != ".qnt" {
 			return err
 		}
 		files++
+		all = append(all, path)
 		name, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
@@ -155,6 +157,9 @@ func TestExamples(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if code, stdout, stderr := goint(t, all...); code != 0 || stdout+stderr != "" {
+		t.Errorf("goint typecheck: exit code %d\n%s%s", code, stdout, stderr)
 	}
 	if files != len(want.Files) || files < 77 {
 		t.Errorf("there are %d files, and %d results", files, len(want.Files))

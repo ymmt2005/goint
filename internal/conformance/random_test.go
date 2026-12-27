@@ -14,12 +14,10 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
-	"github.com/ymmt2005/goint/internal/lower"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/sim"
 	"github.com/ymmt2005/goint/internal/specgen"
 	"github.com/ymmt2005/goint/internal/syntax"
-	"github.com/ymmt2005/goint/internal/types"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -178,11 +176,7 @@ func checkText(text string) (string, error) {
 	if err != nil {
 		return Refused, err
 	}
-	info, err := types.Check(p)
-	if err != nil {
-		return Refused, err
-	}
-	if err := lower.Check(p, info); err != nil {
+	if _, err := compile.Check(p); err != nil {
 		return Refused, err
 	}
 	return Accepted, nil

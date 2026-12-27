@@ -28,13 +28,21 @@ func prepare(quint, file, command string) (spec, version string, all []string, e
 	if version, err = output(quint, "", "--version"); err != nil {
 		return "", "", nil, err
 	}
-	help, err := output(quint, "", command, "--help")
-	if err != nil {
+	if all, err = flagsOf(quint, command); err != nil {
 		return "", "", nil, err
 	}
-	all = names(usage, help)
+	return spec, strings.TrimSpace(version), all, nil
+}
+
+// flagsOf returns the flags of a command of Quint, in order.
+func flagsOf(quint, command string) ([]string, error) {
+	help, err := output(quint, "", command, "--help")
+	if err != nil {
+		return nil, err
+	}
+	all := names(usage, help)
 	slices.Sort(all)
-	return spec, strings.TrimSpace(version), slices.Compact(all), nil
+	return slices.Compact(all), nil
 }
 
 var notObserved = regexp.MustCompile(`(?m)^(.+) was not observed$`)

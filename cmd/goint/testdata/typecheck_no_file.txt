@@ -1,0 +1,4 @@
+$ goint typecheck testdata/typecheck/none.qnt testdata/typecheck/syntax.qnt
+there is no file testdata/typecheck/none.qnt
+testdata/typecheck/syntax.qnt:1:28: [QNT000] expected ',', but found '}'
+exit code 2

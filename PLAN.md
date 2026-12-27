@@ -1,6 +1,6 @@
 # goint: Quint for Go, in Go
 
-Status: milestones 0 to 6 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
+Status: milestones 0 to 7 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
 
 goint follows the latest release of Quint, which is 0.35.1 now.
 
@@ -214,6 +214,7 @@ Left out, and why:
 | `goint check` | Checks models, variants and mutants, as a `goint.yaml` beside the specs lists them |
 | `goint verify FILE` | Checks one module, with the flags of `quint verify` that say what to check |
 | `goint run`, `goint test` | Simulates, and runs `run` tests |
+| `goint typecheck FILE...` | Looks for mistakes in syntax, names, types and effects, and runs nothing |
 | `goint generate [-check]` | Writes the cases and histories for tests |
 
 `check` and `generate` take `DIR/...` for every `goint.yaml` below a directory. `check` then also reports a `.qnt` file that nothing uses, and one with invariants that only
@@ -423,7 +424,9 @@ Decisions:
 
 ### 7. `goint typecheck`
 
-A command that only looks for mistakes in syntax, names, types and effects, for editors, hooks and libraries, which have no `init`. The checks exist, and the other commands do them before they run.
+A command that only looks for mistakes in syntax, names, types and effects, for editors, hooks and libraries, which have no `init`.
+
+Done. The other commands do the same checks before they run. It takes several files, and prints nothing if all is well. The exit code is 1 for a mistake in a spec, since that is the answer to the question here, and 2 if goint cannot answer, since the arguments are wrong.
 
 ### 8. Temporal properties
 
