@@ -12,7 +12,47 @@ permissions:
   contents: read
 
 jobs:
+  # Quint downloads its evaluator and TLC when it needs them first. GitHub refuses the download if too many come from one address, so only this job does it.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.version.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version=$(npm view @informalsystems/quint version)
+          echo "Quint $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "key=quint-$version" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/quint
+            ~/.quint
+          key: ${{ steps.version.outputs.key }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SPEC: internal/conformance/testdata/quint-examples/language-features/weakFairness.qnt
+        run: |
+          npm install --ignore-scripts --prefix ~/quint "@informalsystems/quint@$VERSION"
+          quint=~/quint/node_modules/.bin/quint
+          for try in 1 2 3 4 5 6 7; do
+            if "$quint" run --max-samples=1 "$SPEC" && "$quint" verify --backend=tlc "$SPEC"; then
+              exit 0
+            fi
+            echo "Try $try failed"
+            sleep 600
+          done
+          exit 1
+
   compare:
+    needs: install
     strategy:
       fail-fast: false
       matrix:
@@ -26,22 +66,19 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: npm install --ignore-scripts --prefix "$RUNNER_TEMP/quint" @informalsystems/quint@latest
-      # Quint downloads its evaluator and TLC when it needs them first. The recorder starts Quint many times at once.
-      - name: Let Quint download its programs
-        env:
-          SPEC: internal/conformance/testdata/quint-examples/language-features/weakFairness.qnt
-        run: |
-          quint="$RUNNER_TEMP/quint/node_modules/.bin/quint"
-          "$quint" --version
-          "$quint" run --max-samples=1 "$SPEC"
-          "$quint" verify --backend=tlc "$SPEC"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/quint
+            ~/.quint
+          key: ${{ needs.install.outputs.key }}
+          fail-on-cache-miss: true
       - name: Record
-        run: >-
-          go run ./internal/conformance/gen
-          -quint "$RUNNER_TEMP/quint/node_modules/.bin/quint"
-          -builtin "$RUNNER_TEMP/quint/node_modules/@informalsystems/quint/dist/src/builtin.qnt"
-          -only "$PART"
         env:
           PART: ${{ matrix.part }}
+        run: >-
+          go run ./internal/conformance/gen
+          -quint ~/quint/node_modules/.bin/quint
+          -builtin ~/quint/node_modules/@informalsystems/quint/dist/src/builtin.qnt
+          -only "$PART"
       - run: git diff --exit-code

@@ -15,14 +15,15 @@ import (
 
 // TestOutputEndsServers runs a fake quint that leaves a server behind.
 func TestOutputEndsServers(t *testing.T) {
-	oldWork, oldInterrupted := work, interrupted
-	defer func() { work, interrupted = oldWork, oldInterrupted }()
+	oldWork, oldInterrupted, oldLimit := work, interrupted, limit
+	defer func() { work, interrupted, limit = oldWork, oldInterrupted, oldLimit }()
 	for _, c := range []struct {
 		name, end, want string
 	}{
 		{"good end", "exit 0", ""},
 		{"bad end", "exit 3", "exit status 3"},
 		{"interrupted", "sleep 60", "killed"},
+		{"too long", "sleep 60", "it did not end in 500ms"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			work = t.TempDir()
@@ -36,6 +37,10 @@ func TestOutputEndsServers(t *testing.T) {
 			interrupted = ctx
 			if c.name == "interrupted" {
 				time.AfterFunc(500*time.Millisecond, cancel)
+			}
+			limit = oldLimit
+			if c.name == "too long" {
+				limit = 500 * time.Millisecond
 			}
 			start := time.Now()
 			out, err := output(quint, "", "verify")
