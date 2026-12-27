@@ -2,6 +2,7 @@
 
 These are the texts that `goint COMMAND --help` prints.
 Flags can stand before or after the files, with one dash or two, as `--main=small` or `--main small`.
+After `--`, everything is a file, also `-shop.qnt`.
 
 The words in brackets, such as `[ok]`, and the exit codes stay the same in later versions.
 

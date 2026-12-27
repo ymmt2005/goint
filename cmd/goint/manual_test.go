@@ -178,6 +178,9 @@ func TestManualHook(t *testing.T) {
 		{"right.qnt", "module right { val x = 1 }", ""},
 		{"specs/ticket shop.qnt", "module shop { val x = 1 }", ""},
 		{"specs/切符.qnt", "module shop { val x = 1 }", ""},
+		{"-shop.qnt", "module shop { val x = 1 }", ""},
+		{"-x.qnt", "module shop { val x = y }", "-x.qnt:1:23: [QNT404]"},
+		{"-x.qnt", "module shop { val x = 1 }", ""},
 		{"specs/ticket shop.qnt", "module shop { val x = y }", "ticket shop.qnt:1:23: [QNT404]"},
 	} {
 		write(c.name, c.text)
@@ -190,15 +193,41 @@ func TestManualHook(t *testing.T) {
 	}
 }
 
-// TestManualPython runs the example of the manual for other languages.
+// TestManualPython runs the example of the manual for other languages. As the manual says, it must notice what is new in the data.
 func TestManualPython(t *testing.T) {
 	if err := exec.Command("python3", "--version").Run(); err != nil {
 		t.Skip("there is no Python:", err)
 	}
-	cmd := exec.Command("python3", "-B", "-m", "unittest", "-v")
-	cmd.Dir = manual + "examples/tickets"
-	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "Ran 2 tests") {
-		t.Errorf("%v\n%s", err, out)
+	for _, c := range []struct{ file, old, new, failed string }{
+		{"", "", "", ""},
+		{"prices.json", `"age":`, `"day": "Monday", "age":`, "test_price"},
+		{"histories.json", `"sold": 0`, `"sold": 0, "waiting": 0`, "test_shop"},
+		{"histories.json", `"buyer":`, `"seat": 1, "buyer":`, "test_shop"},
+		{"histories.json", `"step": "pay"`, `"step": "cancel"`, "test_shop"},
+	} {
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS(manual+"examples/tickets")); err != nil {
+			t.Fatal(err)
+		}
+		if c.file != "" {
+			path := filepath.Join(dir, "testdata/quint", c.file)
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(b), c.old) {
+				t.Fatalf("%s has no %s", c.file, c.old)
+			}
+			if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(b), c.old, c.new)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("python3", "-B", "-m", "unittest", "-v")
+		cmd.Dir = dir
+		b, err := cmd.CombinedOutput()
+		if out := string(b); !strings.Contains(out, "Ran 2 tests") || (err == nil) != (c.failed == "") || c.failed != "" && !strings.Contains(out, "FAIL: "+c.failed) {
+			t.Errorf("%s: %v\n%s", c.new, err, out)
+		}
 	}
 }
 

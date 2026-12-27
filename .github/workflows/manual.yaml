@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# One after the other, so that an older manual never goes online after a newer one.
+concurrency:
+  group: manual-${{ github.ref }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,8 +50,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

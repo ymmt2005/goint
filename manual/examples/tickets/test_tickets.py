@@ -18,6 +18,7 @@ class TicketsTest(unittest.TestCase):
     def test_price(self):
         for case in load("prices.json")["cases"]:
             with self.subTest(case=case):
+                self.assertEqual(case.keys(), {"age", "member", "want"})
                 self.assertEqual(price(case["age"], case["member"]), case["want"])
 
     def test_shop(self):
@@ -27,6 +28,8 @@ class TicketsTest(unittest.TestCase):
             for n, changes in enumerate(history):
                 # The first state has every variable, and each other one only those that changed.
                 want.update(changes)
+                self.assertEqual(want.keys(), {"did", "sold", "page"})
+                self.assertEqual(want["did"].keys(), {"step", "buyer"})
                 step, buyer = want["did"]["step"], want["did"]["buyer"]
                 if step == "choose":
                     shop.choose(buyer)

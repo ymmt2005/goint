@@ -43,11 +43,11 @@ The shop is in [`tickets.py`](https://github.com/ymmt2005/goint/tree/main/manual
 {{#include ../examples/tickets/test_tickets.py}}
 ```
 
-Three things matter in any language:
+These things matter in any language:
 
 - **Check `version`.** The format can only change with another number.
 - **Keep the state, and put the changes of each step into it.** Here, `want.update(changes)` does that.
-- **Fail for a step that you do not know.** Otherwise a new step in the spec would go untested.
+- **Fail for a step or a field that you do not know.** Otherwise a new one in the spec would go untested.
 
 ## Keep them up to date
 
