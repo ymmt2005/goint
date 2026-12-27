@@ -169,7 +169,7 @@ quint-connect replays random runs, which rarely reach deep situations. goint can
 | **Cases** | Inputs with their answers | Asks the real code for each |
 | **Histories** | Runs that together have every value of the variable `kind` | Makes each step happen, and compares the state after every step |
 
-[docs/data-files.md](docs/data-files.md) has the rules and the format, and [examples/login](examples/login) an example.
+[manual/src/data-files.md](manual/src/data-files.md) has the rules and the format, and [examples/login](examples/login) an example.
 
     spec -> check.Visit (all states and steps) -> histories -> JSON -> file (goint generate) -> any language
                                                                  \-> mbt, in memory    <- file
@@ -186,7 +186,7 @@ Decisions:
   an old pass. So `mbt` refuses such a file, for a spec and for data, and `goint generate` writes one into `testdata/`, with `-check` for CI. A symbolic link would satisfy the cache, but not a CI job that chooses its tests
   by the changed files, and not Git on Windows.
 - **A test cannot overlook a change of the spec.** What the data has and the Go type has not is an error, and so is a field that gets nothing from the data, unless its tag says that this is right (`omitzero`).
-- **A test cannot test nothing.** A set, a list and a map outside of a case are tables, and no table may be empty. docs/data-files.md has this rule, and goint refuses to write such data. A reader cannot know
+- **A test cannot test nothing.** A set, a list and a map outside of a case are tables, and no table may be empty. manual/src/data-files.md has this rule, and goint refuses to write such data. A reader cannot know
   it all, since a map and a record look the same in JSON.
 - **goint does not copy the rules of others.** Which field of a struct gets a key is up to the JSON package. So `mbt` lets it write the decoded value again, and compares the keys. Which files `go test` looks at
   is up to the go command. So `mbt` takes only paths for which there is no doubt. Which names a system can have, and which are one file, is up to the system. So an `out` has only characters that all
@@ -195,7 +195,7 @@ Decisions:
   own. The mistake is easy to see in a pull request.
 - **Each command checks its own part of a list.** `goint generate` checks `testdata`, and `goint check` checks `models`. A module in `testdata` does not have to be a model, since it often has an instance of a design with
   small constants. But what it imports needs a model.
-- **What does no harm in normal use is a limitation in the documents**, and no code: docs/data-files.md and the package `mbt` list them.
+- **What does no harm in normal use is a limitation in the documents**, and no code: manual/src/data-files.md and the package `mbt` list them.
 - **One place keeps to the limits.** All text of a data file goes through one writer, which looks at the memory, the length and the context. So no kind of data gets around them.
 - **goint runs no other programs.** The list of another tool can have a `program` that shapes the data. `goint generate` refuses this key, and `goint check` ignores it.
 
@@ -342,7 +342,7 @@ where goint differs on purpose:
 | `breaks`, `keeps` | One or more invariants that must be false in some state, and those that must hold. Without both, everything in the module holds, and some state reaches each observation |
 | `mutants` | Only for a model that must hold, since an invariant could be false already otherwise. Each has a `name`, `breaks`, `old` and `new`. `old` occurs exactly once, and `new` replaces it. `in` names another file that the module needs |
 | `changes` | For a mutant with several changes: a list of `old`, `new` and `in` |
-| `testdata` | The files that `goint generate` writes: `module`, `histories` and `out`. See [docs/data-files.md](docs/data-files.md) |
+| `testdata` | The files that `goint generate` writes: `module`, `histories` and `out`. See [manual/src/data-files.md](manual/src/data-files.md) |
 
 Other keys come when somebody needs them: `file` for two files with the same module, `max-states`, `states` to notice a change that nobody
 meant, and `skip` for files that nobody checks yet.
@@ -587,8 +587,18 @@ A checker that misses a violation is worse than no checker. So:
 - **Fuzzing** of the parser: it must never panic.
 - **Upstream fixtures**, with attribution.
 
+### Manual
+
+[The manual](https://ymmt2005.github.io/goint/) is for users, and in English only. Its text is in `manual/src`, and [mdBook](https://rust-lang.github.io/mdBook/) makes the site from it.
+
+- It explains goint and not the language, for which it links to Quint's documentation. What only developers of goint need stays outside: this plan, `docs/differences.md` and `docs/quint-issues.md`.
+- `TestManual` runs each command in it and compares the output, so no example can be out of date. It also compares the tables of `goint.yaml` with `goint.schema.json`. `UPDATE=1 go test -run TestManual ./cmd/goint` writes what is right.
+- The specs and code in it are files in `manual/examples`, with tests in Go and Python.
+- `mdbook serve manual` shows it while you write. [aqua](https://aquaproj.github.io) installs mdBook and lychee, which checks the links.
+
 ### CI
 
+- `.github/workflows/manual.yaml` builds the manual and checks the links in it. On `main`, it publishes it on GitHub Pages.
 - `.github/workflows/release.yaml` publishes a release when `main` gets a new version in `cmd/goint/version.go`, such as `0.2.0`. So a pull request with that change makes the release. Nobody makes a tag or a release by hand, and neither can change later.
 - `.github/workflows/test.yaml` runs `go vet` and all tests on Linux, Windows and macOS, for each push to `main` and each pull request. On Linux, it also runs the race detector on all packages but the
   conformance suite, and checks the format of the code and `go.mod`.

@@ -1,0 +1,66 @@
+# Testing code in other languages
+
+`goint generate` writes the cases and histories of a spec as JSON.
+A test in any language can read them.
+If you have not seen what these are, read [Cases](go.md#cases) and [Histories](go.md#histories) first, which do not need Go to understand.
+
+## Write the files
+
+`testdata` in `goint.yaml` says which module gives which file.
+The paths start at the root of the repository:
+
+```yaml
+{{#include ../examples/tickets/goint.yaml:10:}}
+```
+
+This example is in the directory [`manual/examples/tickets`](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets) of goint's own repository.
+If your specs are in the root of yours, write `out: testdata/quint/prices.json`.
+
+`goint generate` writes the files, and makes the directories for them.
+Commit the files, so that the tests need no goint.
+
+The file with the cases:
+
+```json
+{{#include ../examples/tickets/testdata/quint/prices.json}}
+```
+
+And that with the histories:
+
+```json
+{{#include ../examples/tickets/testdata/quint/histories.json}}
+```
+
+The first state of a history has every variable.
+Each other one has only those that changed.
+
+## Read them
+
+This is the test in Python, with nothing but its standard library.
+The shop is in [`tickets.py`](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets/tickets.py):
+
+```python
+{{#include ../examples/tickets/test_tickets.py}}
+```
+
+Three things matter in any language:
+
+- **Check `version`.** The format can only change with another number.
+- **Keep the state, and put the changes of each step into it.** Here, `want.update(changes)` does that.
+- **Fail for a step that you do not know.** Otherwise a new step in the spec would go untested.
+
+## Keep them up to date
+
+A test cannot know that somebody changed the spec.
+So let CI check it:
+
+<!-- in tickets -->
+```console
+$ goint generate -check
+[ok] manual/examples/tickets/testdata/quint/prices.json: 12 cases, up to date
+[ok] manual/examples/tickets/testdata/quint/histories.json: 2 histories with 4 kinds of steps, from 11 states, up to date
+```
+
+It writes nothing, and fails if a file is not what the spec gives now.
+
+[Data files](data-files.md) describes the format, and what stays the same in later versions.

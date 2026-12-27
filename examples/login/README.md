@@ -17,4 +17,4 @@ go test ./examples/login        # does the server follow it?
 `TestCases` compares one function with the rule. It cannot find a server that forgets to save the number of wrong entries, or lets a new code expire with the old one. `TestHistories` does: it makes each step
 of the spec happen in the server, and compares the server with the spec after each one. Try it: change a line of `login.go`, or a rule in `login.qnt`.
 
-The tests read the spec themselves, so there is nothing to generate. The files in `testdata/quint` are for tests in other languages. [docs/data-files.md](../../docs/data-files.md) describes them.
+The tests read the spec themselves, so there is nothing to generate. The files in `testdata/quint` are for tests in other languages. [The manual](https://ymmt2005.github.io/goint/data-files.html) describes them.

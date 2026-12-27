@@ -1,13 +1,15 @@
-# Data for tests: cases and histories
+# Data files
 
-A spec can give data to the tests of real code, in any language. There are two kinds:
+This page has the exact rules for the test data that a spec gives. [Testing Go code against a spec](go.md) and [Testing code in other languages](other-languages.md) introduce it with an example.
+
+There are two kinds:
 
 | | What it is | What it is for |
 |---|---|---|
 | **Cases** | Inputs with their answers | Code that decides something. The test asks the code for each input, and compares the answer |
 | **Histories** | Runs of the spec, with the state after each step | Rules that hold across several steps. The test makes each step happen in the code, and compares the code with the state |
 
-`goint generate` writes them as JSON. For tests in Go, there is also the package [mbt](../mbt), which reads these files or the spec itself, and has rules of its own. [examples/login](../examples/login) has both kinds, with a
+`goint generate` writes them as JSON. For tests in Go, there is also the package [mbt](https://pkg.go.dev/github.com/ymmt2005/goint/mbt), which reads these files or the spec itself, and has rules of its own. [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login) has both kinds, with a
 small server and its tests.
 
 ## What a module provides

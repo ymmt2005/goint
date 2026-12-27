@@ -1,0 +1,15 @@
+[book]
+title = "goint"
+description = "How to check Quint specs with goint, and test code against them"
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+smart-punctuation = false
+site-url = "/goint/"
+git-repository-url = "https://github.com/ymmt2005/goint"
+edit-url-template = "https://github.com/ymmt2005/goint/edit/main/manual/{path}"
+additional-js = ["theme/quint.js"]

@@ -8,7 +8,7 @@
 //
 // The test gets them straight from the spec with [Spec], or from a file that goint generate wrote with [File].
 //
-// docs/data-files.md in the repository of goint says what a module has to define, and how the values look.
+// https://ymmt2005.github.io/goint/data-files.html says what a module has to define, and how the values look.
 //
 // # Limitations
 //

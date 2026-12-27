@@ -1,6 +1,6 @@
 // Package datafile makes the data that a spec gives to tests: cases and histories, as JSON.
 //
-// docs/data-files.md describes the format. Its readers can be in any language, and package mbt is one.
+// manual/src/data-files.md describes the format. Its readers can be in any language, and package mbt is one.
 package datafile
 
 import (
@@ -125,7 +125,7 @@ func cases(ctx context.Context, p *resolve.Program, m *resolve.Module, o Options
 	return &Data{JSON: text, Summary: report.Count(n, "case")}, nil
 }
 
-// table returns the cases of a table, which is a set, a list or a map. Those of a map are its keys. docs/data-files.md has this rule.
+// table returns the cases of a table, which is a set, a list or a map. Those of a map are its keys. manual/src/data-files.md has this rule.
 func table(v value.Value) (cases []value.Value, ok bool) {
 	switch v := v.(type) {
 	case *value.List:
