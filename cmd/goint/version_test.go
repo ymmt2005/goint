@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -13,4 +15,20 @@ func TestVersion(t *testing.T) {
 			t.Errorf("%s: exit code %d\n%s%s", arg, code, stdout, stderr)
 		}
 	}
+}
+
+// TestReleaseNotes checks that a version for a release has notes, since the release workflow needs them.
+func TestReleaseNotes(t *testing.T) {
+	if strings.Contains(version, "-") {
+		t.Skip("no release")
+	}
+	name := "docs/releases/v" + version + ".md"
+	b, err := os.ReadFile("../../" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(b)) == "" {
+		t.Errorf("%s is empty", name)
+	}
+	checkLinks(t, name, string(b))
 }

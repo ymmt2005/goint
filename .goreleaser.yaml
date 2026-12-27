@@ -29,9 +29,6 @@ archives:
 checksum:
   name_template: checksums.txt
 
-changelog:
-  use: git
-
 release:
   # GitHub makes the tag when it publishes the release. So there is no tag without a release.
   target_commitish: "{{ .Commit }}"

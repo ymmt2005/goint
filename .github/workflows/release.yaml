@@ -81,10 +81,10 @@ jobs:
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.7
-          args: release --clean
+          args: release --clean --release-notes docs/releases/${{ needs.check.outputs.tag }}.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # GitHub signs a release only if it is immutable. So this fails if somebody has turned that off in the settings, or if a file is not the one from here.
+      # GitHub makes a release attestation only for an immutable release. So this fails if somebody has turned that off in the settings, or if a file is not the one from here.
       - run: |
           for wait in 5 10 20 40; do
             gh release verify "$TAG" && break
