@@ -135,6 +135,61 @@ func TestManualLinks(t *testing.T) {
 	}
 }
 
+// TestManualHook makes commits with the hook of the manual.
+func TestManualHook(t *testing.T) {
+	for _, name := range []string{"git", "sh", "xargs", "go"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(err)
+		}
+	}
+	page, err := os.ReadFile(manual + "src/ci.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, hook, _ := strings.Cut(string(page), "```sh\n")
+	hook, _, ok := strings.Cut(hook, "```")
+	if !ok {
+		t.Fatal("the manual has no hook")
+	}
+	bin, dir := t.TempDir(), t.TempDir()
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	git := func(args ...string) (string, error) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=a", "-c", "user.email=a@example.com"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	write := func(name, text string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), 0o755)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := git("init"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	write(".git/hooks/pre-commit", hook)
+	for _, c := range []struct{ name, text, mistake string }{
+		{"notes.txt", "no spec", ""},
+		{"right.qnt", "module right { val x = 1 }", ""},
+		{"specs/ticket shop.qnt", "module shop { val x = 1 }", ""},
+		{"specs/切符.qnt", "module shop { val x = 1 }", ""},
+		{"specs/ticket shop.qnt", "module shop { val x = y }", "ticket shop.qnt:1:23: [QNT404]"},
+	} {
+		write(c.name, c.text)
+		if out, err := git("add", "."); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if out, err := git("commit", "-m", "a"); (err == nil) != (c.mistake == "") || !strings.Contains(out, c.mistake) {
+			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+	}
+}
+
 // TestManualPython runs the example of the manual for other languages.
 func TestManualPython(t *testing.T) {
 	if err := exec.Command("python3", "--version").Run(); err != nil {

@@ -62,8 +62,7 @@ As `.git/hooks/pre-commit`, which must be executable (`chmod +x`):
 
 ```sh
 #!/bin/sh
-files=$(git diff --cached --name-only --diff-filter=ACM -- '*.qnt')
-test -z "$files" || goint typecheck $files
+git diff --cached --name-only --diff-filter=ACM -z -- '*.qnt' | xargs -0 -r goint typecheck
 ```
 
 It looks at the files on the disk, also if you staged an older version.
