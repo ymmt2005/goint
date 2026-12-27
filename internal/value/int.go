@@ -1,6 +1,7 @@
 package value
 
 import (
+	"cmp"
 	"math"
 	"math/big"
 	"math/bits"
@@ -123,7 +124,8 @@ func Neg(a Value) Value { return Sub(Int(0), a) }
 func CompareInt(a, b Value) int {
 	if x, ok := a.(Int); ok {
 		if y, ok := b.(Int); ok {
-			return Compare(x, y)
+			// Compare would need memory for both.
+			return cmp.Compare(x, y)
 		}
 	}
 	return toBig(a).Cmp(toBig(b))
@@ -132,15 +134,29 @@ func CompareInt(a, b Value) int {
 // Count returns an integer that says how many elements to list. It fails if there are too
 // many.
 func Count(v Value, what string) int {
+	if i, ok := v.(Int); ok {
+		checkSize(int64(i), what)
+		return Index(v)
+	}
 	if CompareInt(v, Int(maxSize)) > 0 {
 		tooLarge(what)
 	}
 	return Index(v)
 }
 
+// checkSize fails if there are too many of something.
+func checkSize(n int64, what string) {
+	if n > int64(maxSize) {
+		tooLarge(what)
+	}
+}
+
 // Index returns an integer that counts or numbers something in memory. If it is too large
 // for that, the result is still larger than any place in memory, or smaller.
 func Index(v Value) int {
+	if i, ok := v.(Int); ok {
+		return int(max(math.MinInt32, min(math.MaxInt32, i)))
+	}
 	if CompareInt(v, Int(math.MaxInt32)) > 0 {
 		return math.MaxInt32
 	}

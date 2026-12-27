@@ -317,3 +317,48 @@ func TestStack(t *testing.T) {
 		}
 	}
 }
+
+// TestCallbacks checks operators that are arguments inside others of them: each one needs its own place, and gives it back, also after a mistake.
+func TestCallbacks(t *testing.T) {
+	setMemo(t, 1<<30, 0)
+	m := source(t, `
+  pure def sum(s, f) = s.fold(0, (x, y) => x + f(y))
+  pure def deep(n) = 1.to(n).map(a => sum(1.to(a), b => [b, a].foldl(0, (x, y) => x * 10 + y) + 1.to(b).filter(c => 1.to(c).map(d => d * a).contains(6)).size()))
+  val nested = 1.to(4).map(n => (n, deep(n)))
+  val changed = Set(1, 2).mapBy(k => k * 10).setBy(2, old => old + sum(1.to(3), z => z * old))
+  val several = List(3, 1, 2).foldr(List(), (x, l) => l.append(sum(1.to(x), y => y * y)))
+  val wrong = 1.to(3).map(a => sum(1.to(a), b => 1.to(b).map(c => 6 / (3 - c)).size()))
+  val after = 1.to(3).map(a => sum(1.to(a), b => b))`, "nested", "changed", "several", "wrong", "after")
+	w := m.Worker(new(atomic.Bool))
+	want := []string{
+		// Quint says the same.
+		"Set((1, Set(11)), (2, Set(11, 34)), (3, Set(11, 34, 72)), (4, Set(11, 34, 72, 116)))",
+		"Map(1 -> 10, 2 -> 140)",
+		"[5, 1, 14]",
+		"",
+		"Set(1, 3, 6)",
+	}
+	for range 3 {
+		for i := range m.conditions {
+			v, err := w.Eval(i, nil)
+			if want[i] == "" {
+				if err == nil {
+					t.Errorf("%d: got %v, want a mistake", i, v)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.String() != want[i] {
+				t.Errorf("%d: got %v, want %s", i, v, want[i])
+			}
+			if w.active != 0 {
+				t.Errorf("%d: %d operators are still in progress", i, w.active)
+			}
+		}
+	}
+	if n := len(w.callbacks); n < 3 || n > 5 {
+		t.Errorf("there are %d callbacks", n)
+	}
+}

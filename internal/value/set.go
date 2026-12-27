@@ -72,9 +72,15 @@ type FiniteSet struct {
 	h     uint64
 }
 
-// sortedSet makes every FiniteSet, so none has more than maxSize elements.
+// emptySet is the only FiniteSet without elements.
+var emptySet = &FiniteSet{nil, hashAll(hashSet, nil)}
+
+// sortedSet makes every other FiniteSet, so none has more than maxSize elements.
 func sortedSet(elems []Value) *FiniteSet {
-	Count(Int(len(elems)), "The set")
+	if len(elems) == 0 {
+		return emptySet
+	}
+	checkSize(int64(len(elems)), "The set")
 	return &FiniteSet{elems, hashAll(hashSet, elems)}
 }
 
@@ -110,9 +116,24 @@ func (s *FiniteSet) Has(v Value) bool {
 
 // Filter returns the elements that keep accepts.
 func Filter(s Set, keep func(Value) bool) *FiniteSet {
+	of := s.Finite()
+	// Often, all or none are left. There is no need for memory then.
+	kept := 0
+	for kept < len(of.elems) && keep(of.elems[kept]) {
+		kept++
+	}
+	if kept == len(of.elems) {
+		return of
+	}
 	var out []Value
-	for _, v := range s.Finite().elems {
+	if kept > 0 {
+		out = append(make([]Value, 0, len(of.elems)-1), of.elems[:kept]...)
+	}
+	for i, v := range of.elems[kept+1:] {
 		if keep(v) {
+			if out == nil {
+				out = make([]Value, 0, len(of.elems)-kept-1-i)
+			}
 			out = append(out, v)
 		}
 	}
@@ -127,6 +148,13 @@ func Union(a, b Set) *FiniteSet {
 	}
 	if len(y.elems) == 0 {
 		return x
+	}
+	// Often, one of them has few elements, and the other one has them already.
+	if len(y.elems) < len(x.elems) {
+		x, y = y, x
+	}
+	if len(x.elems) <= 4 && !slices.ContainsFunc(x.elems, func(v Value) bool { return !y.Has(v) }) {
+		return y
 	}
 	out := make([]Value, 0, len(x.elems)+len(y.elems))
 	i, j := 0, 0
@@ -221,10 +249,24 @@ func Subset(a, b Set) bool {
 
 // Flatten returns the elements of the elements.
 func Flatten(s Set) *FiniteSet {
-	var out []Value
-	for v := range s.All() {
+	sets := s.Finite().elems
+	n, used := 0, 0
+	var last *FiniteSet
+	for _, v := range sets {
+		if f := v.(Set).Finite(); len(f.elems) > 0 {
+			last, used, n = f, used+1, n+len(f.elems)
+			checkSize(int64(n), "The flattened set")
+		}
+	}
+	switch used {
+	case 0:
+		return emptySet
+	case 1:
+		return last
+	}
+	out := make([]Value, 0, n)
+	for _, v := range sets {
 		out = append(out, v.(Set).Finite().elems...)
-		Count(Int(len(out)), "The flattened set")
 	}
 	return NewSet(out...)
 }

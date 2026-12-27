@@ -10,8 +10,8 @@ import (
 
 type v = value.Value
 
-// Call calls an operator that is an argument.
-type Call = func(...value.Value) value.Value
+// Call calls an operator that is an argument. If it has one parameter, b is nil. Nobody may keep a Call.
+type Call = func(a, b value.Value) value.Value
 
 // One has the operators with one argument.
 var One = map[string]func(a value.Value) value.Value{
@@ -150,26 +150,33 @@ var Over = map[string]func(of value.Value, call Call) value.Value{
 	"map": func(s v, f Call) v {
 		// This fails for a set that is too large to keep the results.
 		out := make([]v, 0, value.Count(set(s).Size(), "The set"))
+		if finite, ok := s.(*value.FiniteSet); ok {
+			// This needs no iterator.
+			for _, e := range finite.Elems() {
+				out = append(out, f(e, nil))
+			}
+			return value.NewSet(out...)
+		}
 		for e := range set(s).All() {
-			out = append(out, f(e))
+			out = append(out, f(e, nil))
 		}
 		return value.NewSet(out...)
 	},
 	"filter": func(s v, f Call) v {
-		return value.Filter(set(s), func(e v) bool { return truth(f(e)) })
+		return value.Filter(set(s), func(e v) bool { return truth(f(e, nil)) })
 	},
 	"mapBy": func(s v, f Call) v {
 		keys := slices.Clone(set(s).Finite().Elems())
 		vals := make([]v, len(keys))
 		for i, k := range keys {
-			vals[i] = f(k)
+			vals[i] = f(k, nil)
 		}
 		return value.NewMap(keys, vals)
 	},
 	"select": func(l v, f Call) v {
 		var out []v
 		for _, e := range list(l) {
-			if truth(f(e)) {
+			if truth(f(e, nil)) {
 				out = append(out, e)
 			}
 		}
@@ -184,7 +191,7 @@ var OverTwo = map[string]func(a, b value.Value, call Call) value.Value{
 	"foldr": fold(list, true),
 	"setBy": func(m, k v, f Call) v {
 		old := m.(*value.Map)
-		return old.Set(k, f(old.Get(k)))
+		return old.Set(k, f(old.Get(k), nil))
 	},
 }
 

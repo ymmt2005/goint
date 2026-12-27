@@ -105,6 +105,9 @@ type Worker struct {
 	// returns has what follows the calls in progress of a search.
 	returns []back
 	yield   func(State)
+	// callbacks are for operators in progress. active of them are in use.
+	callbacks []*callback
+	active    int
 
 	// at is the number of the current state, and states the last number.
 	at, states uint64
@@ -194,7 +197,7 @@ func (w *Worker) sets(vars []int) bool {
 // in runs f in a state, and returns the mistake of the spec that it runs into.
 func (w *Worker) in(s State, f func()) (err error) {
 	w.begin(s)
-	w.sp, w.choosing, w.returns = 0, 0, w.returns[:0]
+	w.sp, w.choosing, w.active, w.returns = 0, 0, 0, w.returns[:0]
 	clear(w.next)
 	clear(w.read)
 	defer func() {
