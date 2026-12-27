@@ -227,6 +227,23 @@ func (q *quintTypes) write(w *typeWriter, n *jsonNode) {
 // Pure alone can be names in the spec.
 var aboutEffects = regexp.MustCompile(`(?m)[Ii]nfer(ring)? effect|unify entities \[|\b(Read|Update|Temporal)\[|unify Pure and|and Pure$`)
 
+// WrongNames reads the output of quint typecheck for a spec that Quint refuses only since it does not find a name, or finds two. It returns the places.
+func WrongNames(output []byte) (t Typed, ok bool) {
+	var q quintTypes
+	if err := json.Unmarshal(output, &q); err != nil || q.Stage != "parsing" {
+		return Typed{}, false
+	}
+	for _, e := range q.Errors {
+		if !strings.HasPrefix(e.Explanation, "[QNT404]") && !strings.HasPrefix(e.Explanation, "[QNT101]") {
+			return Typed{}, false
+		}
+		for _, l := range e.Locs {
+			t.Mistakes = append(t.Mistakes, l.mistake())
+		}
+	}
+	return t, len(t.Mistakes) > 0
+}
+
 // TypesOfQuint reads the output of quint typecheck. For a spec that is refused, it returns the
 // mistakes that are about types.
 func TypesOfQuint(output []byte) (Typed, error) {

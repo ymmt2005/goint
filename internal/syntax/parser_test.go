@@ -151,3 +151,17 @@ func TestComments(t *testing.T) {
 		}
 	}
 }
+
+// TestParseExpr checks that a text such as that of --invariant is one expression, and nothing else.
+func TestParseExpr(t *testing.T) {
+	for _, text := range []string{"n > 1", " n > 1 // more\n", "{ val a = 1 a }", "(1, 2)", "f(x)", "all { a, b }"} {
+		if _, err := ParseExpr("e", text); err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	for _, text := range []string{"", "n > 1 m", "n > 1)", "n > 1, m", "n > 1 }", "n > 1; m", "1 2", "a b", "a = ", "val a = 1", "n > 1 or", "module m {}", "/// doc"} {
+		if e, err := ParseExpr("e", text); err == nil {
+			t.Errorf("%q gives %v", text, e)
+		}
+	}
+}

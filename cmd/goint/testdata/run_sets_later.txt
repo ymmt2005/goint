@@ -1,0 +1,11 @@
+$ goint run ../../internal/conformance/verify.qnt --main=sets_later --seed=1
+State 0
+  n = 0
+
+State 1
+  n: 0 -> 1
+  m = 5
+
+[violation] early: false after 1 step (1 sample, TIME)
+Repeat it with --seed=0x1
+exit code 1

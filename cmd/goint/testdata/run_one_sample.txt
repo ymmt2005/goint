@@ -1,0 +1,5 @@
+$ goint run testdata/wallet.qnt --main=wallet --seed=3 --max-steps=0 --invariant=total==5
+[ok] No violation found (1 sample, TIME)
+Checked invariants: total==5
+Steps in a sample: 0 to 0, and 0.0 on average
+exit code 0

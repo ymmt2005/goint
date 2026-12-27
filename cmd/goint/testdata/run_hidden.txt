@@ -1,0 +1,3 @@
+$ goint run ../../internal/conformance/verify.qnt --main=hidden --observation=n==1 --seed=1
+<expression "n==1">:1:1: [QNT404] Name 'n' not found
+exit code 2

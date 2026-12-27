@@ -1,0 +1,3 @@
+$ goint test testdata/nothing.qnt
+there is no file testdata/nothing.qnt
+exit code 2

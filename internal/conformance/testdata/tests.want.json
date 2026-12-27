@@ -1,0 +1,1712 @@
+{
+ "quint": "0.35.1",
+ "flags": [
+  "backend",
+  "help",
+  "main",
+  "match",
+  "max-samples",
+  "out",
+  "out-itf",
+  "seed",
+  "verbosity",
+  "version"
+ ],
+ "modules": {
+  "blocks": {
+   "actionAgainTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "actionCallAgainTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "andLastTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "andRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "argumentTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "aroundCalledTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "aroundForwardedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "aroundLaterTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "aroundMapTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "aroundPassedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "aroundTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "aroundValueTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "choiceArgumentTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "closedArgumentTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "closedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "definitionOnceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "depthTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "equalRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "existsRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "failRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "firstTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "forallRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "guardTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "hidingTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "ifRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "iffRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "impliesRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "insideArgumentAgainTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "insideArgumentTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "insideLocalTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "insideNamesTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "insideNestedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "limitTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "localTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "nameTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT404"
+    }
+   },
+   "nondetRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "notActionRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "notEqualRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "notRunTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "notSetTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "orRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "othersTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "parameterTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "passChoiceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "passManyTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "passTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "passedValuesTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "setRunTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "stateTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "unusedMistakeTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "unusedValueTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "usedMistakeTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "usedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "valueOnceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "waysTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  },
+  "chained": {
+   "innerInstanceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "instanceBlockTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "instanceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "secondInstanceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  },
+  "chainedLimit": {
+   "assumeTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  },
+  "lacking": {
+   "earlyArgumentTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "earlyValueTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "emptyTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "existsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "expectTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "forallTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "hiddenIntTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT501"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT501"
+    }
+   },
+   "ifTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "impliesTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "isFiveOrTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "localDefTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "localTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "matchTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "nestedTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "otherTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "valTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   }
+  },
+  "later": {
+   "laterArgumentTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "laterBlockTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "laterElementTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "laterLambdaTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "laterLocalTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "laterOperatorTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "laterStateTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "laterValueTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   }
+  },
+  "many": {
+   "manyMapsFailTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "manyMapsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "manyTuplesTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  },
+  "nested": {
+   "emptyLargeMapTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "emptyMapTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "mapToFewMapsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "mapToFewPairsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT501"
+    }
+   },
+   "mapToFewSetsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "mapToListedTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "mapToMapsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "mapToPairsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT501"
+    }
+   },
+   "mapToSetsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "pairOfFewSetsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "pairOfMapsTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT501"
+    }
+   },
+   "pairOfPairsTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT501"
+    }
+   },
+   "pairOfSetsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "setsOfFewPairsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "setsOfPairsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   }
+  },
+  "targets": {
+   "targetInsideTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "targetKeptTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "targetLocalNamesTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "targetNamesTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "targetTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   }
+  },
+  "tests": {
+   "actionTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "allLeavesNothingTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "allRestoresTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "anyAfterFailTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "anyLeavesOrNotTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "anyLeavesTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "anyNoneTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT513"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT513"
+    }
+   },
+   "anyRestoresTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "anyTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "argumentActionCoinTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "argumentCoinTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "argumentLocalCoinTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "argumentOfOtherTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "bigTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "cachedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "callCoinTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "callsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "coinTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "condTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "constantPairsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "defTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    }
+   },
+   "emptyTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "expect2Test": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "expect3Test": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "expect4Test": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "expectFalseTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "expectOnlyFalseTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "expectTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "fail2Test": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "fail3Test": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "failTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "falseTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "guardTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT513"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT513"
+    }
+   },
+   "heavyCoinTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "infMapTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "intTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "lambdaCoinTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "lastFalseTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "laterFalseTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "laterUseTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "libTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "listedPairsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "local2Test": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "localActionTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "localCoinTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "localPairsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "localRunCoinTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "localRunTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "mapTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "matchTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "namedTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "natTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "nestTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT501"
+    }
+   },
+   "noWayBackTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "nondetLeavesNothingTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "notSetTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "okTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "operatorCoinTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "operatorOfOtherTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT511"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "pairTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "paramTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    }
+   },
+   "passedTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "placeValueTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "powTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "q::libTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "q::paramTest": {
+    "rust": {
+     "passed": false,
+     "error": "crash"
+    }
+   },
+   "reachTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT508"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT508"
+    }
+   },
+   "repsFalseTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT513"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT513"
+    }
+   },
+   "repsIndexTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "repsLastFalseTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT513"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT513"
+    }
+   },
+   "repsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "repsZeroTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "setInRecordTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "setInSetTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT511"
+    }
+   },
+   "smallTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "statePairsTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "stateTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "tempTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT502"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT502"
+    }
+   },
+   "twiceTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   },
+   "valTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  },
+  "unset": {
+   "needsTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT500"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT500"
+    }
+   },
+   "otherTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  },
+  "unsetLimits": {
+   "needsDoubleTest": {
+    "rust": {
+     "passed": false,
+     "error": "QNT500"
+    },
+    "typescript": {
+     "passed": false,
+     "error": "QNT500"
+    }
+   },
+   "plainTest": {
+    "rust": {
+     "passed": true
+    },
+    "typescript": {
+     "passed": true
+    }
+   }
+  }
+ }
+}

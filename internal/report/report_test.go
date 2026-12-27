@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -148,11 +148,11 @@ func TestPretty(t *testing.T) {
 
 // TestNames checks that a short name never stands for two definitions.
 func TestNames(t *testing.T) {
-	spec := &ir.Spec{Vars: []string{"n", "b::n", "main::b::m", "main::a::x::k", "main::c::x::k"}}
-	for _, d := range []string{"init", "b::init", "main::b::step", "main::b::go::m"} {
-		spec.Defs = append(spec.Defs, &ir.Def{Name: d})
+	p := &core.Program{Names: []string{"init", "b::init", "main::b::step", "main::b::go::m"}}
+	for _, v := range []string{"n", "b::n", "main::b::m", "main::a::x::k", "main::c::x::k"} {
+		p.Vars = append(p.Vars, &core.Var{Name: v})
 	}
-	names := NewNames(spec)
+	names := NewNames(p)
 	for full, want := range map[string]string{
 		"n": "n", "b::n": "b::n", "main::a::x::k": "a::x::k", "main::c::x::k": "c::x::k",
 		"init": "init", "b::init": "b::init", "main::b::step": "step", "main::b::m": "b::m", "main::b::go::m": "go::m", "local": "local",

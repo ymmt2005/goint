@@ -189,3 +189,72 @@ module first_in_line {
   action step = queue' = queue
   invariant bobIsFirst = queue.head() == "bob"
 }
+
+/// For quint run. A sample finds the rare things in a few of many ways.
+module random {
+  var n: int
+  action init = n' = 0
+  action step = any {
+    { nondet i = 1.to(3).oneOf() all { n + i < 30, n' = n + i } },
+    all { n > 5, n' = 0 },
+  }
+  action mayFail = { nondet i = 1.to(200).oneOf() all { i > 100, n' = i - 100 } }
+  invariant notSeven = n != 7
+  val below = n < 200
+  val high = n > 20
+}
+
+/// The observation divides by zero in the state after the one in which it is true.
+module mistake_after_reached {
+  var n: int
+  action init = n' = 0
+  action step = n' = n + 1
+  invariant positive = n >= 0
+  observation one = 1 / (2 - n) == 1
+}
+
+/// The step does not set m. quint run accepts that if nothing reads m.
+module forgets {
+  var n: int
+  var m: int
+  action init = all { n' = 0, m' = 0 }
+  action step = n' = n + 1
+  invariant positive = n >= 0
+  val known = Set(1, 2).exists(k => k == 1 or m == 5)
+}
+
+/// Samples that go through 1 have reached the observation when they come to 2, where it divides by zero. The others have not.
+module mistake_on_one_way {
+  var n: int
+  action init = n' = 0
+  action step = any { n' = n + 1, all { n == 0, n' = 2 } }
+  invariant positive = n >= 0
+  observation one = 1 / (2 - n) == 1
+}
+
+/// m gets its first value after the initial state.
+module sets_later {
+  var n: int
+  var m: int
+  action init = n' = 0
+  action step = all { n' = n + 1, m' = n + 5 }
+  invariant early = n < 1 or m != 5
+}
+
+/// Only one of 216000 ways is possible in each step.
+module many_ways {
+  var n: int
+  val cells = tuples(1.to(60), 1.to(60), 1.to(60))
+  action init = n' = 1
+  action step = { nondet c = cells.oneOf() all { c._1 == n, c._2 == n, c._3 == n, n' = n + 1 } }
+  invariant small = n < 4
+}
+
+module endless {
+  var n: int
+  action init = n' = 0
+  action step = n' = n + 1
+  invariant positive = n >= 0
+  run longTest = 1000000000.reps(i => n' = i).expect(n < 0)
+  run manyTest = any { n' = 1, n' = 2 }
+}

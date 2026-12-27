@@ -5,18 +5,18 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
 )
 
 // explaining is what a search needs to say what happened in a step. The search itself does not
-// note that. So this runs some steps again, with an eval.Explainer.
+// note that. So this runs some steps again, with an exec.Explainer.
 type explaining struct {
-	spec *ir.Spec
-	// names are the definitions in use.
-	names []string
+	program *core.Program
+	// off is that of the search, since both must have the same branches.
+	off exec.Optimization
 	// x is nil until something needs it.
-	x *eval.Explainer
+	x *exec.Explainer
 	// traces are those that need explanations when the search is over.
 	traces []*storedTrace
 	// late makes the explainer stop. A search that is full still has to explain what it found.
@@ -30,28 +30,29 @@ type storedTrace struct {
 }
 
 // explainer returns the explainer.
-func (e *explaining) explainer() *eval.Explainer {
+func (e *explaining) explainer() *exec.Explainer {
 	if e.x == nil {
-		var err error
-		if e.x, err = eval.NewExplainer(e.spec, &e.late, e.names...); err != nil {
+		m, err := exec.New(e.program, exec.Options{Explain: true, Off: e.off})
+		if err != nil {
 			panic("goint: the spec compiles only once: " + err.Error())
 		}
+		e.x = m.Explainer(&e.late)
 	}
 	return e.x
 }
 
 // explain returns an error again with its place in the source. run must run into it once more.
-func (s *search) explain(err error, run func(x *eval.Explainer) error) error {
+func (s *search) explain(err error, run func(x *exec.Explainer) error) error {
 	again := run(s.explainer())
 	// The texts are the same if nothing has stopped the explainer.
-	if m := (*eval.Mistake)(nil); errors.As(again, &m) && m.Err.Error() == err.Error() {
+	if m := (*exec.Mistake)(nil); errors.As(again, &m) && m.Err.Error() == err.Error() {
 		return m
 	}
 	return err
 }
 
-func (s *search) explainStep(err error, action string, from eval.State) error {
-	return s.explain(err, func(x *eval.Explainer) error {
+func (s *search) explainStep(err error, action int, from exec.State) error {
+	return s.explain(err, func(x *exec.Explainer) error {
 		return x.StepMistake(action, from)
 	})
 }
@@ -60,7 +61,7 @@ func (s *search) explainStep(err error, action string, from eval.State) error {
 func (s *search) trace(r ref) *Trace {
 	t := &storedTrace{Trace: &Trace{Vars: s.model.Vars}}
 	for ; r != noRef; r = s.store.origin(r).parent {
-		st := make(eval.State, len(s.model.Vars))
+		st := make(exec.State, len(s.model.Vars))
 		s.store.read(st, s.store.row(r))
 		t.States = append(t.States, st)
 		t.refs = append(t.refs, r)
@@ -78,9 +79,9 @@ func (s *search) explainTraces() {
 	}
 	x := s.explainer()
 	// Traces often begin with the same steps.
-	known := map[ref][]eval.Event{}
+	known := map[ref][]exec.Event{}
 	for _, t := range s.traces {
-		action, from := s.o.Init, eval.State(nil)
+		action, from := Init, exec.State(nil)
 		for i, to := range t.States {
 			r := t.refs[i]
 			events, ok := known[r]
@@ -89,7 +90,7 @@ func (s *search) explainTraces() {
 				known[r] = events
 			}
 			t.Steps = append(t.Steps, events)
-			action, from = s.o.Step, to
+			action, from = Step, to
 		}
 	}
 }

@@ -1,0 +1,6 @@
+$ goint test --match=^(move|sum) --main=broken testdata/wallet.qnt
+ok      moveTest (1 sample)
+
+[warning] Not run, since they are temporal, or have parameters or no Boolean value: move
+[ok] 1 test passed (1 sample, TIME)
+exit code 0

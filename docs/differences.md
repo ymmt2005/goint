@@ -42,7 +42,77 @@ goint stops at 10 million states or 4 GB of memory, unless `--max-states` and `-
 does not fit into the memory on the disk.
 
 goint does not have these operators, and says so if a spec uses one: `chooseSome`, `allLists`, `q::debug`, `apalache::generate`, and the temporal ones.
-Those of `run` tests, such as `then` and `expect`, are planned. A definition that nothing uses may have any of them.
+`then`, `expect`, `reps` and `fail` are only for `goint test`. A definition that nothing uses may have any of them.
+
+## Random runs
+
+`goint run` is compared with `quint run`, for nearly the same calls as in the first table. `goint test` and `goint run` choose in the same way: `any` takes
+the first possible one of its parts in a random order. If the rest is not possible with the element that `nondet` took, it tries the others, but only if each
+part of an element has fewer than 100 possible values: `tuples(1.to(99), 1.to(99))` has two such parts, and `1.to(100)` is too large. The parts of a map are its
+values, so `1.to(3).setOfMaps(S)` is too large if `S` has 100 elements or more, whatever they are made of. goint ignores the variable `QUINT_RETRY_NONDET_SMALLER_THAN`, which changes this number in Quint. Both commands of goint always show the first sample that fails, whatever the
+number of processors is.
+
+Where the two evaluators of Quint differ, goint does as the one in TypeScript. `quint run` and `quint test` use the one in Rust, unless there is
+`--backend=typescript`. These are different from TypeScript:
+
+| Flags | Quint | goint |
+|---|---|---|
+| `--main=counter --invariant="positive, small"`: a list in one flag, or the flag several times | Refuses it, though `quint verify` takes a list | Checks all |
+| `--main=plain`, `--main=prefixed`, `--main=hidden`, `--main=mistaken_observation`: there is no invariant to check | Checks nothing, and says `[ok]` | Refuses it, unless there is `--no-invariant` |
+| `--main=no_initial_state`: the initial action is not possible in any sample | TypeScript says `[ok]`, and Rust `[violation]` | An error, since nothing was checked |
+| `--main=unbounded`: an `assume` that is false. The same for `goint test` | Ignores it, and says `[ok]` | Refuses it, as `goint verify` does |
+| `--main=random --init=mayFail`: it is not possible in some samples | Rust stops there with `[violation]`. TypeScript goes on | Goes on, and says how many there were |
+| `--main=counter --step="stay.then(stay)"`: `then`, `reps`, `expect` and `fail` in the initial action or the step | Goes through a state in which it does not check the invariants | Refuses it. They are only for `goint test` |
+| `--main=counter --invariants "1 / (n - 2) < 9" "n < 2"`: a mistake in one invariant, while another one is false. The same for an observation with a mistake | It depends on their order. For an observation, the mistake | The violation |
+| `--main=forgets`: an action that leaves out a variable, which nothing reads | Says nothing | Goes on, and warns, since it is a mistake for `verify`. A read of such a variable is a mistake, as in Quint. If it is only an argument that nothing reads, goint may go on, and Quint does not |
+| `tutorials/coin.qnt` of Quint's examples: a range of numbers that do not fit in 64 bits, such as `0.to(2^256 - 1)`, in a `nondet` or elsewhere. The same for `goint test` and `goint verify` | TypeScript takes it, and Rust stops with an error | An error. In a condition, write `0 <= x and x < 2^256`. In a `nondet`, `Int` and `Nat` are possible, and give numbers of up to 256 bits |
+| `--main=ring`, `--main=first_in_line`, `--main=exported_instance` | | See the sections about `/` and `fold`, and [a bug of Quint](quint-issues.md) |
+
+`goint run` does not have these flags: `--out`, `--out-itf`, `--n-traces`, `--verbosity` and `--hide` for the output, `--n-threads`, `--mbt`, and `--witnesses`,
+which is deprecated. The same `--seed` gives other choices than in Quint.
+
+## Tests
+
+`goint test` is compared with `quint test`, for `internal/conformance/tests.qnt` and for all examples of Quint that have tests. A test passes or fails for the same
+reason as with `--backend=typescript`, except for these:
+
+| Case | Quint | goint |
+|---|---|---|
+| `passedTest`: an action that is an argument, as in `action twice(a) = a.then(a)` | Runs the argument first, and only once. So it fails | Runs it where the body uses it, as `quint verify` does |
+| `targetTest`, `targetInsideTest`, `targetKeptTest`, `targetNamesTest`, `targetLocalNamesTest`: a parameter that stands for a variable, as in `action change(v, e) = v' = e` | An error, "Variable n not set". The same in `quint run` ([27](quint-issues.md)) | Assigns to the variable, as `quint verify` does |
+| `nestTest`, `mapToFewPairsTest`: `nondet` with a set of tuples of tuples, of tuples of maps, or of maps to tuples | An error. For maps to tuples, only with TypeScript | Passes |
+| `mapToPairsTest`, `pairOfMapsTest`, `pairOfPairsTest`: the same, or tuples of maps, if a part has 100 possible values or more | An error. For maps to tuples, Rust tries all elements | Tries one element, as for other large sets |
+| `emptyMapTest`, `emptyLargeMapTest`: `nondet` with a set of tuples with a part such as `S.setOfMaps(V)`, where `S` is empty | Never chooses another element of the next part than the first. So a test can fail, and `quint run` can miss a violation ([29](quint-issues.md)) | Chooses any |
+| `andRunTest`, `andLastTest`, `orRunTest`, `impliesRunTest`, `iffRunTest`, `equalRunTest`, `notEqualRunTest`, `notRunTest`, `notActionRunTest`, `ifRunTest`, `forallRunTest`, `existsRunTest`, `setRunTest`: a run or an action where an operator needs a value, such as in `and`, `not`, `==`, `forall` or the condition of `if` | Runs it, and takes its result for a value ([43](quint-issues.md)) | An error, since the manual allows only values there. Use `expect`, `all` or `any`, and `anAction.fail()` in place of `not(anAction)` (`failRunTest`). In place of `S.forall(k => aRun)`, write `{ nondet k = S.oneOf() aRun }` (`nondetRunTest`) |
+| `hiddenIntTest`: `exists` or `forall` where an element that is not needed any more goes through `Int` or `Nat`, as in `Set(1, 2).exists(k => k == 1 or Int.exists(j => j > k))`. The same for `goint run` | An error, since it evaluates the condition for each element, and `Int` has too many | Can stop at the element that decides the result, as TLC does. If it comes to `Int` first, an error, too |
+| `argumentCoinTest`, `argumentActionCoinTest`, `argumentLocalCoinTest`, `argumentOfOtherTest`, `lambdaCoinTest`: an action with a `nondet` that is an argument and is used several times | Makes the choice once ([27](quint-issues.md)) | Makes one in each use, as if the action stood there |
+| `localRunTest`, `localRunCoinTest`: a local `run` that sets a variable or has a `nondet`, and is used twice, as in `{ run go = inc init.then(go).then(go) }` | Runs it only once | Runs it each time, as a local `action` |
+| `placeValueTest`, `laterUseTest`, `unusedValueTest`, `earlyValueTest`: a local value that is first used in a later state, as in `init.then({ val old = n inc.then(assert(old == 0)) })` | Has the value of that later state, so `old` is 1 ([42](quint-issues.md)) | Has the value of the state at its place, so `old` is 0 |
+| `anyLeavesTest`: a way of `any` with a `then` whose second part is not possible | Goes on with the next way in the state after the first part, so the result depends on the seed ([38](quint-issues.md)) | Goes back to the state before `any` |
+| `innerInstanceTest`: a definition of one instance of a module that calls an operator from another instance of the same module | TypeScript goes on with the constants of the other instance ([40](quint-issues.md)). Rust is right | Goes on with its own constants |
+| `nameTest`: another name for a built-in operator, as in `def top = head` | An error, "Unknown builtin head" | Works as the operator |
+| `laterValueTest`, `laterBlockTest`, `laterLocalTest`, `laterElementTest`, `instanceBlockTest`: a block that gives an operator and has a value in it, as in `def plus = { val z = n (k) => k + z }` or `S.map({ val z = n (k) => k + z })`, if it is evaluated several times | Keeps the first value of `z` for all later times, also in other states and other instances of the module ([39](quint-issues.md)). `quint run` does so, too, and can say `[violation]` for an invariant that holds | Takes the value of each time |
+| `setInRecordTest`: `nondet` with a set from inside another value, such as a record, a tuple, a map, a list or a variant, if there are 100 elements or more and only some are possible | Tries them all if the set is made of small ones, such as `tuples(1.to(50), 1.to(50))` | Tries one |
+| `paramTest`, `defTest`, `tempTest`: a definition with a name like that of a test, but with parameters or no Boolean value, or a temporal one | Fails, crashes or ignores it | Says that it does not run it |
+
+Rust, which `quint test` uses without a flag, gives another result than TypeScript and goint for these:
+
+| Case | Rust | TypeScript and goint |
+|---|---|---|
+| `localActionTest`, `localCoinTest`, `actionAgainTest`, `actionCallAgainTest`: a local `action` that is used twice | Runs it only once, so `localCoinTest` passes and the others fail | Run it each time |
+| `setInSetTest`: `nondet` with a set from inside another set, as in the table above | Tries all elements | Try one |
+| `mapToFewMapsTest`: `nondet` with a set of maps to maps, if there are fewer than 100 of the inner maps and only some elements are possible | Finds none, since its random maps of maps are not random enough ([33](quint-issues.md)) | Try them all |
+| `simulationTest` in Quint's example `cosmos/ics20/denomTrace.qnt`, with `--main=randomChannelsTests` | Passes, since its random maps of maps are not random enough ([33](quint-issues.md)) | Fail, as the comment in the example says |
+
+**A test from an instance has a shorter name.** Where Quint says `m::V1::innerTest` for a test of the main module `m`, goint says `V1::innerTest`. If the import has no
+prefix, goint says `innerTest`. `--match` looks at these names. Its expressions are those of Go, which have no lookahead such as `(?!slow)`.
+
+**A test needs a value for each constant that it mentions.** Quint only misses the value when the test comes to the constant, for example in one branch of an `if`.
+
+**The same `--seed` gives other choices than in Quint.** The two evaluators of Quint also differ in this. In goint, a seed gives the same choices on Linux, Windows
+and macOS.
+
+goint does not have the flags `--out`, `--out-itf` and `--verbosity` of `quint test`, which are about output. `--backend` changes nothing.
 
 ## Modules and names
 
@@ -51,8 +121,13 @@ These calls are for `internal/conformance/verify.qnt`, too.
 | Flags | Quint with TLC | goint |
 |---|---|---|
 | `--main=unbounded`: an instance for which an `assume` of its module is false | Ignores the `assume`, and says `[ok]` | Refuses it. It checks every `assume` of the modules that the program uses |
+| An `assume` that reads a variable, such as `assume positive = x > 0` | Ignores it | An error, since an assumption is about constants, and there is no state yet |
 | `--main=leak`: an instance has a variable that it does not export, and there is another one with the same name | Takes one for the other, and finds a violation. `quint run` does not | `[ok]` |
 | `--main=exported_instance`: a module exports an instance with a constant | An error, since the constant has no value | `[ok]` |
+
+If two imports have the same prefix, `export` of that prefix exports both (`export_prefix_of_two`). Quint exports only one. An exported prefix that can be an instance or
+the module without values for its constants is a mistake where it is used (`export_instance_named_like_its_module_and_import`). Quint takes the module, and stops
+when it runs.
 
 goint reads this valid text, and Quint refuses it: `def g(x: b): Box[b] = Set(x) [1]`. Quint takes the `[b]` for the start of the next expression.
 It is similar with an expression in parentheses on the line after a definition, if an `and` or `or` with a `-` follows. A semicolon after the
@@ -93,6 +168,8 @@ goint refuses these, since they are wrong, and Quint accepts them:
 - A `match` with a case that the type does not have, if the type has only one (`match_one_variant_other_case`).
 - A record with the same field twice (`more_field_twice_in_call`, `record_type_double_field_wrong`, `alias_row_other_field`).
 - Two types without a definition that have the same name (`import_no_definition_two`).
+- A type of a record with the same field twice, `type T = { a: int, a: bool }`.
+- An instance that gives a constant two values, `import lib(N = 1, N = 2) as L`. The TypeScript evaluator takes 2, and the one in Rust 1.
 
 Both accept these, but Quint finds a more general type than the right one, or another one: `match_case_twice`, `inner_of_generic_value`,
 `inner_same_name_as_result`, `value_of_two_fields`, `state_variable_name_shared_right`, `state_generic_later`.
@@ -134,10 +211,61 @@ goint refuses these, since they are wrong, and Quint accepts them:
   `twice_in_enabled`).
 - A definition without effects that reads or sets a variable after all (`option_some_reads_inside`, `override_assigns_parameter`,
   `override_next_of_parameter`, `branch_assigns_parameter`).
-- `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
+- An operator that gives an operator. The manual of Quint says that lambdas "cannot be freely assigned to values or returned as a result of an operator". Quint checks this
+  for a lambda and for the name of a definition, but not if the operator comes from a parameter ([41](quint-issues.md)). goint refuses it everywhere:
 
-Both refuse these, but for another reason: `option_none_reads`, `chain_of_calls_wrong`, `operator_through_two_twice`. In `then`, `reps` and
-`reps_uses`, Quint finds more mistakes: it says that every `then` and `reps` reads the state.
+  ```quint
+  module main {
+    pure def isBig(k: int): bool = k > 1
+    pure def named(name, f) = { pure val shown = name f }
+    pure val big = Set(1, 2).filter(named("big", isBig))
+  }
+  ```
+
+  Pass the operator itself, or a lambda that calls it: `filter(isBig)`. A definition without parameters can still be an operator, and so can a block:
+  `pure def plus = { pure val z = 1 k => k + z }`.
+  The cases are `gives_back_parameter`, `identity`, `identity_reads`, `operator_beside_a_text`, `operator_beside_unused_argument`, `operator_beside_unused_value`,
+  `operator_beside_unused_value_in_fold`, `operator_from_annotated`, `operator_from_block`, `operator_from_constant`, `operator_from_fold`,
+  `operator_from_given_builtin`, `operator_from_if`, `operator_from_if_of_names`, `operator_from_lambda`, `operator_from_match`, `operator_from_name`,
+  `operator_from_parameter`, `operator_from_parameter_again`, `operator_from_parameter_again_twice`, `operator_from_parameter_in_condition`,
+  `operator_from_parameter_in_pure`, `operator_from_parameter_in_val`, `operator_from_parameter_of_other`, `operator_from_parameter_other_variable`,
+  `operator_from_parameter_reads`, `operator_from_parameter_twice`, `operator_from_reps`, `operator_in_if`, `operator_through_generic_only`,
+  `result_operator`.
+- `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
+- A `nondet` in a value. The manual of Quint says that what follows a `nondet` is an action, and that an action cannot be a part of a value or a condition. But
+  Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([34](quint-issues.md)). So these are mistakes
+  (`nondet_that_differs_from_itself`):
+
+  ```quint
+  module main {
+    pure def lost = { nondet x = 1.to(200).oneOf() x <= 100 }
+    invariant same = lost == lost
+  }
+  ```
+
+  goint refuses a `nondet` in a `val`, a `def` or a property (`nondet_in_val`, `nondet_in_pure`, `nondet_in_def`, `nondet_in_invariant`, `nondet_in_local_val`), also if it
+  comes from an operator that is an argument (`nondet_in_val_of_parameter`, `nondet_through_other_name`). It also refuses it in the arguments of operators that need a value, such as `and`, `or`, `implies`, `not` and `==` (`nondet_in_and`,
+  `nondet_in_or`, `nondet_in_implies`, `nondet_in_not`, `nondet_in_equality`, `nondet_in_condition_of_run`, `nondet_in_not_of_run`), `exists` and `assert` (`nondet_in_exists`,
+  `nondet_in_assert`), the condition of `if` and of `expect` (`nondet_in_if`, `nondet_in_if_of_actions`, `nondet_in_expect`), and the value of `match` (`nondet_in_match`,
+  `nondet_in_match_of_invariant`, `nondet_in_match_of_parameter`). A `temporal` definition can have an action with a `nondet`, but no action can use it as a value
+  (`nondet_in_temporal_of_action`). Nor can the value of a constant depend on a `nondet` (`nondet_in_constant`). It must be pure, also for Quint, which
+  does not see that for the built-in operator in `import lib(F = assign).*` (`constant_that_assigns`).
+
+  goint finds these also where nothing uses the value (`nondet_in_unused_argument`), and before it is known what an operator does with it
+  (`nondet_in_argument_of_operator`, `nondet_in_unused_name_for_operator`, `nondet_in_unused_local_operator`, `nondet_that_unused_value_makes`). There is one
+  exception: it says nothing about an operator that gets its `nondet` from an argument and that nothing calls, since this has no effect on any result.
+
+  A `def` without parameters that is a name for the call of a parameter, as `p` in `def f(g) = { def p = g(1) all { p, x' = 1 } }`, is what the call gives. If this is an action
+  with a `nondet`, `p` can stand wherever an action can.
+
+  In place of `x > 0 and { nondet ... }`, write `all { x > 0, { nondet ... } }`, and put the `nondet` before an `if` or a `match`. An `action` or a `run` can have a `nondet` without an assignment: `all { { nondet x = S.oneOf() x > 1 }, n' = 1 }`.
+
+The manual of Quint does not allow these four, but Quint accepts them, and its own examples use most of them. So goint accepts them too: `all` in a `val`, `assert` in a `pure val`,
+an `action` with a `then`, and a `nondet` in front of a `then`.
+
+Both refuse these, but for another reason: `option_none_reads`, `chain_of_calls_wrong`, `operator_through_two_twice`, `nondet_in_assume`. In `then`, `reps` and
+`reps_uses`, Quint finds more mistakes: it says that every `then` and `reps` reads the state. For `oneOf` and `apalache_generate`, goint finds more (also for
+`oneOf 0 reads` and `apalache_generate 0 reads`), since a `nondet` stands in a `def` there.
 
 ## Values
 

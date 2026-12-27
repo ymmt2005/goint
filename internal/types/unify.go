@@ -17,6 +17,9 @@ type reason struct {
 	plain bool
 }
 
+// noOperator is a rule of the manual. Quint only checks it for a lambda and for the name of an operator, but not for what a parameter gives.
+const noOperator = "the result of an operator cannot be an operator"
+
 func because(format string, args ...any) *reason { return &reason{format: format, args: args} }
 
 // unify makes two types the same, by giving values to their variables. It returns why this is
@@ -56,8 +59,11 @@ func (c *checker) bind(a, b *Type) *reason {
 	}
 	if t.Kind == syntax.TypeVar {
 		t.level = min(t.level, v.level)
+		t.result = t.result || v.result
 	} else if v.rigid {
 		return because("%s stands for any type, not for %s", v.name, t)
+	} else if v.result && t.Kind == syntax.OperType {
+		return because(noOperator)
 	} else if !lower(t, v) {
 		return because("%s would be a part of itself", v)
 	}
@@ -167,7 +173,9 @@ func (c *checker) instantiate(t *Type) *Type {
 		if v.level != generic {
 			return v
 		}
-		return c.fresh()
+		n := c.fresh()
+		n.result = v.result
+		return n
 	})
 }
 

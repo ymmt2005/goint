@@ -5,7 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/ymmt2005/goint/internal/eval"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -217,7 +217,7 @@ func newStore(vars int) *store {
 
 // number sets row to the numbers of a state. before is a state with a known row that most
 // values come from.
-func (s *store) number(row []uint32, st, before eval.State, beforeRow []uint32) {
+func (s *store) number(row []uint32, st, before exec.State, beforeRow []uint32) {
 	for i, v := range st {
 		if before != nil && v == before[i] {
 			row[i] = beforeRow[i]
@@ -256,7 +256,7 @@ func (s *store) origin(r ref) *origin {
 }
 
 // read sets st to the state in a row.
-func (s *store) read(st eval.State, row []uint32) {
+func (s *store) read(st exec.State, row []uint32) {
 	for i, n := range row {
 		st[i] = s.vars[i].value(n)
 	}

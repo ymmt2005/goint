@@ -1,0 +1,3 @@
+$ goint run testdata/wallet.qnt --main=wallet --seed=3 --max-samples=100 --no-invariant --init=all{false,init}
+the initial action was not possible in 100 samples
+exit code 2

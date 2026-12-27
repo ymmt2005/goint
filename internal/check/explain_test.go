@@ -4,49 +4,52 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/conformance"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/specgen"
 	"github.com/ymmt2005/goint/internal/syntax"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
-// flat returns the program of a spec, and the names of definitions in it.
-func flat(t *testing.T, src, init, step string, properties ...string) (*ir.Spec, []string) {
+// program compiles the module main of a text.
+func program(t *testing.T, src string, properties ...string) (*core.Program, error) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "main.qnt")
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	p, err := resolve.Load(path)
+	p, err := resolve.LoadWith("main.qnt", func(string) ([]byte, error) { return []byte(src), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := p.Main("main")
+	return conformance.Program(p, "main", properties...)
+}
+
+// actions is program with other actions than init and step.
+func actions(t *testing.T, src, init, step string, properties ...string) *core.Program {
+	t.Helper()
+	p, main, err := specgen.Load(map[string]string{"main.qnt": src})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err = p.With(m, []string{init, step}, properties); err != nil {
-		t.Fatal(err)
-	}
-	spec, names, err := p.Flatten()
+	program, err := compile.Module(p, main, []string{init, step}, properties)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return spec, names
+	return program
 }
 
 // runSource checks a spec with the actions init and step, and the invariant inv.
 func runSource(t *testing.T, src string) (*Result, error) {
 	t.Helper()
-	spec, names := flat(t, src, "init", "step", "inv")
-	return Run(t.Context(), spec, Options{Init: names[0], Step: names[1], Invariants: names[2:]})
+	p, err := program(t, src, "inv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Run(t.Context(), p, Options{Invariants: []int{2}})
 }
 
 func place(p syntax.Pos) string {
@@ -57,7 +60,7 @@ func place(p syntax.Pos) string {
 	return fmt.Sprintf("%d:%d", line, column)
 }
 
-func events(es []eval.Event, places bool) string {
+func events(es []exec.Event, places bool) string {
 	var out []string
 	for _, e := range es {
 		s := strings.Repeat("  ", e.Depth) + e.String()
@@ -148,7 +151,7 @@ func TestSteps(t *testing.T) {
 		{"a definition as argument", `module main { var x: int
   action send(k) = x' = x + k
   action recv(k) = x' = x - k
-  action anyNode(act) = { nondet n = Set(1, 2).oneOf()
+  action anyNode(act: int => bool): bool = { nondet n = Set(1, 2).oneOf()
     act(n) }
   action init = x' = 0
   action step = any { anyNode(recv), anyNode(send) }
@@ -176,6 +179,28 @@ func TestSteps(t *testing.T) {
     both(move, y' = 1),
     both(y' = 2, any { move, x' = 9 }) }
   val inv = x != 9 }`, "both"},
+		{"a variable as an argument of a call that is written out", `module main { var x: int
+  var y: int
+  action store(f, n) = x' = f(n) + n
+  action init = all { x' = 0, y' = 1 }
+  action step = all { store(k => k + 3, y), y' = y }
+  val inv = x != 5 }`, "store(n = 1)"},
+		{"parameters without a name", `module main { var x: int
+  action store(_, n) = x' = n
+  action both(f, _) = f(1, 2)
+  action init = x' = 1
+  action step = both((_, k) => store(7, k), 8)
+  val inv = x != 2 }`, "both(8)\n  f(1, k = 2)\n    store(7, n = 2)"},
+		{"actions that are over inside others", `module main { var x: int
+  var y: int
+  action a(n) = b(n)
+  action b(n) = x' = n
+  action c = d
+  action d = { nondet k = Set(3).oneOf() y' = k }
+  action both = all { a(1), c }
+  action init = all { x' = 0, y' = 0 }
+  action step = both
+  val inv = x != 1 }`, "both\n  a(n = 1)\n    b(n = 1)\n  c\n    d\n      k = 3"},
 		{"instance", `module M { const N: int
   var x: int
   action start = x' = 0
@@ -230,6 +255,21 @@ func TestPlaces(t *testing.T) {
   action init = all { x' = 0, y' = 0, z' = 0 }
   action step = all { a(2), b, c }
   val inv = true }`, "7:19", "c at 9:32", "a(n = 2) at 9:23\nb at 9:29\nc at 9:32"},
+		{"inside a call, after another one in it", `module main { var x: int
+  var y: int
+  action a(n) = x' = n
+  action b(n) = all { a(n), y' = n / x }
+  action init = all { x' = 0, y' = 0 }
+  action step = b(4)
+  val inv = true }`, "4:34", "b(n = 4) at 6:17", "b(n = 4) at 6:17\n  a(n = 4) at 4:23"},
+		{"after calls inside others that are over", `module main { var x: int
+  var y: int
+  action a(n) = all { b(n), true }
+  action b(n) = all { x' = n, true }
+  action c(n) = y' = n / x
+  action init = all { x' = 0, y' = 0 }
+  action step = all { a(1), c(4) }
+  val inv = true }`, "5:22", "c(n = 4) at 7:29", "a(n = 1) at 7:23\n  b(n = 1) at 3:23\nc(n = 4) at 7:29"},
 		{"in a definition that fold gets by its name", `module main { var x: int
   pure def apply(acc, op) = acc + 10 / op
   pure def runAll(ops) = ops.foldl(0, apply)
@@ -267,24 +307,6 @@ func TestPlaces(t *testing.T) {
   action one = x' = 1
   action step = one
   val inv = true }`, "", "", "one at 5:17"},
-		{"a variable is set twice", `module main { var x: int
-  action init = x' = 0
-  action one = x' = 1
-  action step = all { one, x' = 2 }
-  val inv = true }`, "4:28", "", "one at 4:23"},
-		// The checker for types will refuse these two.
-		{"a condition that is no Boolean", `module main { var x: int
-  action keep = x' = x
-  action init = x' = 0
-  action step = all {
-    keep,
-    x }
-  val inv = true }`, "6:5", "", "keep at 5:5"},
-		{"the last condition is no Boolean", `module main { var x: int
-  action keep = x' = x
-  action init = x' = 0
-  action step = all { keep, if (true) x + 1 else 2 }
-  val inv = true }`, "4:29", "", "keep at 4:23"},
 		{"in the initial action", `module main { var x: int
   action init = x' = 1 / 0
   action step = x' = x
@@ -292,7 +314,7 @@ func TestPlaces(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := runSource(t, c.src)
-			var m *eval.Mistake
+			var m *exec.Mistake
 			if !errors.As(err, &m) {
 				t.Fatalf("got %v", err)
 			}
@@ -316,7 +338,7 @@ func TestPlaces(t *testing.T) {
 // TestExplainCosts checks that explaining neither costs a result nor takes much longer than
 // the search, which skips a branch that would lead to the same states again.
 func TestExplainCosts(t *testing.T) {
-	spec, names := flat(t, `module main { var clock: int
+	p, err := program(t, `module main { var clock: int
   var cfg: Set[int]
   action reset = { nondet s = 1.to(18).powerset().oneOf()
     all { cfg' = s, clock' = 0 } }
@@ -326,10 +348,13 @@ func TestExplainCosts(t *testing.T) {
   val inv = clock < 400
   val a = clock == 397
   val b = clock == 398
-  val c = clock == 399 }`, "init", "step", "inv", "a", "b", "c")
+  val c = clock == 399 }`, "inv", "a", "b", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	r, err := Run(ctx, spec, Options{Init: names[0], Step: names[1], Invariants: names[2:3], Observations: names[3:]})
+	r, err := Run(ctx, p, Options{Invariants: []int{2}, Observations: []int{3, 4, 5}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,67 +369,48 @@ func TestExplainCosts(t *testing.T) {
 // TestExplainFull checks that a search that finds too many states explains what it has found,
 // also if two traces begin with the same steps.
 func TestExplainFull(t *testing.T) {
-	spec, names := flat(t, `module main { var x: int
+	p, err := program(t, `module main { var x: int
   action start(n) = x' = n
   action init = start(0)
   action step = { nondet i = Set(1).oneOf()
     x' = x + i }
   val one = x == 1
-  val two = x == 2 }`, "init", "step", "one", "two")
-	r, err := Run(t.Context(), spec, Options{Init: names[0], Step: names[1], Observations: names[2:], MaxStates: 10})
+  val two = x == 2 }`, "one", "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Run(t.Context(), p, Options{Observations: []int{2, 3}, MaxStates: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.Complete {
 		t.Error("the search is complete")
 	}
-	for i, name := range names[2:] {
+	for i, c := range []int{2, 3} {
 		want := "start(n = 0)" + strings.Repeat("\ni = 1", i+1)
 		var got []string
-		if trace := r.Reached[name]; trace != nil {
+		if trace := r.Reached[c]; trace != nil {
 			for _, es := range trace.Steps {
 				got = append(got, events(es, false))
 			}
 		}
 		if got := strings.Join(got, "\n"); got != want {
-			t.Errorf("%s: got\n%s\nwant\n%s", name, got, want)
-		}
-	}
-}
-
-// TestCompilePlaces checks where a mistake is that shows before anything runs. The checker for
-// types will find these first.
-func TestCompilePlaces(t *testing.T) {
-	for _, c := range []struct{ src, want string }{
-		{`module main { var x: int
-  action init = x' = 0
-  action step = { nondet i = 3
-    x' = i }
-  val i = 1
-  val inv = i == 1 }`, "main.qnt:3:19: step: nondet i must be the oneOf of a set"},
-		{`module main { var x: int
-  pure def f(a, b) = a + b
-  val sum = f(1)
-  action init = x' = 0
-  action step = x' = sum
-  val inv = true }`, "main.qnt:3:13: sum: f has 2 parameters, and gets 1"},
-	} {
-		_, err := runSource(t, c.src)
-		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
-			t.Errorf("got %v, want %s", err, c.want)
+			t.Errorf("%d: got\n%s\nwant\n%s", c, got, want)
 		}
 	}
 }
 
 // TestExplainStops checks that nothing is explained after the context has ended.
 func TestExplainStops(t *testing.T) {
-	spec, names := flat(t, `module main { var x: int
+	p, err := program(t, `module main { var x: int
   action init = x' = 0
   action step = x' = x + 1
-  val seen = x == 2 }`, "init", "step", "seen")
-	s := &search{explaining: explaining{spec: spec, names: names}, o: Options{Init: names[0], Step: names[1]}}
-	var err error
-	if s.model, err = eval.Compile(spec, names...); err != nil {
+  val seen = x == 2 }`, "seen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &search{explaining: explaining{program: p}}
+	if s.model, err = exec.New(p, exec.Options{}); err != nil {
 		t.Fatal(err)
 	}
 	trace := &Trace{Vars: s.model.Vars, States: [][]value.Value{{value.Int(0)}, {value.Int(1)}}}
@@ -421,5 +427,64 @@ func TestExplainStops(t *testing.T) {
 	s.explainTraces()
 	if len(trace.Steps) != 2 || trace.Steps[0] != nil || trace.Steps[1] != nil {
 		t.Errorf("got %v", trace.Steps)
+	}
+}
+
+// TestPlacesOfLargeSets checks the place of a mistake that shows only when something needs the elements of a set. That is after the expression has given its value.
+func TestPlacesOfLargeSets(t *testing.T) {
+	for set, of := range map[string]string{"Int": "int", "Nat": "int", "1.to(100000000)": "int", "Set(1).setOfMaps(Int)": "int -> int", "tuples(1.to(3), Nat)": "(int, int)"} {
+		for def, want := range map[string]string{
+			"action step = s' = " + set:                                                                    "4:15",
+			"action step = { nondet k = Set(1, 2).oneOf() s' = " + set + " }":                              "4:46",
+			"action step = any { s' = s, { nondet k = " + set + ".oneOf() s' = Set(k) } }":                 "4:31",
+			"action step = { val from = " + set + " { nondet k = from.oneOf() s' = Set(k) } }":             "",
+			"action pick(from) = { nondet k = from.oneOf() s' = Set(k) }\naction step = pick(" + set + ")": "4:23",
+		} {
+			if strings.HasPrefix(set, "1.to") && strings.Contains(def, "oneOf() s' = Set(k)") {
+				// This is a long search, and no mistake.
+				continue
+			}
+			text := "module main {\nvar s: Set[" + of + "]\naction init = s' = Set()\n" + def + "\nval inv = true }"
+			_, err := runSource(t, text)
+			var m *exec.Mistake
+			if !errors.As(err, &m) || m.Pos.File == nil || want != "" && place(m.Pos) != want {
+				t.Errorf("%s: got %v, want the place %s", def, err, want)
+			}
+		}
+	}
+}
+
+// TestPlacesOfLargeParts puts such a set into everything that can hold one. The place is that of the set or of what holds it, and not that of the nondet before it, which is over.
+func TestPlacesOfLargeParts(t *testing.T) {
+	const large = "0.to(2^40)"
+	for holder, of := range map[string]string{
+		"{ a: " + large + " }": "{ a: Set[int] }", "{ ...{ a: Set(1) }, a: " + large + " }": "{ a: Set[int] }", "{ a: Set(1) }.with(\"a\", " + large + ")": "{ a: Set[int] }",
+		"(1, " + large + ")": "(int, Set[int])", "[" + large + "]": "List[Set[int]]", "[].append(" + large + ")": "List[Set[int]]", "Set(" + large + ")": "Set[Set[int]]",
+		"Map(1 -> " + large + ")": "int -> Set[int]", "Set(1).mapBy(i => " + large + ")": "int -> Set[int]", "Map(1 -> Set(1)).set(1, " + large + ")": "int -> Set[int]",
+		"One(" + large + ")": "Held", "Set(1).map(i => " + large + ")": "Set[Set[int]]", "{ b: { a: " + large + " } }": "{ b: { a: Set[int] } }",
+	} {
+		for name, step := range map[string]string{
+			"directly": "all {\nchoose,\nh' = " + holder + " }", "as an argument": "all {\nchoose,\nsend(" + holder + ") }", "in a value": "all {\nchoose,\nall { " + holder + " == h, h' = h } }",
+			"in a nondet": "all {\nchoose,\n{ nondet x = Set(" + holder + ").oneOf() h' = x } }", "in the nondet": "{ nondet k = Set(1, 2).oneOf()\nall { n' = k,\nh' = " + holder + " } }",
+			"in a local": "all {\nchoose,\n{ val x = " + holder + " h' = x } }",
+		} {
+			text := "module main {\ntype Held = One(Set[int]) | None\nvar n: int\nvar h: " + of + "\naction choose = { nondet k = Set(1, 2).oneOf() n' = k }\naction send(x) = h' = x\naction init = all { n' = 0, h' = start }\npure val start = " +
+				strings.ReplaceAll(holder, large, "Set(1)") + "\naction step = " + step + "\nval inv = true }"
+			_, err := runSource(t, text)
+			var m *exec.Mistake
+			at := ""
+			if errors.As(err, &m) {
+				at = place(m.Pos)
+				for _, c := range m.Calls {
+					if c.Name == "One" {
+						// The place is in the definition of the constructor, and the call says from where.
+						at = place(c.Pos)
+					}
+				}
+			}
+			if !strings.HasPrefix(at, "11:") {
+				t.Errorf("%s, %s: got %v, want a place in line 11", holder, name, err)
+			}
+		}
 	}
 }

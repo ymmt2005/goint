@@ -68,6 +68,7 @@
     "end": 61
    }
   ],
+  "any_of_values": [],
   "any_param_known": [
    {
     "code": "QNT000",
@@ -213,6 +214,23 @@
    }
   ],
   "const_operator_of_state": [],
+  "constant_operator_in_pure": [],
+  "constant_operator_of_action": [
+   {
+    "code": "QNT200",
+    "file": "constant_operator_of_action.qnt",
+    "start": 80,
+    "end": 89
+   }
+  ],
+  "constant_operator_of_state_in_pure": [
+   {
+    "code": "QNT200",
+    "file": "constant_operator_of_state_in_pure.qnt",
+    "start": 73,
+    "end": 74
+   }
+  ],
   "constant_operator_reads": [
    {
     "code": "QNT201",
@@ -221,6 +239,8 @@
     "end": 96
    }
   ],
+  "constant_operator_two": [],
+  "constant_that_assigns": [],
   "constructor": [
    {
     "code": "QNT000",
@@ -336,15 +356,6 @@
     "end": 147
    }
   ],
-  "identity": [],
-  "identity_reads": [
-   {
-    "code": "QNT200",
-    "file": "identity_reads.qnt",
-    "start": 59,
-    "end": 62
-   }
-  ],
   "ignored_operator": [],
   "inner_action": [],
   "inner_action_differs": [
@@ -374,6 +385,15 @@
    }
   ],
   "inner_uses_outer": [],
+  "instances_of_definition_differ": [],
+  "instances_of_definition_wrong": [
+   {
+    "code": "QNT200",
+    "file": "instances_of_definition_wrong.qnt",
+    "start": 67,
+    "end": 68
+   }
+  ],
   "invariant_reads": [],
   "invariant_updates": [
    {
@@ -471,12 +491,29 @@
     "end": 26
    }
   ],
+  "let_takes_body": [],
+  "let_takes_body_reads": [
+   {
+    "code": "QNT200",
+    "file": "let_takes_body_reads.qnt",
+    "start": 51,
+    "end": 52
+   }
+  ],
   "list_operator": [
    {
     "code": "QNT000",
     "file": "list_operator.qnt",
     "start": 24,
     "end": 40
+   }
+  ],
+  "local_val_is_run": [
+   {
+    "code": "QNT200",
+    "file": "local_val_is_run.qnt",
+    "start": 107,
+    "end": 108
    }
   ],
   "match_action": [],
@@ -514,8 +551,48 @@
     "end": 34
    }
   ],
+  "nondet_condition": [],
+  "nondet_condition_as_argument": [],
+  "nondet_condition_in_any": [],
+  "nondet_condition_in_match": [],
+  "nondet_condition_of_run": [],
+  "nondet_in_and": [],
+  "nondet_in_argument_of_operator": [],
+  "nondet_in_assert": [],
+  "nondet_in_assume": [
+   {
+    "code": "QNT205",
+    "file": "nondet_in_assume.qnt",
+    "start": 42,
+    "end": 76
+   }
+  ],
+  "nondet_in_condition_of_run": [],
+  "nondet_in_constant": [],
+  "nondet_in_def": [],
+  "nondet_in_equality": [],
+  "nondet_in_exists": [],
+  "nondet_in_expect": [],
+  "nondet_in_if": [],
+  "nondet_in_if_of_actions": [],
+  "nondet_in_implies": [],
+  "nondet_in_invariant": [],
+  "nondet_in_local_val": [],
+  "nondet_in_match": [],
+  "nondet_in_match_of_invariant": [],
+  "nondet_in_match_of_parameter": [],
+  "nondet_in_not": [],
+  "nondet_in_not_of_run": [],
+  "nondet_in_or": [],
+  "nondet_in_or_keep_of_run": [],
   "nondet_in_pure": [],
+  "nondet_in_temporal": [],
+  "nondet_in_temporal_of_action": [],
+  "nondet_in_unused_argument": [],
+  "nondet_in_unused_local_operator": [],
+  "nondet_in_unused_name_for_operator": [],
   "nondet_in_val": [],
+  "nondet_in_val_of_parameter": [],
   "nondet_int": [
    {
     "code": "QNT205",
@@ -540,6 +617,11 @@
     "end": 71
    }
   ],
+  "nondet_that_differs_from_itself": [],
+  "nondet_that_unused_operator_makes": [],
+  "nondet_that_unused_value_makes": [],
+  "nondet_through_other_name": [],
+  "nondet_unused": [],
   "nondet_updates": [
    {
     "code": "QNT200",
@@ -608,20 +690,20 @@
     "end": 26
    }
   ],
-  "operator_in_if": [
-   {
-    "code": "QNT000",
-    "file": "operator_in_if.qnt",
-    "start": 24,
-    "end": 60
-   }
-  ],
   "operator_in_set": [
    {
     "code": "QNT000",
     "file": "operator_in_set.qnt",
     "start": 24,
     "end": 35
+   }
+  ],
+  "operator_of_state_function": [
+   {
+    "code": "QNT000",
+    "file": "operator_of_state_function.qnt",
+    "start": 121,
+    "end": 125
    }
   ],
   "operator_through_two": [],
@@ -712,6 +794,15 @@
     "end": 34
    }
   ],
+  "parameter_has_one_effect": [
+   {
+    "code": "QNT202",
+    "file": "parameter_has_one_effect.qnt",
+    "start": 16,
+    "end": 26
+   }
+  ],
+  "parameter_has_one_effect_reads": [],
   "parameter_in_both_branches": [],
   "parameter_in_both_branches_expanded": [
    {
@@ -763,6 +854,38 @@
     "end": 59
    }
   ],
+  "pure_in_fold": [],
+  "pure_in_lambda": [],
+  "pure_in_local_operator": [],
+  "pure_in_map": [],
+  "pure_in_match": [],
+  "pure_in_reps": [],
+  "pure_in_set_by": [],
+  "pure_of_local_value": [
+   {
+    "code": "QNT200",
+    "file": "pure_of_local_value.qnt",
+    "start": 124,
+    "end": 125
+   }
+  ],
+  "pure_of_nondet_from_state": [
+   {
+    "code": "QNT200",
+    "file": "pure_of_nondet_from_state.qnt",
+    "start": 138,
+    "end": 139
+   }
+  ],
+  "pure_operator_in_map": [],
+  "pure_operator_name_of_reader": [
+   {
+    "code": "QNT200",
+    "file": "pure_operator_name_of_reader.qnt",
+    "start": 121,
+    "end": 122
+   }
+  ],
   "pure_parameter_is_action": [],
   "pure_reads": [
    {
@@ -797,14 +920,6 @@
    }
   ],
   "reps": [],
-  "result_operator": [
-   {
-    "code": "QNT000",
-    "file": "result_operator.qnt",
-    "start": 29,
-    "end": 51
-   }
-  ],
   "run_in_action": [],
   "run_temporal": [],
   "same_parameters_in_all_and_any": [
@@ -959,6 +1074,26 @@
     "end": 193
    }
   ],
+  "underscore_lambda_action": [],
+  "underscore_lambda_action_differs": [
+   {
+    "code": "QNT000",
+    "file": "underscore_lambda_action_differs.qnt",
+    "start": 78,
+    "end": 109
+   }
+  ],
+  "underscore_lambda_reads": [
+   {
+    "code": "QNT200",
+    "file": "underscore_lambda_reads.qnt",
+    "start": 75,
+    "end": 76
+   }
+  ],
+  "underscore_updates_in_val": [],
+  "underscores_action": [],
+  "underscores_differ": [],
   "unify_any_symbols": [
    {
     "code": "QNT000",
@@ -992,7 +1127,23 @@
    }
   ],
   "val_expect": [],
+  "val_is_run": [
+   {
+    "code": "QNT200",
+    "file": "val_is_run.qnt",
+    "start": 97,
+    "end": 98
+   }
+  ],
   "val_of_operator": [],
+  "val_operator_name_of_action": [
+   {
+    "code": "QNT200",
+    "file": "val_operator_name_of_action.qnt",
+    "start": 120,
+    "end": 121
+   }
+  ],
   "val_with_parameter": [
    {
     "code": "QNT200",

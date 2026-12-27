@@ -1,0 +1,3 @@
+$ goint test testdata/wallet.qnt --max-samples=0
+goint test: invalid value "0" for flag -max-samples: must be at least 1
+exit code 2

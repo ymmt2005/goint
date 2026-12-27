@@ -1,0 +1,3 @@
+$ goint run testdata/wallet.qnt --main=wallet
+the module wallet has no invariant to check. --no-invariant accepts that
+exit code 2

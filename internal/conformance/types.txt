@@ -1653,3 +1653,1428 @@ module main {
   type Tagged[t] = Id
   val tag: Tagged[str] = 1
 }
+
+# Names that hide a type. Quint keeps types and definitions in one table, so an inner name hides both.
+
+--- hidden_type_parameter_beside
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(p: Color, Color: int): int = Color
+}
+
+--- hidden_type_parameter_before
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Color: int, p: Color): int = Color
+}
+
+--- hidden_type_result_type
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Color: int): Color = Red
+}
+
+--- hidden_type_local_value
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { val Color = 1  val p: Color = Red  p == Red }
+}
+
+--- hidden_type_lambda
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = Set(1).exists(Color => { val p: Color = Red  p == Red })
+}
+
+--- hidden_type_own_annotation
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { val Color: Color = Red  true }
+}
+
+--- hidden_type_unused
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Color: int): int = Color
+}
+
+--- hidden_type_nondet
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action h = { nondet Color = Set(1).oneOf()  val p: Color = Red  p == Red }
+}
+
+--- hidden_type_inner_scope
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { val b = { val Color = 1  Color }  val p: Color = Red  p == Red }
+}
+
+--- hidden_type_later
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { val p: Color = Red  val Color = 1  p == Red }
+}
+
+--- hidden_type_with_parameter
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Opt: int, p: Opt[int]): int = 1
+}
+
+--- hidden_type_inside_another
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Opt: int, p: Set[Opt[int]]): int = 1
+}
+
+--- hidden_type_own_type
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Color: Color): int = 1
+}
+
+--- hidden_type_other_scope
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { def g(Color: int): int = Color  val p: Color = Red  p == Red }
+}
+
+--- hidden_type_local_result
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { def g(Color: int): Color = Red  true }
+}
+
+--- hidden_type_whole_type
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h: (Color, int) => int = (p, Color) => Color
+}
+
+--- hidden_type_constructor
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(Red: int, p: Color): int = Red
+}
+
+--- hidden_type_inside_its_value
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { val Color = { val q: Color = Red  1 }  true }
+}
+
+--- hidden_type_own_parameter
+module main {
+  type Color = Red | Green
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  pure def h(a: int): bool = { def Color(q: Color): int = 1  true }
+}
+
+--- same_name_parameter_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = Set(1).map(k => k).size()
+  val t = f(1)
+}
+
+--- same_name_parameter_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = Set(1).fold(0, (i, k) => k)
+  val t = f(1)
+}
+
+--- same_name_parameter_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = { val k = 2 k }
+  val t = f(1)
+}
+
+--- same_name_parameter_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = { def k(i) = 2 k(1) }
+  val t = f(1)
+}
+
+--- same_name_parameter_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = { def h(k) = k h(1) }
+  val t = f(1)
+}
+
+--- same_name_parameter_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = { val j = 2 { val k = j k } }
+  val t = f(1)
+}
+
+--- same_name_parameter_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() }
+  val t = f(1)
+}
+
+--- same_name_parameter_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = match Some(2) { Some(k) => k | None => 1 }
+  val t = f(1)
+}
+
+--- same_name_parameter_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  def f(k) = 1
+  val t = f(1)
+}
+
+--- same_name_lambda_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => Set(1).map(k => k).size())
+}
+
+--- same_name_lambda_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => Set(1).fold(0, (i, k) => k))
+}
+
+--- same_name_lambda_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => { val k = 2 k })
+}
+
+--- same_name_lambda_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => { def k(i) = 2 k(1) })
+}
+
+--- same_name_lambda_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => { def h(k) = k h(1) })
+}
+
+--- same_name_lambda_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => { val j = 2 { val k = j k } })
+}
+
+--- same_name_lambda_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() })
+}
+
+--- same_name_lambda_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => match Some(2) { Some(k) => k | None => 1 })
+}
+
+--- same_name_lambda_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = Set(1).map(k => 1)
+}
+
+--- same_name_local_value_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 Set(1).map(k => k).size() }
+}
+
+--- same_name_local_value_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 Set(1).fold(0, (i, k) => k) }
+}
+
+--- same_name_local_value_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 { val k = 2 k } }
+}
+
+--- same_name_local_value_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 { def k(i) = 2 k(1) } }
+}
+
+--- same_name_local_value_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 { def h(k) = k h(1) } }
+}
+
+--- same_name_local_value_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 { val j = 2 { val k = j k } } }
+}
+
+--- same_name_local_value_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() } }
+}
+
+--- same_name_local_value_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 match Some(2) { Some(k) => k | None => 1 } }
+}
+
+--- same_name_local_value_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 1 }
+}
+
+--- same_name_local_operator_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i Set(1).map(k => k).size() }
+}
+
+--- same_name_local_operator_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i Set(1).fold(0, (i, k) => k) }
+}
+
+--- same_name_local_operator_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i { val k = 2 k } }
+}
+
+--- same_name_local_operator_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i { def k(i) = 2 k(1) } }
+}
+
+--- same_name_local_operator_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i { def h(k) = k h(1) } }
+}
+
+--- same_name_local_operator_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i { val j = 2 { val k = j k } } }
+}
+
+--- same_name_local_operator_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() } }
+}
+
+--- same_name_local_operator_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i match Some(2) { Some(k) => k | None => 1 } }
+}
+
+--- same_name_local_operator_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def k(i) = i 1 }
+}
+
+--- same_name_local_parameter_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = Set(1).map(k => k).size() g(1) }
+}
+
+--- same_name_local_parameter_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = Set(1).fold(0, (i, k) => k) g(1) }
+}
+
+--- same_name_local_parameter_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = { val k = 2 k } g(1) }
+}
+
+--- same_name_local_parameter_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = { def k(i) = 2 k(1) } g(1) }
+}
+
+--- same_name_local_parameter_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = { def h(k) = k h(1) } g(1) }
+}
+
+--- same_name_local_parameter_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = { val j = 2 { val k = j k } } g(1) }
+}
+
+--- same_name_local_parameter_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() } g(1) }
+}
+
+--- same_name_local_parameter_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = match Some(2) { Some(k) => k | None => 1 } g(1) }
+}
+
+--- same_name_local_parameter_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { def g(k) = 1 g(1) }
+}
+
+--- same_name_local_body_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = Set(1).map(k => k).size() k }
+}
+
+--- same_name_local_body_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = Set(1).fold(0, (i, k) => k) k }
+}
+
+--- same_name_local_body_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = { val k = 2 k } k }
+}
+
+--- same_name_local_body_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = { def k(i) = 2 k(1) } k }
+}
+
+--- same_name_local_body_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = { def h(k) = k h(1) } k }
+}
+
+--- same_name_local_body_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = { val j = 2 { val k = j k } } k }
+}
+
+--- same_name_local_body_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() } k }
+}
+
+--- same_name_local_body_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = match Some(2) { Some(k) => k | None => 1 } k }
+}
+
+--- same_name_local_body_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = { val k = 1 k }
+}
+
+--- same_name_nondet_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = Set(1).map(k => k).size() }
+}
+
+--- same_name_nondet_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = Set(1).fold(0, (i, k) => k) }
+}
+
+--- same_name_nondet_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = { val k = 2 k } }
+}
+
+--- same_name_nondet_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = { def k(i) = 2 k(1) } }
+}
+
+--- same_name_nondet_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = { def h(k) = k h(1) } }
+}
+
+--- same_name_nondet_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = { val j = 2 { val k = j k } } }
+}
+
+--- same_name_nondet_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() } }
+}
+
+--- same_name_nondet_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = match Some(2) { Some(k) => k | None => 1 } }
+}
+
+--- same_name_nondet_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  action t = { nondet k = Set(1).oneOf() x' = 1 }
+}
+
+--- same_name_match_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => Set(1).map(k => k).size() | None => 1 }
+}
+
+--- same_name_match_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => Set(1).fold(0, (i, k) => k) | None => 1 }
+}
+
+--- same_name_match_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => { val k = 2 k } | None => 1 }
+}
+
+--- same_name_match_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => { def k(i) = 2 k(1) } | None => 1 }
+}
+
+--- same_name_match_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => { def h(k) = k h(1) } | None => 1 }
+}
+
+--- same_name_match_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => { val j = 2 { val k = j k } } | None => 1 }
+}
+
+--- same_name_match_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() } | None => 1 }
+}
+
+--- same_name_match_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => match Some(2) { Some(k) => k | None => 1 } | None => 1 }
+}
+
+--- same_name_match_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val t = match Some(1) { Some(k) => 1 | None => 1 }
+}
+
+--- same_name_definition_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = Set(1).map(k => k).size()
+}
+
+--- same_name_definition_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = Set(1).fold(0, (i, k) => k)
+}
+
+--- same_name_definition_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = { val k = 2 k }
+}
+
+--- same_name_definition_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = { def k(i) = 2 k(1) }
+}
+
+--- same_name_definition_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = { def h(k) = k h(1) }
+}
+
+--- same_name_definition_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = { val j = 2 { val k = j k } }
+}
+
+--- same_name_definition_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() }
+}
+
+--- same_name_definition_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = match Some(2) { Some(k) => k | None => 1 }
+}
+
+--- same_name_definition_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  val k = 1
+  val t = 1
+}
+
+--- same_name_variable_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = Set(1).map(k => k).size()
+}
+
+--- same_name_variable_two_parameters
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = Set(1).fold(0, (i, k) => k)
+}
+
+--- same_name_variable_local_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = { val k = 2 k }
+}
+
+--- same_name_variable_local_operator
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = { def k(i) = 2 k(1) }
+}
+
+--- same_name_variable_local_parameter
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = { def h(k) = k h(1) }
+}
+
+--- same_name_variable_deep_value
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = { val j = 2 { val k = j k } }
+}
+
+--- same_name_variable_deep_lambda
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = { val j = 2 Set(j).map(i => Set(i).map(k => k)).size() }
+}
+
+--- same_name_variable_match
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = match Some(2) { Some(k) => k | None => 1 }
+}
+
+--- same_name_variable_use
+module main {
+  type Opt[a] = Some(a) | None
+  var x: int
+  action init = x' = 0
+  action step = x' = x
+  var k: int
+  val t = 1
+}
+
+--- export_instance_named_like_its_module
+module a { const N: int val v = N }
+module b { import a(N = 1) as a export a }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = a::v }
+
+--- export_instance_named_like_its_module_and_import
+module a { const N: int val v = N }
+module b { import a(N = 1) as a import a as c export a }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = a::v }
+
+--- export_module_that_is_also_imported
+module a { pure val v = 1 }
+module b { import a.* import a as c export a }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = v }
+
+--- export_prefix_of_another_module
+module a { pure val v = 1 }
+module c { pure val v = 2 }
+module b { import c as a import a as d export a }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = a::v }
+
+--- export_instance_beside_plain_import
+module a { const N: int pure val v = 1 }
+module b { import a(N = 1) as d import a.* export d }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = d::v }
+
+--- export_instance_and_import_of_one
+module a { const N: int pure val v = 1 }
+module b { import a(N = 1) as d import a.* export a }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = v }
+
+--- export_prefix_of_two
+module a { pure val v = 1 }
+module c { pure val w = 2 }
+module b { import a as p import c as p export p }
+module main { var x: int action init = x' = 0 action step = x' = x import b.* val t = p::v + p::w }
+
+--- export_twice_the_same
+module a { pure val v = 1 }
+module b { import a.* export a export a }
+module main { var x: int action init = x' = 0 action step = x' = x import a.* import b.* val t = v }
+
+--- result_operator
+module main {
+  def f(a) = { def g(b) = a + b
+    g }
+}
+
+--- operator_in_if
+module main {
+  def h = if (true) (i => i + 1) else (i => i)
+}
+
+--- identity
+module main {
+  pure def id(a) = a
+  pure def inc = id(i => i + 1)
+  val v = inc(1)
+}
+
+--- identity_reads
+module main {
+  var x: int
+  pure def id(a) = a
+  pure def inc = id(i => i + x)
+}
+
+--- operator_beside_unused_value
+module main {
+  type Msg = { kind: str, n: int }
+  var sent: Set[Msg]
+  pure def isBig(m: Msg): bool = m.n > 1
+  pure def named(name, f) = { pure val shown = Set(name) f }
+  action init = sent' = Set()
+  action step = { nondet n = 1.to(2).oneOf() sent' = sent.union(Set({ kind: "a", n: n })) }
+  val big = sent.filter(named("big", isBig))
+}
+
+--- operator_beside_unused_argument
+module main {
+  var x: int
+  pure def small(k: int): bool = k < 2
+  pure def second(a, b) = b
+  pure def third(a, b) = second(a, b)
+  action step = x' = if (Set(1, 2).exists(third(1, small))) 1 else 0
+}
+
+--- operator_beside_unused_value_in_fold
+module main {
+  var x: int
+  pure def add(a: int, b: int): int = a + b
+  pure def logged(msg, b) = { pure val unused = Set(msg).size() b }
+  action step = x' = Set(1, 2).fold(0, logged("trace", add))
+}
+
+# A nondet that shows only when an operator is known, or that nothing uses
+
+--- gives_back_parameter
+module main {
+  var x: int
+  def same(f, y) = { def r = f r }
+  def g = same(k => k + x, 1)
+  val v = g(5)
+}
+
+--- operator_from_parameter
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  action through(f, g) = { action h = f(g) h(3) }
+  action step = any { through(id, place), x' = 4 }
+}
+
+--- operator_from_parameter_other_variable
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  action through(f, g) = { action h = f(g) h(3) }
+  action step = any { through(id, place), y' = 4 }
+}
+
+--- operator_from_parameter_twice
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  action through(f, g) = { action h = f(g) h(3) }
+  action step = all { through(id, place), x' = 4 }
+}
+
+--- operator_from_parameter_in_val
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  def value(f, g) = { def h = f(g) h(3) }
+  val v = value(id, place)
+}
+
+--- operator_from_parameter_in_condition
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  def value(f, g) = { def h = f(g) h(3) }
+  action step = all { not(value(id, place)), x' = 1 }
+}
+
+--- operator_from_parameter_in_pure
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  def value(f, g) = { def h = f(g) h(3) }
+  pure val v = value(id, reads)
+}
+
+--- operator_from_parameter_reads
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  def value(f, g) = { def h = f(g) h(3) }
+  val v = value(id, reads)
+}
+
+--- operator_from_parameter_again
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  action through(f, g) = { action h = f(g) { action i = f(h) i(3) } }
+  action step = any { through(id, place), x' = 4 }
+}
+
+--- operator_from_parameter_again_twice
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  action through(f, g) = { action h = f(g) { action i = f(h) i(3) } }
+  action step = all { through(id, place), x' = 4 }
+}
+
+--- operator_from_parameter_of_other
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  action place(k) = x' = k
+  def reads(k) = x + k
+  action through(f, g) = { action h = f(g) h(3) }
+  action outer(f, g) = through(f, g)
+  action step = all { outer(id, place), x' = 4 }
+}
+
+--- operator_from_lambda
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def mk(n) = k => n + k
+  pure val r = { pure def h = mk(1) h(1) }
+}
+
+--- operator_from_name
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def mk(n) = plus
+  pure val r = { pure def h = mk(1) h(1) }
+}
+
+--- operator_from_block
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def mk(n) = { pure val z = n k => z + k }
+  pure val r = { pure def h = mk(1) h(1) }
+}
+
+--- operator_from_if
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  def th(b, f, g) = { def h = if (b) f(g) else f(g) h(3) }
+  val v = th(x > 5, id, plus)
+}
+
+--- operator_from_if_of_names
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  def th(b, f, g) = { def h = if (b) f else g h(3) }
+  val v = th(x > 5, plus, k => k)
+}
+
+--- operator_from_match
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  def th(f, g) = { def h = match o { | A(_) => f(g) | B => f(g) } h(3) }
+  val v = th(id, plus)
+}
+
+--- operator_from_fold
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  def th(f, g) = { def h = Set(1).fold(f(g), (a, b) => a) h(3) }
+  val v = th(id, plus)
+}
+
+--- operator_through_generic_only
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def ap(e, g) = e(id(g))
+  pure def one(f) = f(1)
+  pure val v = ap(one, plus)
+}
+
+--- operator_from_given_builtin
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def ap(e, f) = { pure def h = e(true, f, f) h(1) }
+  pure val v = ap(ite, plus)
+}
+
+--- operator_from_constant
+module lib { const F: int => (int => int) pure val v = { pure def h = F(1) h(2) } }
+module main { import lib(F = k => (j => j + k)).* val w = v }
+
+--- operator_from_annotated
+module main { pure def mk(n: int): (int) => int = k => n + k }
+
+--- operator_from_reps
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def th(f, g) = { pure def h = f(f(g)) h(3) }
+  pure val v = th(id, plus)
+}
+
+--- operator_of_block_is_right
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def h = { pure val z = 1 k => k + z }
+  pure val v = h(1)
+}
+
+--- operator_of_block_as_argument_is_right
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure val v = Set(1).map({ pure val z = 1 k => k + z })
+}
+
+--- operator_of_name_is_right
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def h = plus
+  pure val v = Set(1).map(h)
+}
+
+--- operator_as_unused_argument_is_right
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def first(a, b) = a
+  pure val v = first(1, plus)
+}
+
+--- operator_in_generic_is_right
+module main {
+  var x: int
+  var o: Opt
+  type Opt = A(int) | B
+  pure def id(a) = a
+  pure def plus(k) = k + 1
+  pure def ap(e, g) = e(g)
+  pure def one(f) = f(1)
+  pure val v = ap(one, plus)
+}
+
+--- operator_beside_a_text
+module main {
+  pure def isBig(k: int): bool = k > 1
+  pure def named(name, f) = { pure val shown = name f }
+  pure val big = Set(1, 2).filter(named("big", isBig))
+}

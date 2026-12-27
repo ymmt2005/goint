@@ -24,7 +24,7 @@
    ],
    "choice_mistake": [
     "action init: - = assign(a, 0)",
-    "action step: - = assign(a, ite({nondet x: - = oneOf(Set(1, 2)); igt(idiv(10, isub(2, x)), 5)}, 1, 2))",
+    "action step: - = actionAll({nondet x: - = oneOf(Set(1, 2)); igt(idiv(10, isub(2, x)), 5)}, assign(a, 1))",
     "var a: int:[]|"
    ],
    "choices_model": [
@@ -44,7 +44,7 @@
     "action keep: oper:[bool:[]| bool:[]|]| = (action [a: bool:[]|] =\u003e actionAll(ilt(x, 6), a, assign(y, y)))",
     "action maybe: oper:[bool:[]| bool:[]| bool:[]|]| = (action [c: bool:[]| a: bool:[]|] =\u003e ite(c, actionAll(a, assign(y, 0)), actionAll(assign(x, 0), assign(y, iadd(y, 1)))))",
     "action seq2: oper:[oper:[int:[]| bool:[]|]| bool:[]|]| = (action [f: oper:[int:[]| bool:[]|]|] =\u003e actionAll(f(1), f(2)))",
-    "action step: - = actionAny(keep(assign(x, iadd(x, 1))), keep(actionAny(assign(x, iadd(x, 2)), actionAll(eq(x, 3), assign(x, 10)))), actionAll(ilt(y, 3), maybe(ilt(x, 4), same(advance))), wrap((def [i: -] =\u003e eq(i, 10)), {nondet j: - = oneOf(Set(20, 30)); assign(x, j)}), actionAll(and(eq(x, 20), {nondet i: - = oneOf(Set(1, 2)); igt(i, 1)}), assign(x, 21), assign(y, y)), actionAll(and(eq(x, 20), {nondet i: - = oneOf(Set(1, 2)); igt(i, 2)}), assign(x, 22), assign(y, y)), actionAll(eq(x, 21), not({nondet i: - = oneOf(exclude(Set(1), Set(1))); igt(i, 0)}), assign(x, 23), assign(y, y)), actionAll(eq(x, 23), assign(x, ite({nondet i: - = oneOf(Set(1, 2)); igt(i, 1)}, 24, 25)), assign(y, y)), actionAll(eq(x, 24), assign(x, 26), assign(y, y), seq2((def [i: -] =\u003e {nondet j: - = oneOf(Set(i, iadd(i, 10))); actionAny(igt(idiv(10, isub(iadd(i, 9), j)), 0), igt(i, 0))}))))",
+    "action step: - = actionAny(keep(assign(x, iadd(x, 1))), keep(actionAny(assign(x, iadd(x, 2)), actionAll(eq(x, 3), assign(x, 10)))), actionAll(ilt(y, 3), maybe(ilt(x, 4), same(advance))), wrap((def [i: -] =\u003e eq(i, 10)), {nondet j: - = oneOf(Set(20, 30)); assign(x, j)}), actionAll(eq(x, 20), {nondet i: - = oneOf(Set(1, 2)); igt(i, 1)}, assign(x, 21), assign(y, y)), actionAll(eq(x, 20), {nondet i: - = oneOf(Set(1, 2)); igt(i, 2)}, assign(x, 22), assign(y, y)), actionAll(eq(x, 21), {nondet i: - = oneOf(exclude(Set(1), Set(1))); igt(i, 0)}, assign(x, 23), assign(y, y)), actionAll(eq(x, 21), same({nondet i: - = oneOf(Set(1, 2)); actionAll(igt(i, 1), assign(x, iadd(22, i)))}), assign(y, y)), actionAll(eq(x, 24), assign(x, 26), assign(y, y), seq2((def [i: -] =\u003e {nondet j: - = oneOf(Set(i, iadd(i, 10))); actionAny(igt(idiv(10, isub(iadd(i, 9), j)), 0), igt(i, 0))}))))",
     "action wrap: oper:[oper:[int:[]| bool:[]|]| bool:[]| bool:[]|]| = (action [f: oper:[int:[]| bool:[]|]| a: bool:[]|] =\u003e actionAny(actionAll(f(x), a, assign(y, y)), actionAll(igt(x, 100), a, assign(y, 0))))",
     "def same: - = (def [a: -] =\u003e a)",
     "val low: - = ilt(y, 3)",
@@ -58,7 +58,7 @@
    ],
    "endless2_mistake": [
     "action init: - = assign(a, 0)",
-    "action step: - = actionAll(not({nondet x: - = oneOf(to(1, 1099511627776)); and(igt(x, iuminus(1)), ilt(idiv(10, x), 0))}), assign(a, 1))",
+    "action step: - = actionAll({nondet x: - = oneOf(to(1, 1099511627776)); actionAll(igt(x, iuminus(1)), ilt(idiv(10, x), 0))}, assign(a, 1))",
     "def every: oper:[oper:[int:[]| bool:[]|]| bool:[]|]| = (def [f: oper:[int:[]| bool:[]|]|] =\u003e forall(to(1, 1099511627776), f))",
     "def test: oper:[int:[]| bool:[]|]| = (def [x: int:[]|] =\u003e igt(x, a))",
     "val slow: - = every(test)",
@@ -1513,6 +1513,15 @@
   "module m { import a.b as c }": [
    "QNT000"
   ],
+  "module m { import b from c }": [
+   "QNT000"
+  ],
+  "module m { import b(N = 1) as c from d }": [
+   "QNT000"
+  ],
+  "module m { import b.* from }": [
+   "QNT000"
+  ],
   "module m { type A::B = int }": null,
   "module m { type A::B::c = int }": [
    "QNT007"
@@ -1616,6 +1625,12 @@
    "QNT000"
   ],
   "module m { val a = 1 and \"s ) t\".f }": null,
+  "module m { val a = 1 } b": [
+   "QNT000"
+  ],
+  "module m { val a = 1 } }": [
+   "QNT000"
+  ],
   "module m { val a = 1_000 % M::n[c] != 0x1F leadsTo and != any { f(0x1F, Set), b * 1_000 } }": [
    "QNT008"
   ],

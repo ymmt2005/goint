@@ -1,0 +1,3 @@
+$ goint run testdata/wallet.qnt --main=wallet --seed=3 --max-samples=100 --no-invariant --init=init.then(step)
+<expression "init.then(step)">:1:1: [QNT501] then is not supported here: it is only for tests, which goint test runs
+exit code 2

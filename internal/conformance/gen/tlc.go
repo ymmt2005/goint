@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -12,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/ymmt2005/goint/internal/conformance"
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/value"
 )
 
 // group runs functions at the same time, and collects their errors.
@@ -93,8 +92,12 @@ func holdsInTLC(quint, spec, name, property string) (bool, error) {
 
 // tlcResults adds to each case what TLC gives for it. TLC does not print values as Quint does. So it says which of the known values is
 // the right one: those of the evaluators, or that of goint.
-func tlcResults(quint, source string, compiled []byte, cases map[string]map[string]conformance.Result) error {
-	spec, err := ir.Read(bytes.NewReader(compiled))
+func tlcResults(quint, spec, source string, cases map[string]map[string]conformance.Result) error {
+	p, err := resolve.Load(spec)
+	if err != nil {
+		return err
+	}
+	main, err := p.Main("operators")
 	if err != nil {
 		return err
 	}
@@ -105,11 +108,11 @@ func tlcResults(quint, source string, compiled []byte, cases map[string]map[stri
 		for _, r := range results {
 			values = append(values, r.Value)
 		}
-		m, err := eval.Compile(spec, name)
+		own, err := conformance.EvaluateIn(p, main, nil, []string{name}, exec.Options{})
 		if err != nil {
 			return err
 		}
-		if v, err := m.Worker(new(atomic.Bool)).Eval(name, nil); err == nil {
+		if v, ok := own[name].(value.Value); ok {
 			values = append(values, v.String())
 		}
 		slices.Sort(values)

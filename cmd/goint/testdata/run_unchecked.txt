@@ -1,0 +1,6 @@
+$ goint run testdata/bank.qnt --main=both_ways --seed=1 --max-samples=5
+[ok] No violation found (5 samples, TIME)
+Checked invariants: zero
+Steps in a sample: 20 to 20, and 20.0 on average
+[warning] Not checked by these names, since an import hides them or gives them a prefix: layer::bank::short, layer::bank::rich, layer::bank::fair
+exit code 0

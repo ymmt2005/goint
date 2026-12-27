@@ -15,30 +15,37 @@ import (
 // usage finds the flags in the help of a command.
 var usage = regexp.MustCompile(`(?m)^ +--([\w-]+)`)
 
+// prepare copies a spec of the suite to the directory for Quint, and returns the version of Quint and the flags of a command.
+func prepare(quint, file, command string) (spec, version string, all []string, err error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", "", nil, err
+	}
+	spec = filepath.Join(work, filepath.Base(file))
+	if err := os.WriteFile(spec, b, 0o600); err != nil {
+		return "", "", nil, err
+	}
+	if version, err = output(quint, "", "--version"); err != nil {
+		return "", "", nil, err
+	}
+	help, err := output(quint, "", command, "--help")
+	if err != nil {
+		return "", "", nil, err
+	}
+	all = names(usage, help)
+	slices.Sort(all)
+	return spec, strings.TrimSpace(version), slices.Compact(all), nil
+}
+
 var notObserved = regexp.MustCompile(`(?m)^(.+) was not observed$`)
 
 // verifyCalls records the results of quint verify for the calls of the suite.
 func verifyCalls(quint, dir string) error {
-	b, err := os.ReadFile(filepath.Join(dir, "verify.qnt"))
+	spec, version, flags, err := prepare(quint, filepath.Join(dir, "verify.qnt"), "verify")
 	if err != nil {
 		return err
 	}
-	spec := filepath.Join(work, "verify.qnt")
-	if err := os.WriteFile(spec, b, 0o600); err != nil {
-		return err
-	}
-	version, err := output(quint, "", "--version")
-	if err != nil {
-		return err
-	}
-	want := conformance.Verify{Quint: strings.TrimSpace(version), Calls: map[string]conformance.Outcome{}}
-	help, err := output(quint, "", "verify", "--help")
-	if err != nil {
-		return err
-	}
-	want.Flags = names(usage, help)
-	slices.Sort(want.Flags)
-	want.Flags = slices.Compact(want.Flags)
+	want := conformance.Verify{Quint: version, Flags: flags, Calls: map[string]conformance.Outcome{}}
 	var g group
 	var mu sync.Mutex
 	for _, call := range conformance.VerifyCalls {

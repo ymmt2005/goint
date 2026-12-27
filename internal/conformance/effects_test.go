@@ -5,12 +5,10 @@ import (
 	"errors"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
-	"github.com/ymmt2005/goint/internal/effects"
-	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/lower"
 	"github.com/ymmt2005/goint/internal/syntax"
 	"github.com/ymmt2005/goint/internal/types"
 )
@@ -21,6 +19,7 @@ var effectDeviations = map[string]struct {
 	accepts bool
 	reason  string
 }{
+	"constant_that_assigns":               {false, "the value of a constant must be pure, also for Quint, but it does not see what a built-in operator does"},
 	"pick":                                {true, "it is correct. Quint cannot compare the union of a and b with that of c and d"},
 	"guarded":                             {true, "it is correct. Quint gives both variables to the parameter of the first branch"},
 	"guarded_swapped":                     {true, "the same as guarded"},
@@ -42,38 +41,67 @@ var effectDeviations = map[string]struct {
 	"twice_in_unused_argument":            {false, "the same as twice_in_unused_inner"},
 	"twice_in_enabled":                    {false, "the same as twice_in_unused_inner, though this one is used"},
 	"oneof_after_nondet":                  {false, "Quint takes the oneOf for that of the nondet before it. With the TypeScript backend, it stops there"},
+	"nondet_in_val":                       {false, "only an action can choose. The manual of Quint says so, but its checker only looks at the top level of a module"},
+	"nondet_in_pure":                      {false, "the same as nondet_in_val"},
+	"nondet_that_differs_from_itself":     {false, "the same as nondet_in_val"},
+	"nondet_in_match":                     {false, "the same as nondet_in_val"},
+	"nondet_in_match_of_invariant":        {false, "the same as nondet_in_val"},
+	"nondet_in_match_of_parameter":        {false, "the same as nondet_in_val"},
+	"nondet_in_if_of_actions":             {false, "the same as nondet_in_val"},
+	"nondet_in_and":                       {false, "the same as nondet_in_val"},
+	"nondet_in_or":                        {false, "the same as nondet_in_val"},
+	"nondet_in_implies":                   {false, "the same as nondet_in_val"},
+	"nondet_in_equality":                  {false, "the same as nondet_in_val"},
+	"nondet_in_temporal_of_action":        {false, "the same as nondet_in_val"},
+	"nondet_in_def":                       {false, "the same as nondet_in_val"},
+	"nondet_in_invariant":                 {false, "the same as nondet_in_val"},
+	"nondet_in_local_val":                 {false, "the same as nondet_in_val"},
+	"nondet_in_val_of_parameter":          {false, "the same as nondet_in_val"},
+	"nondet_through_other_name":           {false, "the same as nondet_in_val"},
+	"nondet_in_not":                       {false, "the same as nondet_in_val"},
+	"nondet_in_if":                        {false, "the same as nondet_in_val"},
+	"nondet_in_exists":                    {false, "the same as nondet_in_val"},
+	"nondet_in_expect":                    {false, "the same as nondet_in_val"},
+	"nondet_in_assert":                    {false, "the same as nondet_in_val"},
+	"nondet_in_condition_of_run":          {false, "the same as nondet_in_val"},
+	"nondet_in_not_of_run":                {false, "the same as nondet_in_val"},
+	"nondet_in_constant":                  {false, "the same as nondet_in_val"},
+	"nondet_in_unused_argument":           {false, "the same as nondet_in_val. This does not depend on whether something uses the value"},
+	"nondet_in_argument_of_operator":      {false, "the same as nondet_in_val, whatever the operator does with it"},
+	"nondet_in_unused_name_for_operator":  {false, "the same as nondet_in_argument_of_operator"},
+	"nondet_in_unused_local_operator":     {false, "the same as nondet_in_argument_of_operator"},
+	"nondet_that_unused_value_makes":      {false, "the same as nondet_in_val_of_parameter"},
 }
 
 // otherCodes are the specs that both refuse, but not with the same code.
 var otherCodes = map[string]string{
+	"nondet_in_assume":           "an assumption cannot choose a value. Quint says that what follows the nondet is no Boolean, though it is",
 	"option_none_reads":          "v reads x, so it is no pure def. Quint stops at ini(x, None), as in option_none",
 	"chain_of_calls_wrong":       "it updates y twice. Quint stops at the definition of second, as in chain_of_calls",
 	"operator_through_two_twice": "app gets two actions with different updates. Quint gives them one effect, and goint finds that x is updated twice",
 }
 
-// otherCalls are the specs of EffectCalls in which Quint finds more mistakes, and why.
+// otherCalls are the specs of EffectCalls in which Quint and goint find different mistakes, and why.
 var otherCalls = map[string]string{
-	"then":      "Quint says for every then and reps that it reads the state, so a pure def cannot have one",
-	"reps":      "the same as then",
-	"reps_uses": "the same as then",
+	"then":                      "Quint says for every then and reps that it reads the state, so a pure def cannot have one",
+	"reps":                      "the same as then",
+	"reps_uses":                 "the same as then",
+	"oneOf":                     "goint refuses a nondet in a def or a val, as with nondet_in_val",
+	"oneOf 0 reads":             "the same as oneOf",
+	"apalache_generate":         "the same as oneOf",
+	"apalache_generate 0 reads": "the same as oneOf",
 }
 
 // checkEffects returns the mistakes in the effects of a spec, which has no others.
-func checkEffects(t *testing.T, path, text string) syntax.Errors {
+func checkEffects(t *testing.T, text string) syntax.Errors {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	p, err := resolve.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := loadText(t, text)
 	info, err := types.Check(p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var errs syntax.Errors
-	if err := effects.Check(p, info); err != nil && !errors.As(err, &errs) {
+	if err := lower.Check(p, info); err != nil && !errors.As(err, &errs) {
 		t.Fatal(err)
 	}
 	return errs
@@ -108,7 +136,7 @@ func TestEffects(t *testing.T) {
 			if !ok {
 				t.Fatal("not recorded")
 			}
-			errs := checkEffects(t, filepath.Join(t.TempDir(), "a.qnt"), s.Text)
+			errs := checkEffects(t, s.Text)
 			if d, ok := effectDeviations[s.Name]; ok {
 				if (len(errs) == 0) != d.accepts {
 					t.Errorf("goint says: %v, although %s", errs, d.reason)
@@ -141,9 +169,8 @@ func TestEffectsOfBuiltIns(t *testing.T) {
 	if len(calls) != len(want.Calls) {
 		t.Errorf("%d calls are recorded, and there are %d", len(want.Calls), len(calls))
 	}
-	path := filepath.Join(t.TempDir(), "a.qnt")
 	for name, text := range calls {
-		errs := checkEffects(t, path, text)
+		errs := checkEffects(t, text)
 		w, ok := want.Calls[name]
 		if g := FaultText(text, FaultsOf(errs)); (g == w) == (otherCalls[name] != "") || !ok {
 			t.Errorf("%s: Quint: %s. goint: %s, %v\n%s", name, w, g, errs, text)

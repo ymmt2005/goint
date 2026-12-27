@@ -88,3 +88,8 @@ module m { type A::B = int }
 module m { type a::B = int }
 module m { type Box[a] = Set[a] def f = { def g(x: b): Box[b] = Set(x) [1] } }
 module m { type Box[a] = Set[a] def f = { def g(x: b): Set[b] = Set(x) [1] } }
+module m { import b from c }
+module m { import b(N = 1) as c from d }
+module m { import b.* from }
+module m { val a = 1 } b
+module m { val a = 1 } }

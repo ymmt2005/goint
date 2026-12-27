@@ -1,0 +1,9 @@
+$ goint run testdata/wallet.qnt --main=kept --seed=1 --invariant=mistake
+State 0
+  n = 1
+
+[failure] testdata/wallet.qnt:76:17: [QNT505] Called 'head' on an empty list
+    in the property mistake, after 0 steps
+
+Repeat it with --seed=0x1
+exit code 2

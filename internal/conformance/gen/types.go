@@ -43,9 +43,11 @@ func typeCases(quint, dir, exampleDir string) error {
 			if err != nil {
 				return fmt.Errorf("%w: %w", err, runErr)
 			}
-			typed, err := conformance.TypesOfQuint(b)
-			if err != nil {
-				return fmt.Errorf("%s: %w", name, err)
+			typed, ok := conformance.WrongNames(b)
+			if !ok {
+				if typed, err = conformance.TypesOfQuint(b); err != nil {
+					return fmt.Errorf("%s: %w", name, err)
+				}
 			}
 			mu.Lock()
 			defer mu.Unlock()

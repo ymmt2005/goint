@@ -240,7 +240,19 @@ func (c *checker) expr(e *syntax.Expr, want *Type, who string) (t *Type) {
 		c.info.Decls[e.Def] = c.def(e.Def)
 		return c.expr(e.Body, want, who)
 	}
-	return c.app(e, want)
+	t = c.app(e, want)
+	c.result(e, t)
+	return t
+}
+
+// result makes sure that what an operator gives is no operator, also if its type is not known yet.
+func (c *checker) result(e *syntax.Expr, t *Type) {
+	switch t = t.Value(); t.Kind {
+	case syntax.OperType:
+		c.fail(e.Span, noOperator)
+	case syntax.TypeVar:
+		t.result = true
+	}
 }
 
 // name returns the type of the name or the operator of an expression. n is the number of
@@ -251,7 +263,7 @@ func (c *checker) name(e *syntax.Expr, n int) *Type {
 	case ref == nil:
 		t := c.signature(e.Name, n)
 		if t == nil {
-			c.fail(e.Span, "the operator %s cannot stand here", syntax.Symbol(e.Name))
+			c.fail(e.Span, "the operator %s cannot stand here", e.Name)
 		}
 		return t
 	case ref.Param != nil:
@@ -290,6 +302,7 @@ func (c *checker) lambda(e *syntax.Expr, want *Type, who string) *Type {
 	} else {
 		args[last] = c.expr(e.Body, nil, "the result of "+who)
 	}
+	c.result(e.Body, args[last])
 	return newType(syntax.OperType, args...)
 }
 

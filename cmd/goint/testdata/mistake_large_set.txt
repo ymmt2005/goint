@@ -1,0 +1,13 @@
+$ goint verify testdata/wallet.qnt --main=too_large
+State 0
+  s = Set()
+
+What the next step did before the mistake
+  > k = 100000000
+  > grow(k = 100000000)
+
+[failure] testdata/wallet.qnt:91:20: [QNT501] 1.to(100000000) has too many elements
+    in grow(k = 100000000)
+    in the step, after 0 steps
+
+exit code 2

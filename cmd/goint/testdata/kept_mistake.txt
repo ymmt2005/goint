@@ -1,0 +1,8 @@
+$ goint verify testdata/wallet.qnt --main=kept --invariant=mistake
+State 0
+  n = 1
+
+[failure] testdata/wallet.qnt:76:17: [QNT505] Called 'head' on an empty list
+    in the property mistake, after 0 steps
+
+exit code 2

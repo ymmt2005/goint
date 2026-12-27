@@ -8,8 +8,7 @@ import (
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/check"
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/exec"
 )
 
 // TestModels compares the search with TLC on every model of models.qnt.
@@ -27,29 +26,25 @@ func TestModels(t *testing.T) {
 	}
 	for name, want := range models.Models {
 		t.Run(name, func(t *testing.T) {
-			spec, err := ir.ReadFile("testdata/" + name + ".ir.json")
+			properties := slices.Sorted(maps.Keys(want.Holds))
+			program, err := Program(load(t, "models.qnt"), name, properties...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			o := check.Options{Init: "q::init", Step: "q::step"}
-			r, err := check.Run(t.Context(), spec, o)
+			r, err := check.Run(t.Context(), program, check.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if r.States != want.States || !r.Complete {
 				t.Errorf("%d states, complete: %v. TLC finds %d", r.States, r.Complete, want.States)
 			}
-			for _, p := range slices.Sorted(maps.Keys(want.Holds)) {
-				full, err := spec.Given(p)
+			for i, p := range properties {
+				inv := Conditions(i, 1)
+				r, err := check.Run(t.Context(), program, check.Options{Invariants: inv})
 				if err != nil {
 					t.Fatal(err)
 				}
-				o.Invariants = []string{full}
-				r, err := check.Run(t.Context(), spec, o)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if holds := r.Violated[full] == nil; holds != want.Holds[p] {
+				if holds := r.Violated[inv[0]] == nil; holds != want.Holds[p] {
 					t.Errorf("%s holds: %v. TLC says %v", p, holds, want.Holds[p])
 				}
 				explained(t, r)
@@ -61,10 +56,10 @@ func TestModels(t *testing.T) {
 // explained checks that each state of each trace has something that led to it.
 func explained(t *testing.T, r *check.Result) {
 	t.Helper()
-	for _, traces := range []map[string]*check.Trace{r.Violated, r.Reached} {
-		for name, trace := range traces {
-			if len(trace.Steps) != len(trace.States) || slices.ContainsFunc(trace.Steps, func(es []eval.Event) bool { return es == nil }) {
-				t.Errorf("the trace of %s has a state without an explanation", name)
+	for _, traces := range []map[int]*check.Trace{r.Violated, r.Reached} {
+		for condition, trace := range traces {
+			if len(trace.Steps) != len(trace.States) || slices.ContainsFunc(trace.Steps, func(es []exec.Event) bool { return es == nil }) {
+				t.Errorf("the trace of condition %d has a state without an explanation", condition)
 			}
 		}
 	}

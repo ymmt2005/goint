@@ -101,7 +101,7 @@ func Comments(src string) []string {
 }
 
 func parse(path, src string, read func(p *parser)) (err error) {
-	p := &parser{file: &File{Path: path}, skip: map[int]bool{}}
+	p := &parser{file: &File{Path: path}, skip: map[int]bool{}, parens: map[int]bool{}}
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(*Error)
@@ -111,7 +111,7 @@ func parse(path, src string, read func(p *parser)) (err error) {
 			p.errors = append(p.errors, e)
 		}
 		if len(p.errors) > 0 {
-			err = p.errors
+			err = p.mistakes()
 		}
 	}()
 	tokens, e := scan(p.file, src)
@@ -133,9 +133,36 @@ type parser struct {
 	// optional are the places in the current definition where a token continued an expression,
 	// but could also start another one.
 	optional []int
+	// parens are the places of the parameters of definitions that can also belong to the expression after a definition without a body.
+	parens map[int]bool
+	// split are the definitions that were read without a body, since the reading with one failed.
+	split []split
 	// tries counts how often let read a definition again.
 	tries int
 	fresh int
+}
+
+// split is a definition that starts at an offset, and the mistake in the reading of it that got farthest.
+type split struct {
+	start int
+	err   *Error
+}
+
+// mistakes returns the mistakes of the file. A definition with a mistake in its body can still make sense without the body, but then the text after it does
+// not. So if there is a mistake in that text, the one in the body is the real one.
+func (p *parser) mistakes() Errors {
+	var out Errors
+	for _, e := range p.errors {
+		for i := 0; i < len(p.split); i++ {
+			if s := p.split[i]; s.start <= e.Pos.Offset && e.Pos.Offset < s.err.Pos.Offset {
+				e, i = s.err, -1
+			}
+		}
+		if !slices.ContainsFunc(out, func(o *Error) bool { return o.Pos == e.Pos && o.Code == e.Code }) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func (p *parser) peek() token        { return p.tokens[p.at] }
@@ -314,7 +341,7 @@ func (p *parser) declaration() []*Decl {
 		p.memberOrPrefix(d)
 	case t.is("type"):
 		return p.typeDef()
-	case p.startsDefinition():
+	case p.startsDefinition(), t.is("invariant"), t.is("observation"):
 		return p.definition()
 	default:
 		p.unexpected("a declaration")
@@ -406,7 +433,11 @@ func (p *parser) definition() []*Decl {
 	}
 	d.Name = p.callName()
 	var params []Param
-	if p.accept("(") {
+	if p.is("(") && !p.stops() {
+		// Without a body, it can also belong to the expression after the definition.
+		p.parens[p.at] = true
+		p.optional = append(p.optional, p.at)
+		p.next()
 		params = p.params()
 	}
 	typed := len(params) > 0 && params[0].Type != nil
@@ -693,6 +724,10 @@ func (p *parser) simpleType() *Type {
 		return done(p.row())
 	case first.is("("):
 		p.next()
+		if p.is(",") && p.peekAt(1).is(")") && p.peekAt(2).is("=>") {
+			// Quint allows this comma, too.
+			p.next()
+		}
 		args, comma := p.types(")")
 		p.expect(")")
 		if p.accept("=>") {
@@ -908,6 +943,14 @@ func (p *parser) exprs(end string) []*Expr {
 	return es
 }
 
+// arguments takes those of a call after the first parenthesis. Quint also allows f(,).
+func (p *parser) arguments() []*Expr {
+	if p.is(",") && p.peekAt(1).is(")") {
+		p.next()
+	}
+	return p.exprs(")")
+}
+
 // block takes { a, b }, with at least one expression.
 func (p *parser) block() []*Expr {
 	p.expect("{")
@@ -942,7 +985,7 @@ func (p *parser) operand() *Expr {
 		case p.is("(") && !p.stops():
 			p.optional = append(p.optional, p.at)
 			p.next()
-			return p.call(start, name, p.exprs(")"))
+			return p.call(start, name, p.arguments())
 		case p.is("'"):
 			at := p.from(start)
 			p.next()
@@ -969,7 +1012,7 @@ func (p *parser) keywordOperand(t token) *Expr {
 		p.next()
 		if p.is("(") {
 			p.next()
-			return p.call(start, t.text, p.exprs(")"))
+			return p.call(start, t.text, p.arguments())
 		}
 		if t.text != "and" && t.text != "or" {
 			p.unexpected("'('")
@@ -1220,6 +1263,12 @@ func (p *parser) definitionBeforeExpr() []*Decl {
 	for {
 		ds, err := p.tryDefinition()
 		if err == nil {
+			for at := range p.skip {
+				if at > first && p.parens[at] {
+					p.split = append(p.split, split{p.tokens[first].pos, worst})
+					break
+				}
+			}
 			p.optional = p.optional[:before]
 			return ds
 		}

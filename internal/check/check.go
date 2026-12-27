@@ -11,26 +11,21 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/metrics"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
 // Options says what to check.
 type Options struct {
-	// Init and Step are the names of the actions. `quint compile` calls them q::init and
-	// q::step.
-	Init, Step string
-	// Invariants must be true in every state. The search ends after the level in which
-	// one is false. They need full names, as in main::module::name. See ir.Spec.Given.
-	Invariants []string
+	// Invariants must be true in every state. The search ends after the level in which one is false. They are numbers of conditions of the program.
+	Invariants []int
 	// Observations are what some state should reach.
-	Observations []string
+	Observations []int
 	// StopWhenReached ends the search after the level in which a state reaches one of them.
 	StopWhenReached bool
 	// Workers is how many goroutines search. 0 stands for one for each core.
@@ -48,8 +43,9 @@ type Options struct {
 	// Progress is nil, or called after each level with the number of states and steps so far.
 	Progress func(states, steps int)
 
-	// noSkip runs every branch in every state, for tests.
+	// noSkip runs every branch in every state, and off switches off optimizations of package exec, for tests.
 	noSkip bool
+	off    exec.Optimization
 }
 
 // Result is what a search found.
@@ -68,9 +64,9 @@ type Result struct {
 	// the initial states were checked.
 	Stepped bool
 	// Violated has a shortest trace for each invariant that is false.
-	Violated map[string]*Trace
+	Violated map[int]*Trace
 	// Reached has a shortest trace for each observation that a state reached.
-	Reached map[string]*Trace
+	Reached map[int]*Trace
 	// Mistake is nil, or a mistake that evaluating a property ran into in the same level as
 	// the violation, but not before it. The search did not look at every state after it, so
 	// other invariants may be false in this level, too.
@@ -95,16 +91,16 @@ type Trace struct {
 	// Steps has what led to each state: the actions with their arguments, and what nondet
 	// chose. If a step can do so in more than one way, this is the first of them. It is nil for
 	// a state if the context ended before goint found out.
-	Steps [][]eval.Event
+	Steps [][]exec.Event
 }
 
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that
 // a map does not have. Run returns it for the first such state. If an invariant is false
 // in an earlier one or in the same one, it is in the Result instead.
 type SpecError struct {
-	// Property is what the mistake is in, or empty if it is in the initial action or the step.
-	Property string
-	// Err has an *eval.Mistake inside, for errors.As, if goint could tell where the mistake is.
+	// Property is the condition that the mistake is in, or 0 if it is in the initial action or the step.
+	Property int
+	// Err has an *exec.Mistake inside, for errors.As, if goint could tell where the mistake is.
 	Err error
 	// Trace leads to the state. It is empty if the mistake is in the initial action.
 	Trace *Trace
@@ -112,8 +108,8 @@ type SpecError struct {
 
 func (e *SpecError) Error() string {
 	in := ""
-	if e.Property != "" {
-		in = e.Property + ": "
+	if e.Property != 0 {
+		in = fmt.Sprintf("condition %d: ", e.Property)
 	}
 	return fmt.Sprintf("after %d steps: %s%v", max(0, len(e.Trace.States)-1), in, e.Err)
 }
@@ -121,7 +117,7 @@ func (e *SpecError) Unwrap() error { return e.Err }
 
 type search struct {
 	explaining
-	model *eval.Model
+	model *exec.Model
 	o     Options
 	store *store
 	// done has what each branch of the step ran on. It is nil for a branch that depends on
@@ -141,32 +137,25 @@ type search struct {
 }
 
 type worker struct {
-	*eval.Worker
+	*exec.Worker
 	// These are memory for one state.
-	state    eval.State
+	state    exec.State
 	row, key []uint32
 	// stepped is true if a step was possible.
 	stepped bool
 }
 
+// Init and Step are the conditions of a program that are its initial action and its step.
+const Init, Step = 0, 1
+
 // errFull says that the search must not add more states.
 var errFull = errors.New("too many states, or too large ones")
 
-// Run searches all states of a spec. If the spec assumes something that is false, it returns
-// an error.
-func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
-	s := &search{explaining: explaining{spec: spec}, o: o}
-	for _, name := range slices.Concat([]string{o.Init, o.Step}, o.Invariants, o.Observations) {
-		if err := spec.Find(name); err != nil {
-			return nil, err
-		}
-		s.names = append(s.names, name)
-	}
-	for _, a := range spec.Assumptions {
-		s.names = append(s.names, a.Def)
-	}
+// Run searches all states of a program. Its conditions are the initial action, the step, and then the properties. If the spec assumes something that is false, it returns an error.
+func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o}
 	var err error
-	if s.model, err = eval.Compile(spec, s.names...); err != nil {
+	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
 		return nil, err
 	}
 	vars := len(s.model.Vars)
@@ -176,25 +165,15 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 	}
 	for range o.Workers {
 		s.workers = append(s.workers, &worker{
-			Worker: s.model.Worker(&s.stop), state: make(eval.State, vars), row: make([]uint32, vars), key: make([]uint32, 0, vars+2),
+			Worker: s.model.Worker(&s.stop), state: make(exec.State, vars), row: make([]uint32, vars), key: make([]uint32, 0, vars+2),
 		})
 	}
 	defer s.stopWith(ctx)()
 	if o.MaxHeap > 0 {
 		defer s.watchHeap()()
 	}
-	for _, a := range spec.Assumptions {
-		// There is no state yet, so an assumption cannot read a variable.
-		holds, err := s.workers[0].Holds(a.Def, nil)
-		if err := s.stopped(ctx); err != nil {
-			return nil, err
-		}
-		if err != nil {
-			return nil, fmt.Errorf("the assumption %s: %w", a.What, s.explain(err, func(x *eval.Explainer) error { return x.Property(a.Def, nil) }))
-		}
-		if !holds {
-			return nil, fmt.Errorf("the assumption %s is false", a.What)
-		}
+	if err := s.assumptions(ctx); err != nil {
+		return nil, err
 	}
 	r, err := s.run(ctx)
 	// This can take a while. It must not cost the search its time, so it comes last.
@@ -202,9 +181,42 @@ func Run(ctx context.Context, spec *ir.Spec, o Options) (*Result, error) {
 	return r, err
 }
 
+// Assumptions returns an error if the spec assumes something that is false. Run does this itself.
+func Assumptions(ctx context.Context, p *core.Program) error {
+	if len(p.Assumptions) == 0 {
+		return nil
+	}
+	p = &core.Program{Vars: p.Vars, Assumptions: p.Assumptions}
+	s := &search{explaining: explaining{program: p}}
+	var err error
+	if s.model, err = exec.New(p, exec.Options{}); err != nil {
+		return err
+	}
+	s.workers = []*worker{{Worker: s.model.Worker(&s.stop)}}
+	defer s.stopWith(ctx)()
+	return s.assumptions(ctx)
+}
+
+func (s *search) assumptions(ctx context.Context) error {
+	for i, a := range s.program.Assumptions {
+		// There is no state yet, so an assumption cannot read a variable.
+		holds, err := s.workers[0].Assumption(i)
+		if err := s.stopped(ctx); err != nil {
+			return err
+		}
+		if err != nil {
+			return fmt.Errorf("the assumption %s: %w", a.Name, s.explain(err, func(x *exec.Explainer) error { return x.Assumption(i) }))
+		}
+		if !holds {
+			return fmt.Errorf("the assumption %s is false", a.Name)
+		}
+	}
+	return nil
+}
+
 func (s *search) run(ctx context.Context) (*Result, error) {
-	r := &Result{Violated: map[string]*Trace{}, Reached: map[string]*Trace{}}
-	for i, b := range s.model.Branches(s.o.Init) {
+	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}}
+	for i, b := range s.model.Branches(Init) {
 		w := s.workers[0]
 		err := w.Next(b, nil, s.adder(w, nil, nil, origin{parent: noRef, step: step{branch: uint32(i)}}))
 		if err := s.stopped(ctx); err == errFull {
@@ -213,10 +225,10 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			return nil, err
 		}
 		if err != nil {
-			return nil, &SpecError{Err: s.explainStep(err, s.o.Init, nil), Trace: &Trace{Vars: s.model.Vars}}
+			return nil, &SpecError{Err: s.explainStep(err, Init, nil), Trace: &Trace{Vars: s.model.Vars}}
 		}
 	}
-	branches := s.model.Branches(s.o.Step)
+	branches := s.model.Branches(Step)
 	for _, b := range branches {
 		var d *done
 		if len(b.Reads) < len(s.model.Vars) && !s.o.noSkip {
@@ -269,7 +281,7 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 		}
 		if err != nil {
 			t := s.trace(level[at])
-			return nil, &SpecError{Err: s.explainStep(err, s.o.Step, t.States[len(t.States)-1]), Trace: t}
+			return nil, &SpecError{Err: s.explainStep(err, Step, t.States[len(t.States)-1]), Trace: t}
 		}
 		if level = s.store.next(len(level)); len(level) == 0 {
 			r.Complete = true
@@ -297,8 +309,8 @@ func (s *search) last(ctx context.Context, before int, r *Result) (*Result, erro
 
 // adder returns a function that adds the states after a state, which is nil for an initial
 // action. o is the origin of the first one.
-func (s *search) adder(w *worker, before eval.State, beforeRow []uint32, o origin) func(eval.State) {
-	return func(st eval.State) {
+func (s *search) adder(w *worker, before exec.State, beforeRow []uint32, o origin) func(exec.State) {
+	return func(st exec.State) {
 		w.stepped = w.stepped || before != nil
 		s.store.number(w.row, st, before, beforeRow)
 		if s.store.add(w.row, o) {
@@ -415,33 +427,33 @@ func (s *search) each(ctx context.Context, level []ref, f func(w *worker, i int)
 // failure is an error of a property.
 type failure struct {
 	error
-	property string
+	property int
 }
 
 // properties evaluates the invariants and the open observations in each state of a level.
 func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 	type property struct {
-		name  string
-		want  bool
-		found map[string]*Trace
-		mu    sync.Mutex
-		at    int
+		condition int
+		want      bool
+		found     map[int]*Trace
+		mu        sync.Mutex
+		at        int
 	}
 	var ps []*property
-	for _, name := range s.o.Invariants {
-		ps = append(ps, &property{name: name, want: false, found: r.Violated, at: len(level)})
+	for _, c := range s.o.Invariants {
+		ps = append(ps, &property{condition: c, want: false, found: r.Violated, at: len(level)})
 	}
-	for _, name := range s.o.Observations {
-		if r.Reached[name] == nil {
-			ps = append(ps, &property{name: name, want: true, found: r.Reached, at: len(level)})
+	for _, c := range s.o.Observations {
+		if r.Reached[c] == nil {
+			ps = append(ps, &property{condition: c, want: true, found: r.Reached, at: len(level)})
 		}
 	}
 	at, err := s.each(ctx, level, func(w *worker, i int) error {
 		var first error
 		for _, p := range ps {
-			got, err := w.Holds(p.name, w.state)
+			got, err := w.Holds(p.condition, w.state)
 			if err != nil && first == nil {
-				first = &failure{err, p.name}
+				first = &failure{err, p.condition}
 			}
 			if err == nil && got == p.want {
 				p.mu.Lock()
@@ -457,7 +469,7 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 	for _, p := range ps {
 		// Whether a state after the one with the error counted depends on the workers.
 		if p.at <= at && p.at < len(level) {
-			p.found[p.name] = s.trace(level[p.at])
+			p.found[p.condition] = s.trace(level[p.at])
 		}
 	}
 	if err == nil {
@@ -465,7 +477,7 @@ func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
 	}
 	t := s.trace(level[at])
 	f := err.(*failure)
-	err = s.explain(f.error, func(x *eval.Explainer) error { return x.Property(f.property, t.States[len(t.States)-1]) })
+	err = s.explain(f.error, func(x *exec.Explainer) error { return x.Property(f.property, t.States[len(t.States)-1]) })
 	mistake := &SpecError{Property: f.property, Err: err, Trace: t}
 	if len(r.Violated) == 0 {
 		return mistake

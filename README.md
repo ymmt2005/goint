@@ -5,7 +5,7 @@ goint checks [Quint](https://quint.sh) specs. It is written in Go, and is a sing
 It reads the same `.qnt` files as Quint, and visits every state that a spec can reach, as `quint verify --backend=tlc` does. The editor
 plugins and the other tools of Quint still work on your specs.
 
-goint is young. `verify` and `check` work. Simulation, `run` tests, and testing Go code against a spec are planned: see [PLAN.md](PLAN.md).
+goint is young. `verify`, `check`, `run` and `test` work. Testing Go code against a spec is planned: see [PLAN.md](PLAN.md).
 
 ## Getting started
 
@@ -50,6 +50,10 @@ Found a violation (4 states, up to 3 steps, 500µs)
 
 `goint verify` takes the flags of `quint verify --backend=tlc` that say what to check, such as `--main`, `--invariant` and `--observation`. It has
 none for Java, servers or the amount of output. Its exit code tells a violation from a mistake in the spec. `goint verify --help` has the details.
+
+`goint run` is for specs with too many states: it goes random ways, and checks the invariants there. It takes the flags of `quint run` that say what
+to check. `goint test` runs the tests of a spec, which are the definitions with a name that ends with `Test`. It takes the flags of `quint test`, and shows each
+step of a test that fails.
 
 ## Checking a whole project
 
@@ -119,8 +123,10 @@ It fails if goint and TLC do not find the same number of states.
 
 ## Does it give the same results as Quint?
 
-The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: 240 expressions in `quint repl` and in TLC, about 500 small specs
-for the parser, the type checker and the effect checker, 73 calls of `quint verify` with TLC, and the 66 results of the OAuth example.
+The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: 240 expressions in `quint repl` and in TLC, about 700 small specs
+for the parser, the type checker and the effect checker, 73 calls of `quint verify` with TLC, 99 calls of `quint run`, 390 tests
+with `quint test`, 199 of them from the examples of Quint, and the 66 results of the OAuth example. A generator adds random specs for every construct
+of the language: 5,000 texts for the parser, 4,000 specs with one small change, 12,000 expressions, 300 tests, and 46 state machines for TLC.
 `go test ./...` runs goint on all of them and compares it with the recorded results. To record them again with your own Quint:
 
 ```

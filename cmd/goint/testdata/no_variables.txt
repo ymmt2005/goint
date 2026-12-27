@@ -1,0 +1,7 @@
+$ goint verify testdata/wallet.qnt --main=pure_only
+State 0
+
+[violation] wrong: false after 0 steps
+
+Found a violation (1 state, up to 0 steps, TIME)
+exit code 1

@@ -4,8 +4,7 @@
 // A module that is imported as it is exists once, however many modules import it, and so do
 // its variables. An instance, as in import M(N = 3) as m, is a copy of the module, and of
 // the modules that this one imports. A name therefore stands for a definition together with
-// the instances that lead to it. Flatten makes a program for package eval of that, with a
-// name of its own for each copy of a definition.
+// the instances that lead to it. Follow finds the copy that a name in another copy means.
 package resolve
 
 import (
@@ -134,6 +133,28 @@ func (m *Module) Property(name string) (Property, bool) {
 		return Property{}, false
 	}
 	return e.property(name), true
+}
+
+// Operators returns the definitions that the module declares or imports, by the names that it has for them, in the order of the source.
+func (m *Module) Operators() []Operator {
+	var out []Operator
+	for name, es := range m.names {
+		if e, _ := es.choose(); e.Decl.Kind == syntax.OpDef {
+			out = append(out, Operator{name, e.Decl, e.from.Pos.Offset})
+		}
+	}
+	slices.SortFunc(out, func(a, b Operator) int {
+		return cmp.Or(cmp.Compare(a.from, b.from), cmp.Compare(a.Decl.Pos.Offset, b.Decl.Pos.Offset), cmp.Compare(a.Name, b.Name))
+	})
+	return out
+}
+
+// Operator is a definition, as a module sees it.
+type Operator struct {
+	Name string
+	Decl *syntax.Decl
+	// from is the place of the declaration in the module that brings it.
+	from int
 }
 
 // moduleCopy is a module, and the instances that lead to it.
@@ -276,6 +297,21 @@ func (p *Program) Constant(instance *syntax.Decl, override int) *syntax.Decl {
 		return ref.Decl
 	}
 	return nil
+}
+
+// Override returns the value of a constant for the module that the instances lead to, from the outside to the inside, and the instances that lead to where the names
+// in it have their meaning. The value is nil if no instance sets the constant. Only package reference uses it. Package lower has Place.Constant, so that a mistake in one of them
+// shows.
+func (p *Program) Override(instances []*syntax.Decl, constant *syntax.Decl) (*syntax.Expr, []*syntax.Decl) {
+	for i := len(instances) - 1; i >= 0; i-- {
+		for j, ref := range p.constants[instances[i]] {
+			// An instance can also set the constants of an instance in its module.
+			if ref != nil && ref.Decl == constant && slices.Equal(ref.Instances(), instances[i+1:]) {
+				return instances[i].Overrides[j].Expr, instances[:i]
+			}
+		}
+	}
+	return nil, nil
 }
 
 // SortErrors puts mistakes in the order of the source, with those in conditions at the end. It drops equal ones, since a

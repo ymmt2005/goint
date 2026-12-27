@@ -1,0 +1,328 @@
+package exec
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/syntax"
+	"github.com/ymmt2005/goint/internal/value"
+)
+
+const onlyTests = "it is only for tests, which goint test runs"
+
+// searcher compiles the action of a function for a search. It goes on with what follows the call.
+func (c *compiler) searcher(fn *function) *action {
+	if fn.search == nil {
+		a := c.act(fn, fn.Action, goBack)
+		fn.search = &a
+	}
+	return fn.search
+}
+
+// goBack is the end of an action that is called.
+func goBack(w *Worker, _ frame) {
+	last := len(w.returns) - 1
+	b := w.returns[last]
+	w.returns = w.returns[:last]
+	b.next(w, b.f)
+	// The action can have more ways.
+	w.returns = append(w.returns, b)
+}
+
+// act compiles an action with what follows it. The info is only that of the action.
+func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
+	switch a := a.(type) {
+	case *core.Guard:
+		v := c.value(fn, a.Cond)
+		out.add(v.info)
+		cond := v.run
+		out.run = func(w *Worker, f frame) {
+			if truth(cond(w, f)) {
+				next(w, f)
+			}
+		}
+	case *core.Assign:
+		v := c.value(fn, a.Is)
+		out.add(v.info)
+		i, is := a.Var.Index, v.run
+		if c.m.Explain {
+			// A set can be too large for a state, although its value was fine.
+			is = located(func(w *Worker, f frame) value.Value { return value.Normal(v.run(w, f)) }, a.Pos)
+		}
+		out.run = func(w *Worker, f frame) {
+			if w.next[i] != nil {
+				w.failAt(a.Pos, "QNT502", "Variable %s is assigned twice in one step", w.m.Vars[i])
+			}
+			w.next[i] = value.Normal(is(w, f))
+			next(w, f)
+			w.next[i] = nil
+		}
+	case *core.All:
+		out.run = next
+		for _, p := range slices.Backward(a.Parts) {
+			part := c.act(fn, p, out.run)
+			out.add(part.info)
+			out.run = part.run
+		}
+	case *core.Any:
+		parts := make([]step, len(a.Parts))
+		for i, p := range a.Parts {
+			part := c.act(fn, p, next)
+			out.add(part.info)
+			parts[i] = part.run
+		}
+		out.run = func(w *Worker, f frame) {
+			if i, ok := w.path[a]; ok {
+				parts[i](w, f)
+				return
+			}
+			for _, p := range parts {
+				p(w, f)
+			}
+		}
+	case *core.IfAction:
+		cond, then, other := c.value(fn, a.Cond), c.act(fn, a.Then, next), c.act(fn, a.Else, next)
+		out.add(cond.info)
+		out.add(then.info)
+		out.add(other.info)
+		out.run = func(w *Worker, f frame) {
+			if truth(cond.run(w, f)) {
+				then.run(w, f)
+			} else {
+				other.run(w, f)
+			}
+		}
+	case *core.MatchAction:
+		of := c.value(fn, a.Of)
+		out.add(of.info)
+		var cs cases[step]
+		for _, x := range a.Cases {
+			l := fn.local(x.Local)
+			body := c.act(fn, x.Body, next)
+			out.add(body.info)
+			out.bound(l)
+			cs = append(cs, match[step]{x.Tag, l.slot, body.run})
+		}
+		out.run = func(w *Worker, f frame) { cs.choose(of.run(w, f), f)(w, f) }
+	case *core.LetAction:
+		set, is := c.let(fn, a.Local, a.Is, a.When)
+		body := c.act(fn, a.In, next)
+		out.add(body.info)
+		out.bound(fn.local(a.Local))
+		out.add(is)
+		out.run = func(w *Worker, f frame) {
+			set(w, f)
+			body.run(w, f)
+		}
+	case *core.Pick:
+		of, l := c.value(fn, a.Of), fn.local(a.Local)
+		body := c.act(fn, a.In, next)
+		out.add(body.info)
+		out.bound(l)
+		out.add(of.info)
+		s, set, in := l.slot, of.run, body.run
+		if c.m.Explain {
+			in = watchPick(a, s, in)
+			// The set itself was fine, but it can have too many elements. If so, there is not even a first one. The loop below is no part of this, since the rest of the step runs in it.
+			set = located(func(w *Worker, f frame) value.Value {
+				all := of.run(w, f)
+				for range all.(value.Set).All() {
+					break
+				}
+				return all
+			}, a.Pos)
+		}
+		out.run = func(w *Worker, f frame) {
+			for v := range set(w, f).(value.Set).All() {
+				w.poll()
+				f[s] = v
+				in(w, f)
+			}
+		}
+	case *core.Do:
+		out = c.do(fn, a, next)
+	case *core.NamedAction:
+		if !c.m.Explain {
+			return c.act(fn, a.In, next)
+		}
+		out = c.act(fn, a.In, ended(next))
+		out.run = started(&a.Written, c.arguments(fn, &a.Written), out.run)
+	default:
+		c.fail(positionOf(a), "%s is not supported here: %s", nameOf(a), onlyTests)
+		out.run = next
+	}
+	return out
+}
+
+func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
+	d := c.function(a.Func)
+	args := c.values(fn, a.Args, &out.info)
+	in := c.searcher(d)
+	out.add(info{reads: in.reads, partial: true, weight: in.weight})
+	body, params := in.run, d.params
+	if c.m.Explain {
+		next = ended(next)
+	}
+	enter := func(w *Worker, f, g frame) {
+		for i, a := range args {
+			g[params[i]] = a(w, f)
+		}
+	}
+	if c.m.Explain {
+		enter = entered(d, a.Pos, args)
+	}
+	out.run = func(w *Worker, f frame) {
+		sp, notes := w.sp, len(w.notes)
+		g := w.push(d.slots)
+		enter(w, f, g)
+		w.returns = append(w.returns, back{next, f})
+		body(w, g)
+		w.returns = w.returns[:len(w.returns)-1]
+		w.sp, w.notes = sp, w.notes[:notes]
+	}
+	return out
+}
+
+func positionOf(a core.Action) syntax.Pos {
+	switch a := a.(type) {
+	case *core.Then:
+		return a.Pos
+	case *core.Reps:
+		return a.Pos
+	case *core.Expect:
+		return a.Pos
+	case *core.Fail:
+		return a.Pos
+	}
+	return syntax.Pos{}
+}
+
+func nameOf(a core.Action) string {
+	switch a.(type) {
+	case *core.Then:
+		return "then"
+	case *core.Reps:
+		return "reps"
+	case *core.Expect:
+		return "expect"
+	}
+	return "fail"
+}
+
+// Branch is one way to take an action. An action is an any{} of its branches.
+type Branch struct {
+	slots int
+	// setup gives the frame that the body needs, from the one before.
+	setup []func(w *Worker, f frame) frame
+	body  step
+
+	// Reads are the places of the variables in a state that the branch depends on. The next states are the same for two states with the same values of these.
+	Reads []int
+	// path says which part of each any{} around the branch leads to it.
+	path map[*core.Any]int
+}
+
+// maxBranches is how many branches an action can have. The last one takes all other ways.
+const maxBranches = 4096
+
+// splitter makes the branches of an action.
+type splitter struct {
+	c   *compiler
+	out []*Branch
+}
+
+// place is where a splitter is.
+type place struct {
+	fn    *function
+	setup []func(w *Worker, f frame) frame
+	reads bits
+	path  map[*core.Any]int
+}
+
+func (p place) then(reads bits, set func(w *Worker, f frame) frame) place {
+	p.setup, p.reads = append(slices.Clip(p.setup), set), p.reads.union(reads)
+	return p
+}
+
+// Branches returns the branches of a condition that is an action, in the order in which the action tries them.
+func (m *Model) Branches(condition int) []*Branch {
+	fn := m.conditions[condition]
+	s := &splitter{c: m.compiler}
+	s.split(fn.slots, fn.Action, place{fn: fn})
+	return s.out
+}
+
+// split adds the branches of an action after which nothing follows.
+func (s *splitter) split(slots int, a core.Action, p place) {
+	if s.c.has(Split) && len(s.out) < maxBranches {
+		switch a := a.(type) {
+		case *core.NamedAction:
+			s.split(slots, a.In, p)
+			return
+		case *core.LetAction:
+			set, is := s.c.let(p.fn, a.Local, a.Is, a.When)
+			s.split(slots, a.In, p.then(is.reads, func(w *Worker, f frame) frame {
+				set(w, f)
+				return f
+			}))
+			return
+		case *core.Do:
+			d := s.c.function(a.Func)
+			s.c.searcher(d)
+			var does info
+			args := s.c.values(p.fn, a.Args, &does)
+			q := p.then(does.reads, func(w *Worker, f frame) frame {
+				g := w.push(d.slots)
+				for i, a := range args {
+					g[d.params[i]] = a(w, f)
+				}
+				return g
+			})
+			q.fn = d
+			s.split(slots, a.Func.Action, q)
+			return
+		case *core.Any:
+			if len(a.Parts) == 0 {
+				break
+			}
+			for i, part := range a.Parts {
+				q := p
+				q.path = map[*core.Any]int{a: i}
+				maps.Copy(q.path, p.path)
+				s.split(slots, part, q)
+			}
+			return
+		}
+	}
+	body := s.c.act(p.fn, a, arrive)
+	s.out = append(s.out, &Branch{slots: slots, setup: p.setup, body: body.run, Reads: slices.Collect(p.reads.union(body.reads).all()), path: p.path})
+}
+
+// arrive is the end of a step.
+func arrive(w *Worker, _ frame) {
+	if err := w.missing(); err != nil {
+		panic(err)
+	}
+	w.yield(w.next)
+}
+
+// Next calls yield for each state that the branch of an action allows after s. It may do so more than once for the same state. s is nil for an initial action. yield must copy
+// its argument to keep it, and must not use the worker.
+func (w *Worker) Next(b *Branch, s State, yield func(State)) error {
+	w.yield = yield
+	err := w.in(s, func() {
+		f := w.push(b.slots)
+		for _, set := range b.setup {
+			f = set(w, f)
+		}
+		b.body(w, f)
+	})
+	// The search skips a state if the branch ran on one with the same values of b.Reads. If this run read nothing else, that is right, whatever the analysis does.
+	for i, read := range w.read {
+		if read && !slices.Contains(b.Reads, i) {
+			panic("goint: a branch reads " + w.m.Vars[i] + ", which its analysis did not find")
+		}
+	}
+	return err
+}

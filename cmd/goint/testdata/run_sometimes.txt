@@ -1,0 +1,6 @@
+$ goint run ../../internal/conformance/verify.qnt --main=random --init=mayFail --invariant=below --seed=1 --max-samples=20
+[ok] No violation found (20 samples, TIME)
+Checked invariants: below
+Steps in a sample: 20 to 20, and 20.0 on average
+[warning] The initial action was not possible in 13 samples
+exit code 0

@@ -1,0 +1,105 @@
+$ goint test testdata/wallet.qnt --main=attempts --seed=3 --max-samples=20
+failed  stuckTest (sample 1)
+failed  divisionTest (sample 1)
+failed  namesTest (sample 1)
+failed  possibleTest (sample 1)
+failed  valueTest (sample 1)
+
+stuckTest
+
+State 0
+  > init
+  x = 0
+
+[failure] testdata/wallet.qnt:46:29: [QNT513] Cannot continue in then, since this is false
+Repeat it with --match="^stuckTest$" --seed=0x3
+
+divisionTest
+
+State 0
+  > init
+  x = 0
+
+[failure] testdata/wallet.qnt:47:64: [QNT503] Division by zero
+Repeat it with --match="^divisionTest$" --seed=0x3
+
+namesTest
+
+State 0
+  > init
+  x = 0
+
+State 1
+  > using(n = 5)
+    > add(n = 5)
+  x: 0 -> 5
+
+State 2
+  > local
+    > using(n = 3)
+      > twice(n = 3)
+        > add(n = 6)
+  x: 5 -> 11
+
+State 2 in full
+  x = 11
+
+[failure] testdata/wallet.qnt:51:63: [QNT508] The condition of expect is false
+Repeat it with --match="^namesTest$" --seed=0x3
+
+possibleTest
+
+State 0
+  > init
+  x = 0
+
+State 1
+  > inc
+  x: 0 -> 1
+
+State 2
+  > n = 7
+  x: 1 -> 8
+
+State 2 in full
+  x = 8
+
+[failure] [QNT511] The test is false
+Repeat it with --match="^possibleTest$" --seed=0x3
+
+valueTest
+
+State 0
+  > init
+  x = 0
+
+State 1
+  > both
+    > inc
+  x: 0 -> 1
+
+State 2
+  > inc
+  x: 1 -> 2
+
+State 3
+  > both
+    > inc
+  x: 2 -> 3
+
+State 4
+  > inc
+  x: 3 -> 4
+
+State 5
+  > inc
+  x: 4 -> 5
+
+State 5 in full
+  x = 5
+
+[failure] testdata/wallet.qnt:53:111: [QNT508] The condition of expect is false
+Repeat it with --match="^valueTest$" --seed=0x3
+
+[failure] 5 of 5 tests failed (5 samples, TIME)
+exit code 1

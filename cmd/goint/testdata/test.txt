@@ -1,0 +1,7 @@
+$ goint test testdata/wallet.qnt --main=wallet --max-samples=50
+ok      moveTest (1 sample)
+ok      totalTest (50 samples)
+ok      tooMuchTest (1 sample)
+
+[ok] 3 tests passed (52 samples, TIME)
+exit code 0

@@ -554,6 +554,115 @@
     ]
    }
   },
+  "export_instance_and_import_of_one": {
+   "mistakes": [
+    {
+     "file": "export_instance_and_import_of_one.qnt",
+     "start": 181,
+     "end": 182
+    }
+   ]
+  },
+  "export_instance_beside_plain_import": {
+   "types": {
+    "a": [
+     "N: int[]",
+     "v: int[] ; int[]"
+    ],
+    "b": [
+     "instance a ; int[]"
+    ],
+    "main": [
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "export_instance_named_like_its_module": {
+   "types": {
+    "a": [
+     "N: int[]",
+     "v: int[] ; int[]"
+    ],
+    "b": [
+     "instance a ; int[]"
+    ],
+    "main": [
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "export_instance_named_like_its_module_and_import": {
+   "types": {
+    "a": [
+     "N: int[]",
+     "v: int[] ; int[]"
+    ],
+    "b": [
+     "instance a ; int[]"
+    ],
+    "main": [
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "export_module_that_is_also_imported": {
+   "mistakes": [
+    {
+     "file": "export_module_that_is_also_imported.qnt",
+     "start": 161,
+     "end": 162
+    }
+   ]
+  },
+  "export_prefix_of_another_module": {
+   "types": {
+    "a": [
+     "v: int[] ; int[]"
+    ],
+    "b": [],
+    "c": [
+     "v: int[] ; int[]"
+    ],
+    "main": [
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "export_prefix_of_two": {
+   "mistakes": [
+    {
+     "file": "export_prefix_of_two.qnt",
+     "start": 192,
+     "end": 196
+    }
+   ]
+  },
+  "export_twice_the_same": {
+   "types": {
+    "a": [
+     "v: int[] ; int[]"
+    ],
+    "b": [],
+    "main": [
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
   "general_inner_variable": {
    "types": {
     "main": [
@@ -578,6 +687,232 @@
      "t: int[] ; int[] ; (int[]) =\u003e int[] ; int[]"
     ]
    }
+  },
+  "gives_back_parameter": {
+   "types": {
+    "main": [
+     "g: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[] ; int[]",
+     "same: ($0, $1) =\u003e $0 ; ($0, $1) =\u003e $0 ; f: $0 ; y: $0 ; $0 ; r: $0 ; $0 ; $0",
+     "v: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_constructor": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[], sum{Green: tup{}, Red: tup{}}) =\u003e int[] ; (int[], sum{Green: tup{}, Red: tup{}}) =\u003e int[] ; Red: int[] ; p: sum{Green: tup{}, Red: tup{}} ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_inner_scope": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; a: int[] ; bool[] ; b: int[] ; int[] ; Color: int[] ; int[] ; int[] ; bool[] ; p: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; bool[] ; sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}}",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_inside_another": {
+   "mistakes": [
+    {
+     "file": "hidden_type_inside_another.qnt",
+     "start": 161,
+     "end": 169
+    }
+   ]
+  },
+  "hidden_type_inside_its_value": {
+   "mistakes": [
+    {
+     "file": "hidden_type_inside_its_value.qnt",
+     "start": 183,
+     "end": 188
+    }
+   ]
+  },
+  "hidden_type_lambda": {
+   "mistakes": [
+    {
+     "file": "hidden_type_lambda.qnt",
+     "start": 192,
+     "end": 197
+    }
+   ]
+  },
+  "hidden_type_later": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; a: int[] ; bool[] ; p: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; bool[] ; Color: int[] ; int[] ; bool[] ; sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}}",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_local_result": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; a: int[] ; bool[] ; g: (int[]) =\u003e sum{Green: tup{}, Red: tup{}} ; (int[]) =\u003e sum{Green: tup{}, Red: tup{}} ; Color: int[] ; sum{Green: tup{}, Red: tup{}} ; bool[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_local_value": {
+   "mistakes": [
+    {
+     "file": "hidden_type_local_value.qnt",
+     "start": 184,
+     "end": 189
+    }
+   ]
+  },
+  "hidden_type_nondet": {
+   "mistakes": [
+    {
+     "file": "hidden_type_nondet.qnt",
+     "start": 184,
+     "end": 189
+    }
+   ]
+  },
+  "hidden_type_other_scope": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; a: int[] ; bool[] ; g: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; Color: int[] ; int[] ; bool[] ; p: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; bool[] ; sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}}",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_own_annotation": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; a: int[] ; bool[] ; Color: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; bool[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_own_parameter": {
+   "mistakes": [
+    {
+     "file": "hidden_type_own_parameter.qnt",
+     "start": 175,
+     "end": 180
+    }
+   ]
+  },
+  "hidden_type_own_type": {
+   "mistakes": [
+    {
+     "file": "hidden_type_own_type.qnt",
+     "start": 151,
+     "end": 156
+    }
+   ]
+  },
+  "hidden_type_parameter_before": {
+   "mistakes": [
+    {
+     "file": "hidden_type_parameter_before.qnt",
+     "start": 159,
+     "end": 164
+    }
+   ]
+  },
+  "hidden_type_parameter_beside": {
+   "mistakes": [
+    {
+     "file": "hidden_type_parameter_beside.qnt",
+     "start": 147,
+     "end": 152
+    }
+   ]
+  },
+  "hidden_type_result_type": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e sum{Green: tup{}, Red: tup{}} ; (int[]) =\u003e sum{Green: tup{}, Red: tup{}} ; Color: int[] ; sum{Green: tup{}, Red: tup{}}",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_unused": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; Color: int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_whole_type": {
+   "types": {
+    "main": [
+     "Green: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Red: sum{Green: tup{}, Red: tup{}} ; sum{Green: tup{}, Red: tup{}} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "h: (sum{Green: tup{}, Red: tup{}}, int[]) =\u003e int[] ; (sum{Green: tup{}, Red: tup{}}, int[]) =\u003e int[] ; p: sum{Green: tup{}, Red: tup{}} ; Color: int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "hidden_type_with_parameter": {
+   "mistakes": [
+    {
+     "file": "hidden_type_with_parameter.qnt",
+     "start": 157,
+     "end": 165
+    }
+   ]
   },
   "id_token.qnt": {
    "types": {
@@ -615,6 +950,24 @@
     ],
     "id_token_no_nonce": [
      "instance id_token ; bool[] ; bool[]"
+    ]
+   }
+  },
+  "identity": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "inc: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; i: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; int[]"
+    ]
+   }
+  },
+  "identity_reads": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "inc: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; i: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
     ]
    }
   },
@@ -1257,7 +1610,7 @@
     "choice_mistake": [
      "a: int[]",
      "init: bool[] ; bool[] ; int[] ; int[]",
-     "step: bool[] ; bool[] ; int[] ; int[] ; bool[] ; x: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[]"
+     "step: bool[] ; bool[] ; bool[] ; x: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[]"
     ],
     "choices_model": [
      "alwaysLow: bool[] ; bool[] ; int[] ; int[] ; int[] ; int[]",
@@ -1283,7 +1636,7 @@
      "not26: bool[] ; bool[] ; int[] ; int[]",
      "same: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
      "seq2: ((int[]) =\u003e bool[]) =\u003e bool[] ; ((int[]) =\u003e bool[]) =\u003e bool[] ; f: (int[]) =\u003e bool[] ; bool[] ; bool[] ; int[] ; bool[] ; int[]",
-     "step: bool[] ; bool[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; bool[] ; (int[]) =\u003e bool[] ; i: int[] ; bool[] ; int[] ; int[] ; bool[] ; j: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; (int[]) =\u003e bool[] ; i: int[] ; bool[] ; j: int[] ; int[] ; set[int[]] ; int[] ; int[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; bool[] ; (int[]) =\u003e bool[] ; i: int[] ; bool[] ; int[] ; int[] ; bool[] ; j: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; i: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; bool[] ; (int[]) =\u003e bool[] ; i: int[] ; bool[] ; j: int[] ; int[] ; set[int[]] ; int[] ; int[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[]",
      "wrap: ((int[]) =\u003e bool[], bool[]) =\u003e bool[] ; ((int[]) =\u003e bool[], bool[]) =\u003e bool[] ; f: (int[]) =\u003e bool[] ; a: bool[] ; bool[] ; bool[] ; bool[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[]",
      "x: int[]",
      "y: int[]"
@@ -1293,7 +1646,7 @@
      "every: ((int[]) =\u003e bool[]) =\u003e bool[] ; ((int[]) =\u003e bool[]) =\u003e bool[] ; f: (int[]) =\u003e bool[] ; bool[] ; set[int[]] ; int[] ; int[] ; (int[]) =\u003e bool[]",
      "init: bool[] ; bool[] ; int[] ; int[]",
      "slow: bool[] ; bool[] ; (int[]) =\u003e bool[]",
-     "step: bool[] ; bool[] ; bool[] ; bool[] ; x: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; x: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; bool[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[] ; int[] ; int[] ; bool[] ; int[] ; int[]",
      "test: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; x: int[] ; bool[] ; int[] ; int[]"
     ],
     "endless3_mistake": [
@@ -1632,6 +1985,20 @@
     }
    ]
   },
+  "operator_as_unused_argument_is_right": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "first: ($0, $1) =\u003e $0 ; ($0, $1) =\u003e $0 ; a: $0 ; b: $0 ; $0",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
   "operator_as_value": {
    "mistakes": [
     {
@@ -1640,6 +2007,402 @@
      "end": 54
     }
    ]
+  },
+  "operator_beside_a_text": {
+   "types": {
+    "main": [
+     "big: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; int[] ; (int[]) =\u003e bool[] ; str[] ; (int[]) =\u003e bool[]",
+     "isBig: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "named: ($0, $1) =\u003e $1 ; ($0, $1) =\u003e $1 ; name: $0 ; f: $0 ; $0 ; shown: $0 ; $0 ; $0"
+    ]
+   }
+  },
+  "operator_beside_unused_argument": {
+   "types": {
+    "main": [
+     "second: ($0, $1) =\u003e $1 ; ($0, $1) =\u003e $1 ; a: $0 ; b: $0 ; $0",
+     "small: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[] ; bool[] ; set[int[]] ; int[] ; int[] ; (int[]) =\u003e bool[] ; int[] ; (int[]) =\u003e bool[] ; int[] ; int[]",
+     "third: ($0, $1) =\u003e $1 ; ($0, $1) =\u003e $1 ; a: $0 ; b: $0 ; $0 ; $0 ; $0",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_beside_unused_value": {
+   "types": {
+    "main": [
+     "big: set[rec{kind: str[], n: int[]}] ; set[rec{kind: str[], n: int[]}] ; set[rec{kind: str[], n: int[]}] ; (rec{kind: str[], n: int[]}) =\u003e bool[] ; str[] ; (rec{kind: str[], n: int[]}) =\u003e bool[]",
+     "init: bool[] ; bool[] ; set[rec{kind: str[], n: int[]}] ; set[rec{kind: str[], n: int[]}]",
+     "isBig: (rec{kind: str[], n: int[]}) =\u003e bool[] ; (rec{kind: str[], n: int[]}) =\u003e bool[] ; m: rec{kind: str[], n: int[]} ; bool[] ; int[] ; rec{kind: str[], n: int[]} ; str[] ; int[]",
+     "named: ($0, $1) =\u003e $1 ; ($0, $1) =\u003e $1 ; name: $0 ; f: $0 ; $0 ; shown: set[$0] ; set[$0] ; $0 ; $0",
+     "sent: set[rec{kind: str[], n: int[]}]",
+     "step: bool[] ; bool[] ; n: int[] ; int[] ; set[int[]] ; int[] ; int[] ; bool[] ; set[rec{kind: str[], n: int[]}] ; set[rec{kind: str[], n: int[]}] ; set[rec{kind: str[], n: int[]}] ; set[rec{kind: str[], n: int[]}] ; rec{kind: str[], n: int[]} ; str[] ; str[] ; str[] ; int[]"
+    ]
+   }
+  },
+  "operator_beside_unused_value_in_fold": {
+   "types": {
+    "main": [
+     "add: (int[], int[]) =\u003e int[] ; (int[], int[]) =\u003e int[] ; a: int[] ; b: int[] ; int[] ; int[] ; int[]",
+     "logged: ($0, $1) =\u003e $1 ; ($0, $1) =\u003e $1 ; msg: $0 ; b: $0 ; $0 ; unused: int[] ; int[] ; set[$0] ; $0 ; $0",
+     "step: bool[] ; bool[] ; int[] ; int[] ; set[int[]] ; int[] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; str[] ; (int[], int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_annotated": {
+   "types": {
+    "main": [
+     "mk: (int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e (int[]) =\u003e int[] ; n: int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]"
+    ]
+   }
+  },
+  "operator_from_block": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "mk: (int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e (int[]) =\u003e int[] ; n: int[] ; (int[]) =\u003e int[] ; z: int[] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "r: int[] ; int[] ; h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_constant": {
+   "types": {
+    "lib": [
+     "F: (int[]) =\u003e (int[]) =\u003e int[]",
+     "v: int[] ; int[] ; h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; int[] ; int[] ; int[]"
+    ],
+    "main": [
+     "instance lib ; (int[]) =\u003e (int[]) =\u003e int[] ; k: int[] ; (int[]) =\u003e int[] ; j: int[] ; int[] ; int[] ; int[]",
+     "w: int[] ; int[]"
+    ]
+   }
+  },
+  "operator_from_fold": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "th: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; set[int[]] ; int[] ; (int[]) =\u003e $0 ; $0 ; ((int[]) =\u003e $0, int[]) =\u003e (int[]) =\u003e $0 ; a: (int[]) =\u003e $0 ; b: int[] ; (int[]) =\u003e $0 ; $0 ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_given_builtin": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "ap: ((bool[], $0, $0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; ((bool[], $0, $0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; e: (bool[], $0, $0) =\u003e (int[]) =\u003e $1 ; f: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; bool[] ; $0 ; $0 ; $0 ; int[]",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; (bool[], (int[]) =\u003e int[], (int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_if": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "th: (bool[], ($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (bool[], ($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; b: bool[] ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; bool[] ; (int[]) =\u003e $0 ; $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "v: int[] ; int[] ; bool[] ; int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_if_of_names": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "th: (bool[], (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; (bool[], (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; b: bool[] ; f: (int[]) =\u003e $0 ; g: (int[]) =\u003e $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; bool[] ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; int[]",
+     "v: int[] ; int[] ; bool[] ; int[] ; int[] ; (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_lambda": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "mk: (int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e (int[]) =\u003e int[] ; n: int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "r: int[] ; int[] ; h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_match": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "th: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; sum{A: int[], B: tup{}} ; str[] ; (int[]) =\u003e (int[]) =\u003e $0 ; _: int[] ; (int[]) =\u003e $0 ; $0 ; str[] ; (tup{}) =\u003e (int[]) =\u003e $0 ; _: tup{} ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_name": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "mk: ($0) =\u003e (int[]) =\u003e int[] ; ($0) =\u003e (int[]) =\u003e int[] ; n: $0 ; (int[]) =\u003e int[]",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "r: int[] ; int[] ; h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "through: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_again": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "through: (((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; (((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; f: ((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0 ; g: (int[]) =\u003e $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; i: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_again_twice": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "through: (((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; (((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; f: ((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0 ; g: (int[]) =\u003e $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; i: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_in_condition": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "value: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_in_pure": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "value: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_in_val": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[]",
+     "value: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_of_other": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "outer: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; ($0) =\u003e (int[]) =\u003e $1 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "through: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_other_variable": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "through: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_reads": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "value: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_parameter_twice": {
+   "types": {
+    "main": [
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "place: (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; k: int[] ; bool[] ; int[] ; int[]",
+     "reads: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; bool[] ; ((int[]) =\u003e bool[]) =\u003e (int[]) =\u003e bool[] ; (int[]) =\u003e bool[] ; bool[] ; int[] ; int[]",
+     "through: (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e (int[]) =\u003e $1, $0) =\u003e $1 ; f: ($0) =\u003e (int[]) =\u003e $1 ; g: $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; $0 ; int[]",
+     "x: int[]",
+     "y: int[]"
+    ]
+   }
+  },
+  "operator_from_reps": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "th: (((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; (((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0, (int[]) =\u003e $0) =\u003e $0 ; f: ((int[]) =\u003e $0) =\u003e (int[]) =\u003e $0 ; g: (int[]) =\u003e $0 ; $0 ; h: (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; (int[]) =\u003e $0 ; $0 ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_in_generic_is_right": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "ap: (($0) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e $1, $0) =\u003e $1 ; e: ($0) =\u003e $1 ; g: $0 ; $0 ; $0",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "one: ((int[]) =\u003e $0) =\u003e $0 ; ((int[]) =\u003e $0) =\u003e $0 ; f: (int[]) =\u003e $0 ; $0 ; int[]",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_in_if": {
+   "types": {
+    "main": [
+     "h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; bool[] ; (int[]) =\u003e int[] ; i: int[] ; int[] ; int[] ; int[] ; (int[]) =\u003e int[] ; i: int[] ; int[]"
+    ]
+   }
+  },
+  "operator_of_block_as_argument_is_right": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; z: int[] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_of_block_is_right": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "h: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; z: int[] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_of_name_is_right": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "h: (int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "operator_through_generic_only": {
+   "types": {
+    "main": [
+     "A: (int[]) =\u003e sum{A: int[], B: tup{}} ; (int[]) =\u003e sum{A: int[], B: tup{}} ; __AParam: int[] ; sum{A: int[], B: tup{}} ; str[] ; int[]",
+     "B: sum{A: int[], B: tup{}} ; sum{A: int[], B: tup{}} ; str[] ; tup{}",
+     "ap: (($0) =\u003e $1, $0) =\u003e $1 ; (($0) =\u003e $1, $0) =\u003e $1 ; e: ($0) =\u003e $1 ; g: $0 ; $0 ; $0 ; $0",
+     "id: ($0) =\u003e $0 ; ($0) =\u003e $0 ; a: $0 ; $0",
+     "o: sum{A: int[], B: tup{}}",
+     "one: ((int[]) =\u003e $0) =\u003e $0 ; ((int[]) =\u003e $0) =\u003e $0 ; f: (int[]) =\u003e $0 ; $0 ; int[]",
+     "plus: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "v: int[] ; int[] ; ((int[]) =\u003e int[]) =\u003e int[] ; (int[]) =\u003e int[]",
+     "x: int[]"
+    ]
+   }
   },
   "operators.qnt": {
    "types": {
@@ -2260,6 +3023,1138 @@
      "end": 26
     }
    ]
+  },
+  "result_operator": {
+   "types": {
+    "main": [
+     "f: (int[]) =\u003e (int[]) =\u003e int[] ; (int[]) =\u003e (int[]) =\u003e int[] ; a: int[] ; (int[]) =\u003e int[] ; g: (int[]) =\u003e int[] ; (int[]) =\u003e int[] ; b: int[] ; int[] ; int[] ; int[] ; (int[]) =\u003e int[]"
+    ]
+   }
+  },
+  "same_name_definition_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_definition_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_lambda_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: set[int[]] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_body_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_operator_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e $0 ; ($0) =\u003e $0 ; i: $0 ; $0 ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_operator_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e $0 ; ($0) =\u003e $0 ; i: $0 ; $0 ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_operator_lambda": {
+   "mistakes": [
+    {
+     "file": "same_name_local_operator_lambda.qnt",
+     "start": 120,
+     "end": 121
+    },
+    {
+     "file": "same_name_local_operator_lambda.qnt",
+     "start": 140,
+     "end": 141
+    }
+   ]
+  },
+  "same_name_local_operator_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e $0 ; ($0) =\u003e $0 ; i: $0 ; $0 ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_operator_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e $0 ; ($0) =\u003e $0 ; i: $0 ; $0 ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_operator_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e $0 ; ($0) =\u003e $0 ; i: $0 ; $0 ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_operator_match": {
+   "mistakes": [
+    {
+     "file": "same_name_local_operator_match.qnt",
+     "start": 120,
+     "end": 121
+    },
+    {
+     "file": "same_name_local_operator_match.qnt",
+     "start": 145,
+     "end": 157
+    }
+   ]
+  },
+  "same_name_local_operator_two_parameters": {
+   "mistakes": [
+    {
+     "file": "same_name_local_operator_two_parameters.qnt",
+     "start": 120,
+     "end": 121
+    },
+    {
+     "file": "same_name_local_operator_two_parameters.qnt",
+     "start": 148,
+     "end": 149
+    }
+   ]
+  },
+  "same_name_local_operator_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e $0 ; ($0) =\u003e $0 ; i: $0 ; $0 ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; k: int[] ; int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_parameter_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; g: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_value_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_value_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_value_lambda": {
+   "mistakes": [
+    {
+     "file": "same_name_local_value_lambda.qnt",
+     "start": 120,
+     "end": 121
+    },
+    {
+     "file": "same_name_local_value_lambda.qnt",
+     "start": 137,
+     "end": 138
+    }
+   ]
+  },
+  "same_name_local_value_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_value_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_value_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_local_value_match": {
+   "mistakes": [
+    {
+     "file": "same_name_local_value_match.qnt",
+     "start": 120,
+     "end": 121
+    },
+    {
+     "file": "same_name_local_value_match.qnt",
+     "start": 142,
+     "end": 154
+    }
+   ]
+  },
+  "same_name_local_value_two_parameters": {
+   "mistakes": [
+    {
+     "file": "same_name_local_value_two_parameters.qnt",
+     "start": 120,
+     "end": 121
+    },
+    {
+     "file": "same_name_local_value_two_parameters.qnt",
+     "start": 145,
+     "end": 146
+    }
+   ]
+  },
+  "same_name_local_value_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; k: int[] ; int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_match_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_nondet_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: bool[] ; bool[] ; k: int[] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_nondet_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: bool[] ; bool[] ; k: int[] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_nondet_lambda": {
+   "mistakes": [
+    {
+     "file": "same_name_nondet_lambda.qnt",
+     "start": 126,
+     "end": 127
+    },
+    {
+     "file": "same_name_nondet_lambda.qnt",
+     "start": 161,
+     "end": 162
+    }
+   ]
+  },
+  "same_name_nondet_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: bool[] ; bool[] ; k: int[] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_nondet_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: bool[] ; bool[] ; k: int[] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_nondet_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: bool[] ; bool[] ; k: int[] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_nondet_match": {
+   "mistakes": [
+    {
+     "file": "same_name_nondet_match.qnt",
+     "start": 126,
+     "end": 127
+    },
+    {
+     "file": "same_name_nondet_match.qnt",
+     "start": 166,
+     "end": 178
+    }
+   ]
+  },
+  "same_name_nondet_two_parameters": {
+   "mistakes": [
+    {
+     "file": "same_name_nondet_two_parameters.qnt",
+     "start": 126,
+     "end": 127
+    },
+    {
+     "file": "same_name_nondet_two_parameters.qnt",
+     "start": 169,
+     "end": 170
+    }
+   ]
+  },
+  "same_name_nondet_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: bool[] ; bool[] ; k: int[] ; int[] ; set[int[]] ; int[] ; bool[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; k: int[] ; int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_parameter_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "f: ($0) =\u003e int[] ; ($0) =\u003e int[] ; k: $0 ; int[]",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_deep_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; j: int[] ; int[] ; int[] ; set[set[int[]]] ; set[int[]] ; int[] ; (int[]) =\u003e set[int[]] ; i: int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_deep_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; j: int[] ; int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_lambda": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; set[int[]] ; set[int[]] ; int[] ; (int[]) =\u003e int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_local_operator": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: ($0) =\u003e int[] ; ($0) =\u003e int[] ; i: $0 ; int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_local_parameter": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; h: ($0) =\u003e $0 ; ($0) =\u003e $0 ; k: $0 ; $0 ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_local_value": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; k: int[] ; int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_match": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; sum{None: tup{}, Some: int[]} ; int[] ; str[] ; (int[]) =\u003e int[] ; k: int[] ; int[] ; str[] ; (tup{}) =\u003e int[] ; _: tup{} ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_two_parameters": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[] ; set[int[]] ; int[] ; int[] ; (int[], int[]) =\u003e int[] ; i: int[] ; k: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
+  },
+  "same_name_variable_use": {
+   "types": {
+    "main": [
+     "None: sum{None: tup{}, Some: $0} ; sum{None: tup{}, Some: $0} ; str[] ; tup{}",
+     "Some: ($0) =\u003e sum{None: tup{}, Some: $0} ; ($0) =\u003e sum{None: tup{}, Some: $0} ; __SomeParam: $0 ; sum{None: tup{}, Some: $0} ; str[] ; $0",
+     "init: bool[] ; bool[] ; int[] ; int[]",
+     "k: int[]",
+     "step: bool[] ; bool[] ; int[] ; int[]",
+     "t: int[] ; int[]",
+     "x: int[]"
+    ]
+   }
   },
   "same_variants_fewer_parameters": {
    "types": {

@@ -2,15 +2,13 @@ package conformance
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"os"
 	"slices"
-	"sync/atomic"
 	"testing"
 
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -114,7 +112,8 @@ func TestOperators(t *testing.T) {
 	if err := json.Unmarshal(b, &suite); err != nil {
 		t.Fatal(err)
 	}
-	spec, err := ir.ReadFile("testdata/operators.ir.json")
+	p := load(t, "operators.qnt")
+	main, err := p.Main("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,17 +124,15 @@ func TestOperators(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			// A model of its own, so that one broken case does not hide the others.
-			m, err := eval.Compile(spec, name)
+			all, err := EvaluateIn(p, main, nil, []string{name}, exec.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			var got Result
-			v, err := m.Worker(new(atomic.Bool)).Eval(name, nil)
-			if e := (*value.Error)(nil); errors.As(err, &e) {
-				got.Error = e.Code
-			} else if err != nil {
-				t.Fatal(err)
-			} else {
+			switch v := all[name].(type) {
+			case *value.Error:
+				got.Error, err = v.Code, v
+			case value.Value:
 				got.Value = v.String()
 			}
 			want := suite.Cases[name]
@@ -163,4 +160,13 @@ func TestOperators(t *testing.T) {
 			}
 		})
 	}
+}
+
+func load(t *testing.T, path string) *resolve.Program {
+	t.Helper()
+	p, err := resolve.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

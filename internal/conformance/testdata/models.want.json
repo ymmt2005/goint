@@ -17,12 +17,12 @@
    }
   },
   "conditions_model": {
-   "states": 60,
+   "states": 56,
    "holds": {
     "low": false,
     "not21": false,
     "not22": true,
-    "not23": false,
+    "not23": true,
     "not25": true,
     "not26": false
    }

@@ -336,20 +336,9 @@ module main {
   pure def g(f) = f(x) + 1
 }
 
---- result_operator
-module main {
-  def f(a) = { def g(b) = a + b
-    g }
-}
-
 --- operator_in_set
 module main {
   val s = Set(i => i)
-}
-
---- operator_in_if
-module main {
-  def h = if (true) (i => i + 1) else (i => i)
 }
 
 --- builtin_as_value
@@ -437,6 +426,199 @@ module main {
 module main {
   pure def s(q) = { nondet i = q.oneOf()
     i > 0 }
+}
+
+--- nondet_that_differs_from_itself
+module main {
+  pure def lost = { nondet x = 1.to(200).oneOf() x <= 100 }
+  invariant same = lost == lost
+}
+
+--- nondet_in_def
+module main {
+  var x: int
+  def s = { nondet i = Set(1, 2).oneOf() i > 1 }
+}
+
+--- nondet_in_invariant
+module main {
+  var x: int
+  invariant s = { nondet i = Set(1, 2).oneOf() i > 1 }
+}
+
+--- nondet_in_assume
+module main {
+  var x: int
+  assume a = { nondet i = Set(1, 2).oneOf() i > 1 }
+}
+
+--- nondet_in_local_val
+module main {
+  var x: int
+  action s = { val c = { nondet i = Set(1, 2).oneOf() i > 1 } all { c, x' = 1 } }
+}
+
+--- nondet_in_val_of_parameter
+module main {
+  var x: int
+  action coin(k) = { nondet i = Set(1, 2).oneOf() i > k }
+  def twice(f) = { val c = f(1) c or not(c) }
+  action s = all { twice(coin), x' = 1 }
+}
+
+--- nondet_through_other_name
+module main {
+  var x: int
+  action coin(k) = { nondet i = Set(1, 2).oneOf() i > k }
+  def twice(f) = { val c = f(1) c or not(c) }
+  def other = twice
+  action s = all { other(k => coin(k)), x' = 1 }
+}
+
+--- nondet_in_not
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  action s = all { not(coin), x' = 1 }
+}
+
+--- nondet_in_if
+module main {
+  var x: int
+  action s = x' = if ({ nondet i = Set(1, 2).oneOf() i > 1 }) 1 else 2
+}
+
+--- nondet_in_exists
+module main {
+  var x: int
+  action s = all { Set(1, 2).exists(j => { nondet i = Set(1, 2).oneOf() i > j }), x' = 1 }
+}
+
+--- nondet_in_expect
+module main {
+  var x: int
+  run s = (x' = 1).expect({ nondet i = Set(1, 2).oneOf() i > 0 })
+}
+
+--- nondet_in_assert
+module main {
+  var x: int
+  run s = all { assert({ nondet i = Set(1, 2).oneOf() i > 0 }), x' = 1 }
+}
+
+--- nondet_in_condition_of_run
+module main {
+  var x: int
+  run s = (x' = 1).then(if (not({ nondet i = Set(1, 2).oneOf() i > 1 })) x' = 1 else x' = 2)
+}
+
+--- nondet_in_not_of_run
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  run s = not(coin)
+}
+
+--- nondet_in_match
+module main {
+  var x: int
+  type T = A | B
+  action s = match (if ({ nondet i = Set(1, 2).oneOf() i > 1 }) A else B) { | A => x' = 1 | B => x' = 2 }
+}
+
+--- nondet_in_match_of_invariant
+module main {
+  var x: int
+  type T = A(int) | B
+  invariant s = match (if ({ nondet i = Set(1, 2).oneOf() i > 1 }) A(1) else B) { | A(k) => true | B => false }
+}
+
+--- nondet_in_match_of_parameter
+module main {
+  var x: int
+  type T = A(int) | B
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  def isA(t) = match t { | A(k) => true | B => false }
+  action s = all { isA(if (coin) A(1) else B), x' = 1 }
+}
+
+--- nondet_in_if_of_actions
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  action s = if (coin) x' = 1 else x' = 2
+}
+
+--- nondet_in_and
+module main {
+  var x: int
+  action s = all { x > 0 and { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 1 }
+}
+
+--- nondet_in_or
+module main {
+  var x: int
+  action s = all { x > 0 or { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 1 }
+}
+
+--- nondet_in_implies
+module main {
+  var x: int
+  action s = all { x > 0 implies { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 1 }
+}
+
+--- nondet_in_equality
+module main {
+  var x: int
+  action s = all { (x > 0) == { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 1 }
+}
+
+--- nondet_in_temporal_of_action
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  temporal t = not(coin)
+  action s = all { t, x' = 1 }
+}
+
+--- nondet_condition
+module main {
+  var x: int
+  action s = all { { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 1 }
+}
+
+--- nondet_condition_in_any
+module main {
+  var x: int
+  action s = any { all { { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 1 }, x' = 2 }
+}
+
+--- nondet_condition_of_run
+module main {
+  var x: int
+  run s = (x' = 1).then(all { { nondet i = Set(1, 2).oneOf() i > 1 }.fail(), x' = 2 })
+}
+
+--- nondet_condition_in_match
+module main {
+  var x: int
+  type T = A(int) | B
+  action s = all { match A(1) { | A(k) => { nondet i = Set(1, 2).oneOf() i > k } | B => true }, x' = 1 }
+}
+
+--- nondet_condition_as_argument
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  def pass(a) = a
+  action s = all { pass(coin), x' = 1 }
+}
+
+--- nondet_in_temporal
+module main {
+  var x: int
+  action coin(k) = { nondet i = Set(1, 2).oneOf() all { i > k, x' = i } }
+  temporal s = always(Set(1, 2).forall(k => not(coin(k)))) or coin(1).enabled()
 }
 
 --- temporal_in_action
@@ -805,20 +987,6 @@ module main {
 --- set_param
 module main {
   pure def h(r: Set[(int) => int]): Set[int] = r.map(f => f(1))
-}
-
---- identity
-module main {
-  pure def id(a) = a
-  pure def inc = id(i => i + 1)
-  val v = inc(1)
-}
-
---- identity_reads
-module main {
-  var x: int
-  pure def id(a) = a
-  pure def inc = id(i => i + x)
 }
 
 --- ignored_operator
@@ -1332,4 +1500,380 @@ module main {
   action three(k1: ((bool) => bool) => bool, k2: ((bool) => bool) => bool, k3: ((bool) => bool) => bool): bool =
     two(k1, k2, wrap(k3, d => d))
   action s = three(o => o(x' = 1), o => o(true), o => o(true))
+}
+
+--- nondet_in_or_keep_of_run
+module main {
+  var x: int
+  action step = { nondet i = Set(1, 2).oneOf() x' = i }
+  run s = step.orKeep(x)
+}
+
+--- constant_that_assigns
+module lib {
+  const F: (int, int) => bool
+  var x: int
+  action init = x' = 0
+  action step = x' = x + 1
+  val inv = F(x, 5)
+}
+module main { import lib(F = assign).* }
+
+--- nondet_in_constant
+module lib {
+  const N: bool
+  var x: int
+  action s = all { N, x' = 1 }
+}
+module main {
+  import lib(N = not({ nondet i = Set(1, 2).oneOf() i > 1 })).*
+}
+
+--- nondet_in_unused_argument
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  def ignore(a) = true
+  action s = all { ignore(not(coin)), x' = 1 }
+}
+
+--- nondet_unused
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  def ignore(a) = true
+  val v = { action unused = coin ignore(coin) }
+  action s = all { v, x' = 1 }
+}
+
+# Operators that go through a helper with a value that it does not use
+
+--- nondet_in_argument_of_operator
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  action wrong(o) = o(not(coin))
+  action step = x' = 1
+}
+
+--- nondet_in_unused_name_for_operator
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  action wrong(o) = o(not(coin))
+  action step = { action l = wrong x' = 1 }
+}
+
+--- nondet_in_unused_local_operator
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  action step = { action l(o) = o(not(coin)) x' = 1 }
+}
+
+--- nondet_that_unused_operator_makes
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  def hidden(f) = { def unused(k) = not(f(k)) true }
+  action step = all { hidden(k => coin), x' = 1 }
+}
+
+--- nondet_that_unused_value_makes
+module main {
+  var x: int
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  def hidden(f) = { val unused = not(f(1)) true }
+  action step = all { hidden(k => coin), x' = 1 }
+}
+
+--- underscores_differ
+module main {
+  var x: int
+  var y: int
+  def second(_, _, c) = c
+  val v = second(x, 1, y)
+}
+
+--- underscores_action
+module main {
+  var x: int
+  var y: int
+  action third(_, _, c) = c
+  action step = third(x, 1, x' = 1)
+}
+
+--- underscore_updates_in_val
+module main {
+  var x: int
+  var y: int
+  def first(a, _) = a
+  val v = first(x, y' = 1)
+}
+
+--- underscore_lambda_reads
+module main {
+  var x: int
+  var y: int
+  pure def ap(f) = f(1)
+  pure val v = ap(_ => x)
+}
+
+--- underscore_lambda_action
+module main {
+  var x: int
+  var y: int
+  action ap(f) = f(1)
+  action step = any { ap(_ => x' = 1), x' = 2 }
+}
+
+--- underscore_lambda_action_differs
+module main {
+  var x: int
+  var y: int
+  action ap(f) = f(1)
+  action step = any { ap(_ => x' = 1), y' = 2 }
+}
+
+--- instances_of_definition_differ
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  pure val p = id(1)
+  val v = id(x) + id(y)
+  action step = id(x' = 1)
+}
+
+--- instances_of_definition_wrong
+module main {
+  var x: int
+  var y: int
+  def id(a) = a
+  pure val p = id(1) + id(x)
+}
+
+--- parameter_has_one_effect
+module main {
+  var x: int
+  var y: int
+  action both(f) = all { f(1), f(2) }
+  action step = both(k => x' = k)
+}
+
+--- parameter_has_one_effect_reads
+module main {
+  var x: int
+  var y: int
+  def both(f) = f(1) + f(2)
+  val v = both(k => x + k)
+}
+
+--- let_takes_body
+module main {
+  var x: int
+  var y: int
+  pure val p = { val unused = x 1 }
+}
+
+--- let_takes_body_reads
+module main {
+  var x: int
+  var y: int
+  pure val p = { val used = x used }
+}
+
+--- constant_operator_in_pure
+module main {
+  var x: int
+  var y: int
+  const F: int => int
+  pure val p = F(1)
+}
+
+--- constant_operator_of_state_in_pure
+module main {
+  var x: int
+  var y: int
+  const F: int => int
+  pure val p = F(x)
+}
+
+--- constant_operator_of_action
+module main {
+  var x: int
+  var y: int
+  const F: bool => bool
+  action step = F(x' = 1)
+}
+
+--- constant_operator_two
+module main {
+  var x: int
+  var y: int
+  const F: (int, int) => int
+  val v = F(x, y)
+}
+
+--- pure_in_map
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = s.map(e => { pure val q = e + 1 q })
+}
+
+--- pure_in_fold
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = s.fold(x, (a, e) => { pure val q = e + 1 pure val r = a + 1 r + q })
+}
+
+--- pure_in_match
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = match o { | A(n) => { pure val q = n + 1 q } | B => 0 }
+}
+
+--- pure_in_set_by
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = Map(1 -> x).setBy(1, n => { pure val q = n + 1 q })
+}
+
+--- pure_in_reps
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  run r = (x' = 0).then(2.reps(i => { pure val q = i + 1 x' = q }))
+}
+
+--- pure_in_local_operator
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = { def f(e) = { pure val q = e + 1 q } f(x) }
+}
+
+--- pure_in_lambda
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = { def ap(g, e) = g(e) ap(e => { pure val q = e + 1 q }, x) }
+}
+
+--- pure_of_local_value
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = { val e = x { pure val q = e + 1 q } }
+}
+
+--- pure_of_nondet_from_state
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  action a = { nondet e = s.oneOf() { pure val q = e + 1 x' = q } }
+}
+
+--- pure_operator_in_map
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = s.map(e => { pure def q(k) = e + k q(1) })
+}
+
+--- pure_operator_name_of_reader
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  def f(a) = a + x
+  pure def g = f
+}
+
+--- val_operator_name_of_action
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  action f(a) = x' = a
+  val g = f
+}
+
+--- val_is_run
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val r = (x' = 1).then(x' = 2)
+}
+
+--- local_val_is_run
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  run r = { val a = (x' = 1).then(x' = 2) a }
+}
+
+--- any_of_values
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  val v = any { x > 0, y > 0 }
+}
+
+--- operator_of_state_function
+module main {
+  type T = A(int) | B
+  var x: int
+  var y: int
+  var s: Set[int]
+  var o: T
+  var f: int => int
+  val v = f(x)
 }

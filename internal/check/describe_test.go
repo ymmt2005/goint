@@ -14,19 +14,19 @@ const unexplained = "the step has no explanation"
 func describe(r *Result) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d states, depth %d, complete %v\n", r.States, r.Depth, r.Complete)
-	for _, traces := range []map[string]*Trace{r.Violated, r.Reached} {
-		for _, name := range slices.Sorted(maps.Keys(traces)) {
-			fmt.Fprintf(&b, "%s:\n", name)
-			for i, s := range traces[name].States {
+	for _, traces := range []map[int]*Trace{r.Violated, r.Reached} {
+		for _, condition := range slices.Sorted(maps.Keys(traces)) {
+			fmt.Fprintf(&b, "%d:\n", condition)
+			for i, s := range traces[condition].States {
 				fmt.Fprintf(&b, "  %d:", i)
 				for j, v := range s {
-					fmt.Fprintf(&b, " %s = %v", traces[name].Vars[j], v)
+					fmt.Fprintf(&b, " %s = %v", traces[condition].Vars[j], v)
 				}
 				b.WriteString("\n")
-				if traces[name].Steps[i] == nil {
+				if traces[condition].Steps[i] == nil {
 					b.WriteString("    " + unexplained + "\n")
 				}
-				for _, e := range traces[name].Steps[i] {
+				for _, e := range traces[condition].Steps[i] {
 					fmt.Fprintf(&b, "    %v %v\n", e, e.Depth)
 				}
 			}

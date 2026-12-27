@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/ymmt2005/goint/internal/check"
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -22,10 +22,10 @@ const width = 100
 type Names map[string]string
 
 // NewNames returns the short names of a program.
-func NewNames(spec *ir.Spec) Names {
-	all := slices.Clone(spec.Vars)
-	for _, d := range spec.Defs {
-		all = append(all, d.Name)
+func NewNames(p *core.Program) Names {
+	all := slices.Clone(p.Names)
+	for _, v := range p.Vars {
+		all = append(all, v.Name)
 	}
 	// uses counts the names that end with each short form.
 	uses := map[string]int{}
@@ -66,7 +66,7 @@ func (n Names) Of(name string) string {
 }
 
 // Event writes an event.
-func (n Names) Event(e eval.Event) string {
+func (n Names) Event(e exec.Event) string {
 	if e.Picked == nil {
 		e.Name = n.Of(e.Name)
 	}
@@ -74,7 +74,7 @@ func (n Names) Event(e eval.Event) string {
 }
 
 // Events writes what a step did.
-func (n Names) Events(w io.Writer, es []eval.Event) {
+func (n Names) Events(w io.Writer, es []exec.Event) {
 	for _, e := range es {
 		fmt.Fprintf(w, "  %s> %s\n", strings.Repeat("  ", e.Depth), n.Event(e))
 	}
@@ -95,6 +95,14 @@ func Trace(w io.Writer, names Names, t *check.Trace) {
 			continue
 		}
 		for j, v := range s {
+			// A test does not set all variables, and goint run allows that, too.
+			if v == nil {
+				continue
+			}
+			if t.States[i-1][j] == nil {
+				fmt.Fprintf(w, "  %s = %s\n", vars[j], pretty(v, 2, len(vars[j])+5))
+				continue
+			}
 			for _, c := range changes(vars[j], t.States[i-1][j], v) {
 				fmt.Fprintf(w, "  %s\n", c)
 			}
@@ -114,6 +122,9 @@ func Same(a, b *check.Trace) bool {
 
 func state(w io.Writer, vars []string, s []value.Value) {
 	for i, v := range s {
+		if v == nil {
+			continue
+		}
 		fmt.Fprintf(w, "  %s = %s\n", vars[i], pretty(v, 2, len(vars[i])+5))
 	}
 	fmt.Fprintln(w)

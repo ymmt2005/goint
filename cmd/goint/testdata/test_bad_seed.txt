@@ -1,0 +1,3 @@
+$ goint test testdata/wallet.qnt --seed=x
+goint test: invalid value "x" for flag -seed: strconv.ParseUint: parsing "x": invalid syntax
+exit code 2

@@ -91,9 +91,9 @@ var moreCalls = map[string]string{
 // ways are what an expression can do with the state.
 var ways = map[string]string{"reads": "x > 0", "temporal": "next(x) > 0", "updates": "x' = 1", "other": "y' = 1"}
 
-// EffectCalls makes specs with a call of each built-in operator. In each of them, one argument uses the state in one way, or
-// two arguments update it. The types of the arguments are those in the case built_in of types.txt.
-func EffectCalls(typeCases, work string) (map[string]string, error) {
+// builtInCalls returns a function for each built-in operator, which writes a call of it. The function gets "true" for each place of a condition in the
+// arguments, and returns what to write there. The types of the arguments are those in the case built_in of types.txt.
+func builtInCalls(typeCases, work string) (map[string]func(arg func(string) string) string, error) {
 	specs, err := Specs(typeCases)
 	if err != nil {
 		return nil, err
@@ -141,6 +141,16 @@ func EffectCalls(typeCases, work string) (map[string]string, error) {
 				return call
 			}
 		}
+	}
+	return calls, nil
+}
+
+// EffectCalls makes specs with a call of each built-in operator. In each of them, one argument uses the state in one way, or
+// two arguments update it.
+func EffectCalls(typeCases, work string) (map[string]string, error) {
+	calls, err := builtInCalls(typeCases, work)
+	if err != nil {
+		return nil, err
 	}
 	out := map[string]string{}
 	for name, call := range calls {

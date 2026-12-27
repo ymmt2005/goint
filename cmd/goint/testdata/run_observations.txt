@@ -1,0 +1,7 @@
+$ goint run ../../internal/conformance/verify.qnt --main=counter --invariant=positive --seed=1 --max-samples=20
+[ok] No violation found (20 samples, TIME)
+Checked invariants: positive
+Steps in a sample: 3 to 3, and 3.0 on average
+Observed two in 20 samples
+[warning] No sample reached these observations: nine
+exit code 0

@@ -220,10 +220,10 @@ module conditions_model {
     keep(any { x' = x + 2, all { x == 3, x' = 10 } }),
     all { y < 3, maybe(x < 4, same(advance)) },
     wrap(i => i == 10, { nondet j = Set(20, 30).oneOf() x' = j }),
-    all { x == 20 and { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 21, y' = y },
-    all { x == 20 and { nondet i = Set(1, 2).oneOf() i > 2 }, x' = 22, y' = y },
-    all { x == 21, not({ nondet i = Set(1).exclude(Set(1)).oneOf() i > 0 }), x' = 23, y' = y },
-    all { x == 23, x' = if ({ nondet i = Set(1, 2).oneOf() i > 1 }) 24 else 25, y' = y },
+    all { x == 20, { nondet i = Set(1, 2).oneOf() i > 1 }, x' = 21, y' = y },
+    all { x == 20, { nondet i = Set(1, 2).oneOf() i > 2 }, x' = 22, y' = y },
+    all { x == 21, { nondet i = Set(1).exclude(Set(1)).oneOf() i > 0 }, x' = 23, y' = y },
+    all { x == 21, same({ nondet i = Set(1, 2).oneOf() all { i > 1, x' = 22 + i } }), y' = y },
     // The second call runs before the first one is over, and must not change its i and j.
     all { x == 24, x' = 26, y' = y, seq2(i => { nondet j = Set(i, i + 10).oneOf() any { 10 / (i + 9 - j) > 0, i > 0 } }) },
   }
@@ -355,7 +355,7 @@ module endless_mistake {
 module endless2_mistake {
   var a: int
   action init = a' = 0
-  action step = all { not({ nondet x = 1.to(1099511627776).oneOf() x > -1 and 10 / x < 0 }), a' = 1 }
+  action step = all { { nondet x = 1.to(1099511627776).oneOf() all { x > -1, 10 / x < 0 } }, a' = 1 }
   def test(x: int): bool = x > a
   def every(f: int => bool): bool = 1.to(1099511627776).forall(f)
   val slow = every(test)
@@ -374,7 +374,7 @@ module endless3_mistake {
 module choice_mistake {
   var a: int
   action init = a' = 0
-  action step = a' = if ({ nondet x = Set(1, 2).oneOf() 10 / (2 - x) > 5 }) 1 else 2
+  action step = all { { nondet x = Set(1, 2).oneOf() 10 / (2 - x) > 5 }, a' = 1 }
 }
 
 /// The first step leads to more states than a limit allows.

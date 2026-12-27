@@ -62,10 +62,10 @@ mapping mangled variable names back, choosing free ports, and searching log text
 ## Architecture
 
 ```
- .qnt ──► syntax ──► resolve ──► types ──► effects ──► ir (flat, one module)
+ .qnt ──► syntax ──► resolve ──► types ──► lower (effects) ──► core
                                                         │
                                                         ▼
-                                              eval (closures over values)
+                                              exec (closures over values)
                                             ┌───────────┼───────────┐
                                             ▼           ▼           ▼
                                           check        sim         table
@@ -80,11 +80,13 @@ mapping mangled variable names back, choosing free ports, and searching log text
 | `internal/syntax` | Lexer, parser, AST with positions |
 | `internal/resolve` | Files, modules, imports, instances, names |
 | `internal/types` | Type inference: polymorphism, row types for records, sum types |
-| `internal/effects` | Which variables a definition reads and updates; the modes `pure`, `def`, `action`, `temporal` |
-| `internal/ir` | The flat program after instances are expanded |
-| `internal/compile` | From a module to its flat program, with all checks |
+| `internal/lower` | Which variables a definition reads and updates; the modes `pure`, `def`, `action`, `temporal`. Translates the checked source to `core` at the same time |
+| `internal/core` | The program that runs. It has values and actions, but no operators as values |
+| `internal/compile` | From a module to its program, with all checks |
 | `internal/value` | Immutable values with canonical form, order and hash; conversion to Go types |
-| `internal/eval` | Compiles the IR to Go closures; built-in operators |
+| `internal/builtin` | The built-in operators for values |
+| `internal/exec` | Compiles `core` to Go closures, for a search and for a run |
+| `internal/reference` | A slow and simple evaluator of the source, which says what a spec means. Only tests use it |
 | `internal/check` | State search, invariants, observations, counterexamples, state graph |
 | `internal/sim` | Random runs, and `run` tests |
 | `internal/itf` | Reads and writes ITF traces, for exchange with other tools |
@@ -104,7 +106,7 @@ The grammar is small (about 100 lines of expression rules). A hand-written one g
 The risk is a subtle difference in precedence, such as `and` over `or` over `iff` over `implies`. Comparing the AST with
 `quint parse --out` on a corpus covers that.
 
-**2. Interpret the IR directly.**
+**2. Interpret the spec directly.**
 There is no TLA+ in between, so names, types and source positions survive into every error and trace.
 
 **3. An action is a generator of next states.**
@@ -115,8 +117,9 @@ Compile an action to a function that calls a continuation for each way to take i
 - `nondet x = S.oneOf()` tries each element. An empty set gives no step.
 - A guard that is false gives no step.
 
-This handles actions passed as arguments, and actions inside `if`, `match` and `val`. The names of actions and the `nondet`
-picks in a trace come from running its steps again (see milestone 1). The simulator uses the same code with a random choice in place of "each".
+This handles actions passed as arguments, and actions inside `if` and `match`. The names of actions and the `nondet`
+picks in a trace come from running its steps again (see milestone 1). The simulator has a small compiler of its own for actions, since a run takes one
+way and must not go back. Both share the values.
 
 **4. Values are canonical.**
 A set has one representation whatever built it, so `1.to(3) == Set(1, 2, 3)` holds and states can be compared.
@@ -236,7 +239,7 @@ The corpus runs with `GOINT_CORPUS=dir go test -count=1 ./internal/check`, which
 collector to 400%. `check.Run` leaves that to its caller, so a program with the default of 100% is slower.
 The second suite needs up to 2 GB of memory.
 
-The JSON reader stays afterwards, as a test helper: it tells a bug in the front end from a bug in the evaluator.
+The JSON reader was a test helper until the design of [One meaning for a spec](#one-meaning-for-a-spec). Now `internal/reference` tells a bug in the front end from a bug in the evaluator.
 
 ### 1. Parsing and names
 
@@ -245,11 +248,10 @@ The JSON reader stays afterwards, as a test helper: it tells a bug in the front 
 - **Done when** goint reads the `.qnt` files of the corpus and gives the same results as from Quint's IR, the AST matches Quint's on the
   upstream examples, and the upstream fixtures with errors of syntax and names are refused, with the same codes where a code exists.
 
-Done. The evaluator still reads the shape of Quint's JSON. The checkers for types and effects work on the
-source. goint gets its own form of the program when a later step needs types there, such as `goint gen`.
+Done. The evaluator read the shape of Quint's JSON until the design of [One meaning for a spec](#one-meaning-for-a-spec) gave goint its own form of the program.
 
 The search notes nothing about what a step does. For a trace or an error, goint runs the steps in question again with a slower form of the
-same closures, which notes each action, each pick and each place (`internal/eval/explain.go`). If a step can happen in more than one way,
+same closures, which notes each action, each pick and each place (`internal/exec/explain.go`). If a step can happen in more than one way,
 goint shows the first one. Quint's `run --mbt` records similar data. A comparison by hand with its random traces found no difference. It is not in this repository yet.
 
 A module that is imported as it is exists once, and an instance is a copy of the module and of what it imports. Quint breaks this rule in
@@ -261,7 +263,7 @@ goint is not released as a checker after this milestone. Without types, a mistak
 ### 2. Types and effects
 
 - `types`: inference as in Quint. Done. See `internal/types`.
-- `effects`: "every variable is assigned exactly once in each branch", and the modes. Done. See `internal/effects`. The evaluator checks the first one
+- `effects`: "every variable is assigned exactly once in each branch", and the modes. Done. See `internal/lower`. The evaluator checks the first one
   itself while it runs, and this finds it before.
 - **Done when** the inferred types match Quint's on the upstream examples and the corpus, and the upstream fixtures with errors of types
   and effects are refused, with the same codes where a code exists. `quint` is no longer needed at run time.
@@ -284,7 +286,7 @@ work with Quint, which the documentation has to say.
 
 `internal/conformance/effects.txt` has the cases. The suite also calls every built-in operator with arguments that read, update or are temporal, one
 after the other, and compares what comes out. Some 15,000 random programs were compared as well. Where only goint accepted one, Quint was asked about the same program with all
-calls written out, and it agreed. `TestExpandedCalls` in `internal/effects` does the same without Quint: a random spec with operators that take operators must
+calls written out, and it agreed. `TestExpandedCalls` in `internal/lower` does the same without Quint: a random spec with operators that take operators must
 be refused if it is wrong with all calls written out.
 
 ### 3. The command line for daily use
@@ -348,6 +350,17 @@ meant, and `skip` for files that nobody checks yet.
 - **Done when** the `run` tests of the upstream examples give the same results as with `quint test`, except for a published list with a
   reason for each.
 
+Decisions:
+
+- `--seed` gives other choices than in Quint, whose two evaluators also differ in this. The generator is part of goint, so that a seed gives the same
+  run on every system and with every version of Go.
+- The rules of a choice are those of Quint: which way `any` takes, and when `nondet` tries other elements. A test can pass or fail because of them.
+- Samples run side by side, but the result is always that of the first sample that fails, by its number.
+- Where the two evaluators of Quint differ, goint does as the one in TypeScript.
+- A `nondet` is only possible in an action or a run, as the manual of Quint says. So no value is random, and `run` can remember states in which the invariants are true.
+- `goint run` refuses `then` in a step, since it goes through a state in which nothing checks the invariants.
+- `q::debug` is left for later.
+
 ### 5. Cases and histories
 
 - The state graph, histories chosen by coverage, evaluation of tables, `generate`.
@@ -371,6 +384,112 @@ Design this late on purpose: by then real replay tests exist to design it from.
 - Symmetry reduction, states on disk, a fingerprint mode.
 - A language server or a REPL.
 
+## One meaning for a spec
+
+Agreed and built on 2026-12-27, as a part of milestone 4. It replaced the packages `eval`, `effects` and `ir`, and `flatten.go` of `resolve`.
+
+### The problem
+
+Milestone 4 (`goint test`, `goint run`) had 12 review rounds, 28 to 39. In 10 of the 11 rounds after the first one, a finding was a regression from the fix of an
+earlier round. The findings differ, but there are few causes:
+
+| Cause | Rounds | Examples |
+|---|---|---|
+| A. When a value is computed, and who shares it, follows from flags that an analysis sets (`again`, `acts`, `draws`, `chosen`, `once`, `memo`), not from the program | 28, 29, 33, 35, 36, 37 | a `val` that keeps the value of an earlier state; a random value that is drawn twice, or never again |
+| B. Operators travel through other operators while the spec is checked and evaluated. The effect checker, the flattener and the resolver each follow them in their own way, and each loses some | 31 to 39 | an assignment in an invariant that nobody sees; a valid spec that is refused; "This is a bug of goint" |
+| C. `verify`, `run` and `test` compile the same expression in different ways | 30, 31, 37, 39 | `run` says "no violation", `verify` says that the spec is wrong |
+| D. A limit for speed (4,096 expanded calls) changes results | 29, 32, 36, 37 | a test passes alone, and fails beside others |
+| E. Names are strings, with scopes that a pass changes while it runs | 33, 36, 37 | "unknown name z#2" |
+| H. The rules for a random element of a set that is only described (`choice.go`) are nowhere written down | 28, 29, 33, 34 | `run` tries without end, or gives up too early |
+| F. Tests compare goint with Quint on right specs, and on the forms that somebody thought of | all | 504 specs with f(g), and none with `if (b) f(g) else f(g)` |
+| G. Quint accepts what its manual forbids, and goint imitated that | 28 to 32, 34, 36, 38, 39 | a `nondet` in a value; an operator that gives an operator |
+
+G is settled: the manual decides. A to E are one problem: the optimizing evaluator is the only definition of what a spec means. H is separate, and gets a rule and a test of its own.
+By the estimate of an architecture review, the design prevents about 35 of 66 findings, and 10 of the 13 serious ones. The other 3 are H. The rest are single mistakes, such as in documents,
+messages and interrupts, which the checks below have to find.
+
+### The design
+
+    source -> syntax -> resolve -> types -> lower (with the effect check) -> core -> exec -> check (verify)
+                                      |                                                  \-> sim (run, test)
+                                      \-> reference, only for tests
+
+#### 0. Evaluation rules
+
+One page says when everything is computed, and each rule has a recorded case of Quint. The manual decides what is valid, and this page when it is computed.
+
+| What | When |
+|---|---|
+| A local value | It is a name for its expression. In one state, that has one value, so nobody can see how often it is computed. A mistake in it counts only if something uses it |
+| A value as an argument | At the call, also if nothing uses it |
+| An action as an argument | Where the body uses it |
+| A parameter that is assigned to | It is the variable, and also its value at the call, which can be missing if nothing reads it |
+
+A run goes through several states. There, a local value has the value of the state in which the run comes to its place, also if a later state is the first to use it. In Quint, it
+is that of the first use, so that `val before = n  step.then(assert(n == before))` compares n with itself. `TendermintTest.qnt` of Quint's examples uses a local value in later
+states, first in that of its place, so both rules are the same there. An action, a run and an operator have the state of the use.
+
+To compute a value once and keep it is an optimization.
+
+#### 1. A core language that cannot express the mistakes
+
+Package `core` has Go types for two kinds of expressions, Value and Action. Package `lower` translates the checked program into it.
+
+- An assignment and a `nondet` exist only as Actions. A Value has no place for them, so an assignment in an invariant cannot be built: `lower` reports it as a mistake of the spec.
+  `then`, `reps`, `expect` and `fail` are Actions too, and `exec` takes them only in a test. A temporal formula is checked, but has no translation. (causes B and C)
+- `and`, `or`, `implies`, `if` and `match` have nodes of their own, since a part of them may never be evaluated.
+- No operator is a value while the spec runs. Nothing is recursive, so a call that passes an operator or an action, or that assigns to a parameter, is written out with its arguments.
+  A definition that gets only values is translated once, and shared by its calls. A program with more than 5,000,000 expressions after that is an error, and never evaluated in
+  another way. The first plan had shared copies of definitions, with a key for each combination of operators. That turned out not to be needed: written-out calls are simpler, and as
+  fast. (causes B and D)
+- Names are pointers to their definitions. (cause E)
+- The effects are checked while the program is translated, by the same code. A definition is also checked by itself, with parameters of which nothing is known, and only mistakes that do not
+  depend on them count.
+- `lower` counts the states that a run goes through. A local value or a variable that is an argument, and is used after the run has moved on, is marked as kept: it has the value of the
+  state at its place.
+
+#### 2. A reference evaluator
+
+A small interpreter for tests, of the checked source and not of the core. Otherwise a mistake of `lower` would be in both. It has environments and closures, and no optimizations, copies
+or parallelism. It shares only the built-in operators, which are compared with Quint. For an Action it gives all next states, and for a Run the set of its outcomes.
+
+#### 3. One evaluator of values, and two small ones of actions
+
+All commands share the compiled Values. `verify` needs all next states and has to go back in an `all`, while a run takes one way and must not go back. So each has its own small compiler of
+Actions. The optimizations stay, each with a switch (`exec.Optimization`), and may change only the time. There is one exception: `exists` and `forall` that know
+their result can stop before a part that would list `Int` or `Nat`, which is an error (`hiddenIntTest`). The result is still right.
+
+#### 4. What stops a regression
+
+All of these run before a review. 1 to 3 are in `go test`, with recorded results where they need Quint. 4 and 6 are done by hand, and their programs are not in this repository yet.
+1. Reference against evaluator, on random specs, the models, the tests and Quint's examples: the same next states, the same verdict, the same mistake. With every optimization on, with each one off, and
+   with none (`TestExecOf...`).
+2. `run` and `test` against `verify`: a state of `run` is one of `verify`, and no command accepts a spec that another one calls wrong.
+3. Wrong specs on purpose: an action, a `nondet`, a temporal formula or an operator in each place of each construct, directly and through each kind of helper. goint has to refuse what Quint
+   refuses, or the difference is listed.
+4. Old against new: both versions on every spec that we have, with all probes of the reviews. Every change of an output needs a reason.
+5. A test for a finding covers its construct in all positions, not the form in the report. A safety check is removed only if a test shows that the new code catches what it caught.
+6. A test of the tests: change each condition and each assignment in `lower` and `exec`, one at a time, and see that a test fails. This takes about an hour, so it is for larger changes. A change
+   that no test notices means that a test is missing, until there is a reason why it cannot matter.
+
+### Costs
+
+- goint lost the way to evaluate Quint's own JSON. The comparison with the program that `quint compile` makes is gone too. In its place, the results are compared: with Quint, TLC
+  and the reference.
+- Speed: the same or better. `goint verify` on two_phase_7 takes about 15% less time than before.
+- A trace shows the definition that does something. If `logged` is only another name for `store`, it shows `store(k = 1)`.
+- Quint computes a local value when something first uses it, and lets a failed way of `any` leave its state behind (memos 38 and 42). goint does neither. See `docs/differences.md`.
+
+### Exceptions to "the manual decides"
+
+By its modes, these are not allowed, but Quint's own examples use at least three of the four. goint keeps accepting them, in one list: `all` in a `val`, `assert` in a `pure val`, an
+`action` with a `then`, and a `nondet` in front of a `then`.
+
+### Alternatives
+
+- Keep the design and add only the tests of section 4. Cheaper. The tests would find more, but each fix still changes flags that all commands share.
+- Only the reference evaluator, and use it for `run` and `test` too, since speed matters less there. Then two evaluators have to agree for users, and not only in tests.
+
 ## How goint itself is tested
 
 A checker that misses a violation is worse than no checker. So:
@@ -384,7 +503,7 @@ A checker that misses a violation is worse than no checker. So:
     value of other expressions. The suite compares every expression with both, and lists each difference with its reason.
   - Quint's two evaluators do not always agree. goint must then agree with one of them, and the recorder prints these cases.
   - A key with several values, in `Map` or `setToMap`, is an error, since the evaluators, TLC and Apalache each take another one.
-  - If a condition fails for some element, `exists` and `forall` fail, whatever the order. This is what the TypeScript evaluator does. TLC
+  - If a condition fails for some element, `exists` and `forall` fail, whatever the order. The exception is a part that would list `Int` or `Nat` (`hiddenIntTest`). This is what the TypeScript evaluator does. TLC
     and the Rust evaluator may stop before they get to that element. So goint can report a mistake where TLC finds none.
     That is the safe direction.
   - Where goint differs from both evaluators on purpose, the test lists the case with the reason. An example is a nested call of an
@@ -397,9 +516,15 @@ A checker that misses a violation is worse than no checker. So:
   compares the results with TLC.
 - **Differential tests.** For each spec of the corpus, compare with `quint`: AST, types, number of distinct states, result, and
   length of the shortest counterexample. This is a CI job of its own, and the only place that needs Node.js and Java.
-- **Generated specs.** Generate well-typed expressions and actions. Compare the values with Quint's evaluators, and the number of
-  states with TLC. This finds differences in rare cases, such as an empty set, a missing key, or an action that is passed as an argument.
-  A first version ran by hand in milestone 0, with 720 expressions and 18 models, and found no difference. It is not in this repository yet.
+- **Generated specs.** `internal/specgen` writes random specs, always the same for a seed. The suite stores only what Quint and TLC say about them, with a
+  hash of the specs. So a change of the generator needs new records, and `gen -only random -kind KIND -first N` looks at other seeds than those recorded.
+  - From the grammar of Quint: texts that use every rule and every choice in it, and the same with one part damaged. goint must accept what Quint accepts.
+  - From the types: every operator and construct that cannot fail, in every place of every other one. Then random nested values, also ones that fail, with calls of
+    operators and definitions that give one, and modules with constants, instances and exports. The value or the code of the error must be the same.
+  - Correct specs with one small change, such as another name, qualifier or type. goint must find the mistake if Quint does.
+  - State machines with helpers that take operators and actions. The number of states, each invariant, and each `run` must be as with TLC and `quint test`.
+  - Without Quint: `goint run` must find what `goint verify` finds. The settings that only make goint faster must not change a result. An operator without a
+    mistake must pass through layers of helpers, and a `nondet` hidden in it must not change a result.
 - **Limits refuse, and never change a result.** goint has limits on the size of values, and compares large sets by their description. Tests
   run random set operations, all cases of the conformance suite and its models again with tiny limits. Each result must be the same, or an
   error that says that something is too large. Without this, a wrong shortcut for large sets once hid a violation.

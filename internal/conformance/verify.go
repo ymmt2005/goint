@@ -1,6 +1,9 @@
 package conformance
 
-import "regexp"
+import (
+	"regexp"
+	"slices"
+)
 
 // Verify is what quint verify with TLC gives for VerifyCalls.
 type Verify struct {
@@ -109,3 +112,57 @@ var VerifyCalls = [][]string{
 	{"--main=no_initial_state"},
 	{"--main=first_in_line"},
 }
+
+// Run is what both evaluators of quint run give for RunCalls.
+type Run struct {
+	// Quint is the version of Quint.
+	Quint string `json:"quint"`
+	// Flags are the flags of quint run, without the dashes.
+	Flags []string `json:"flags"`
+	// Calls has the result of each call, by its arguments with a space between them, and by the evaluator.
+	Calls map[string]map[string]RunOutcome `json:"calls"`
+}
+
+// RunOutcome is the result of a simulation.
+type RunOutcome struct {
+	OK bool `json:"ok"`
+	// Status is the word in brackets, or empty if the call failed before the simulation. A warning is an ok here, and a runtime error
+	// is a failure.
+	Status string `json:"status,omitempty"`
+	// Violated and Missing are the invariants that are false, and the observations that no sample reached.
+	Violated string `json:"violated,omitempty"`
+	Missing  string `json:"missing,omitempty"`
+	// Shortest and Longest are the numbers of steps, if all samples ran.
+	Shortest int `json:"shortest,omitempty"`
+	Longest  int `json:"longest,omitempty"`
+}
+
+// RunCalls are the arguments after the file verify.qnt. The result must not depend on the random choices.
+var RunCalls = append(slices.Clone(VerifyCalls), [][]string{
+	{"--main=counter", "--invariant=positive", "--max-steps=2"},
+	{"--main=counter", "--invariant=small", "--max-steps=2"},
+	{"--main=counter", "--invariant=positive", "--max-steps=0"},
+	{"--main=counter", "--invariant=n < 0", "--max-steps=0"},
+	{"--main=counter", "--invariant=positive", "--max-samples=7"},
+	{"--main=counter", "--invariant=positive", "--seed=5"},
+	{"--main=counter", "--invariant=positive", "--seed=0x5"},
+	{"--main=counter", "--invariant=positive", "--seed=x"},
+	{"--main=counter", "--no-invariant", "--observation=n < 0", "--observation=n == 2"},
+	{"--main=counter", "--invariant=n < 2", "--observation=n == 2"},
+	{"--main=counter", "--invariant=n < 3", "--observation=n == 2"},
+	{"--main=counter", "--invariant=1 / n > 0"},
+	{"--main=counter", "--invariants", "1 / (n - 2) < 9", "n < 2"},
+	{"--main=counter", "--invariants", "n < 2", "1 / (n - 2) < 9"},
+	{"--main=counter", "--invariant=positive", "--step=stay.then(stay)"},
+	{"--main=mistake_after_reached"},
+	{"--main=mistake_on_one_way"},
+	{"--main=sets_later"},
+	{"--main=many_ways", "--max-samples=5"},
+	{"--main=forgets"},
+	{"--main=forgets", "--invariant=m == 0"},
+	{"--main=forgets", "--invariant=known"},
+	{"--main=random"},
+	{"--main=random", "--invariant=below"},
+	{"--main=random", "--no-invariant", "--observation=high"},
+	{"--main=random", "--init=mayFail", "--invariant=below"},
+}...)

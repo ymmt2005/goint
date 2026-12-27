@@ -2,12 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"errors"
-	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -155,40 +156,47 @@ func TestVerifyLikeQuint(t *testing.T) {
 	}
 }
 
-// TestFlags checks that goint has every flag of quint verify, or that the document says that it does not.
+// TestFlags checks that goint has every flag of quint verify and quint test, or that the document says that it does not.
 func TestFlags(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/differences.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile("../../internal/conformance/testdata/verify.want.json")
+	b, err := os.ReadFile(recorded + "testdata/verify.want.json")
 	if err != nil {
 		t.Fatal(err)
-	}
-	_, list, _ := strings.Cut(string(doc), "goint does not have these flags:")
-	list, _, ok := strings.Cut(list, "It refuses `--temporal`")
-	if !ok {
-		t.Fatal("the list of the flags is not in the document")
 	}
 	var want conformance.Verify
 	if err := json.Unmarshal(b, &want); err != nil {
 		t.Fatal(err)
 	}
-	if len(want.Flags) < 20 {
-		t.Fatalf("only %d flags", len(want.Flags))
-	}
-	var help strings.Builder
-	if _, err := parseVerify([]string{"--help"}, &help); !errors.Is(err, flag.ErrHelp) {
-		t.Fatal(err)
-	}
-	for _, f := range want.Flags {
-		if f == "help" || f == "version" {
-			continue
+	for _, c := range []struct {
+		command string
+		flags   []string
+		// The list of the missing flags is between these.
+		from, to string
+	}{
+		{"verify", want.Flags, "goint does not have these flags:", "It refuses `--temporal`"},
+		{"run", readRuns(t).Flags, "`goint run` does not have these flags:", "The same `--seed`"},
+		{"test", readTests(t).Flags, "goint does not have the flags", "of `quint test`"},
+	} {
+		if len(c.flags) < 8 {
+			t.Fatalf("%s: only %d flags", c.command, len(c.flags))
 		}
-		has := regexp.MustCompile(`(?m)^ +--?` + f + `\b($|[^-])`).MatchString(help.String())
-		listed := strings.Contains(list, "`--"+f+"`")
-		if has == listed {
-			t.Errorf("--%s: goint has it: %v, and it is in the list of missing flags: %v", f, has, listed)
+		_, list, _ := strings.Cut(string(doc), c.from)
+		list, _, ok := strings.Cut(list, c.to)
+		if !ok {
+			t.Fatalf("%s: the list of the flags is not in the document", c.command)
+		}
+		_, help, _ := goint(t, c.command, "--help")
+		for _, f := range c.flags {
+			if f == "help" || f == "version" {
+				continue
+			}
+			has := regexp.MustCompile(`(?m)^ +--?` + f + `\b($|[^-])`).MatchString(help)
+			if listed := strings.Contains(list, "`--"+f+"`"); has == listed {
+				t.Errorf("%s --%s: goint has it: %v, and it is in the list of missing flags: %v", c.command, f, has, listed)
+			}
 		}
 	}
 }
@@ -198,6 +206,41 @@ func TestDifferences(t *testing.T) {
 	b, err := os.ReadFile("../../docs/differences.md")
 	if err != nil {
 		t.Fatal(err)
+	}
+	_, tests, _ := strings.Cut(string(b), "\n## Tests\n")
+	tests, _, _ = strings.Cut(tests, "\n## ")
+	all, rust, ok := strings.Cut(tests, "\nRust, which `quint test` uses")
+	if !ok {
+		t.Fatal("there is no table for Rust")
+	}
+	for _, table := range []struct {
+		name, text string
+		tests      []string
+	}{
+		{"all of Quint", all, slices.Concat(slices.Collect(maps.Keys(testDeviations)), noTests)},
+		{"Rust", rust, rustDiffers(t)},
+	} {
+		for _, name := range table.tests {
+			if !strings.Contains(table.text, "`"+strings.TrimPrefix(name, "q::")+"`") {
+				t.Errorf("%s is missing in the table for %s", name, table.name)
+			}
+		}
+		// The others there would be no differences.
+		for _, m := range regexp.MustCompile(`(?m)^\| ([^|]*):`).FindAllStringSubmatch(table.text, -1) {
+			for _, n := range regexp.MustCompile("`(\\w+Test)`").FindAllStringSubmatch(m[1], -1) {
+				if !slices.ContainsFunc(table.tests, func(s string) bool { return strings.TrimPrefix(s, "q::") == n[1] }) {
+					t.Errorf("%s is no difference to %s", n[1], table.name)
+				}
+			}
+		}
+	}
+	for call, d := range runDeviations {
+		if words := strings.Split(d.reason, "`"); len(words) > 2 {
+			call = words[1]
+		}
+		if !strings.Contains(string(b), "`"+call+"`") {
+			t.Errorf("%s is missing", call)
+		}
 	}
 	for call := range deviations {
 		// These are written with quotes there, as in a shell.
@@ -283,5 +326,81 @@ func TestOutput(t *testing.T) {
 			}
 			t.Errorf("got:\n%s\nwant:\n%s", got, b)
 		})
+	}
+}
+
+// TestSecondNames checks that another name for an operator is the same operator, also if its argument is an action. quint verify crashes for these.
+func TestSecondNames(t *testing.T) {
+	for _, step := range []string{
+		"other(n' = n + 1)",
+		"another(n' = n + 1)",
+		"{ action local = first local(n' = n + 1) }",
+		"{ action local = other local(n' = n + 1) }",
+		"{ action local = first action more = local more(n' = n + 1) }",
+		"both(other, n' = n + 1)",
+		"all { n < 3, otherAssign(n, n + 1) }",
+		"all { n < 3, passOn(n, n + 1) }",
+		"all { n < 3, passOnLocally(n, n + 1) }",
+		"all { n < 3, passOnTwice(n, n + 1) }",
+		"all { n < 3, give(otherAssign, n, n + 1) }",
+	} {
+		path := filepath.Join(t.TempDir(), "names.qnt")
+		text := `module names {
+  var n: int
+  action first(a) = all { n < 3, a }
+  action other = first
+  action another = other
+  action both(f, a) = f(a)
+  action assignTo(v, e) = v' = e
+  action otherAssign = assignTo
+  action passOn(v, e) = otherAssign(v, e)
+  action passOnLocally(v, e) = { action local = otherAssign local(v, e) }
+  action passAgain = passOn
+  action passOnTwice(v, e) = passAgain(v, e)
+  action give(f, v, e) = f(v, e)
+  action init = n' = 0
+  action step = ` + step + `
+  invariant small = n < 3
+}
+`
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, command := range []string{"verify", "run"} {
+			if _, stdout, stderr := goint(t, command, path); !strings.Contains(stdout, "[violation] small: false after 3 steps") {
+				t.Errorf("%s with the step %s:\n%s%s", command, step, stdout, stderr)
+			}
+		}
+	}
+}
+
+// TestSpread checks which arguments belong to --invariants.
+func TestSpread(t *testing.T) {
+	for _, c := range [][2]string{
+		{"a.qnt --invariants x y", "a.qnt --invariants=x --invariants=y"},
+		{"--invariants x y a.qnt", "--invariants=x --invariants=y a.qnt"},
+		{"-invariants x --max-steps 5 a.qnt", "--invariants=x --max-steps 5 a.qnt"},
+		{"--invariants x a.qnt y", "--invariants=x a.qnt y"},
+		{"--invariants --max-steps 5 a.qnt", "--max-steps 5 a.qnt"},
+		{"--invariants x --invariants y a.qnt", "--invariants=x --invariants=y a.qnt"},
+		{"--invariants=x y a.qnt", "--invariants=x y a.qnt"},
+		{"--invariants x -- --invariants y", "--invariants=x -- --invariants y"},
+	} {
+		if got := strings.Join(spread(strings.Fields(c[0])), " "); got != c[1] {
+			t.Errorf("%s: got %s, want %s", c[0], got, c[1])
+		}
+	}
+}
+
+// TestInterrupted checks that a command that is stopped says so, and gives no result.
+func TestInterrupted(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, args := range []string{"verify testdata/wallet.qnt --main=wallet --no-invariant", "run testdata/wallet.qnt --main=wallet --no-invariant", "test testdata/wallet.qnt --main=wallet"} {
+		var stdout, stderr bytes.Buffer
+		code := run(ctx, strings.Fields(args), &stdout, &stderr)
+		if code != exitNoAnswer || strings.Contains(stdout.String(), "[ok]") || stderr.String() != "interrupted\n" {
+			t.Errorf("%s: exit code %d\n%s%s", args, code, stdout.String(), stderr.String())
+		}
 	}
 }

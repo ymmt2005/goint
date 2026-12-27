@@ -1,0 +1,14 @@
+$ goint run testdata/wallet.qnt --main=kept --seed=1 --max-samples=100 --invariant=small
+State 0
+  n = 1
+
+State 1
+  > guarded
+    > coin
+      > x = 3
+    > store(k = 1)
+  n: 1 -> 2
+
+[violation] small: false after 1 step (1 sample, TIME)
+Repeat it with --seed=0x1
+exit code 1

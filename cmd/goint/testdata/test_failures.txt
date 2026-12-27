@@ -1,0 +1,133 @@
+$ goint test testdata/wallet.qnt --main=broken --seed=7 --max-samples=50
+ok      moveTest (1 sample)
+ok      totalTest (50 samples)
+ok      tooMuchTest (1 sample)
+failed  annKeepsOneTest (sample 1)
+failed  strangerTest (sample 1)
+failed  impossibleTest (sample 1)
+failed  spentTest (sample 1)
+failed  falseTest (sample 1)
+failed  limitTest (it cannot run)
+
+annKeepsOneTest
+
+State 0
+  > init
+  balances = Map("ann" -> 5, "bob" -> 0)
+  log = []
+
+State 1
+  > step
+    > from = "ann"
+    > into = "bob"
+    > amount = 4
+    > move(from = "ann", into = "bob", amount = 4)
+  balances.get("ann"): 5 -> 1
+  balances.get("bob"): 0 -> 4
+  log[0]: added { amount: 4, who: "ann" }
+
+State 2
+  > step
+    > from = "ann"
+    > into = "bob"
+    > amount = 1
+    > move(from = "ann", into = "bob", amount = 1)
+  balances.get("ann"): 1 -> 0
+  balances.get("bob"): 4 -> 5
+  log[1]: added { amount: 1, who: "ann" }
+
+State 3
+  > step
+    > from = "bob"
+    > into = "ann"
+    > amount = 1
+    > move(from = "bob", into = "ann", amount = 1)
+  balances.get("ann"): 0 -> 1
+  balances.get("bob"): 5 -> 4
+  log[2]: added { amount: 1, who: "bob" }
+
+State 4
+  > step
+    > from = "ann"
+    > into = "bob"
+    > amount = 1
+    > move(from = "ann", into = "bob", amount = 1)
+  balances.get("ann"): 1 -> 0
+  balances.get("bob"): 4 -> 5
+  log[3]: added { amount: 1, who: "ann" }
+
+State 4 in full
+  balances = Map("ann" -> 0, "bob" -> 5)
+  log = [
+    { amount: 4, who: "ann" },
+    { amount: 1, who: "ann" },
+    { amount: 1, who: "bob" },
+    { amount: 1, who: "ann" },
+  ]
+
+[failure] testdata/wallet.qnt:29:61: [QNT508] The condition of expect is false
+Repeat it with --match="^annKeepsOneTest$" --seed=0x7
+
+strangerTest
+
+State 0
+  > init
+  balances = Map("ann" -> 5, "bob" -> 0)
+  log = []
+
+State 1
+  > move(from = "ann", into = "bob", amount = 1)
+  balances.get("ann"): 5 -> 4
+  balances.get("bob"): 0 -> 1
+  log[0]: added { amount: 1, who: "ann" }
+
+What the next step did before the mistake
+  > move(from = "ann", into = "eve", amount = 1)
+
+[failure] testdata/wallet.qnt:10:17: [QNT507] Called 'get' with a non-existing key. Key is "eve". Map has keys: Set("ann", "bob")
+    in move(from = "ann", into = "eve", amount = 1)
+Repeat it with --match="^strangerTest$" --seed=0x7
+
+impossibleTest
+
+State 0
+  > init
+  balances = Map("ann" -> 5, "bob" -> 0)
+  log = []
+
+[failure] testdata/wallet.qnt:31:34: [QNT513] Cannot continue in then, since this is false
+Repeat it with --match="^impossibleTest$" --seed=0x7
+
+spentTest
+
+State 0
+  > init
+  balances = Map("ann" -> 5, "bob" -> 0)
+  log = []
+
+State 1
+  > move(from = "ann", into = "bob", amount = 5)
+  balances.get("ann"): 5 -> 0
+  balances.get("bob"): 0 -> 5
+  log[0]: added { amount: 5, who: "ann" }
+
+[failure] testdata/wallet.qnt:32:90: [QNT513] Cannot continue in then, since this is false
+Repeat it with --match="^spentTest$" --seed=0x7
+
+falseTest
+
+State 0
+  > init
+  balances = Map("ann" -> 5, "bob" -> 0)
+  log = []
+
+[failure] [QNT511] The test is false
+Repeat it with --match="^falseTest$" --seed=0x7
+
+limitTest
+
+[failure] testdata/wallet.qnt:34:39: [QNT500] Uninitialized const LIMIT. Use: import broken(LIMIT=<value>).*
+
+[warning] Not run, since they are temporal, or have parameters or no Boolean value: onlyTest, sizeTest
+[failure] 6 of 9 tests failed (57 samples, TIME)
+exit code 1

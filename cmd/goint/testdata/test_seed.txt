@@ -1,0 +1,7 @@
+$ goint test testdata/wallet.qnt --main=wallet --seed=0x10 --backend=rust
+ok      moveTest (1 sample)
+ok      totalTest (1 sample)
+ok      tooMuchTest (1 sample)
+
+[ok] 3 tests passed (3 samples, TIME)
+exit code 0

@@ -55,9 +55,11 @@ type Examples struct {
 // Check is a check of one module or one mutant.
 type Check struct {
 	Name string `json:"name"`
-	// Source is the file with the module. IR is what quint compile makes of it.
+	// Source is the file with the module.
 	Source string `json:"source"`
-	IR     string `json:"ir"`
+	Module string `json:"module"`
+	// Mutant is the name of a mutant of the module in goint.yaml. It is empty for the module as it is.
+	Mutant string `json:"mutant,omitempty"`
 	// Holds are invariants that are true in every state.
 	Holds []string `json:"holds,omitempty"`
 	// Violated is an invariant that is false in some state.

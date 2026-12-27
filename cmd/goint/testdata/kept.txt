@@ -1,0 +1,15 @@
+$ goint verify testdata/wallet.qnt --main=kept --invariant=small
+State 0
+  n = 1
+
+State 1
+  > guarded
+    > coin
+      > x = 3
+    > store(k = 1)
+  n: 1 -> 2
+
+[violation] small: false after 1 step
+
+Found a violation (2 states, up to 1 step, TIME)
+exit code 1

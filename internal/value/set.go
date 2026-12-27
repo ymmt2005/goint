@@ -22,6 +22,8 @@ type Set interface {
 	// atMost returns the number of elements if it is at most n, and otherwise false. It
 	// never panics.
 	atMost(n int) (int, bool)
+	// pick returns the element that a choice stands for. The set must not be empty.
+	pick(*Choice) Value
 }
 
 // isEmpty reports whether a set has no element. It never fails.

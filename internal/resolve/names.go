@@ -455,8 +455,10 @@ func (r *resolver) expr(e *syntax.Expr) {
 		var pops []func()
 		for i := range e.Params {
 			p := &e.Params[i]
-			r.types(p.Type)
 			pops = append(pops, r.push(p.Name, p.Span, &Ref{Param: p}))
+		}
+		for _, p := range e.Params {
+			r.types(p.Type)
 		}
 		r.expr(e.Body)
 		for _, pop := range pops {
@@ -467,9 +469,10 @@ func (r *resolver) expr(e *syntax.Expr) {
 		// Quint counts the definition as deeper than its scope. So a parameter in the scope
 		// must not have its name, though one that is deeper can.
 		r.depth += 2
-		pop := r.push(e.Def.Name, e.Def.Span, &Ref{Decl: e.Def})
 		r.inside = append(r.inside, e.Def)
+		// Its own name does not hide a type there.
 		r.types(e.Def.Type)
+		pop := r.push(e.Def.Name, e.Def.Span, &Ref{Decl: e.Def})
 		r.expr(e.Def.Expr)
 		r.inside = r.inside[:len(r.inside)-1]
 		r.depth--
@@ -485,7 +488,8 @@ func (r *resolver) types(t *syntax.Type) {
 	}
 	if t.Kind == syntax.TypeName || t.Kind == syntax.AppType {
 		e, _ := r.m.names[t.Name].choose()
-		if e == nil || e.Decl.Kind != syntax.TypeDef {
+		if e == nil || e.Decl.Kind != syntax.TypeDef || len(r.scope[t.Name]) > 0 {
+			// As in Quint, types share their names with everything else, so a parameter hides a type.
 			r.fail(t.Span, "QNT404", "Type alias '%s' not found", t.Name)
 		} else {
 			r.p.Types[t] = &e.Ref

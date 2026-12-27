@@ -55,9 +55,6 @@ func models(quint, dir string) error {
 			body = bodies[m[1]]
 		}
 		names := properties(body)
-		g.start(func() error {
-			return compile(quint, spec, name, names, filepath.Join(dir, "testdata", name+".ir.json"))
-		})
 		if !isModel {
 			continue
 		}
@@ -102,23 +99,6 @@ func properties(body string) []string {
 		names = append(names, p[1])
 	}
 	return names
-}
-
-// compile writes the IR of a module to the file to.
-func compile(quint, spec, name string, properties []string, to string) error {
-	args := []string{"compile", "--target=json", spec, "--main=" + name}
-	if len(properties) > 0 {
-		args = append(args, "--invariant="+strings.Join(properties, ","))
-	}
-	compiled, err := output(quint, "", args...)
-	if err != nil {
-		return err
-	}
-	ir, err := shrink([]byte(compiled))
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(to, ir, 0o644)
 }
 
 func write(path string, v any) error {

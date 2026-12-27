@@ -46,6 +46,8 @@ type Type struct {
 	// rigid is true while a definition is checked whose annotation has the variable. It
 	// stands for any type there, so it cannot be a certain one.
 	rigid bool
+	// result is true if the variable is the type of what an operator gives, which cannot be an operator.
+	result bool
 	// order says which of two variables with a name is older.
 	order int
 }

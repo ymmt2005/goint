@@ -13,8 +13,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ymmt2005/goint/internal/eval"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/conformance"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -43,20 +45,24 @@ func models(t *testing.T) map[string][]string {
 	return out
 }
 
-func load(t *testing.T, name string) *ir.Spec {
+// load compiles a module of the conformance suite. The properties are the conditions from 2 on.
+func load(t *testing.T, name string, properties ...string) *core.Program {
 	t.Helper()
-	spec, err := ir.ReadFile(testdata + name + ".ir.json")
+	p, err := resolve.Load("../conformance/models.qnt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return spec
+	program, err := conformance.Program(p, name, properties...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return program
 }
 
-func forModels(t *testing.T, test func(t *testing.T, spec *ir.Spec, properties []string)) {
+func forModels(t *testing.T, test func(t *testing.T, p *core.Program, properties []int)) {
 	for name, properties := range models(t) {
 		t.Run(name, func(t *testing.T) {
-			spec := load(t, name)
-			test(t, spec, given(t, spec, properties))
+			test(t, load(t, name, properties...), conformance.Conditions(0, len(properties)))
 		})
 	}
 }
@@ -65,24 +71,24 @@ func text(s []value.Value) string { return fmt.Sprint(s) }
 
 // reference is a search that is as simple as possible. It returns the depth of each
 // state, and the states after each one.
-func reference(t *testing.T, spec *ir.Spec) (depth map[string]int, next map[string]map[string]bool, states []eval.State) {
+func reference(t *testing.T, p *core.Program) (depth map[string]int, next map[string]map[string]bool, states []exec.State) {
 	t.Helper()
-	m, err := eval.Compile(spec, "q::init", "q::step")
+	m, err := exec.New(p, exec.Options{Off: exec.All})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := m.Worker(new(atomic.Bool))
 	depth, next = map[string]int{}, map[string]map[string]bool{}
-	after := func(action string, s eval.State) []eval.State {
-		var out []eval.State
+	after := func(action int, s exec.State) []exec.State {
+		var out []exec.State
 		for _, b := range m.Branches(action) {
-			if err := w.Next(b, s, func(n eval.State) { out = append(out, slices.Clone(n)) }); err != nil {
+			if err := w.Next(b, s, func(n exec.State) { out = append(out, slices.Clone(n)) }); err != nil {
 				t.Fatal(err)
 			}
 		}
 		return out
 	}
-	add := func(d int, ss []eval.State) {
+	add := func(d int, ss []exec.State) {
 		for _, s := range ss {
 			if _, ok := depth[text(s)]; !ok {
 				depth[text(s)] = d
@@ -90,10 +96,10 @@ func reference(t *testing.T, spec *ir.Spec) (depth map[string]int, next map[stri
 			}
 		}
 	}
-	add(0, after("q::init", nil))
+	add(0, after(Init, nil))
 	for i := 0; i < len(states); i++ {
 		s := states[i]
-		ns := after("q::step", s)
+		ns := after(Step, s)
 		next[text(s)] = map[string]bool{}
 		for _, n := range ns {
 			next[text(s)][text(n)] = true
@@ -104,28 +110,28 @@ func reference(t *testing.T, spec *ir.Spec) (depth map[string]int, next map[stri
 }
 
 func TestSearchAgainstReference(t *testing.T) {
-	forModels(t, func(t *testing.T, spec *ir.Spec, properties []string) {
-		depth, next, states := reference(t, spec)
-		m, err := eval.Compile(spec, properties...)
+	forModels(t, func(t *testing.T, p *core.Program, properties []int) {
+		depth, next, states := reference(t, p)
+		m, err := exec.New(p, exec.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		// first has the depth of the first state in which each property is true.
-		first := map[string]int{}
+		first := map[int]int{}
 		w := m.Worker(new(atomic.Bool))
 		for _, s := range states {
-			for _, p := range properties {
-				ok, err := w.Holds(p, s)
+			for _, c := range properties {
+				ok, err := w.Holds(c, s)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if d, seen := first[p]; ok && (!seen || depth[text(s)] < d) {
-					first[p] = depth[text(s)]
+				if d, seen := first[c]; ok && (!seen || depth[text(s)] < d) {
+					first[c] = depth[text(s)]
 				}
 			}
 		}
 
-		r, err := Run(t.Context(), spec, Options{Init: "q::init", Step: "q::step", Observations: properties})
+		r, err := Run(t.Context(), p, Options{Observations: properties})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,52 +143,38 @@ func TestSearchAgainstReference(t *testing.T) {
 		}
 		for name, trace := range r.Reached {
 			if len(trace.States)-1 != first[name] {
-				t.Errorf("%s: the trace has %d steps, want %d", name, len(trace.States)-1, first[name])
+				t.Errorf("%d: the trace has %d steps, want %d", name, len(trace.States)-1, first[name])
 			}
 			if depth[text(trace.States[0])] != 0 {
-				t.Errorf("%s: the trace starts with %v", name, trace.States[0])
+				t.Errorf("%d: the trace starts with %v", name, trace.States[0])
 			}
 			for i, s := range trace.States[1:] {
 				if !next[text(trace.States[i])][text(s)] {
-					t.Errorf("%s: no step leads from %v to %v", name, trace.States[i], s)
+					t.Errorf("%d: no step leads from %v to %v", name, trace.States[i], s)
 				}
 			}
 		}
 	})
 }
 
-// given returns the full names of properties that quint compile got.
-func given(t *testing.T, spec *ir.Spec, names []string) []string {
-	t.Helper()
-	var out []string
-	for _, n := range names {
-		full, err := spec.Given(n)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, full)
-	}
-	return out
-}
-
 // TestSameResult checks that neither the workers nor the skipping of branches change a
 // result, including its traces.
 func TestSameResult(t *testing.T) {
-	forModels(t, func(t *testing.T, spec *ir.Spec, properties []string) {
+	forModels(t, func(t *testing.T, p *core.Program, properties []int) {
 		for _, asInvariants := range []bool{false, true} {
-			o := Options{Init: "q::init", Step: "q::step", Workers: 1, noSkip: true}
+			o := Options{Workers: 1, noSkip: true}
 			if asInvariants {
 				o.Invariants = properties
 			} else {
 				o.Observations = properties
 			}
-			want, err := Run(t.Context(), spec, o)
+			want, err := Run(t.Context(), p, o)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for i := range 20 {
-				o.Workers, o.noSkip = 1+i%8, i%5 == 0
-				got, err := Run(t.Context(), spec, o)
+				o.Workers, o.noSkip, o.off = 1+i%8, i%5 == 0, exec.Optimization(i)
+				got, err := Run(t.Context(), p, o)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -196,13 +188,12 @@ func TestSameResult(t *testing.T) {
 
 // TestSkips makes sure that the tests above do test the skipping of branches.
 func TestSkips(t *testing.T) {
-	spec := load(t, "ghosts_model")
-	m, err := eval.Compile(spec, "q::step")
+	m, err := exec.New(load(t, "ghosts_model"), exec.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var reads [][]string
-	for _, b := range m.Branches("q::step") {
+	for _, b := range m.Branches(Step) {
 		var names []string
 		for _, i := range b.Reads {
 			full := m.Vars[i]
@@ -218,12 +209,12 @@ func TestSkips(t *testing.T) {
 }
 
 func TestLimits(t *testing.T) {
-	spec := load(t, "choices_model")
-	o := Options{Init: "q::init", Step: "q::step"}
+	p := load(t, "choices_model")
+	o := Options{}
 
 	limited := o
 	limited.MaxStates = 20
-	r, err := Run(t.Context(), spec, limited)
+	r, err := Run(t.Context(), p, limited)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,14 +224,8 @@ func TestLimits(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := Run(ctx, spec, o); !errors.Is(err, context.Canceled) {
+	if _, err := Run(ctx, p, o); !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v after the cancellation", err)
-	}
-
-	unknown := o
-	unknown.Invariants = []string{"small", "noSuchThing"}
-	if _, err := Run(t.Context(), spec, unknown); err == nil || !strings.Contains(err.Error(), "noSuchThing") {
-		t.Errorf("got %v for an unknown invariant", err)
 	}
 }
 
@@ -252,21 +237,21 @@ func TestLimitsModels(t *testing.T) {
 		return errors.As(err, &e) && e.Code == "QNT501"
 	}
 	var refused, answered int
-	forModels(t, func(t *testing.T, spec *ir.Spec, properties []string) {
+	forModels(t, func(t *testing.T, p *core.Program, properties []int) {
 		for _, asInvariants := range []bool{false, true} {
-			o := Options{Init: "q::init", Step: "q::step"}
+			o := Options{}
 			if asInvariants {
 				o.Invariants = properties
 			} else {
 				o.Observations = properties
 			}
-			want, err := Run(t.Context(), spec, o)
+			want, err := Run(t.Context(), p, o)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, limits := range [][2]int{{1 << 24, 0}, {2, 0}, {2, 1}, {3, 0}, {5, 5}, {10, 2}} {
 				undo := value.SetLimits(limits[0], limits[1])
-				got, err := Run(t.Context(), spec, o)
+				got, err := Run(t.Context(), p, o)
 				undo()
 				if limited(err) || err == nil && got.Mistake != nil && limited(got.Mistake) {
 					refused++

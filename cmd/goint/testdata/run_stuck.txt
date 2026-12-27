@@ -1,0 +1,6 @@
+$ goint run testdata/wallet.qnt --main=wallet --seed=3 --max-samples=100 --invariant=total==5 --step=move("ann","ann",1)
+[ok] No violation found (100 samples, TIME)
+Checked invariants: total==5
+Steps in a sample: 0 to 0, and 0.0 on average
+[warning] The step was not possible in any sample, so only initial states were checked
+exit code 0

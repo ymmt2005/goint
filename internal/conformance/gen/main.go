@@ -1,14 +1,12 @@
 // Command gen records what Quint does in the cases of the conformance suite.
 //
-//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|effects|models|verify|examples]
+//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|effects|models|verify|runs|tests|random|upstream|examples]
 //
 // It needs Quint, Node.js and what Quint downloads. The tests need none of them.
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,17 +32,19 @@ func main() {
 	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
 	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
 	examples := flag.String("examples", "examples/oauth", "a directory with examples")
-	only := flag.String("only", "", "record only this part: operators, syntax, types, effects, models, verify or examples")
+	only := flag.String("only", "", "record only this part: operators, syntax, types, effects, models, verify, runs, tests, random, upstream or examples")
+	kind := flag.String("kind", "", "with -only random, record only this kind of specs")
+	first := flag.Int("first", 0, "with -only random, the number of the first batch. With another one than 0, the tests compare goint on specs that are new to it")
 	flag.Parse()
 	var stop func()
 	interrupted, stop = signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := errors.Join(record(*quint, *dir, *examples, *only), builtins(*builtin, *dir)); err != nil {
+	if err := errors.Join(record(*quint, *dir, *examples, *only, *kind, *first), builtins(*builtin, *dir)); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func record(quint, dir, exampleDir, only string) error {
+func record(quint, dir, exampleDir, only, kind string, first int) error {
 	quint, err := exec.LookPath(quint)
 	if err != nil {
 		return err
@@ -76,6 +76,14 @@ func record(quint, dir, exampleDir, only string) error {
 		return models(quint, dir)
 	case "verify":
 		return verifyCalls(quint, dir)
+	case "runs":
+		return runCalls(quint, dir)
+	case "tests":
+		return runTests(quint, dir)
+	case "random":
+		return randomSpecs(quint, dir, kind, first)
+	case "upstream":
+		return upstreamTests(quint, dir)
 	case "examples":
 		return examples(quint, exampleDir)
 	case "":
@@ -88,6 +96,10 @@ func record(quint, dir, exampleDir, only string) error {
 		effectCases(quint, dir),
 		both(func() error { return operators(quint, dir) }, func() error { return models(quint, dir) }),
 		verifyCalls(quint, dir),
+		runCalls(quint, dir),
+		runTests(quint, dir),
+		upstreamTests(quint, dir),
+		randomSpecs(quint, dir, "", 0),
 		examples(quint, exampleDir),
 	)
 }
@@ -150,7 +162,7 @@ func operators(quint, dir string) error {
 	}
 	suite := conformance.Suite{Quint: strings.TrimSpace(version), Cases: map[string]map[string]conformance.Result{}}
 	for _, backend := range backends {
-		answers, err := repl(quint, spec, backend, names)
+		answers, err := repl(quint, spec, "operators", backend, names)
 		if err != nil {
 			return fmt.Errorf("%s: %w", backend, err)
 		}
@@ -167,32 +179,10 @@ func operators(quint, dir string) error {
 		}
 	}
 
-	compiled, err := output(quint, "", "compile", spec, "--target=json", "--main=operators")
-	if err != nil {
+	if err := tlcResults(quint, spec, string(b), suite.Cases); err != nil {
 		return err
 	}
-	ir, err := shrink([]byte(compiled))
-	if err != nil {
-		return err
-	}
-	if err := tlcResults(quint, string(b), ir, suite.Cases); err != nil {
-		return err
-	}
-	if err := write(filepath.Join(dir, "testdata", "operators.want.json"), suite); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, "testdata", "operators.ir.json"), ir, 0o644)
-}
-
-// shrink leaves out what goint does not read, which is most of the output.
-func shrink(b []byte) ([]byte, error) {
-	var all map[string]json.RawMessage
-	if err := json.Unmarshal(b, &all); err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	err := json.Compact(&out, fmt.Appendf(nil, `{"main":%s,"errors":%s,"modules":%s}`, all["main"], all["errors"], all["modules"]))
-	return append(out.Bytes(), '\n'), err
+	return write(filepath.Join(dir, "testdata", "operators.want.json"), suite)
 }
 
 func output(quint, stdin string, args ...string) (string, error) {
@@ -239,10 +229,10 @@ const crash = "crash"
 
 // repl asks the REPL of Quint for the value of each name. A case can end the REPL, so it
 // starts another one for the cases after that.
-func repl(quint, spec, backend string, names []string) (map[string]conformance.Result, error) {
+func repl(quint, spec, module, backend string, names []string) (map[string]conformance.Result, error) {
 	answers := map[string]conformance.Result{}
 	for len(names) > 0 {
-		some, err := session(quint, spec, backend, names)
+		some, err := session(quint, spec, module, backend, names)
 		if err != nil {
 			return nil, err
 		}
@@ -256,14 +246,18 @@ func repl(quint, spec, backend string, names []string) (map[string]conformance.R
 }
 
 // session returns the answers up to the first case that ends the REPL.
-func session(quint, spec, backend string, names []string) (map[string]conformance.Result, error) {
+func session(quint, spec, module, backend string, names []string) (map[string]conformance.Result, error) {
 	var in strings.Builder
+	if module == "main" {
+		// A random spec has variables.
+		in.WriteString("init\n")
+	}
 	for _, n := range names {
 		// The marks tell which answer belongs to which name.
 		fmt.Fprintf(&in, "\"<%s>\"\n%s\n", n, n)
 	}
 	in.WriteString("\"<end>\"\n.exit\n")
-	out, err := output(quint, in.String(), "repl", "--quiet", "--backend="+backend, "--require="+spec+"::operators")
+	out, err := output(quint, in.String(), "repl", "--quiet", "--backend="+backend, "--require="+spec+"::"+module)
 	if err != nil {
 		return nil, err
 	}

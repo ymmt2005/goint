@@ -1,0 +1,3 @@
+$ goint test testdata/wallet.qnt --main=broken --match=^size
+the module broken has no test with a name like ^size. These are no tests, since they are temporal, or have parameters or no Boolean value: sizeTest
+exit code 2

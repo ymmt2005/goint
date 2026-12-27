@@ -68,12 +68,8 @@ func examples(quint, dir string) error {
 			}
 		}
 		spec := filepath.Join(dir, src.name)
-		ir := m.Module + ".ir.json"
-		g.start(func() error {
-			return compile(quint, spec, m.Module, slices.Concat(src.invariants, src.observations), filepath.Join(testdata, ir))
-		})
 		if m.Holds() {
-			out := add(conformance.Check{Name: m.Module + " holds", Source: src.name, IR: ir, Holds: src.invariants, Reached: src.observations})
+			out := add(conformance.Check{Name: m.Module + " holds", Source: src.name, Module: m.Module, Holds: src.invariants, Reached: src.observations})
 			g.start(func() error {
 				log, err := verify(quint, spec, m.Module, "--search-observations")
 				if err != nil {
@@ -87,11 +83,11 @@ func examples(quint, dir string) error {
 			})
 		}
 		for _, inv := range m.Breaks {
-			add(conformance.Check{Name: m.Module + " breaks " + inv, Source: src.name, IR: ir, Violated: inv})
+			add(conformance.Check{Name: m.Module + " breaks " + inv, Source: src.name, Module: m.Module, Violated: inv})
 			g.start(func() error { return expect(quint, spec, m.Module, inv, false) })
 		}
 		for _, inv := range m.Keeps {
-			add(conformance.Check{Name: m.Module + " keeps " + inv, Source: src.name, IR: ir, Holds: []string{inv}})
+			add(conformance.Check{Name: m.Module + " keeps " + inv, Source: src.name, Module: m.Module, Holds: []string{inv}})
 			g.start(func() error { return expect(quint, spec, m.Module, inv, true) })
 		}
 		for _, mu := range m.Mutants {
@@ -111,14 +107,11 @@ func examples(quint, dir string) error {
 			if err := os.WriteFile(spec, []byte(files[src.name]), 0o600); err != nil {
 				return err
 			}
-			g.start(func() error {
-				return compile(quint, spec, m.Module, mu.Breaks, filepath.Join(testdata, file+".ir.json"))
-			})
 			for _, inv := range mu.Breaks {
 				if !slices.Contains(src.invariants, inv) {
 					return fmt.Errorf("goint.yaml: the mutant %q: %s has no invariant %s", mu.Name, src.name, inv)
 				}
-				add(conformance.Check{Name: "mutant: " + mu.Name + " breaks " + inv, Source: src.name, IR: file + ".ir.json", Violated: inv})
+				add(conformance.Check{Name: "mutant: " + mu.Name + " breaks " + inv, Source: src.name, Module: m.Module, Mutant: mu.Name, Violated: inv})
 				g.start(func() error { return expect(quint, spec, m.Module, inv, false) })
 			}
 		}

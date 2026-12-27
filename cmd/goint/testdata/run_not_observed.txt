@@ -1,0 +1,4 @@
+$ goint run testdata/wallet.qnt --main=wallet --seed=3 --max-samples=100 --no-invariant --observation=balances.get("bob")==6
+[not observed] No sample reached balances.get("bob")==6 (100 samples, TIME)
+Steps in a sample: 20 to 20, and 20.0 on average
+exit code 1

@@ -1,0 +1,3 @@
+$ goint run
+goint run: want one file, got 0
+exit code 2

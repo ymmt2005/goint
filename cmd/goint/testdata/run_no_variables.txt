@@ -1,0 +1,6 @@
+$ goint run testdata/wallet.qnt --main=pure_only --seed=1 --max-samples=5
+State 0
+
+[violation] wrong: false after 0 steps (1 sample, TIME)
+Repeat it with --seed=0x1
+exit code 1

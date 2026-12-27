@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ymmt2005/goint/internal/compile"
 	"github.com/ymmt2005/goint/internal/conformance"
-	"github.com/ymmt2005/goint/internal/ir"
+	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/resolve"
 )
 
@@ -21,14 +22,14 @@ import (
 //
 //	suite   the first part of the name of the test
 //	name    the second part
-//	ir      the output of quint compile --target=json
-//	inv     the invariants. quint compile got them with --invariant, and after them
-//	obs     the observations
+//	source  the file, and main its module
+//	init    the initial action, and step the step
+//	inv     the invariants, and obs the observations
 //	want    kind is holds, keeps or breaks. For the last two, inv is the only invariant
 //	states  the number of distinct states that TLC found. 0 is unknown
 func TestCorpus(t *testing.T) {
-	forCorpus(t, func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options) {
-		r, err := Run(t.Context(), spec, o)
+	forCorpus(t, func(t *testing.T, c corpusCheck, p *core.Program, o Options) {
+		r, err := Run(t.Context(), p, o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +38,7 @@ func TestCorpus(t *testing.T) {
 			t.Error("a step has no explanation")
 		}
 		if c.Want.Kind == "breaks" {
-			if r.Violated[c.Want.Inv] == nil {
+			if r.Violated[2] == nil {
 				t.Errorf("%s holds in %d states, but must break", c.Want.Inv, r.States)
 			}
 			return
@@ -45,9 +46,9 @@ func TestCorpus(t *testing.T) {
 		if len(r.Violated) > 0 || !r.Complete {
 			t.Errorf("violated: %v, complete: %v", r.Violated, r.Complete)
 		}
-		for _, o := range c.Obs {
-			if r.Reached[o] == nil {
-				t.Errorf("%s was not reached", o)
+		for i, c := range o.Observations {
+			if r.Reached[c] == nil {
+				t.Errorf("the observation %d was not reached", i)
 			}
 		}
 		if c.States != 0 && r.States != c.States {
@@ -59,18 +60,18 @@ func TestCorpus(t *testing.T) {
 // TestCorpusSameResult checks that neither the number of workers nor the skipping of
 // branches changes anything in a result, including the traces.
 func TestCorpusSameResult(t *testing.T) {
-	forCorpus(t, func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options) {
+	forCorpus(t, func(t *testing.T, c corpusCheck, p *core.Program, o Options) {
 		if c.States > 100_000 {
 			t.Skip("too large for one worker")
 		}
 		// Mutants end early, and the other models are small enough.
 		o.MaxStates = 100_000
-		want, err := Run(t.Context(), spec, o)
+		want, err := Run(t.Context(), p, o)
 		if err != nil {
 			t.Fatal(err)
 		}
 		o.Workers, o.noSkip = 1, true
-		got, err := Run(t.Context(), spec, o)
+		got, err := Run(t.Context(), p, o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,15 +82,14 @@ func TestCorpusSameResult(t *testing.T) {
 }
 
 type corpusCheck struct {
-	Suite, Name, IR string
-	// Source is the file that IR comes from, and Main its module. They can be empty.
+	Suite, Name              string
 	Source, Main, Init, Step string
 	Inv, Obs                 []string
 	Want                     struct{ Kind, Inv string }
 	States                   int
 }
 
-func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spec, o Options)) {
+func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, p *core.Program, o Options)) {
 	dir := os.Getenv("GOINT_CORPUS")
 	if dir == "" {
 		t.Skip("GOINT_CORPUS is not set")
@@ -106,37 +106,22 @@ func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, spec *ir.Spe
 	}
 	for _, c := range checks {
 		t.Run(c.Suite+"/"+c.Name, func(t *testing.T) {
-			o := Options{Init: "q::init", Step: "q::step"}
-			spec, err := ir.ReadFile(filepath.Join(dir, c.IR))
+			if c.Source == "" {
+				t.Skip("there is no source")
+			}
+			p, err := resolve.Load(filepath.Join(dir, c.Source))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.Source == "" {
-				// quint compile got both, so that it keeps them.
-				o.Invariants, o.Observations = given(t, spec, c.Inv), given(t, spec, c.Obs)
-			} else {
-				spec, o = fromSource(t, filepath.Join(dir, c.Source), c, spec)
+			m, err := p.Main(c.Main)
+			if err != nil {
+				t.Fatal(err)
 			}
-			c.Inv, c.Obs = o.Invariants, o.Observations
-			if c.Want.Inv != "" {
-				c.Want.Inv = o.Invariants[0]
+			program, err := compile.Module(p, m, []string{c.Init, c.Step}, slices.Concat(c.Inv, c.Obs))
+			if err != nil {
+				t.Fatal(err)
 			}
-			test(t, c, spec, o)
+			test(t, c, program, Options{Invariants: conformance.Conditions(0, len(c.Inv)), Observations: conformance.Conditions(len(c.Inv), len(c.Obs))})
 		})
 	}
-}
-
-// fromSource reads the source of a check, and compares it with the output of quint compile.
-func fromSource(t *testing.T, path string, c corpusCheck, compiled *ir.Spec) (*ir.Spec, Options) {
-	t.Helper()
-	p, err := resolve.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec, names, err := conformance.FromSource(p, c.Main, compiled, c.Init, c.Step, slices.Concat(c.Inv, c.Obs))
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := len(c.Inv)
-	return spec, Options{Init: names[0], Step: names[1], Invariants: names[2 : 2+n], Observations: names[2+n:]}
 }

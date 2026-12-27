@@ -1,0 +1,1157 @@
+{
+ "quint": "0.35.1",
+ "flags": [
+  "backend",
+  "help",
+  "hide",
+  "init",
+  "invariant",
+  "invariants",
+  "main",
+  "max-samples",
+  "max-steps",
+  "mbt",
+  "n-threads",
+  "n-traces",
+  "no-invariant",
+  "observation",
+  "out",
+  "out-itf",
+  "seed",
+  "step",
+  "verbosity",
+  "version",
+  "witnesses"
+ ],
+ "calls": {
+  "": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main counter --invariant positive": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=counter --init=from(2) --step=toTwo": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine"
+   }
+  },
+  "--main=counter --init=from(3) --step=stay": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=counter --invariant=": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=(n \u003c 9 or n \u003e 1) and n \u003e= 0, (n \u003c 3)": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=(n \u003c 9 or n \u003e 1) and n \u003e= 0, (n \u003c 9)": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=1 / n \u003e 0": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=counter --invariant=even": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "even"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "even"
+   }
+  },
+  "--main=counter --invariant=n + 1": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=n \u003c 0 --max-steps=0": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "n \u003c 0"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "n \u003c 0"
+   }
+  },
+  "--main=counter --invariant=n \u003c 2 --observation=n == 2": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "n \u003c 2"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "n \u003c 2"
+   }
+  },
+  "--main=counter --invariant=n \u003c 3 --observation=n == 2": {
+   "rust": {
+    "ok": true,
+    "status": "observed"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "observed"
+   }
+  },
+  "--main=counter --invariant=n \u003c 9": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --invariant=n \u003e ": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=nothing": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive --invariant=small": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive --invariants small": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=counter --invariant=positive --max-samples=7": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --invariant=positive --max-steps=0": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine"
+   }
+  },
+  "--main=counter --invariant=positive --max-steps=1": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine",
+    "shortest": 1,
+    "longest": 1
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine",
+    "shortest": 1,
+    "longest": 1
+   }
+  },
+  "--main=counter --invariant=positive --max-steps=2": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 2,
+    "longest": 2
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 2,
+    "longest": 2
+   }
+  },
+  "--main=counter --invariant=positive --observation=two --search-observations": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive --search-observations": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive --seed=0x5": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --invariant=positive --seed=5": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --invariant=positive --seed=x": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive --step=stay.then(stay)": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine",
+    "shortest": 40,
+    "longest": 40
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine",
+    "shortest": 40,
+    "longest": 40
+   }
+  },
+  "--main=counter --invariant=positive and small": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "positive and small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "positive and small"
+   }
+  },
+  "--main=counter --invariant=positive,": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive, // the first (, one\n small": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive, Set(1, 2).contains(n) or n \u003e= 0": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive, n \u003c 9": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=positive, small": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariant=small --max-steps=2": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 2,
+    "longest": 2
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 2,
+    "longest": 2
+   }
+  },
+  "--main=counter --invariant=true": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --invariants": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=counter --invariants ": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariants 1 / (n - 2) \u003c 9 n \u003c 2": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=counter --invariants n \u003c 2 1 / (n - 2) \u003c 9": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "n \u003c 2"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "n \u003c 2"
+   }
+  },
+  "--main=counter --invariants positive n \u003c 9": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --invariants positive small": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=counter --invariants positive, n \u003c 9": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --invariants positive, small": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --no-invariant": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=counter --no-invariant --invariant=small": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --no-invariant --observation=n \u003c 0 --observation=n == 2": {
+   "rust": {
+    "ok": true,
+    "status": "observed"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "observed"
+   }
+  },
+  "--main=counter --no-invariant --observation=n == 7": {
+   "rust": {
+    "ok": false,
+    "status": "not observed"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "not observed"
+   }
+  },
+  "--main=counter --no-invariant --observation=nine": {
+   "rust": {
+    "ok": false,
+    "status": "not observed"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "not observed"
+   }
+  },
+  "--main=counter --no-invariant --observation=nine --observation=n == 1": {
+   "rust": {
+    "ok": true,
+    "status": "observed"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "observed"
+   }
+  },
+  "--main=counter --no-invariant --observation=two": {
+   "rust": {
+    "ok": true,
+    "status": "observed"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "observed"
+   }
+  },
+  "--main=counter --nothing": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --observation=nine": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=counter --observation=nothing": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --observation=two": {
+   "rust": {
+    "ok": true,
+    "status": "observed"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "observed"
+   }
+  },
+  "--main=counter --step=1 \u003e 2": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine"
+   }
+  },
+  "--main=counter --step=any { toTwo, stay }": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 20,
+    "longest": 20
+   }
+  },
+  "--main=counter --step=never": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine"
+   }
+  },
+  "--main=counter --step=nothing": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --step=small": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=counter --step=stay": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "two nine",
+    "shortest": 20,
+    "longest": 20
+   }
+  },
+  "--main=counter --step=toTwo": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 2,
+    "longest": 2
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "nine",
+    "shortest": 2,
+    "longest": 2
+   }
+  },
+  "--main=exported": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=exported_instance": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=first_in_line": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "bobIsFirst"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "bobIsFirst"
+   }
+  },
+  "--main=forgets": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   }
+  },
+  "--main=forgets --invariant=known": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=forgets --invariant=m == 0": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=hidden": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=instance": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "below"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "below"
+   }
+  },
+  "--main=instance --invariant=n \u003c 9 --search-observations": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=large": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 10,
+    "longest": 10
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 10,
+    "longest": 10
+   }
+  },
+  "--main=lazy": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=leak": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   }
+  },
+  "--main=many_ways --max-samples=5": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=member": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "small"
+   }
+  },
+  "--main=mistake": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "above"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "above"
+   }
+  },
+  "--main=mistake --invariant=divides": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=mistake_after_reached": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   }
+  },
+  "--main=mistake_on_one_way": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=mistaken_observation": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=mistaken_observation --no-invariant": {
+   "rust": {
+    "ok": false,
+    "status": "failure"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "failure"
+   }
+  },
+  "--main=mistaken_observation --no-invariant --search-observations": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=no_initial_state": {
+   "rust": {
+    "ok": false,
+    "status": "violation"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": -1,
+    "longest": -1
+   }
+  },
+  "--main=nothing": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=plain": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=plain --no-invariant": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=prefixed": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=prefixed --invariant=b::below": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "b::below"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "b::below"
+   }
+  },
+  "--main=random": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "notSeven"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "notSeven"
+   }
+  },
+  "--main=random --init=mayFail --invariant=below": {
+   "rust": {
+    "ok": false,
+    "status": "violation"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": -1,
+    "longest": 20
+   }
+  },
+  "--main=random --invariant=below": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   }
+  },
+  "--main=random --no-invariant --observation=high": {
+   "rust": {
+    "ok": true,
+    "status": "observed"
+   },
+   "typescript": {
+    "ok": true,
+    "status": "observed"
+   }
+  },
+  "--main=ring": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "inRing"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "inRing"
+   }
+  },
+  "--main=sets_later": {
+   "rust": {
+    "ok": false,
+    "status": "violation",
+    "violated": "early"
+   },
+   "typescript": {
+    "ok": false,
+    "status": "violation",
+    "violated": "early"
+   }
+  },
+  "--main=two_instances": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "missing": "atN",
+    "shortest": 3,
+    "longest": 3
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "missing": "atN",
+    "shortest": 3,
+    "longest": 3
+   }
+  },
+  "--main=two_instances --search-observations": {
+   "rust": {
+    "ok": false
+   },
+   "typescript": {
+    "ok": false
+   }
+  },
+  "--main=unbounded": {
+   "rust": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   },
+   "typescript": {
+    "ok": true,
+    "status": "ok",
+    "shortest": 20,
+    "longest": 20
+   }
+  }
+ }
+}

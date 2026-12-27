@@ -1,0 +1,40 @@
+$ goint run --help
+goint run FILE [flags]
+
+Goes random ways through the states of a module, and checks its invariants there. It never sees all states, so it can miss a violation.
+goint verify sees them all, if there are not too many. The invariants and observations are those that goint verify checks.
+
+The flags have the meaning that they have for quint run. The same --seed gives other choices than in Quint.
+
+Exit codes:
+  0  no violation found, or an --observation is reached
+  1  an invariant is false, or no sample reaches an --observation
+  2  there is no answer, since the arguments or the spec have a mistake, or since there is nothing to check
+
+The exit code and the word in brackets, such as [ok], stay the same in later versions. The rest of the output
+can change.
+
+Flags:
+  -backend rust
+    	goint has only one, which takes the place of rust and typescript
+  -init action
+    	the initial action (default "init")
+  -invariant expressions
+    	expressions that must be true in every state, separated by commas
+  -invariants expressions
+    	the same expressions, separated by spaces: --invariants a b c
+  -main module
+    	the module to check (default: the only one, or the one with the name of the file)
+  -max-samples many
+    	how many samples to take. Each is one random way (default 10000, or 1 with --seed)
+  -max-steps steps
+    	how many steps a sample has at most (default 20)
+  -no-invariant
+    	check no invariant
+  -observation expression
+    	stop at the first sample in which this expression becomes true, and fail if there is none
+  -seed number
+    	a number that decides all random choices, to repeat a result
+  -step action
+    	the action of a step (default "step")
+exit code 0

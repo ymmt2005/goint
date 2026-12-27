@@ -22,22 +22,56 @@ var typeDeviations = map[string]struct {
 	accepts bool
 	reason  string
 }{
-	"assume_no_boolean":              {false, "Quint checks an assumption only if another definition follows it"},
-	"inner_annotated_generic":        {true, "Quint gives an operator inside an expression one type if it has an annotation"},
-	"inner_values_of_record":         {false, "it multiplies a string. Quint takes the type of a field for any type, if a value before it was another field"},
-	"state_generic_wrong_use":        {false, "Quint does not look at inv again after it knows that s has strings"},
-	"same_variants_result":           {true, "Quint takes the constructors Ok and Err of Result for those of the type Same in another module"},
-	"same_variants_result_fixed":     {true, "the same as same_variants_result"},
-	"more_field_twice_in_call":       {false, "the parser of Quint refuses this with braces, and then its checker takes the first field"},
-	"too_general_after_inner_value":  {false, "it adds 1 to a string. Quint forgets that v has the type a after x"},
-	"too_general_type_known_later":   {false, "the annotation of g is wrong in both, but Quint does not know the type of i yet"},
-	"import_no_definition":           {true, "Quint compares the names T and N::T, and not what they stand for"},
-	"import_no_definition_two":       {false, "the same as import_no_definition: these are two types with one name"},
-	"alias_of_name_with_parameter":   {true, "Quint forgets the parameters of an alias if there is only a name on its right side"},
-	"match_built_in":                 {true, "Quint wants to know that g is an operator before it finds out"},
-	"match_one_variant_other_case":   {false, "Quint does not notice that a type has no other variant if it has one"},
-	"record_type_double_field_wrong": {false, "a field has two types. Quint takes the first"},
-	"alias_row_other_field":          {false, "the same as record_type_double_field_wrong"},
+	"export_prefix_of_two":                             {true, "Quint exports only one of two modules with the same prefix"},
+	"export_instance_named_like_its_module_and_import": {false, "the name can be that of the instance or of the module. Quint takes the module, and then its constant has no value"},
+	"assume_no_boolean":                                {false, "Quint checks an assumption only if another definition follows it"},
+	"inner_annotated_generic":                          {true, "Quint gives an operator inside an expression one type if it has an annotation"},
+	"inner_values_of_record":                           {false, "it multiplies a string. Quint takes the type of a field for any type, if a value before it was another field"},
+	"state_generic_wrong_use":                          {false, "Quint does not look at inv again after it knows that s has strings"},
+	"same_variants_result":                             {true, "Quint takes the constructors Ok and Err of Result for those of the type Same in another module"},
+	"same_variants_result_fixed":                       {true, "the same as same_variants_result"},
+	"more_field_twice_in_call":                         {false, "the parser of Quint refuses this with braces, and then its checker takes the first field"},
+	"too_general_after_inner_value":                    {false, "it adds 1 to a string. Quint forgets that v has the type a after x"},
+	"too_general_type_known_later":                     {false, "the annotation of g is wrong in both, but Quint does not know the type of i yet"},
+	"import_no_definition":                             {true, "Quint compares the names T and N::T, and not what they stand for"},
+	"import_no_definition_two":                         {false, "the same as import_no_definition: these are two types with one name"},
+	"alias_of_name_with_parameter":                     {true, "Quint forgets the parameters of an alias if there is only a name on its right side"},
+	"match_built_in":                                   {true, "Quint wants to know that g is an operator before it finds out"},
+	"match_one_variant_other_case":                     {false, "Quint does not notice that a type has no other variant if it has one"},
+	"record_type_double_field_wrong":                   {false, "a field has two types. Quint takes the first"},
+	"alias_row_other_field":                            {false, "the same as record_type_double_field_wrong"},
+	// The result of an operator cannot be an operator. The type checker of Quint does not know this rule, and its effect checker misses some of these.
+	"result_operator":                        {false, "it gives an operator"},
+	"operator_in_if":                         {false, "it gives an operator"},
+	"identity":                               {false, "it gives an operator"},
+	"identity_reads":                         {false, "it gives an operator"},
+	"operator_beside_unused_value":           {false, "it gives an operator"},
+	"operator_beside_unused_argument":        {false, "it gives an operator"},
+	"operator_beside_unused_value_in_fold":   {false, "it gives an operator"},
+	"gives_back_parameter":                   {false, "it gives an operator"},
+	"operator_from_parameter":                {false, "it gives an operator"},
+	"operator_from_parameter_other_variable": {false, "it gives an operator"},
+	"operator_from_parameter_twice":          {false, "it gives an operator"},
+	"operator_from_parameter_in_val":         {false, "it gives an operator"},
+	"operator_from_parameter_in_condition":   {false, "it gives an operator"},
+	"operator_from_parameter_in_pure":        {false, "it gives an operator"},
+	"operator_from_parameter_reads":          {false, "it gives an operator"},
+	"operator_from_parameter_again":          {false, "it gives an operator"},
+	"operator_from_parameter_again_twice":    {false, "it gives an operator"},
+	"operator_from_parameter_of_other":       {false, "it gives an operator"},
+	"operator_from_lambda":                   {false, "it gives an operator"},
+	"operator_from_name":                     {false, "it gives an operator"},
+	"operator_from_block":                    {false, "it gives an operator"},
+	"operator_from_if":                       {false, "it gives an operator"},
+	"operator_from_if_of_names":              {false, "it gives an operator"},
+	"operator_from_match":                    {false, "it gives an operator"},
+	"operator_from_fold":                     {false, "it gives an operator"},
+	"operator_through_generic_only":          {false, "it gives an operator"},
+	"operator_from_given_builtin":            {false, "it gives an operator"},
+	"operator_from_constant":                 {false, "it gives an operator"},
+	"operator_from_annotated":                {false, "it gives an operator"},
+	"operator_beside_a_text":                 {false, "it gives an operator"},
+	"operator_from_reps":                     {false, "it gives an operator"},
 }
 
 // otherTypes are the specs in which both find types, but not the same.
@@ -151,10 +185,10 @@ func TestTypes(t *testing.T) {
 				t.Fatal("not recorded")
 			}
 			p, err := resolve.Load(path)
-			if err != nil {
-				t.Fatal(err)
+			var info *types.Info
+			if err == nil {
+				info, err = types.Check(p)
 			}
-			info, err := types.Check(p)
 			if d, ok := typeDeviations[name]; ok {
 				if (err == nil) != d.accepts {
 					t.Errorf("goint says: %v, although %s", err, d.reason)
