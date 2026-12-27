@@ -28,7 +28,7 @@ $ goint check testdata/bad --max-states=100
     [incomplete] The search stopped at --max-states=100. No violation so far (101 states, up to 100 steps, TIME)
     Checked invariants: natural
 [failure] nothing: holds: it has no invariant and no observation without a prefix
-[failure] missing: holds: no .qnt file in testdata/bad has this module
+[failure] missing: holds: no .qnt file in testdata/bad has the module missing
 [failure] stuck: holds: there is a mistake
     <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
 [failure] stuck: mutant "nobody notices" breaks zero: nothing breaks zero

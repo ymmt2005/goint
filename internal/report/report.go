@@ -2,6 +2,7 @@
 package report
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -283,4 +284,48 @@ func changes(path string, a, b value.Value) []change {
 		return out
 	}
 	return []change{{path, a, b}}
+}
+
+// Count returns a number with a noun.
+func Count(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
+}
+
+// Mistake writes a mistake that shows only in a certain state. property returns the text of a condition. It leaves out the trace if it is among those that are
+// printed already.
+func Mistake(w io.Writer, names Names, e *check.SpecError, property func(condition int) string, printed ...*check.Trace) {
+	in, what := "the step", "the next step"
+	switch {
+	case e.Property != 0:
+		in = "the property " + property(e.Property)
+	case len(e.Trace.States) == 0:
+		in = "the initial action"
+	}
+	if !slices.ContainsFunc(printed, func(t *check.Trace) bool { return Same(t, e.Trace) }) {
+		Trace(w, names, e.Trace)
+	}
+	if len(e.Trace.States) == 0 {
+		what = "the initial action"
+	}
+	Failure(w, names, e.Err, what)
+	fmt.Fprintf(w, "    in %s, after %s\n\n", in, Count(max(0, len(e.Trace.States)-1), "step"))
+}
+
+// Failure writes a mistake, what happened before it in the same step, and the calls around it. what is the name of the step.
+func Failure(w io.Writer, names Names, err error, what string) {
+	m := (*exec.Mistake)(nil)
+	if errors.As(err, &m) && len(m.Done) > 0 {
+		fmt.Fprintf(w, "What %s did before the mistake\n", what)
+		names.Events(w, m.Done)
+		fmt.Fprintln(w)
+	}
+	fmt.Fprintf(w, "[failure] %v\n", err)
+	if m != nil {
+		for _, c := range slices.Backward(m.Calls) {
+			fmt.Fprintf(w, "    in %s\n", names.Event(c))
+		}
+	}
 }

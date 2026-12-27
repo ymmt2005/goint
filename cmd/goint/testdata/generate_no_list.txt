@@ -1,0 +1,3 @@
+$ goint generate testdata/nothing
+goint generate: there is no file testdata/nothing
+exit code 2

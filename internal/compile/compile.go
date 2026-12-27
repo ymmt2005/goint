@@ -20,6 +20,28 @@ func ForTests(p *resolve.Program, main *resolve.Module, tests []string) (*core.P
 	return program(p.WithTests(main, tests))
 }
 
+// Value makes a program whose only condition is the value of a definition. It can have any type.
+func Value(p *resolve.Program, main *resolve.Module, name string) (*core.Program, error) {
+	return Values(p, main, nil, []string{name})
+}
+
+// Values is Module for the values of definitions in place of the properties.
+func Values(p *resolve.Program, main *resolve.Module, actions, names []string) (*core.Program, error) {
+	// A condition is a Boolean, but the value is of interest here.
+	var conditions []string
+	for _, n := range names {
+		conditions = append(conditions, n+" == "+n)
+	}
+	program, err := Module(p, main, actions, conditions)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range program.Conditions[len(actions):] {
+		f.Value = f.Value.(*core.Op).Args[0]
+	}
+	return program, nil
+}
+
 func program(p *resolve.Program, err error) (*core.Program, error) {
 	if err != nil {
 		return nil, err

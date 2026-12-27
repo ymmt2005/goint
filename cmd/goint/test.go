@@ -145,7 +145,7 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 	err = sim.Test(ctx, program, o, func(r *sim.Result) {
 		samples += r.Samples
 		if r.OK {
-			fmt.Fprintf(w, "ok      %s (%s)\n", able[r.Test], count(r.Samples, "sample"))
+			fmt.Fprintf(w, "ok      %s (%s)\n", able[r.Test], report.Count(r.Samples, "sample"))
 			return
 		}
 		bad = append(bad, r)
@@ -165,7 +165,7 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 		if r.Err == nil {
 			fmt.Fprintln(w, "[failure] [QNT511] The test is false")
 		} else {
-			failure(w, names, r.Err, "the next step")
+			report.Failure(w, names, r.Err, "the next step")
 		}
 		fmt.Fprintf(w, "Repeat it with --match=\"^%s$\" --seed=%#x\n", able[r.Test], r.Seed)
 	}
@@ -178,11 +178,11 @@ func (t *testRun) run(ctx context.Context, w io.Writer) (failed bool, err error)
 	if len(others) > 0 {
 		fmt.Fprintf(w, "[warning] Not run, since they are temporal, or have parameters or no Boolean value: %s\n", strings.Join(others, ", "))
 	}
-	ran := fmt.Sprintf("%s, %v", count(samples, "sample"), time.Since(start).Round(100*time.Microsecond))
+	ran := fmt.Sprintf("%s, %v", report.Count(samples, "sample"), time.Since(start).Round(100*time.Microsecond))
 	if n := len(bad) + len(broken); n > 0 {
-		fmt.Fprintf(w, "[failure] %d of %s failed (%s)\n", n, count(len(tests), "test"), ran)
+		fmt.Fprintf(w, "[failure] %d of %s failed (%s)\n", n, report.Count(len(tests), "test"), ran)
 		return true, nil
 	}
-	fmt.Fprintf(w, "[ok] %s passed (%s)\n", count(len(tests), "test"), ran)
+	fmt.Fprintf(w, "[ok] %s passed (%s)\n", report.Count(len(tests), "test"), ran)
 	return false, nil
 }

@@ -2,7 +2,9 @@ $ goint check --help
 goint check [PATH...] [flags]
 
 Checks what a goint.yaml lists. PATH is a directory with such a file, or a file like it with another name.
-The default is the current directory. The .qnt files of the same directory have the modules.
+DIR/... stands for every goint.yaml below a directory, but for those in directories with the name vendor or
+node_modules or with one that starts with . or _, and those in other Git repositories. The default is the
+current directory. The .qnt files of the same directory have the modules.
 
   - A model must hold: every invariant is true in every state, and some state reaches each observation. This
     leaves out those that an import hides or gives a prefix. goint names such invariants.
@@ -11,7 +13,11 @@ The default is the current directory. The .qnt files of the same directory have 
     the changed rule at all.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
     must check it.
-  - The list must have each module with an init, a step, and something to check, unless a listed one imports it.
+  - The list must have each module with an init, a step, and something to check, unless a model of the list
+    imports it. A module in testdata does not have to be a model, too.
+  - With DIR/..., each .qnt file below must have a module that a list has or that a listed one imports. A file
+    with tests for goint test is fine, too. A module in testdata or a file with tests does not count for what it
+    imports, if that has invariants or observations: a model must check them.
 
 goint.schema.json describes the file.
 
@@ -19,7 +25,8 @@ Exit codes:
   0  everything came out as it must
   1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
      the list that no spec has
-  2  there is no answer, since the arguments are wrong, or goint cannot read the list or a spec
+  2  there is no answer, since the arguments are wrong, goint cannot read the list or a spec, or there is nothing
+     to check
 
 Flags:
   -max-memory gigabytes

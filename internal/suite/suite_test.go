@@ -4,11 +4,14 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-const good = `
+const (
+	// good has two parts, and each of them is right alone.
+	goodModels = `
 models:
   - module: design
     mutants:
@@ -42,13 +45,20 @@ models:
     init: start
     step: another
     keeps: live
-testdata:
+`
+	goodData = `testdata:
   - module: cases
     out: cases.json
+  - module: runs
+    histories: true
+    out: a.b/c..d/..runs.json
+    program: ./gen
 `
+	good = goodModels + goodData
+)
 
 func TestParse(t *testing.T) {
-	c, empty, g, h, y := "c", "", "g", "h", "y"
+	c, empty, g, h, y, gen := "c", "", "g", "h", "y", "./gen"
 	want := []Model{
 		{Module: "design", Init: "init", Step: "step", Mutants: []Mutant{
 			{Name: "two changes", Breaks: Names{"safe", "live"}, Changes: []Change{{"", "a b", &c}, {"other.qnt", "d\n  e", &empty}, {"", "f", &h}}},
@@ -58,8 +68,9 @@ func TestParse(t *testing.T) {
 		{Module: "variant", Init: "init", Step: "step", Breaks: Names{"safe"}, Keeps: Names{"live"}},
 		{Module: "variant", Init: "start", Step: "another", Keeps: Names{"live"}},
 	}
+	data := []Data{{Module: "cases", Out: "cases.json"}, {Module: "runs", Histories: true, Out: "a.b/c..d/..runs.json", Program: &gen}}
 	got, err := parse([]byte(good))
-	if err != nil || !reflect.DeepEqual(got.Models, want) || got.Testdata == nil {
+	if err != nil || !reflect.DeepEqual(got.Models, want) || !reflect.DeepEqual(got.Testdata, data) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
@@ -176,15 +187,42 @@ var mistakes = []struct {
 	// schema is false for what the schema cannot find.
 	schema bool
 }{
-	{good, "", "there are no models", true},
-	{good, "models:\n", "there are no models", true},
-	{"testdata:\n  - module: cases\n    out: cases.json", "testdata: cases", "sequence", true},
+	{good, "", "there are no models and no testdata", true},
+	{good, "models:\n", "models has no value", true},
+	{good, "testdata: ~\n", "testdata has no value", true},
+	{goodData, "testdata:\n", "testdata has no value", true},
+	{goodModels, "models:\n", "models has no value", true},
+	{goodData, "testdata: []\n", "there is no testdata", true},
+	{goodModels, "models: []\n", "there are no models", true},
+	{"  - module: cases\n    out: cases.json", "  -", "testdata[0] has no value", true},
+	{goodData, "testdata: cases\n", "sequence", true},
 	{"  - module: cases\n    out: cases.json", "  - cases", "map", true},
+	{"  - module: cases\n    out", "  - out", "testdata[0] has no module", true},
+	{"module: cases", "module: ''", "testdata[0] has no module", true},
+	{"module: cases", "module:", "testdata[0].module has no value", true},
+	{"\n    out: cases.json", "", "the testdata of cases has no out", true},
+	{"out: cases.json", "out: ''", "the testdata of cases has no out", true},
+	{"out: cases.json", "out: 7", "testdata[0].out is no text", true},
+	{"out: cases.json", "out: a.b/c..d/..runs.json", "the testdata of runs: another one writes a.b/c..d/..runs.json, too", false},
+	{"out: cases.json", "out: A.b/c..d/..RUNS.json", "the testdata of runs: another one writes a.b/c..d/..runs.json, too", false},
+	{"out: cases.json", "out: .json", `".json" is no path of a .json file`, true},
+	{"out: cases.json", "out: a/.json", `"a/.json" is no path of a .json file`, true},
+	{"out: cases.json", "out: cases.JSON", `"cases.JSON" is no path of a .json file`, true},
+	{"out: cases.json", "out: ' '", `" " is no path of a .json file`, true},
+	{"histories: true", "histories: 'true'", "cannot unmarshal string", true},
+	{"histories: true", "histories:", "testdata[1].histories must be true or false", true},
+	{"histories: true", "history: true", `unknown field "history"`, true},
+	{"out: cases.json", "out: cases.go", `"cases.go" is no path of a .json file`, true},
+	{"out: cases.json", "out: /cases.json", `"/cases.json" is no path of a .json file`, true},
+	{"out: cases.json", "out: ../cases.json", `"../cases.json" is no path of a .json file`, true},
+	{"out: cases.json", "out: a/../cases.json", `"a/../cases.json" is no path of a .json file`, true},
+	{"out: cases.json", "out: ./cases.json", `"./cases.json" is no path of a .json file`, true},
+	{"out: cases.json", "out: a//cases.json", `"a//cases.json" is no path of a .json file`, true},
 	{good, "models: []\n", "there are no models", true},
 	{"module: variant\n    breaks", "breaks", "models[2] has no module", true},
 	{"name: two changes\n        breaks", "breaks", "the model design: mutants[0] has no name", true},
 	{"[safe, live]", "[safe, ~]", "models[0].mutants[0].breaks[1] has no value", true},
-	{good, "testdata: []\n", "there are no models", true},
+	{good, "testdata: []\n", "there is no testdata", true},
 	{good, good + "---\n" + good, "second document", false},
 	{"keeps:", "keep:", `unknown field "keep"`, true},
 	{"keeps: [live]", "keeps: {live: 1}", "sequence is expected", true},
@@ -226,6 +264,50 @@ func TestMistakes(t *testing.T) {
 		}
 		if _, err := parse([]byte(text)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q instead of %q: got %v, want %q", c.new, c.old, err, c.want)
+		}
+	}
+}
+
+// TestParts checks that a file can have only one of the two kinds of entries.
+func TestParts(t *testing.T) {
+	for text, want := range map[string][2]int{goodModels: {4, 0}, goodData: {0, 2}, good: {4, 2}} {
+		s, err := parse([]byte(text))
+		if err != nil || len(s.Models) != want[0] || len(s.Testdata) != want[1] {
+			t.Errorf("got %+v, %v, want %v for\n%s", s, err, want, text)
+		}
+	}
+}
+
+// TestNames checks the names of files that each system can have, for the reader and the schema.
+func TestNames(t *testing.T) {
+	root := readSchema(t)
+	pattern := root["$defs"].(object)["data"].(object)["properties"].(object)["out"].(object)
+	var wrong, right []string
+	for c := rune(0); c < 0x180; c++ {
+		name := string(c)
+		names := []string{"a" + name + ".json", "a" + name + "b.json", "a" + name + "b/x.json", name + "b/x.json"}
+		switch {
+		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-", c):
+			right = append(right, names...)
+		case c != '/':
+			wrong = append(wrong, names...)
+		}
+	}
+	for _, device := range []string{"con", "PRN", "Aux", "nul", "com1", "COM9", "lpt1", "LPT9"} {
+		wrong = append(wrong, device+".json", device+"/x.json", "a/"+device+"/x.json", "a/"+device+".tar.json", device+".d/x.json")
+		right = append(right, device+"x.json", "x"+device+".json", device+"-1/x.json")
+	}
+	wrong = append(wrong, "a./x.json", "a/b./x.json", "./x.json", "../x.json", "a/../x.json", "/x.json", "a//x.json", "/a/x.json", ".json", "a/.json", "x.JSON", "x", "", "x.json/", "x.json\n")
+	right = append(right, "x.json", ".x.json", "a.b/c..d/..x.json", "com0.json", "com10.json", "console.json", "a.json/x.json", "a..json")
+	for want, names := range map[bool][]string{true: right, false: wrong} {
+		for _, name := range names {
+			_, err := parse([]byte("testdata:\n  - module: m\n    out: " + strconv.Quote(name) + "\n"))
+			if (err == nil) != want {
+				t.Errorf("%q: got %v, want it to be right: %v", name, err, want)
+			}
+			if got := matches(root, pattern, name); got != want {
+				t.Errorf("%q: the schema says %v, want %v", name, got, want)
+			}
 		}
 	}
 }

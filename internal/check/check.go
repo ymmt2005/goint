@@ -128,12 +128,17 @@ type search struct {
 
 	// found counts the states, for o.MaxStates.
 	found atomic.Int64
-	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then.
+	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if the search keeps them.
 	heavy atomic.Bool
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
 	// stop makes the workers stop.
 	stop atomic.Bool
+
+	// The rest is for Visit. graph says that it needs the steps, visited has all states, and initial is how many of them are initial.
+	graph   bool
+	visited []ref
+	initial int
 }
 
 type worker struct {
@@ -143,6 +148,8 @@ type worker struct {
 	row, key []uint32
 	// stepped is true if a step was possible.
 	stepped bool
+	// taken has the steps that the worker took, for Visit.
+	taken []taken
 }
 
 // Init and Step are the conditions of a program that are its initial action and its step.
@@ -153,10 +160,15 @@ var errFull = errors.New("too many states, or too large ones")
 
 // Run searches all states of a program. Its conditions are the initial action, the step, and then the properties. If the spec assumes something that is false, it returns an error.
 func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
-	s := &search{explaining: explaining{program: p, off: o.off}, o: o}
+	_, r, err := runSearch(ctx, p, o, false)
+	return r, err
+}
+
+func runSearch(ctx context.Context, p *core.Program, o Options, graph bool) (*search, *Result, error) {
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o, graph: graph}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	vars := len(s.model.Vars)
 	s.store = newStore(vars)
@@ -170,15 +182,15 @@ func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
 	}
 	defer s.stopWith(ctx)()
 	if o.MaxHeap > 0 {
-		defer s.watchHeap()()
+		defer WatchHeap(o.MaxHeap, &s.heavy)()
 	}
 	if err := s.assumptions(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	r, err := s.run(ctx)
 	// This can take a while. It must not cost the search its time, so it comes last.
 	s.explainTraces()
-	return r, err
+	return s, r, err
 }
 
 // Assumptions returns an error if the spec assumes something that is false. Run does this itself.
@@ -186,15 +198,34 @@ func Assumptions(ctx context.Context, p *core.Program) error {
 	if len(p.Assumptions) == 0 {
 		return nil
 	}
-	p = &core.Program{Vars: p.Vars, Assumptions: p.Assumptions}
+	_, err := Value(ctx, &core.Program{Vars: p.Vars, Assumptions: p.Assumptions})
+	return err
+}
+
+// Value returns the value of a program with one condition, which can have any type. It must not read a variable. If the spec assumes something that is false, it returns an error. Without a
+// condition, there is only this error.
+func Value(ctx context.Context, p *core.Program) (value.Value, error) {
 	s := &search{explaining: explaining{program: p}}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{}); err != nil {
-		return err
+		return nil, err
 	}
-	s.workers = []*worker{{Worker: s.model.Worker(&s.stop)}}
+	w := s.model.Worker(&s.stop)
+	s.workers = []*worker{{Worker: w}}
 	defer s.stopWith(ctx)()
-	return s.assumptions(ctx)
+	if err := s.assumptions(ctx); err != nil || len(p.Conditions) == 0 {
+		return nil, err
+	}
+	// Reading a variable is a mistake, since none has a value.
+	none := make(exec.State, len(p.Vars))
+	v, err := w.Eval(0, none)
+	if err := s.stopped(ctx); err != nil {
+		return nil, err
+	}
+	if err != nil {
+		return nil, s.explain(err, func(x *exec.Explainer) error { return x.Property(0, none) })
+	}
+	return v, nil
 }
 
 func (s *search) assumptions(ctx context.Context) error {
@@ -231,7 +262,8 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 	branches := s.model.Branches(Step)
 	for _, b := range branches {
 		var d *done
-		if len(b.Reads) < len(s.model.Vars) && !s.o.noSkip {
+		// A graph needs the steps of every state.
+		if len(b.Reads) < len(s.model.Vars) && !s.o.noSkip && !s.graph {
 			d = newDone(b.Reads)
 		}
 		s.done = append(s.done, d)
@@ -240,9 +272,13 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 	if len(level) == 0 {
 		return nil, errors.New("the initial action allows no state")
 	}
+	s.initial = len(level)
 	for depth := uint32(0); ; depth++ {
 		r.States += len(level)
 		r.Depth = int(depth)
+		if s.graph {
+			s.visited = append(s.visited, level...)
+		}
 		if err := s.properties(ctx, level, r); err != nil {
 			return nil, err
 		}
@@ -300,6 +336,10 @@ func (s *search) last(ctx context.Context, before int, r *Result) (*Result, erro
 		return nil, ctx.Err()
 	}
 	level := s.store.next(before)
+	if len(level) == 0 {
+		// With a graph, the steps alone can reach the limit.
+		return r, nil
+	}
 	r.States += len(level)
 	if err := s.properties(ctx, level, r); err != nil {
 		return nil, err
@@ -313,13 +353,16 @@ func (s *search) adder(w *worker, before exec.State, beforeRow []uint32, o origi
 	return func(st exec.State) {
 		w.stepped = w.stepped || before != nil
 		s.store.number(w.row, st, before, beforeRow)
-		if s.store.add(w.row, o) {
-			switch {
-			case s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates):
-				s.end(StatesLimit)
-			case s.heavy.Load():
-				s.end(HeapLimit)
-			}
+		at, isNew := s.store.add(w.row, o)
+		if s.graph && before != nil {
+			w.taken = append(w.taken, taken{o.parent, at})
+		}
+		if isNew && s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates) {
+			s.end(StatesLimit)
+		}
+		// Every step needs memory if it stays.
+		if (isNew || s.graph) && s.heavy.Load() {
+			s.end(HeapLimit)
 		}
 		o.nth++
 	}
@@ -331,15 +374,15 @@ func (s *search) end(l Limit) {
 	s.stop.Store(true)
 }
 
-// watchHeap sets heavy when it is time. The result ends that.
-func (s *search) watchHeap() (stop func()) {
+// WatchHeap sets heavy when the heap has more than so many bytes. The result ends that.
+func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
 	look := func() bool {
 		metrics.Read(live)
-		if live[0].Value.Uint64() <= s.o.MaxHeap {
+		if live[0].Value.Uint64() <= most {
 			return false
 		}
-		s.heavy.Store(true)
+		heavy.Store(true)
 		return true
 	}
 	if look() {

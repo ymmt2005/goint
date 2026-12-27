@@ -53,11 +53,12 @@ func matches(root, schema object, v any) bool {
 	for keyword, arg := range schema {
 		ok := true
 		switch keyword {
-		case "$schema", "$comment", "$defs", "title", "description":
+		case "$schema", "$comment", "$defs", "title", "description", "deprecated":
 		case "$ref":
 			ok = is(root["$defs"].(object)[strings.TrimPrefix(arg.(string), "#/$defs/")])
 		case "type":
-			ok = map[string]bool{"object": isObject, "array": length() >= 0, "string": isText}[arg.(string)]
+			_, isBool := v.(bool)
+			ok = map[string]bool{"object": isObject, "array": length() >= 0, "string": isText, "boolean": isBool}[arg.(string)]
 		case "required":
 			for _, name := range arg.([]any) {
 				_, has := fields[name.(string)]
@@ -110,8 +111,10 @@ func TestSchema(t *testing.T) {
 		}
 		return matches(root, root, v)
 	}
-	if !valid(good) {
-		t.Error("the schema refuses a right file")
+	for _, text := range []string{good, goodModels, goodData} {
+		if !valid(text) {
+			t.Errorf("the schema refuses a right file:\n%s", text)
+		}
 	}
 	for _, c := range mistakes {
 		if c.want == "already defined" {
@@ -149,6 +152,7 @@ func TestSchemaKeys(t *testing.T) {
 		{defs["model"].(object), reflect.TypeFor[Model]()},
 		{mutant, reflect.TypeFor[Mutant]()},
 		{change, reflect.TypeFor[Change]()},
+		{defs["data"].(object), reflect.TypeFor[Data]()},
 	} {
 		var want []string
 		for _, f := range reflect.VisibleFields(c.typ) {

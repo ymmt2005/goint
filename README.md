@@ -5,7 +5,9 @@ goint checks [Quint](https://quint.sh) specs. It is written in Go, and is a sing
 It reads the same `.qnt` files as Quint, and visits every state that a spec can reach, as `quint verify --backend=tlc` does. The editor
 plugins and the other tools of Quint still work on your specs.
 
-goint is young. `verify`, `check`, `run` and `test` work. Testing Go code against a spec is planned: see [PLAN.md](PLAN.md).
+It can also test real code against a spec: directly in Go tests, and through JSON files in any other language.
+
+goint is young. [PLAN.md](PLAN.md) says what is done and what comes next.
 
 ## Getting started
 
@@ -78,8 +80,42 @@ $ goint check
 ```
 
 `goint check` runs all of it. It also fails if no variant or mutant breaks an invariant, since that one could hold for no good reason, and if
-the list lacks a model. [goint.schema.json](goint.schema.json) explains every key, and [examples/oauth](examples/oauth) is a larger example:
+the list lacks a model. `goint check ./...` runs all lists of a repository, and also finds `.qnt` files that nothing uses. [goint.schema.json](goint.schema.json) explains every key, and [examples/oauth](examples/oauth) is a larger example:
 models of OAuth 2.1 and OpenID Connect with an attacker.
+
+## Testing code against a spec
+
+A checked design says nothing about the code. The package `mbt` compares the two in a Go test. A module of the spec gives *histories*: runs with the state after each step, which together have every
+kind of step that the spec tells apart. The test makes each step happen in the code:
+
+```go
+func TestHistories(t *testing.T) {
+	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login.qnt", Module: "login_histories"}) {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			d := newDriver()
+			h.Replay(t, func(n int) error { return d.step(h.States[n].Did.Step) }, d.compare)
+		})
+	}
+}
+```
+
+If the code differs, the test shows the last steps. Here, the server forgot to save the number of wrong entries:
+
+```
+state 5: the server has {Did:{Step:guess Answer:wrong} Code:{State:Open Wrong:0} Sent:2 Uses:0}, want {Did:{Step:guess Answer:wrong} Code:{State:Open Wrong:1} Sent:2 Uses:0}
+The spec up to there, with what each step changed:
+  0: code = {"state": "Open", "wrong": 0}, did = {"answer": "", "step": "init"}, sent = 1, uses = 0
+  1: code = {"state": "Expired", "wrong": 0}, did = {"answer": "", "step": "expire"}
+  2: did = {"answer": "expired", "step": "guess"}
+  3: did = {"answer": "expired", "step": "last"}
+  4: code = {"state": "Open", "wrong": 0}, did = {"answer": "", "step": "send"}, sent = 2
+  5: code = {"state": "Open", "wrong": 1}, did = {"answer": "wrong", "step": "guess"}
+```
+
+For code that only decides something, a module gives *cases*: inputs with their answers. [examples/login](examples/login) has both kinds, with a small server.
+
+This test runs the spec itself, so there is nothing to generate. For tests in any other language, `goint generate` writes the same data as JSON, and `goint generate -check` says in CI whether the files
+are up to date. [docs/data-files.md](docs/data-files.md) describes the format. A Go test can read such a file, too, if the spec is not in its Go module.
 
 ## Benchmark
 

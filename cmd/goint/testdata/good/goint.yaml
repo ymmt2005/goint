@@ -28,4 +28,5 @@ models:
         old: n' = 1 - n // again
         new: n' = n - 1
 testdata:
-  - module: anything
+  - module: only_possible
+    out: anything.json

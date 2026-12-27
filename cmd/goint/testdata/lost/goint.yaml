@@ -4,3 +4,4 @@ models:
     breaks: small
 testdata:
   - module: data
+    out: data.json

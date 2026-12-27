@@ -1,0 +1,29 @@
+models:
+  - module: counter
+testdata:
+  - module: numbers
+    out: out/testdata/quint/numbers.json
+  - module: counter
+    histories: true
+    out: out/testdata/quint/counter.json
+  - module: numbers
+    out: out/testdata/quint/changed.json
+  - module: numbers
+    out: out/testdata/quint/missing.json
+  - module: too_far
+    histories: true
+    out: out/too_far.json
+  - module: divides
+    histories: true
+    out: out/divides.json
+  - module: divides_cases
+    out: out/divides_cases.json
+  - module: misspelled
+    out: out/misspelled.json
+  - module: empty
+    out: out/empty.json
+  - module: numbrs
+    out: out/numbrs.json
+  - module: numbers
+    out: out/shaped.json
+    program: ./shape

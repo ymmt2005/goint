@@ -1,0 +1,3 @@
+$ goint check testdata/below/nolist/...
+goint check: there is no goint.yaml below testdata/below/nolist
+exit code 2

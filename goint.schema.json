@@ -4,7 +4,7 @@
   "description": "What must come out of the checks of the Quint specs in a directory.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["models"],
+  "anyOf": [{ "required": ["models"] }, { "required": ["testdata"] }],
   "properties": {
     "models": {
       "description": "The modules to check. Without breaks and keeps, everything in a module must hold: all its invariants are true in every state, and some state reaches each of its observations. This leaves out what the module imports with a prefix, as in import X as x.",
@@ -13,9 +13,10 @@
       "items": { "$ref": "#/$defs/model" }
     },
     "testdata": {
-      "description": "The data that the specs give to Go tests. goint does not write it yet. It only takes the key module of each as a module that is in use.",
+      "description": "The data that the specs give to tests. goint generate writes a file for each entry. docs/data-files.md describes them.",
       "type": "array",
-      "items": { "type": "object" }
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/data" }
     }
   },
   "$defs": {
@@ -97,6 +98,33 @@
           "not": { "anyOf": [{ "required": ["in"] }, { "required": ["old"] }, { "required": ["new"] }] }
         }
       ]
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "out"],
+      "properties": {
+        "module": {
+          "description": "The Quint module. For cases, it defines pure val cases. For histories, it has the actions historyInit and historyStep and a variable kind.",
+          "$ref": "#/$defs/name"
+        },
+        "histories": {
+          "description": "true for histories, which are runs with the state after each step. The default is cases, which are inputs with their answers.",
+          "type": "boolean"
+        },
+        "out": {
+          "description": "The path of the file to write, from the root of the repository and with slashes. A name in it has only the characters A-Z a-z 0-9 . _ - and does not end in a dot. No other entry has the same one, or one that differs only in the case of letters.",
+          "type": "string",
+          "$comment": "The second pattern has the names that stand for a device on Windows.",
+          "pattern": "^([A-Za-z0-9._-]*[A-Za-z0-9_-]/)*[A-Za-z0-9._-]+\\.json$",
+          "not": { "pattern": "(^|/)([cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])([./]|$)" }
+        },
+        "program": {
+          "description": "goint generate refuses an entry with this key, since it runs no other programs. goint check ignores it.",
+          "type": "string",
+          "deprecated": true
+        }
+      }
     },
     "in": {
       "description": "The file to change, in the same directory. The default is the file with the module.",

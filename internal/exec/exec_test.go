@@ -23,16 +23,9 @@ import (
 // valuesOf makes a program whose conditions are the values of definitions, of any type.
 func valuesOf(t *testing.T, p *resolve.Program, main *resolve.Module, names []string) *core.Program {
 	t.Helper()
-	var conditions []string
-	for _, n := range names {
-		conditions = append(conditions, n+" == "+n)
-	}
-	program, err := compile.Module(p, main, nil, conditions)
+	program, err := compile.Values(p, main, nil, names)
 	if err != nil {
 		t.Fatal(err)
-	}
-	for _, f := range program.Conditions {
-		f.Value = f.Value.(*core.Op).Args[0]
 	}
 	return program
 }

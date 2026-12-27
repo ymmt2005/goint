@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 
 	"github.com/ymmt2005/goint/internal/compile"
-	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/specgen"
@@ -24,17 +23,9 @@ func Evaluate(v *specgen.Values) (map[string]any, error) {
 
 // EvaluateIn does it for definitions of a module, in the first state of an initial action. There can be none.
 func EvaluateIn(p *resolve.Program, m *resolve.Module, init, names []string, o exec.Options) (map[string]any, error) {
-	// A condition is a Boolean, but the value is of interest here.
-	var conditions []string
-	for _, n := range names {
-		conditions = append(conditions, n+" == "+n)
-	}
-	program, err := compile.Module(p, m, init, conditions)
+	program, err := compile.Values(p, m, init, names)
 	if err != nil {
 		return nil, err
-	}
-	for _, f := range program.Conditions[len(init):] {
-		f.Value = f.Value.(*core.Op).Args[0]
 	}
 	model, err := exec.New(program, o)
 	if err != nil {

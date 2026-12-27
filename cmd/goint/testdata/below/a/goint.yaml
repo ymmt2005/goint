@@ -1,0 +1,5 @@
+models:
+  - module: m
+testdata:
+  - module: m_cases
+    out: m.json

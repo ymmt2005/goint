@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -21,8 +22,19 @@ import (
 // Suite is the content of the file.
 type Suite struct {
 	Models []Model `yaml:"models"`
-	// Testdata says which data the specs give to Go tests. goint only looks at the key module of each yet.
-	Testdata []map[string]any `yaml:"testdata"`
+	// Testdata says which data the specs give to tests.
+	Testdata []Data `yaml:"testdata"`
+}
+
+// Data is a file with data that a module gives to a test.
+type Data struct {
+	Module string `yaml:"module"`
+	// Histories asks for histories in place of cases.
+	Histories bool `yaml:"histories"`
+	// Out is the path of the file from the root of the repository, with slashes.
+	Out string `yaml:"out"`
+	// Program is not supported. Another tool has this key, to run a program that makes another file of the data. It is nil if the key is not there.
+	Program *string `yaml:"program"`
 }
 
 // Names is a list of names. In the file, it can also be a single one.
@@ -80,14 +92,14 @@ type Change struct {
 }
 
 // Read reads a file.
-func Read(path string) (*Suite, error) {
-	b, err := os.ReadFile(path)
+func Read(name string) (*Suite, error) {
+	b, err := os.ReadFile(name)
 	if err != nil {
 		return nil, err
 	}
 	s, err := parse(b)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return s, nil
 }
@@ -106,15 +118,13 @@ func parse(b []byte) (*Suite, error) {
 		return nil, errors.New("there is a second document after ---")
 	}
 	// A key without a value looks as if it was not there, and a number or a truth value could turn into another text, as 0x10
-	// into 16. Both could change what a check means.
-	var plain struct {
-		Models any `yaml:"models"`
-	}
+	// into 16. Both could change what a check means. This looks at the whole file, so no key can be forgotten.
+	var plain any
 	if err := yaml.Unmarshal(b, &plain); err != nil {
 		return nil, err
 	}
-	if plain.Models != nil {
-		if err := onlyText("models", plain.Models); err != nil {
+	if plain != nil {
+		if err := onlyText("", plain); err != nil {
 			return nil, err
 		}
 	}
@@ -125,14 +135,24 @@ func parse(b []byte) (*Suite, error) {
 	return s, s.validate()
 }
 
-// onlyText checks that there is nothing but texts in lists and mappings. at is the path of v.
+// truths are the keys that have a truth value.
+var truths = []string{"histories"}
+
+// onlyText checks that there is nothing but texts in lists and mappings, except for the truths. at is the path of v.
 func onlyText(at string, v any) error {
 	switch v := v.(type) {
 	case string:
 		return nil
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(v)) {
-			if err := onlyText(at+"."+k, v[k]); err != nil {
+			at := strings.TrimPrefix(at+"."+k, ".")
+			if slices.Contains(truths, k) {
+				if _, ok := v[k].(bool); !ok {
+					return fmt.Errorf("%s must be true or false", at)
+				}
+				continue
+			}
+			if err := onlyText(at, v[k]); err != nil {
 				return err
 			}
 		}
@@ -168,8 +188,13 @@ func (m *Mutant) changes() error {
 func (s *Suite) validate() error {
 	var errs []error
 	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
-	if len(s.Models) == 0 {
+	switch {
+	case s.Models == nil && s.Testdata == nil:
+		bad("there are no models and no testdata")
+	case s.Models != nil && len(s.Models) == 0:
 		bad("there are no models")
+	case s.Testdata != nil && len(s.Testdata) == 0:
+		bad("there is no testdata")
 	}
 	modules := map[[3]string]bool{}
 	for i, m := range s.Models {
@@ -224,8 +249,34 @@ func (s *Suite) validate() error {
 			}
 		}
 	}
+	outs := map[string]bool{}
+	for i, d := range s.Testdata {
+		at := "the testdata of " + d.Module
+		if d.Module == "" {
+			at = fmt.Sprintf("testdata[%d]", i)
+			bad("%s has no module", at)
+		}
+		switch {
+		case d.Out == "":
+			bad("%s has no out, which is the file to write", at)
+		case !portable.MatchString(d.Out):
+			bad("%s: %q is no path of a .json file from the root of the repository. Between the slashes, a name has only the characters A-Z a-z 0-9 . _ - and does not end in a dot", at, d.Out)
+		case device.MatchString(d.Out):
+			bad("%s: Windows cannot have a file %q", at, d.Out)
+		case outs[strings.ToLower(d.Out)]:
+			// Windows and macOS have one file for two names that differ only in the case of letters.
+			bad("%s: another one writes %s, too", at, d.Out)
+		}
+		outs[strings.ToLower(d.Out)] = true
+	}
 	return errors.Join(errs...)
 }
+
+// portable is a path with slashes to a .json file that every system can have. The letters are those that each system treats alike.
+var portable = regexp.MustCompile(`^([A-Za-z0-9._-]*[A-Za-z0-9_-]/)*[A-Za-z0-9._-]+\.json$`)
+
+// device is a path with a name that stands for a device on Windows, also with an extension: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+var device = regexp.MustCompile(`(?i)(^|/)(con|prn|aux|nul|com[1-9]|lpt[1-9])([./]|$)`)
 
 // Apply returns the files that the mutant changes, by name, with their new text. file is the one with the module, and read
 // returns the text of a file.

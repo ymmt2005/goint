@@ -1,0 +1,5 @@
+models:
+  - module: any
+testdata:
+  - module: any
+    out: out/testdata/quint/numbers.json

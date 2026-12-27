@@ -1,0 +1,8 @@
+{"version": 1, "histories": [
+[{"did": "init", "n": 0, "who": "Nobody"},
+ {"did": "add", "n": 1},
+ {"did": "take", "who": {"Holds": ["ann", 2]}},
+ {}],
+[{"did": "init", "n": 0, "who": "Nobody"},
+ {"did": "wait"}]
+], "later": {"goint": "can add a key, and readers ignore it"}}

@@ -287,13 +287,13 @@ func TestReadme(t *testing.T) {
 
 // TestCheckExamples runs the checks of the examples as a user would. TLC gives the same results: see package conformance.
 func TestCheckExamples(t *testing.T) {
-	code, stdout, stderr := goint(t, "check", "../../examples/oauth")
-	if code != 0 || strings.Count(stdout, "[ok] ") < 60 || strings.Contains(stdout, "[warning]") {
+	code, stdout, stderr := goint(t, "check", "../../examples/...")
+	if code != 0 || strings.Count(stdout, "[ok] ") < 63 || !strings.Contains(stdout, "login_design: mutant") || strings.Contains(stdout, "[warning]") {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
 
-var paths = regexp.MustCompile(`testdata[\\/][\w\\/.]+`)
+var testPaths = regexp.MustCompile(`testdata[\\/][\w\\/.]+`)
 
 var timing = regexp.MustCompile(`, [\d.]+(µs|ms|s)\)`)
 
@@ -315,7 +315,7 @@ func TestOutput(t *testing.T) {
 			code, stdout, stderr := goint(t, args...)
 			got := first + "\n" + timing.ReplaceAllString(stdout, ", TIME)") + stderr + "exit code " + strconv.Itoa(code) + "\n"
 			// Windows has another separator in the paths.
-			got = paths.ReplaceAllStringFunc(got, filepath.ToSlash)
+			got = testPaths.ReplaceAllStringFunc(got, filepath.ToSlash)
 			if got == string(b) {
 				return
 			}
@@ -396,10 +396,11 @@ func TestSpread(t *testing.T) {
 func TestInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	for _, args := range []string{"verify testdata/wallet.qnt --main=wallet --no-invariant", "run testdata/wallet.qnt --main=wallet --no-invariant", "test testdata/wallet.qnt --main=wallet"} {
+	for _, args := range []string{"verify testdata/wallet.qnt --main=wallet --no-invariant", "run testdata/wallet.qnt --main=wallet --no-invariant", "test testdata/wallet.qnt --main=wallet",
+		"check testdata/good", "generate testdata/data --root testdata/data -check"} {
 		var stdout, stderr bytes.Buffer
 		code := run(ctx, strings.Fields(args), &stdout, &stderr)
-		if code != exitNoAnswer || strings.Contains(stdout.String(), "[ok]") || stderr.String() != "interrupted\n" {
+		if code != exitNoAnswer || strings.Contains(stdout.String(), "[ok]") || !strings.HasSuffix(stderr.String(), "interrupted\n") {
 			t.Errorf("%s: exit code %d\n%s%s", args, code, stdout.String(), stderr.String())
 		}
 	}

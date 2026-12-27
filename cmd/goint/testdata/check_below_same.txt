@@ -1,0 +1,7 @@
+$ goint check testdata/below/... testdata/below/b/...
+[ok] testdata/below/a: m: holds (3 states)
+[ok] testdata/below/b/deep: deep: holds (2 states)
+[failure] testdata/below/b/deep/forgotten.qnt:1:1: the list does not have the module forgotten
+[failure] testdata/below/nolist/unused.qnt: no model of a list uses this file, and it has no tests
+2 of 2 checks came out as they must, but the list has 2 gaps
+exit code 1

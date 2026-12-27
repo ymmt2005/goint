@@ -1,0 +1,3 @@
+$ goint check testdata/none/...
+goint check: there is no file testdata/none
+exit code 2

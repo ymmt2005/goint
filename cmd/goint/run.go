@@ -122,7 +122,7 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	invs, obs := q.invariants, q.observations
-	p := progress(stderr, func(n ...int) string { return count(n[0], "sample") + " so far" })
+	p := progress(stderr, func(n ...int) string { return report.Count(n[0], "sample") + " so far" })
 	r, err := sim.Simulate(ctx, q.program, sim.Simulation{
 		Invariants: conditions(invs), Observations: conditions(obs),
 		StopWhenReached: len(s.observations) > 0, MaxSteps: s.maxSteps,
@@ -132,7 +132,7 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 	names := report.NewNames(q.program)
 	repeat := func() { fmt.Fprintf(stdout, "Repeat it with --seed=%#x\n", r.Seed) }
 	if e := (*check.SpecError)(nil); errors.As(err, &e) {
-		mistake(stdout, names, e, slices.Concat(invs, obs))
+		report.Mistake(stdout, names, e, propertyOf(slices.Concat(invs, obs)))
 		repeat()
 		return exitNoAnswer
 	}
@@ -140,23 +140,23 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 
-	ran := fmt.Sprintf("%s, %v", count(r.Samples, "sample"), time.Since(start).Round(100*time.Microsecond))
+	ran := fmt.Sprintf("%s, %v", report.Count(r.Samples, "sample"), time.Since(start).Round(100*time.Microsecond))
 	switch {
 	case len(r.Violated) > 0:
 		report.Trace(stdout, names, r.Trace)
-		fmt.Fprintf(stdout, "[violation] %s: false after %s (%s)\n", texts(pick(invs, r.Violated)), count(len(r.Trace.States)-1, "step"), ran)
+		fmt.Fprintf(stdout, "[violation] %s: false after %s (%s)\n", texts(pick(invs, r.Violated)), report.Count(len(r.Trace.States)-1, "step"), ran)
 		repeat()
 		return exitNo
 	case len(r.Reached) > 0:
 		report.Trace(stdout, names, r.Trace)
-		fmt.Fprintf(stdout, "[observed] %s: true after %s (%s)\n", texts(pick(obs, r.Reached)), count(len(r.Trace.States)-1, "step"), ran)
+		fmt.Fprintf(stdout, "[observed] %s: true after %s (%s)\n", texts(pick(obs, r.Reached)), report.Count(len(r.Trace.States)-1, "step"), ran)
 		if len(invs) > 0 {
 			fmt.Fprintf(stdout, "Checked invariants, but only up to there: %s\n", texts(invs))
 		}
 		repeat()
 		return 0
 	case r.Impossible == r.Samples:
-		return fail(fmt.Errorf("the initial action was not possible in %s", count(r.Samples, "sample")))
+		return fail(fmt.Errorf("the initial action was not possible in %s", report.Count(r.Samples, "sample")))
 	}
 
 	code := 0
@@ -178,7 +178,7 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 				missing = append(missing, p)
 				continue
 			}
-			fmt.Fprintf(stdout, "Observed %s in %s\n", p.text, count(r.Observed[i], "sample"))
+			fmt.Fprintf(stdout, "Observed %s in %s\n", p.text, report.Count(r.Observed[i], "sample"))
 		}
 		if len(missing) > 0 {
 			fmt.Fprintf(stdout, "[warning] No sample reached these observations: %s\n", texts(missing))
@@ -193,7 +193,7 @@ func (s *simulation) run(ctx context.Context, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "[warning] An action does not set these variables. goint verify takes that for a mistake: %s\n", strings.Join(unset, ", "))
 	}
 	if r.Impossible > 0 {
-		fmt.Fprintf(stdout, "[warning] The initial action was not possible in %s\n", count(r.Impossible, "sample"))
+		fmt.Fprintf(stdout, "[warning] The initial action was not possible in %s\n", report.Count(r.Impossible, "sample"))
 	}
 	if r.Longest == 0 && s.maxSteps > 0 {
 		fmt.Fprintln(stdout, "[warning] The step was not possible in any sample, so only initial states were checked")

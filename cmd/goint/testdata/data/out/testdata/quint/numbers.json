@@ -1,0 +1,5 @@
+{"version": 1, "cases": [
+{"n": 1, "square": 1},
+{"n": 2, "square": 4},
+{"n": 3, "square": 9}
+]}

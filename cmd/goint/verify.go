@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/ymmt2005/goint/internal/check"
-	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/report"
 )
 
@@ -161,14 +160,6 @@ func noFile(path string, err error) error {
 	return err
 }
 
-// count returns a number with a noun.
-func count(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return fmt.Sprintf("%d %s", n, noun)
-}
-
 // run checks the module. heap is for check.Options.
 func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.Writer) int {
 	start := time.Now()
@@ -193,7 +184,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	took := time.Since(start).Round(100 * time.Microsecond)
 	short := report.NewNames(q.program)
 	if e := (*check.SpecError)(nil); errors.As(err, &e) {
-		mistake(stdout, short, e, slices.Concat(invs, obs))
+		report.Mistake(stdout, short, e, propertyOf(slices.Concat(invs, obs)))
 		return exitNoAnswer
 	}
 	if err != nil && ctx.Err() != nil {
@@ -204,14 +195,14 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	}
 
 	v.states, v.stuck, v.full = r.States, r.Complete && !r.Stepped, r.Limit == check.HeapLimit
-	searched := fmt.Sprintf("%s, up to %s, %v", count(r.States, "state"), count(r.Depth, "step"), took)
+	searched := fmt.Sprintf("%s, up to %s, %v", report.Count(r.States, "state"), report.Count(r.Depth, "step"), took)
 	if len(r.Violated) > 0 {
 		for _, g := range byTrace(invs, r.Violated) {
 			report.Trace(stdout, short, g.trace)
-			fmt.Fprintf(stdout, "[violation] %s: false after %s\n\n", texts(g.properties), count(len(g.trace.States)-1, "step"))
+			fmt.Fprintf(stdout, "[violation] %s: false after %s\n\n", texts(g.properties), report.Count(len(g.trace.States)-1, "step"))
 		}
 		if r.Mistake != nil {
-			mistake(stdout, short, r.Mistake, slices.Concat(invs, obs), slices.Collect(maps.Values(r.Violated))...)
+			report.Mistake(stdout, short, r.Mistake, propertyOf(slices.Concat(invs, obs)), slices.Collect(maps.Values(r.Violated))...)
 		}
 		fmt.Fprintf(stdout, "Found a violation (%s)\n", searched)
 		return exitNo
@@ -219,7 +210,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	if len(v.observations) > 0 && len(r.Reached) > 0 {
 		for _, g := range byTrace(obs, r.Reached) {
 			report.Trace(stdout, short, g.trace)
-			fmt.Fprintf(stdout, "[observed] %s: true after %s\n\n", texts(g.properties), count(len(g.trace.States)-1, "step"))
+			fmt.Fprintf(stdout, "[observed] %s: true after %s\n\n", texts(g.properties), report.Count(len(g.trace.States)-1, "step"))
 		}
 		fmt.Fprintf(stdout, "Stopped there (%s)\n", searched)
 		if len(invs) > 0 {
@@ -232,20 +223,11 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	switch {
 	case !r.Complete:
 		code = exitIncomplete
-		limit := ""
-		switch r.Limit {
-		case check.StatesLimit:
-			limit = fmt.Sprintf("--max-states=%d", v.maxStates)
-		case check.HeapLimit:
-			limit = fmt.Sprintf("--max-memory=%.3g", v.maxMemory/gigabyte)
-		case check.StepsLimit:
-			limit = fmt.Sprintf("--max-steps=%d", v.maxSteps)
-		}
 		found := ""
 		if len(invs) > 0 {
 			found = ". No violation so far"
 		}
-		fmt.Fprintf(stdout, "[incomplete] The search stopped at %s%s (%s)\n", limit, found, searched)
+		fmt.Fprintf(stdout, "[incomplete] The search stopped at %s%s (%s)\n", v.flagOf(r.Limit), found, searched)
 		if r.Limit == check.HeapLimit {
 			fmt.Fprintln(stdout, "If a list or a set in the state grows without end, more memory does not help")
 		}
@@ -286,40 +268,10 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	return code
 }
 
-// mistake writes a mistake that shows only in a certain state. It leaves out the trace if it is among those that are
-// printed already.
-func mistake(w io.Writer, short report.Names, e *check.SpecError, ps []property, printed ...*check.Trace) {
-	in := "the step"
-	switch {
-	case e.Property != 0:
-		in = "the property " + ps[slices.IndexFunc(ps, func(p property) bool { return p.condition == e.Property })].text
-	case len(e.Trace.States) == 0:
-		in = "the initial action"
-	}
-	if !slices.ContainsFunc(printed, func(t *check.Trace) bool { return report.Same(t, e.Trace) }) {
-		report.Trace(w, short, e.Trace)
-	}
-	what := "the next step"
-	if len(e.Trace.States) == 0 {
-		what = "the initial action"
-	}
-	failure(w, short, e.Err, what)
-	fmt.Fprintf(w, "    in %s, after %s\n\n", in, count(max(0, len(e.Trace.States)-1), "step"))
-}
-
-// failure writes a mistake, what happened before it in the same step, and the calls around it. what is the name of the step.
-func failure(w io.Writer, short report.Names, err error, what string) {
-	m := (*exec.Mistake)(nil)
-	if errors.As(err, &m) && len(m.Done) > 0 {
-		fmt.Fprintf(w, "What %s did before the mistake\n", what)
-		short.Events(w, m.Done)
-		fmt.Fprintln(w)
-	}
-	fmt.Fprintf(w, "[failure] %v\n", err)
-	if m != nil {
-		for _, c := range slices.Backward(m.Calls) {
-			fmt.Fprintf(w, "    in %s\n", short.Event(c))
-		}
+// propertyOf returns the text of a condition.
+func propertyOf(ps []property) func(condition int) string {
+	return func(condition int) string {
+		return ps[slices.IndexFunc(ps, func(p property) bool { return p.condition == condition })].text
 	}
 }
 
@@ -356,4 +308,17 @@ func progress(w io.Writer, text func(...int) string) func(...int) {
 			fmt.Fprintln(w, text(n...))
 		}
 	}
+}
+
+// flagOf returns the flag that sets a limit, with its value.
+func (v *verification) flagOf(l check.Limit) string {
+	switch l {
+	case check.StatesLimit:
+		return fmt.Sprintf("--max-states=%d", v.maxStates)
+	case check.HeapLimit:
+		return fmt.Sprintf("--max-memory=%.3g", v.maxMemory/gigabyte)
+	case check.StepsLimit:
+		return fmt.Sprintf("--max-steps=%d", v.maxSteps)
+	}
+	return ""
 }

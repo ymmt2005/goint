@@ -227,8 +227,8 @@ func (s *store) number(row []uint32, st, before exec.State, beforeRow []uint32) 
 	}
 }
 
-// add adds a state, and reports whether it is new.
-func (s *store) add(row []uint32, o origin) bool {
+// add adds a state, and returns its place. isNew reports whether the store did not have it.
+func (s *store) add(row []uint32, o origin) (at ref, isNew bool) {
 	shard, h := split(hashRow(row))
 	sh := &s.shards[shard]
 	sh.mu.Lock()
@@ -238,7 +238,7 @@ func (s *store) add(row []uint32, o origin) bool {
 		if old := &sh.origins.at(i)[0]; old.depth == o.depth && o.step.before(old.step) {
 			*old = o
 		}
-		return false
+		return ref(i)<<shardBits | ref(shard), false
 	}
 	i := sh.rows.add(row)
 	sh.origins.add([]origin{o})
@@ -246,7 +246,7 @@ func (s *store) add(row []uint32, o origin) bool {
 		_, h := split(hashRow(sh.rows.at(i)))
 		return h
 	})
-	return true
+	return ref(i)<<shardBits | ref(shard), true
 }
 
 func (s *store) row(r ref) []uint32 { return s.shards[r%shardCount].rows.at(uint32(r >> shardBits)) }

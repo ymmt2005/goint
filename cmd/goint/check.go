@@ -10,11 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
-	"sync"
 
+	"github.com/ymmt2005/goint/internal/paths"
+	"github.com/ymmt2005/goint/internal/report"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/suite"
 	"github.com/ymmt2005/goint/internal/syntax"
@@ -23,7 +23,9 @@ import (
 const checkUsage = `goint check [PATH...] [flags]
 
 Checks what a goint.yaml lists. PATH is a directory with such a file, or a file like it with another name.
-The default is the current directory. The .qnt files of the same directory have the modules.
+DIR/... stands for every goint.yaml below a directory, but for those in directories with the name vendor or
+node_modules or with one that starts with . or _, and those in other Git repositories. The default is the
+current directory. The .qnt files of the same directory have the modules.
 
   - A model must hold: every invariant is true in every state, and some state reaches each observation. This
     leaves out those that an import hides or gives a prefix. goint names such invariants.
@@ -32,7 +34,11 @@ The default is the current directory. The .qnt files of the same directory have 
     the changed rule at all.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
     must check it.
-  - The list must have each module with an init, a step, and something to check, unless a listed one imports it.
+  - The list must have each module with an init, a step, and something to check, unless a model of the list
+    imports it. A module in testdata does not have to be a model, too.
+  - With DIR/..., each .qnt file below must have a module that a list has or that a listed one imports. A file
+    with tests for goint test is fine, too. A module in testdata or a file with tests does not count for what it
+    imports, if that has invariants or observations: a model must check them.
 
 goint.schema.json describes the file.
 
@@ -40,7 +46,8 @@ Exit codes:
   0  everything came out as it must
   1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
      the list that no spec has
-  2  there is no answer, since the arguments are wrong, or goint cannot read the list or a spec
+  2  there is no answer, since the arguments are wrong, goint cannot read the list or a spec, or there is nothing
+     to check
 
 Flags:
 `
@@ -87,40 +94,38 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return err
 	})
 	limits(fs, &common)
-	paths, err := parseFlags(fs, args, checkUsage, stdout)
+	args, err := parseFlags(fs, args, checkUsage, stdout)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
 	if err != nil {
 		return fail(err)
 	}
-	if len(paths) == 0 {
-		paths = []string{"."}
+	if len(args) == 0 {
+		args = []string{"."}
+	}
+
+	var numbers paths.Numbers
+	found, err := findLists(args, &numbers)
+	if err != nil {
+		return fail(err)
 	}
 
 	var jobs []*job
-	dirs := map[string]*directory{}
-	var order []*directory
-	for _, p := range paths {
-		if info, err := os.Stat(p); err == nil && info.IsDir() {
-			p = filepath.Join(p, "goint.yaml")
-		}
-		// Several lists can share a directory.
-		dir := filepath.Dir(p)
-		d := dirs[dir]
-		if d == nil {
-			d = &directory{path: dir}
-			dirs[dir] = d
-			order = append(order, d)
+	dirs := directories{numbers: &numbers}
+	for _, p := range found.lists {
+		d, err := dirs.of(p)
+		if err != nil {
+			return fail(err)
 		}
 		js, err := d.jobs(p, common)
 		if err != nil {
 			return fail(err)
 		}
-		if len(paths) > 1 {
+		if len(found.lists) > 1 {
 			list := p
-			if filepath.Base(p) == "goint.yaml" {
-				list = dir
+			if filepath.Base(p) == listName {
+				list = filepath.Dir(p)
 			}
 			for _, j := range js {
 				j.name = list + ": " + j.name
@@ -130,9 +135,24 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	var gaps []string
 	mistaken := false
-	for _, d := range order {
+	for _, d := range dirs.order {
 		gaps = append(gaps, d.gaps()...)
 		mistaken = mistaken || d.mistaken
+	}
+	if !mistaken {
+		unused, err := found.unused(dirs.order)
+		if err != nil {
+			return fail(err)
+		}
+		for _, u := range unused {
+			// A mistake in a spec can be there already.
+			if !slices.Contains(gaps, u) {
+				gaps = append(gaps, u)
+			}
+		}
+	}
+	if len(jobs)+len(gaps) == 0 {
+		return fail(errors.New("no list has models"))
 	}
 	if only != nil {
 		gaps, mistaken = nil, false
@@ -144,51 +164,24 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 
 	heap, end := limitMemory(common.maxMemory)
 	defer end()
-	answers := make([]chan answer, len(jobs))
-	for i := range jobs {
-		answers[i] = make(chan answer, 1)
-	}
-	var wg sync.WaitGroup
-	defer wg.Wait()
-	free := make(chan struct{}, runtime.GOMAXPROCS(0))
-	var alone sync.RWMutex
-	wg.Go(func() {
-		for i, j := range jobs {
-			free <- struct{}{}
-			wg.Go(func() {
-				defer func() { <-free }()
-				alone.RLock()
-				a := j.run(ctx, heap)
-				alone.RUnlock()
-				if a.full && len(jobs) > 1 {
-					// The others share the memory. It may be enough for this one alone.
-					alone.Lock()
-					runtime.GC()
-					a = j.run(ctx, heap)
-					alone.Unlock()
-				}
-				answers[i] <- a
-			})
-		}
-	})
 	failed := 0
-	for i, j := range jobs {
-		a := <-answers[i]
+	for i, a := range inOrder(len(jobs), func(i int) (answer, bool) {
+		a := jobs[i].run(ctx, heap)
+		return a, a.full
+	}) {
+		j := jobs[i]
 		if ctx.Err() != nil {
 			return fail(errors.New("interrupted"))
 		}
 		if a.problem != "" {
 			failed++
 			fmt.Fprintf(stdout, "[failure] %s: %s\n", j.name, a.problem)
-			for line := range strings.Lines(strings.TrimSpace(a.output)) {
-				fmt.Fprint(stdout, strings.TrimRight("    "+line, " \n")+"\n")
-			}
+			indent(stdout, strings.TrimSpace(a.output))
 			continue
 		}
-		fmt.Fprintf(stdout, "[ok] %s (%s)\n", j.name, count(a.states, "state"))
+		fmt.Fprintf(stdout, "[ok] %s (%s)\n", j.name, report.Count(a.states, "state"))
 		if len(j.unchecked) > 0 {
-			// This is no warning, since it is how a model imports another for its types, or to do more with it.
-			fmt.Fprintf(stdout, "    not checked by these names, since an import hides them or gives them a prefix: %s\n", strings.Join(j.unchecked, ", "))
+			fmt.Fprintf(stdout, notChecked, strings.Join(j.unchecked, ", "))
 		}
 		if a.stuck {
 			fmt.Fprintln(stdout, "    [warning] The step is not possible in any state, so only the initial states were checked")
@@ -199,7 +192,7 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	also := ""
 	if len(gaps) > 0 {
-		also = fmt.Sprintf(", but the list has %s", count(len(gaps), "gap"))
+		also = fmt.Sprintf(", but the list has %s", report.Count(len(gaps), "gap"))
 	}
 	if mistaken {
 		fmt.Fprintln(stdout, "A spec has a mistake, so goint did not look for what the list lacks")
@@ -210,6 +203,16 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	return 0
 }
+
+// indent writes the lines of a report below another line.
+func indent(w io.Writer, text string) {
+	for line := range strings.Lines(text) {
+		fmt.Fprint(w, strings.TrimRight("    "+line, " \n")+"\n")
+	}
+}
+
+// notChecked is no warning, since it is how a model imports another for its types, or to do more with it.
+const notChecked = "    not checked by these names, since an import hides them or gives them a prefix: %s\n"
 
 // run does what goint verify does, once for each invariant that must be false.
 func (j *job) run(ctx context.Context, heap uint64) answer {
@@ -265,6 +268,10 @@ type directory struct {
 	// home is the file of each module.
 	home    map[string]*syntax.File
 	modules []*syntax.Module
+	// wrong is a mistake in one of the files.
+	wrong error
+	// data has the modules of testdata. goint generate checks them.
+	data map[string]bool
 	// checked are the invariants that a model must hold or keep, and broken those that a variant or a mutant must break. An
 	// invariant is known by its module and its name.
 	checked, broken map[[2]string]bool
@@ -272,16 +279,26 @@ type directory struct {
 	models []parts
 	// listed are the modules that a list has, with those that they import.
 	listed map[string]bool
+	// reported has the files with a model that no list has, and those that do not load.
+	reported map[string]bool
 	// mistaken is true if a model does not load, so that these are not complete.
 	mistaken bool
 }
 
+// read reads the specs. Several lists can call it.
 func (d *directory) read() error {
+	if d.home == nil {
+		d.wrong = d.readSpecs()
+	}
+	return d.wrong
+}
+
+func (d *directory) readSpecs() error {
 	entries, err := os.ReadDir(d.path)
 	if err != nil {
 		return err
 	}
-	d.home, d.listed = map[string]*syntax.File{}, map[string]bool{}
+	d.home, d.listed, d.data = map[string]*syntax.File{}, map[string]bool{}, map[string]bool{}
 	d.checked, d.broken = map[[2]string]bool{}, map[[2]string]bool{}
 	var errs []error
 	for _, e := range entries {
@@ -305,16 +322,19 @@ func (d *directory) read() error {
 	return errors.Join(errs...)
 }
 
+// noModule is the error for a list with a module that no file has.
+func (d *directory) noModule(name string) error {
+	return fmt.Errorf("no .qnt file in %s has the module %s", d.path, name)
+}
+
 // jobs returns the jobs of a list.
 func (d *directory) jobs(path string, common verification) ([]*job, error) {
 	s, err := suite.Read(path)
 	if err != nil {
 		return nil, noFile(path, err)
 	}
-	if d.home == nil {
-		if err := d.read(); err != nil {
-			return nil, err
-		}
+	if err := d.read(); err != nil {
+		return nil, err
 	}
 	var jobs []*job
 	times := map[string]int{}
@@ -323,9 +343,8 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 		d.list(m.Module)
 	}
 	for _, t := range s.Testdata {
-		if m, ok := t["module"].(string); ok {
-			d.list(m)
-		}
+		// Such a module often has an instance of a design with small constants for the data. Only what it imports needs a model.
+		d.data[t.Module] = true
 	}
 	for _, m := range s.Models {
 		v := common
@@ -341,7 +360,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 		}
 		f := d.home[m.Module]
 		if f == nil {
-			add("holds", nil, v, fmt.Errorf("no .qnt file in %s has this module", d.path))
+			add("holds", nil, v, d.noModule(m.Module))
 			continue
 		}
 		v.file = f.Path
@@ -454,14 +473,15 @@ func partsOf(p *resolve.Program, m *resolve.Module, init, step string) parts {
 func (d *directory) lost() []string {
 	var out []string
 	broken := map[string]bool{}
+	d.reported = map[string]bool{}
 	for _, m := range d.modules {
 		file := d.home[m.Name].Path
-		if d.listed[m.Name] || broken[file] {
+		if d.listed[m.Name] || d.data[m.Name] || broken[file] {
 			continue
 		}
 		p, err := resolve.Load(file)
 		if err != nil {
-			broken[file] = true
+			broken[file], d.reported[file] = true, true
 			out = append(out, err.Error())
 			continue
 		}
@@ -479,6 +499,7 @@ func (d *directory) lost() []string {
 			return o.init == it.init && o.step == it.step &&
 				!slices.ContainsFunc(it.properties, func(p string) bool { return !slices.Contains(o.properties, p) })
 		}) {
+			d.reported[file] = true
 			out = append(out, fmt.Sprintf("%v: the list does not have the module %s", m.Pos, m.Name))
 		}
 	}
@@ -527,21 +548,28 @@ func mutated(dir, file string, mu suite.Mutant) (func(path string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	texts := map[string]string{}
+	type changedFile struct {
+		is   os.FileInfo
+		text string
+	}
+	var files []changedFile
 	for name, text := range changed {
-		abs, err := filepath.Abs(filepath.Join(dir, name))
+		is, err := os.Stat(filepath.Join(dir, name))
 		if err != nil {
 			return nil, err
 		}
-		texts[abs] = text
+		files = append(files, changedFile{is, text})
 	}
 	return func(path string) ([]byte, error) {
-		abs, err := filepath.Abs(path)
+		// An import can lead to the file in another way.
+		is, err := os.Stat(path)
 		if err != nil {
 			return nil, err
 		}
-		if text, ok := texts[abs]; ok {
-			return []byte(text), nil
+		for _, f := range files {
+			if os.SameFile(f.is, is) {
+				return []byte(f.text), nil
+			}
 		}
 		return os.ReadFile(path)
 	}, nil

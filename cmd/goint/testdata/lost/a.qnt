@@ -18,10 +18,10 @@ module lost {
   export core.*
 }
 
-// This one is in the testdata, the next one has no step, and the last one has nothing to check.
+// The testdata has this one, which checks no model.
 module data { import core(MAX = 8).* }
 
-
+// This one has nothing to check, and the next one no step.
 module nothing {
   var n: int
   action init = n' = 0

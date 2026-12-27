@@ -1,0 +1,30 @@
+$ goint generate --help
+goint generate [PATH...] [flags]
+
+Writes the data that specs give to tests, for each entry of testdata in a goint.yaml. PATH is a directory with
+such a file, or a file like it with another name. DIR/... stands for every goint.yaml below a directory, as for
+goint check. The default is the current directory.
+
+  - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
+    of them must not be empty.
+  - Its histories are runs with the state after each step. They start with historyInit and go on with
+    historyStep, and have every value that the variable kind can get.
+
+docs/data-files.md describes the files, for tests in any language. They are the same on every system.
+
+Exit codes:
+  0  every file is written, or up to date with -check
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit
+  2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
+     to write
+
+Flags:
+  -check
+    	write nothing, and only say whether the files are up to date
+  -max-memory gigabytes
+    	stop before goint uses more than so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)
+  -max-states states
+    	stop after so many states. 0 stands for no limit (default 10000000)
+  -root directory
+    	the directory that the paths in the lists start from. The default is the nearest one above each list with a .git
+exit code 0

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../goint.schema.json
+models:
+  - module: login_design
+    mutants:
+      - name: a code works again
+        breaks: codeWorksOnce
+        old: 'if (code.state == Used) { answer: Refused("used"), code: code }'
+        new: 'if (false) { answer: Refused("used"), code: code }'
+      - name: a code never locks
+        breaks: fewGuesses
+        old: code.wrong >= MAX_WRONG
+        new: code.wrong > MAX_WRONG
+
+# The Go test reads the spec itself. These files are for tests in other languages.
+testdata:
+  - module: login_cases
+    out: examples/login/testdata/quint/cases.json
+  - module: login_histories
+    histories: true
+    out: examples/login/testdata/quint/histories.json

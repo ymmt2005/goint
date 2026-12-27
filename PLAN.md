@@ -1,6 +1,6 @@
 # goint: Quint for Go, in Go
 
-Status: agreed plan. Milestones 0 and 1 work on a developer machine. The measurement in CI is open.
+Status: milestones 0 to 5 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
 
 goint follows the latest release of Quint, which is 0.35.1 now.
 
@@ -68,11 +68,14 @@ mapping mangled variable names back, choosing free ports, and searching log text
                                               exec (closures over values)
                                             ┌───────────┼───────────┐
                                             ▼           ▼           ▼
-                                          check        sim         table
-                                     (all states)   (random)   (evaluate a value)
-                                            └─────► trace ◄─────────┘
-                                                      │
-                                          mbt (go test) · itf · cmd/goint
+                                          check        sim       reference
+                                     (all states)   (random)   (only for tests)
+                                       │         │      │
+                                       ▼         └──┬───┘
+                                   datafile ──►     ▼
+                                       │        cmd/goint
+                                       ▼
+                                 mbt (go test)
 ```
 
 | Package | Content |
@@ -83,20 +86,20 @@ mapping mangled variable names back, choosing free ports, and searching log text
 | `internal/lower` | Which variables a definition reads and updates; the modes `pure`, `def`, `action`, `temporal`. Translates the checked source to `core` at the same time |
 | `internal/core` | The program that runs. It has values and actions, but no operators as values |
 | `internal/compile` | From a module to its program, with all checks |
-| `internal/value` | Immutable values with canonical form, order and hash; conversion to Go types |
+| `internal/value` | Immutable values with canonical form, order and hash |
 | `internal/builtin` | The built-in operators for values |
 | `internal/exec` | Compiles `core` to Go closures, for a search and for a run |
 | `internal/reference` | A slow and simple evaluator of the source, which says what a spec means. Only tests use it |
-| `internal/check` | State search, invariants, observations, counterexamples, state graph |
+| `internal/check` | State search, invariants, observations, counterexamples, state graph, the value of a definition |
 | `internal/sim` | Random runs, and `run` tests |
-| `internal/itf` | Reads and writes ITF traces, for exchange with other tools |
-| `internal/mbt` | Histories, coverage, replay, typed decoding for `go test` |
+| `internal/datafile` | The data for tests: cases, the choice of histories, and their JSON |
 | `internal/suite` | Reads `goint.yaml`. `goint.schema.json` describes the format for editors, and a test compares the two |
+| `internal/paths` | Which file or directory a path stands for, by asking the system |
 | `internal/report` | Values, and traces with what each step changed, for people to read |
 | `cmd/goint` | Command line |
+| `mbt` | The only public package: cases and histories in Go tests |
 
-All packages stay internal until the public API is designed in milestone 6. Then the root package `goint` will load a spec and hand out
-checks, and only what `go test` users need will be exported.
+`mbt` has only what a test needs. Everything else stays internal until somebody needs it.
 
 ### Design decisions
 
@@ -154,43 +157,54 @@ The core uses only the standard library. `goint check` reads its `goint.yaml` wi
 
 **9. The same on Linux, Windows and macOS.**
 goint uses only what the standard library has on all three, and has the same defaults on each. The CI of this repository will run the tests on
-all of them. Only the programs that record results from Quint may need Unix.
+all of them. Only the programs that record results from Quint may need Unix. Until then, somebody has to run them by hand. Milestone 5 passed on Linux and on Windows, and
+was only compiled for macOS.
 
-## Testing Go code against a spec
+## Testing code against a spec
 
-This is where goint should be better than quint-connect, and not only a port.
-quint-connect replays random runs, which rarely reach deep situations.
-goint can visit all states, so it can choose the runs by what they cover.
+quint-connect replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover.
 
-| Kind | What the spec gives | What the Go test does |
+| Kind | What the spec gives | What the test does |
 |---|---|---|
-| **Decisions** | Every case of a pure function, with its answer | Asks the real code for each |
-| **Histories** | Runs that together take every kind of step, as a variable of the spec defines "kind" | Replays each run, and compares the state after every step |
-| **Random runs** | Runs with a seed | The same, for models too large to visit |
+| **Cases** | Inputs with their answers | Asks the real code for each |
+| **Histories** | Runs that together have every value of the variable `kind` | Makes each step happen, and compares the state after every step |
 
-A sketch, to be settled in milestone 6:
+[docs/data-files.md](docs/data-files.md) has the rules and the format, and [examples/login](examples/login) an example.
 
-```go
-func TestOneTimeLogin(t *testing.T) {
-	spec := mbt.Load(t, "testdata/login.qnt", "login_histories")
-	for h := range spec.Histories(t, mbt.CoverBy("kind")) {
-		t.Run(h.Name(), func(t *testing.T) {
-			mbt.Replay(t, h, newDriver(t)) // Driver: Step(did) error; State() (S, error)
-		})
-	}
-}
-```
+    spec -> check.Visit (all states and steps) -> histories -> JSON -> file (goint generate) -> any language
+                                                                 \-> mbt, in memory    <- file
 
-- **Typed.** States decode into Go structs, and an unknown or missing field is an error, so a test cannot overlook a new variable.
-  `goint gen` writes the Go types for the types of a spec. A sum type becomes a sealed interface.
-- **Useful failures.** A mismatch prints the step, the steps around it, and a diff between spec and code.
-- **Holding real code between two steps** depends on the application, such as its database client. goint gives a small
-  scheduler to stop and continue goroutines at named points, and leaves the points to the user.
+There is one path: `mbt` reads the same JSON, whether it comes from a file or from a spec. So the format has one writer and one reference reader.
 
-**Generated files stay supported.** `go test` can run a spec directly, but its result cache ignores files outside
-the module of the test (`cmd/go/internal/test/test.go`, "Do not recheck files outside the module"). If the spec is outside
-the module, a changed spec would show an old, cached pass. So `mbt.Load` refuses such a path, and
-`goint generate` writes the cases into `testdata/`, with `-check` for CI.
+Decisions:
+
+- **The format is stable**, and a file has its version. Which histories a file has may change with a new version of goint.
+- **The author of a spec does not think about the file.** `cases` says what the cases are, in the form that is natural for the spec. Any compaction would be goint's job. There is none:
+  the largest table of the corpus has 2.6 MB, and 37 KB compressed. With each repeated value written once, under a key made from its content, it had 0.6 MB, but 53 KB compressed. Each reader would have
+  to resolve these keys, and nobody could read a change. A compact form can come as version 2, without a change of any spec.
+- **A spec in the Go module of the test needs no file.** `go test` does not notice a changed file outside of the module (`cmd/go/internal/test/test.go`, "Do not recheck files outside the module"), and would show
+  an old pass. So `mbt` refuses such a file, for a spec and for data, and `goint generate` writes one into `testdata/`, with `-check` for CI. A symbolic link would satisfy the cache, but not a CI job that chooses its tests
+  by the changed files, and not Git on Windows.
+- **A test cannot overlook a change of the spec.** What the data has and the Go type has not is an error, and so is a field that gets nothing from the data, unless its tag says that this is right (`omitzero`).
+- **A test cannot test nothing.** A set, a list and a map outside of a case are tables, and no table may be empty. docs/data-files.md has this rule, and goint refuses to write such data. A reader cannot know
+  it all, since a map and a record look the same in JSON.
+- **goint does not copy the rules of others.** Which field of a struct gets a key is up to the JSON package. So `mbt` lets it write the decoded value again, and compares the keys. Which files `go test` looks at
+  is up to the go command. So `mbt` takes only paths for which there is no doubt. Which names a system can have, and which are one file, is up to the system. So an `out` has only characters that all
+  systems treat alike, and `internal/paths` asks the system whether two files are the same. Before, goint had its own versions of these rules, and most of the bugs in the reviews of this milestone.
+- **`goint generate` only writes and compares the files of the lists.** It does not look for files that no list has any more. For this, goint would have to see the whole repository, and know which files are its
+  own. The mistake is easy to see in a pull request.
+- **Each command checks its own part of a list.** `goint generate` checks `testdata`, and `goint check` checks `models`. A module in `testdata` does not have to be a model, since it often has an instance of a design with
+  small constants. But what it imports needs a model.
+- **What does no harm in normal use is a limitation in the documents**, and no code: docs/data-files.md and the package `mbt` list them.
+- **One place keeps to the limits.** All text of a data file goes through one writer, which looks at the memory, the length and the context. So no kind of data gets around them.
+- **goint runs no other programs.** The list of another tool can have a `program` that shapes the data. `goint generate` refuses this key, and `goint check` ignores it.
+
+Left out, and why:
+
+- **`goint gen`**, for Go types from a spec. In real tests, these are 20 lines, and they group the variables by what the test does with them. A generator cannot know that. A mistake in them is an error at once.
+- **A scheduler to hold code between two steps.** In the only example, it is one piece with the client of a database. What is left without that is a pair of channels.
+- **Random runs**, for models that are too large to visit. There is no example yet.
+- **The names of steps from goint**, in place of a variable such as `did`. goint knows the actions and the picks of a step, but half of the real tests need more, such as what the code had read before.
 
 ## Command line
 
@@ -199,9 +213,11 @@ the module, a changed spec would show an old, cached pass. So `mbt.Load` refuses
 | `goint check` | Checks models, variants and mutants, as a `goint.yaml` beside the specs lists them |
 | `goint verify FILE` | Checks one module, with the flags of `quint verify` that say what to check |
 | `goint run`, `goint test` | Simulates, and runs `run` tests |
-| `goint generate [-check]` | Writes the cases and histories for Go tests |
-| `goint gen` | Writes Go types for the types of a spec |
-| `goint typecheck` | Reports errors only |
+| `goint generate [-check]` | Writes the cases and histories for tests |
+| `goint typecheck` | Reports errors only. Not built yet |
+
+`check` and `generate` take `DIR/...` for every `goint.yaml` below a directory. `check` then also reports a `.qnt` file that nothing uses, and one with invariants that only
+`testdata` or tests import.
 
 Mutants are part of the tool: a mutant replaces one piece of text in a spec, and names the invariant that must break.
 They are cheap once a check has no startup cost.
@@ -326,7 +342,7 @@ where goint differs on purpose:
 | `breaks`, `keeps` | One or more invariants that must be false in some state, and those that must hold. Without both, everything in the module holds, and some state reaches each observation |
 | `mutants` | Only for a model that must hold, since an invariant could be false already otherwise. Each has a `name`, `breaks`, `old` and `new`. `old` occurs exactly once, and `new` replaces it. `in` names another file that the module needs |
 | `changes` | For a mutant with several changes: a list of `old`, `new` and `in` |
-| `testdata` | Accepted, but not used before `goint generate` |
+| `testdata` | The files that `goint generate` writes: `module`, `histories` and `out`. See [docs/data-files.md](docs/data-files.md) |
 
 Other keys come when somebody needs them: `file` for two files with the same module, `max-states`, `states` to notice a change that nobody
 meant, and `skip` for files that nobody checks yet.
@@ -346,7 +362,7 @@ meant, and `skip` for files that nobody checks yet.
 ### 4. Simulation and `run` tests
 
 - `sim`, and `run` tests (`then`, `expect`, `reps`, `fail`), with the operators that they need.
-- This comes before `mbt`, which needs random runs. The upstream examples also contain `run` tests, which are more cases to check goint with.
+- The upstream examples also contain `run` tests, which are more cases to check goint with.
 - **Done when** the `run` tests of the upstream examples give the same results as with `quint test`, except for a published list with a
   reason for each.
 
@@ -361,24 +377,38 @@ Decisions:
 - `goint run` refuses `then` in a step, since it goes through a state in which nothing checks the invariants.
 - `q::debug` is left for later.
 
-### 5. Cases and histories
+### 5. Cases and histories, and `mbt`
 
-- The state graph, histories chosen by coverage, evaluation of tables, `generate`.
-- **Done when** the generated files for the corpus drive the existing Go tests without changes to those tests.
+This was planned as two milestones. The format of the files and the Go package that reads them had to be designed together.
 
-### 6. `mbt`
+- The state graph, the choice of histories, the value of a definition, `goint generate`, `DIR/...`, and the public package `mbt`.
+- **Done when**
+  1. `goint generate` gives the data for every entry of the corpus: the cases that the existing tool gives, and histories with the same kinds of steps;
+  2. all hand-written tests of the corpus that read such files work with `mbt`, without a helper of their own to read histories, and no table needs its own program to generate it.
 
-- The driver API, typed decoding, `goint gen`, the scheduler for stops. The public API is settled here.
-- **Done when** at least two existing hand-written replay tests are ported, and are shorter.
+Results, on 16 cores:
 
-Design this late on purpose: by then real replay tests exist to design it from.
+- The seven files of the corpus take 0.7 s, and the existing tool 53 s. The cases are the same.
+- The six tests of the corpus compile with `mbt`, in a copy, and the data decodes into their types. They have not run on the real code yet, since they need a shared database. This is open.
+- `mbt` does not make such tests much shorter: 2,346 lines became 2,322. Most of a test makes the real code take a step, and reads its database. The helpers around the tests went from 796 lines to 445, with
+  the program for the largest table, which is gone.
 
-### 7. The rest of the language
+How it is tested:
+
+- The graph against a search that is as simple as possible, on the models of the suite and on random state machines, with 1 and N workers.
+- The choice of histories against a direct version of the rule, on random graphs, and with the declarations, assignments and actions in another order. The amount of work is measured on large graphs.
+- The rule for tables in each form of a table and in each place, for the writer and the reader. Paths in every way to name a list and a root, in pairs.
+- `goint check DIR/...` with a design that a model, a module for data, or a test imports, directly or not, from the same directory or another one.
+- Each kind of value in each other kind, and random values, read back and compared.
+- `mbt/testdata/v1_*.json` must always be read. They never change.
+- `TestWithGo` runs the example with a real `go test`, in a module of its own: with bugs planted in the server, and with changes of the spec and of a file that it imports.
+
+### 6. The rest of the language
 
 - ITF, and the remaining operators.
 - **Done when** the upstream examples run, except for a published list with a reason for each.
 
-### 8. Later, if somebody needs it
+### 7. Later, if somebody needs it
 
 - Temporal properties with fairness: search for fair cycles in the state graph.
 - Symmetry reduction, states on disk, a fingerprint mode.
@@ -513,7 +543,7 @@ A checker that misses a violation is worse than no checker. So:
     TLC could check that each state is in the set that goint found.
   - Each milestone adds its part: syntax in 1, types and effects in 2, both with their error codes, and `run` tests in 4.
 - **Examples.** `examples/oauth/` has models of public protocols, with checks and mutants. The suite runs all of them with goint, and
-  compares the results with TLC.
+  compares the results with TLC. `examples/login/` has a server with tests against its spec.
 - **Differential tests.** For each spec of the corpus, compare with `quint`: AST, types, number of distinct states, result, and
   length of the shortest counterexample. This is a CI job of its own, and the only place that needs Node.js and Java.
 - **Generated specs.** `internal/specgen` writes random specs, always the same for a seed. The suite stores only what Quint and TLC say about them, with a

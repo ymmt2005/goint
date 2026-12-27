@@ -1,0 +1,361 @@
+// Package datafile makes the data that a spec gives to tests: cases and histories, as JSON.
+//
+// docs/data-files.md describes the format. Its readers can be in any language, and package mbt is one.
+package datafile
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync/atomic"
+
+	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/report"
+	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/value"
+)
+
+// Version is that of the format. It goes up with a change that a reader could misread, and not with a new key beside "version".
+const Version = 1
+
+// The names that a module gives its data by.
+const (
+	casesName = "cases"
+	initName  = "historyInit"
+	stepName  = "historyStep"
+	kindName  = "kind"
+)
+
+// Options says where the data comes from.
+type Options struct {
+	// File has the module Module. If that is empty, it is the only one in the file, or the one with the name of the file.
+	File, Module string
+	// Histories asks for histories in place of cases.
+	Histories bool
+	// Read is how to read a file.
+	Read func(path string) ([]byte, error)
+	// MaxStates is a limit for the search of the histories, and MaxHeap also for the text of the data. See check.Options.
+	MaxStates int
+	MaxHeap   uint64
+}
+
+// Data is what a module gives.
+type Data struct {
+	// JSON is the content of the file.
+	JSON []byte
+	// Summary says how much it is.
+	Summary string
+	// Unchecked are the invariants that nobody has checked for the histories, since an import hides them or gives them a prefix.
+	Unchecked []string
+}
+
+// LimitError says that goint stopped at a limit.
+type LimitError struct{ Limit check.Limit }
+
+func (e *LimitError) Error() string {
+	if e.Limit == check.HeapLimit {
+		return "goint stopped at the limit on the memory, so there is no data"
+	}
+	return "goint stopped at the limit on the number of states, so there is no data"
+}
+
+// Make returns the data of a module. The text of an error can have several lines, such as the way to a state in which an invariant is false.
+func Make(ctx context.Context, o Options) (*Data, error) {
+	p, err := resolve.LoadWith(o.File, o.Read)
+	if err != nil {
+		return nil, err
+	}
+	m, err := p.Main(o.Module)
+	if err != nil {
+		return nil, err
+	}
+	if o.Histories {
+		return histories(ctx, p, m, o)
+	}
+	return cases(ctx, p, m, o)
+}
+
+// define checks that a module has a definition with a name, and with one of some qualifiers.
+func define(m *resolve.Module, name string, qualifiers ...string) error {
+	for _, o := range m.Operators() {
+		if o.Name != name {
+			continue
+		}
+		if !slices.Contains(qualifiers, o.Decl.Qualifier) {
+			return fmt.Errorf("%v: %s is defined with %s, and needs %s", o.Decl.Pos, name, resolve.Qualifier(o.Decl.Qualifier), resolve.Qualifier(qualifiers[0]))
+		}
+		return nil
+	}
+	return fmt.Errorf("the module %s has no definition %s %s", m.Name, resolve.Qualifier(qualifiers[0]), name)
+}
+
+func cases(ctx context.Context, p *resolve.Program, m *resolve.Module, o Options) (*Data, error) {
+	if err := define(m, casesName, "pureval", "val"); err != nil {
+		return nil, err
+	}
+	program, err := compile.Value(p, m, casesName)
+	if err != nil {
+		return nil, err
+	}
+	v, err := check.Value(ctx, program)
+	if err != nil {
+		var b strings.Builder
+		report.Failure(&b, report.NewNames(program), err, casesName)
+		return nil, plain(ctx, err, strings.TrimPrefix(b.String(), "[failure] "))
+	}
+	var n int
+	var empty string
+	w, end := newWriter(ctx, o)
+	defer end()
+	text, err := w.file(casesName, casesName, func() {
+		if n, empty = count(casesName, v); empty == "" {
+			w.lines(v)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	if empty != "" {
+		return nil, fmt.Errorf("the module %s has no cases: %s is empty, so a test would test nothing", m.Name, empty)
+	}
+	return &Data{JSON: text, Summary: report.Count(n, "case")}, nil
+}
+
+// table returns the cases of a table, which is a set, a list or a map. Those of a map are its keys. docs/data-files.md has this rule.
+func table(v value.Value) (cases []value.Value, ok bool) {
+	switch v := v.(type) {
+	case *value.List:
+		return v.Elems(), true
+	case value.Set:
+		return v.Finite().Elems(), true
+	case *value.Map:
+		return v.Keys().Elems(), true
+	}
+	return nil, false
+}
+
+// parts returns what a value that is no table is made of, with the names: the fields of a record, the elements of a tuple, or the value of a variant. It can have tables in it.
+func parts(v value.Value) (names []string, vs []value.Value) {
+	switch v := v.(type) {
+	case *value.Record:
+		for _, name := range v.Shape().Names() {
+			names, vs = append(names, name), append(vs, v.Field(name))
+		}
+	case *value.Tuple:
+		for i, e := range v.Elems() {
+			names, vs = append(names, fmt.Sprintf("_%d", i+1)), append(vs, e)
+		}
+	case *value.Variant:
+		if !value.Equal(v.Value(), value.Unit) {
+			return []string{v.Tag()}, []value.Value{v.Value()}
+		}
+	}
+	return names, vs
+}
+
+// count returns how many cases there are in the tables of a value, or 1 if it has no table. empty is the path of a table without a case.
+func count(at string, v value.Value) (n int, empty string) {
+	tables := false
+	var add func(at string, v value.Value)
+	add = func(at string, v value.Value) {
+		if cases, ok := table(v); ok {
+			tables = true
+			n += len(cases)
+			if len(cases) == 0 && empty == "" {
+				empty = at
+			}
+			return
+		}
+		names, vs := parts(v)
+		for i, v := range vs {
+			add(at+"."+names[i], v)
+		}
+	}
+	add(at, v)
+	if !tables {
+		n = 1
+	}
+	return n, empty
+}
+
+// file writes the whole file: the version, and what write writes with a key.
+func (w *writer) file(key, what string, write func()) ([]byte, error) {
+	return w.text(what, func() {
+		w.put(fmt.Sprintf(`{"version": %d, `, Version))
+		w.key(0, key)
+		write()
+		w.put("}\n")
+	})
+}
+
+// newWriter returns a writer that keeps to the limits. end ends that.
+func newWriter(ctx context.Context, o Options) (w *writer, end func()) {
+	var heavy atomic.Bool
+	end = func() {}
+	if o.MaxHeap > 0 {
+		end = check.WatchHeap(o.MaxHeap, &heavy)
+	}
+	return &writer{
+		stop: func() error {
+			if heavy.Load() {
+				return &LimitError{check.HeapLimit}
+			}
+			return ctx.Err()
+		},
+		// At the end, the text is there twice. MaxHeap is well below the limit of the user, which leaves room for so much.
+		most: o.MaxHeap / 3,
+	}, end
+}
+
+// plain returns an error with the text of a report, or without it if the context has ended.
+func plain(ctx context.Context, err error, text string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if text == "" {
+		return err
+	}
+	return errors.New(strings.TrimSpace(text))
+}
+
+func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, o Options) (*Data, error) {
+	for _, name := range []string{initName, stepName} {
+		if err := define(m, name, "action"); err != nil {
+			return nil, err
+		}
+	}
+	var invariants []string
+	known, hidden := p.Properties(m, "invariant")
+	for _, i := range known {
+		invariants = append(invariants, i.Name)
+	}
+	var unchecked []string
+	for _, i := range hidden {
+		unchecked = append(unchecked, i.Name)
+	}
+	program, err := compile.Module(p, m, []string{initName, stepName}, invariants)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(program.Vars))
+	for i, v := range program.Vars {
+		names[i] = check.Declared(v.Name)
+		if j := slices.Index(names[:i], names[i]); j >= 0 {
+			return nil, fmt.Errorf("the variables %s and %s would have the same name %s in the histories", program.Vars[j].Name, v.Name, names[i])
+		}
+	}
+	kind := slices.Index(names, kindName)
+	if kind < 0 {
+		return nil, fmt.Errorf("the module %s has no variable %s, which says what kind of step came last", m.Name, kindName)
+	}
+
+	conditions := make([]int, len(invariants))
+	for i := range conditions {
+		conditions[i] = 2 + i
+	}
+	r, g, err := check.Visit(ctx, program, check.Options{Invariants: conditions, MaxStates: o.MaxStates, MaxHeap: o.MaxHeap})
+	var b strings.Builder
+	short := report.NewNames(program)
+	property := func(condition int) string { return invariants[condition-2] }
+	if e := (*check.SpecError)(nil); errors.As(err, &e) {
+		report.Mistake(&b, short, e, property)
+	}
+	if err != nil {
+		return nil, plain(ctx, err, b.String())
+	}
+	if g == nil {
+		for _, c := range conditions {
+			if t := r.Violated[c]; t != nil {
+				report.Trace(&b, short, t)
+				fmt.Fprintf(&b, "[violation] %s: false after %s, so there are no histories", property(c), report.Count(len(t.States)-1, "step"))
+				return nil, plain(ctx, nil, b.String())
+			}
+		}
+		return nil, &LimitError{r.Limit}
+	}
+	if g.Initial != 1 {
+		return nil, fmt.Errorf("%s allows %d states, and a history needs one to start from", initName, g.Initial)
+	}
+	// The search has ended, and long histories can still need much time and memory.
+	w, end := newWriter(ctx, o)
+	defer end()
+	runs, kinds, err := choose(w.stop, g, kind)
+	if err != nil {
+		return nil, err
+	}
+	if len(runs) == 0 {
+		return nil, fmt.Errorf("the module %s has no histories: no step leads to another %s, so a test would test nothing", m.Name, kindName)
+	}
+	text, err := w.file("histories", "the histories", func() { w.runs(g, names, kind, runs) })
+	if err != nil {
+		return nil, err
+	}
+	many := "histories"
+	if len(runs) == 1 {
+		many = "history"
+	}
+	return &Data{
+		JSON:      text,
+		Summary:   fmt.Sprintf("%d %s with %s of steps, from %s", len(runs), many, report.Count(kinds, "kind"), report.Count(r.States, "state")),
+		Unchecked: unchecked,
+	}, nil
+}
+
+// runs writes each run as a list of states: the first one in full, and of the others what the step changed. It leaves out the variable kind, which only choose needs.
+func (w *writer) runs(g *check.Graph, names []string, kind int, runs [][]uint32) {
+	order := make([]int, len(names))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int { return cmp.Compare(names[a], names[b]) })
+	// texts has the JSON of the values, since most of them occur often.
+	type key struct {
+		variable int
+		number   uint32
+	}
+	texts := map[key][]byte{}
+	w.put("[")
+	for i, run := range runs {
+		if i > 0 {
+			w.put(",")
+		}
+		w.put("\n[")
+		for j, state := range run {
+			if j > 0 {
+				w.put(",\n ")
+			}
+			w.put("{")
+			n := 0
+			for _, variable := range order {
+				v, number := g.Value(state, variable)
+				if variable == kind {
+					continue
+				}
+				if j > 0 {
+					if _, before := g.Value(run[j-1], variable); before == number {
+						continue
+					}
+				}
+				k := key{variable, number}
+				if texts[k] == nil {
+					of := &writer{stop: w.stop, most: w.most}
+					text, err := of.text("the variable "+names[variable], func() { of.value(v) })
+					if err != nil {
+						panic(stopped{err})
+					}
+					texts[k] = text
+				}
+				w.key(n, names[variable])
+				w.add(texts[k])
+				n++
+			}
+			w.put("}")
+		}
+		w.put("]")
+	}
+	w.put("\n]")
+}

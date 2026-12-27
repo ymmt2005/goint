@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,7 +9,6 @@ import (
 // TestCheckSharesMemory checks that models that fit into the memory only one by one do not stop each other.
 func TestCheckSharesMemory(t *testing.T) {
 	const models = 6
-	dir := t.TempDir()
 	var src, list strings.Builder
 	list.WriteString("models:\n")
 	for i := range models {
@@ -25,11 +22,7 @@ func TestCheckSharesMemory(t *testing.T) {
 `, i, i, 2801+i)
 		fmt.Fprintf(&list, "  - module: m%d\n", i)
 	}
-	for name, text := range map[string]string{"m.qnt": src.String(), "goint.yaml": list.String()} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dir := tree(t, map[string]string{"m.qnt": src.String(), "goint.yaml": list.String()})
 	code, stdout, stderr := goint(t, "check", dir, "--max-memory=0.15", "--run=holds")
 	if code != 0 || strings.Count(stdout, "(2801 states)") != models {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)

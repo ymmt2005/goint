@@ -1,0 +1,4 @@
+$ goint check testdata/below/a
+[ok] m: holds (3 states)
+1 of 1 checks came out as they must
+exit code 0

@@ -1,0 +1,4 @@
+{"version": 1, "cases": [
+{"bool": true, "int": -7, "large": 1180591620717411303424, "str": "a \\ / <&>", "set": [-1, 2, 10], "tuple": [1, "x"], "none": "Idle", "some": {"Holds": [1, 2]}, "record": {"Both": {"a": "x", "b": 1}}, "names": {"k": 1}, "numbers": {"-1": true, "2": false}, "states": {"Idle": 3}},
+{"bool": false, "int": 0, "large": 0, "str": "", "set": [], "tuple": [0, ""], "none": "Idle", "some": "Idle", "record": "Idle", "names": {}, "numbers": {}, "states": {}}
+]}
