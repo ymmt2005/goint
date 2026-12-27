@@ -81,6 +81,10 @@ func sortedSet(elems []Value) *FiniteSet {
 		return emptySet
 	}
 	checkSize(int64(len(elems)), "The set")
+	if cap(elems) > 2*len(elems) {
+		// The set can stay for long, such as in a state, and must not keep the memory of a larger one.
+		elems = slices.Clone(elems)
+	}
 	return &FiniteSet{elems, hashAll(hashSet, elems)}
 }
 

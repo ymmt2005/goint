@@ -138,3 +138,31 @@ func TestShortcutsNeedNoMemory(t *testing.T) {
 		}
 	}
 }
+
+// TestSmallSetsAreSmall checks that a set does not keep the memory of a larger one that it comes from. A search can have millions of them.
+func TestSmallSetsAreSmall(t *testing.T) {
+	var elems []Value
+	for i := range 1000 {
+		elems = append(elems, Int(i))
+	}
+	large, few := NewSet(elems...), NewSet(ints(3, 500, 999)...)
+	var parts []Value
+	for i := range 100 {
+		parts = append(parts, NewSet(ints(1, 2, i%3)...))
+	}
+	for name, s := range map[string]*FiniteSet{
+		"filter, the first ones":  Filter(large, func(v Value) bool { return v.(Int) < 3 }),
+		"filter, one in between":  Filter(large, func(v Value) bool { return v.(Int) == 500 }),
+		"filter, some everywhere": Filter(large, few.Has),
+		"filter, nearly all":      Filter(large, func(v Value) bool { return v.(Int) != 500 }),
+		"exclude":                 Exclude(large, NewSet(elems[2:]...)).Finite(),
+		"intersect":               Intersect(large, few).Finite(),
+		"many the same":           NewSet(slices.Repeat(ints(7), 1000)...),
+		"flatten":                 Flatten(NewSet(parts...)),
+		"union":                   Union(large, NewSet(ints(5000)...)),
+	} {
+		if c, n := cap(s.elems), len(s.elems); n == 0 || c > 2*n+4 {
+			t.Errorf("%s: room for %d elements, and there are %d", name, c, n)
+		}
+	}
+}
