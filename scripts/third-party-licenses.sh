@@ -11,9 +11,10 @@ show() {
 
 show "Go" "$(go env GOROOT)/LICENSE"
 # A system can need a module that others do not.
-for os in linux windows darwin; do
-	GOOS=$os go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/goint
-done | sort -u | while read -r path version dir; do
+modules=$(for os in linux windows darwin; do
+	GOOS=$os go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/goint || exit 1
+done)
+echo "$modules" | sort -u | while read -r path version dir; do
 	test -f "$dir/LICENSE" || { echo "$path has no file LICENSE" >&2; exit 1; }
 	show "$path $version" "$dir/LICENSE"
 done

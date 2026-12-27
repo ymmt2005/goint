@@ -35,4 +35,7 @@ changelog:
 release:
   # GitHub makes the tag when it publishes the release. So there is no tag without a release.
   target_commitish: "{{ .Commit }}"
-  replace_existing_draft: true
+  # If an upload fails, the draft stays. The next try goes on with it.
+  use_existing_draft: true
+  replace_existing_artifacts: true
+  mode: replace

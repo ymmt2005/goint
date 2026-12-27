@@ -41,6 +41,7 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash # with this, a failure in a pipe is one of the step
         run: |
           version=$(go run ./cmd/goint --version | cut -d' ' -f2)
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate -q '.[] | select(.draft | not) | .tag_name' > "$RUNNER_TEMP/tags"
