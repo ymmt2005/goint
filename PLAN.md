@@ -442,30 +442,42 @@ Not started. [Issue 1](https://github.com/ymmt2005/goint/issues/1) has the desig
 These come only if somebody needs them:
 
 - Inductive invariants, symmetry reduction, states on disk, a fingerprint mode.
-- States in even less memory, see below.
+- A search that keeps the states in LOUDS tries, see below.
 - A language server or a REPL.
 
 #### Succinct data structures for the states
 
-An experiment on 2026-12-28 measured how many bits the values of a state need, without the index, in `two_phase_7` and in a model with 15 variables
-and 7 million states. The time of a lookup is that in a made-up set of 2 million rows with 15 variables, on one core:
+Two experiments on 2026-12-28 looked for something better than the packed rows and the index of the store. The first one measured how many bits the
+values of a state need in `two_phase_7`, and the time of a random lookup in a made-up set of 2 million rows with 15 variables, on one core:
 
-| | `two_phase_7` | 15 variables | Index | Lookup |
-|---|--:|--:|---|--:|
-| Packed rows, as they are | 32 bits | 64 bits | 50 to 100 bits more | 0.2 µs |
-| Wavelet tree for each variable | 24 | 48 | the same | not measured |
-| Run-length Burrows-Wheeler transform, estimated from its runs | 41 | 88 | none | not measured |
-| Trie of the sorted rows, as LOUDS | 12 | 17 | none | 0.8 µs |
-| The same trie, as DFUDS | a bit more | a bit more | none | 1.7 µs |
-| LOUDS on bit vectors that can grow | more | more | none | 4 µs |
+| | Bits | Index | Lookup |
+|---|--:|---|--:|
+| Packed rows, as they are | 32 | 50 to 100 bits more | 0.2 µs |
+| Wavelet tree for each variable | 24 | the same | not measured |
+| Run-length Burrows-Wheeler transform, estimated from its runs | 41 | none | not measured |
+| Trie of the sorted rows, as LOUDS | 12 | none | 0.8 µs |
+| The same trie, as DFUDS | a bit more | none | 1.7 µs |
+| LOUDS on bit vectors that can grow | more | none | 4 µs |
 
-- The trie is the best by far, and it needs no index. But a static one cannot grow. Bit vectors that can grow, also adaptive ones, are at best as fast
-  as static ones. The search does not need them, since it goes level by level: it could sort the new states of a level, compare them with the older ones
-  in one pass, and merge tries from time to time.
-- The states come in level order, and the states before them ascend. So LOUDS could store the state before each one in 2 bits and not 32. This
-  needs numbers for the states in level order.
-- By a rough estimate, this could store three to four times as many states in the same memory. It is a new search and not a new store, though: the records of what the
-  branches ran on, the order of the steps and the traces all need another form. This pays for models with hundreds of millions of states.
+But a search that goes level by level needs no random lookups. The second experiment was such a search: it collects the states after a level in a hash
+table, sorts them, and compares them in one pass with the older ones, which are in LOUDS tries of up to 16384 states. It merges these from time to time.
+Both searches ran every branch in every state, and checked no properties:
+
+| Model | States | Packed rows | | LOUDS | |
+|---|--:|--:|--:|--:|--:|
+| `two_phase_8` | 1.7 million | 30.5 bytes per state | 1.7 s | 6.9 bytes per state | 1.8 s |
+| `two_phase` with 9 | 10 million | 23.3 | 12 s | 3.7 | 16 s |
+| `two_phase` with 10 | 62 million | 24.9 | 86 s | 2.9 | 95 s |
+| 15 variables | 22 million | 26.5 | 27 s | 3.7 | 29 s |
+
+These are the bytes in use after the search. The peak falls less, from 3.1 to 1.9 GB with 62 million states, since the states after one level
+are still in a hash table with 16 bytes for each place. The experiment left out what a real search needs besides:
+
+- The way to a state. Packed rows have 4 bytes for this, which the table includes. LOUDS would have none: the level of a state is enough to find the way
+  back, by taking the steps of the levels before it once more.
+- The records of what the branches ran on. They could be tries of the same kind.
+- Fields that get wider during the search, and rows of more than 128 bits.
+- Traces that do not depend on the workers, limits inside a level, and the graph for tests.
 
 ## One meaning for a spec
 
