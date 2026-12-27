@@ -157,9 +157,8 @@ goint reports what would make a check pass without checking anything:
 The core uses only the standard library. `goint check` reads its `goint.yaml` with `github.com/goccy/go-yaml`, which has no dependencies itself.
 
 **9. The same on Linux, Windows and macOS.**
-goint uses only what the standard library has on all three, and has the same defaults on each. The CI of this repository will run the tests on
-all of them. Only the programs that record results from Quint may need Unix. Until then, somebody has to run them by hand. Milestone 5 passed on Linux and on Windows, and
-was only compiled for macOS.
+goint uses only what the standard library has on all three, and has the same defaults on each. The CI of this repository runs the tests on
+all of them. Only the programs that record results from Quint may need Unix.
 
 ## Testing code against a spec
 
@@ -430,12 +429,7 @@ Done. The other commands do the same checks before they run. It takes several fi
 
 ### 8. Temporal properties
 
-A design comes first. The outline:
-
-- `always(p)`, `eventually(p)` and `always(p implies eventually(q))`, with weak and strong fairness: a search for fair loops in the state graph. Other formulas are refused.
-- A counterexample is a path and a loop.
-- `goint check` gets them, too, so that a mutant can break one.
-- **Done when** goint agrees with TLC, and with a simple second implementation on random graphs and formulas.
+Not started. [Issue 1](https://github.com/ymmt2005/goint/issues/1) has the design: which formulas goint takes, how it searches for a loop that breaks one, and how it is tested.
 
 ### Not planned
 
@@ -575,7 +569,7 @@ A checker that misses a violation is worse than no checker. So:
 - **Examples.** `examples/oauth/` has models of public protocols, with checks and mutants. The suite runs all of them with goint, and
   compares the results with TLC. `examples/login/` has a server with tests against its spec.
 - **Differential tests.** For each spec of the corpus, compare with `quint`: AST, types, number of distinct states, result, and
-  length of the shortest counterexample. This is a CI job of its own, and the only place that needs Node.js and Java.
+  length of the shortest counterexample.
 - **Generated specs.** `internal/specgen` writes random specs, always the same for a seed. The suite stores only what Quint and TLC say about them, with a
   hash of the specs. So a change of the generator needs new records, and `gen -only random -kind KIND -first N` looks at other seeds than those recorded.
   - From the grammar of Quint: texts that use every rule and every choice in it, and the same with one part damaged. goint must accept what Quint accepts.
@@ -592,6 +586,13 @@ A checker that misses a violation is worse than no checker. So:
   replayed on its own.
 - **Fuzzing** of the parser: it must never panic.
 - **Upstream fixtures**, with attribution.
+
+### CI
+
+- `.github/workflows/test.yaml` runs `go vet` and all tests on Linux, Windows and macOS, for each push to `main` and each pull request. On Linux, it also runs the race detector on all packages but the
+  conformance suite, and checks the format of the code and `go.mod`.
+- `.github/workflows/quint.yaml` runs once a week. It records the conformance suite again with the newest Quint and TLC, and fails if a file in `testdata` changes. Each part is a job of its own. If it fails for a new release, look
+  at the differences, follow the ones that are right, and commit the new records. This is the only place that needs Node.js and Java.
 
 ## Risks
 
