@@ -49,7 +49,7 @@ var deviations = map[string]struct {
 		conformance.Outcome{OK: true, Status: "observed"},
 	},
 	"--main=counter --invariant=": {
-		"Quint checks nothing, and says that all is well (docs/quint-issues.md, 24).",
+		"Quint checks nothing, and says that all is well (docs/quint-issues.md, 8).",
 		conformance.Outcome{},
 	},
 	"--main=counter --invariants ": {
@@ -68,7 +68,7 @@ var deviations = map[string]struct {
 		conformance.Outcome{OK: true, Status: "ok", States: 1},
 	},
 	"--main=member": {
-		"Quint makes two copies of the variable, and TLC stops since one of them has no value (docs/quint-issues.md, 11).",
+		"Quint makes two copies of the variable, and TLC stops since one of them has no value (docs/quint-issues.md, 31).",
 		conformance.Outcome{Status: "violation"},
 	},
 	"--main=mistaken_observation --no-invariant": {
@@ -88,7 +88,7 @@ var deviations = map[string]struct {
 		conformance.Outcome{OK: true, Status: "ok", States: 11},
 	},
 	"--main=unbounded": {
-		"Quint ignores the assumptions of an instance (docs/quint-issues.md, 12).",
+		"Quint ignores the assumptions of an instance (docs/quint-issues.md, 2).",
 		conformance.Outcome{},
 	},
 	"--main=no_initial_state": {
@@ -100,11 +100,11 @@ var deviations = map[string]struct {
 		conformance.Outcome{OK: true, Status: "ok", States: 1},
 	},
 	"--main=leak": {
-		"Quint takes a variable for a private one of an instance (docs/quint-issues.md, 9).",
+		"Quint takes a variable for a private one of an instance (docs/quint-issues.md, 14).",
 		conformance.Outcome{OK: true, Status: "ok", States: 1},
 	},
 	"--main=exported_instance": {
-		"Quint loses the constants of an exported instance (docs/quint-issues.md, 10).",
+		"Quint loses the constants of an exported instance (docs/quint-issues.md, 28).",
 		conformance.Outcome{OK: true, Status: "ok", States: 1},
 	},
 	"--main=counter --invariant=positive --max-steps=1": {

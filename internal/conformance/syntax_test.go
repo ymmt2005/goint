@@ -55,7 +55,7 @@ func without(a, b []string) []string {
 	return out
 }
 
-// validText is the one of refused.txt that goint accepts (docs/quint-issues.md, 6).
+// validText is the one of refused.txt that goint accepts (docs/quint-issues.md, 30).
 const validText = "module m { type Box[a] = Set[a] def f = { def g(x: b): Box[b] = Set(x) [1] } }"
 
 // TestSyntax compares the trees of the specs here with those of Quint.

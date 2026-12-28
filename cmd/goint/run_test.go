@@ -32,7 +32,7 @@ var runDeviations = map[string]struct {
 	"--main=hidden":                                     {"Quint checks nothing", refused},
 	"--main=mistaken_observation":                       {"Quint checks no invariant", refused},
 	"--main=ring":                                       {"Quint rounds towards zero", conformance.RunOutcome{OK: true, Status: "ok", Shortest: 20, Longest: 20}},
-	"--main=exported_instance":                          {"Quint loses the constants of an exported instance (docs/quint-issues.md, 10)", conformance.RunOutcome{OK: true, Status: "ok", Shortest: 20, Longest: 20}},
+	"--main=exported_instance":                          {"Quint loses the constants of an exported instance (docs/quint-issues.md, 28)", conformance.RunOutcome{OK: true, Status: "ok", Shortest: 20, Longest: 20}},
 	"--main=first_in_line":                              {"Each tool has its own order of a set", conformance.RunOutcome{OK: true, Status: "ok", Shortest: 20, Longest: 20}},
 	"--main=choose":                                     {"the simulators of Quint do not have chooseSome", conformance.RunOutcome{OK: true, Status: "ok", Shortest: 2, Longest: 2}},
 	"--main=choose --invariant=n != 7":                  {"`--main=choose`", conformance.RunOutcome{Status: "violation", Violated: "n != 7"}},

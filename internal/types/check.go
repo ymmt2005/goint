@@ -4,6 +4,9 @@
 // variables, while a parameter, a variable of the state and a constant have one type. A record,
 // a tuple and a sum type can have fields that are not known, which another variable stands for.
 //
+// Variables get their values in place, and a level says to which definition each belongs, so
+// it is clear which of them are open when a definition ends.
+//
 // There is one error for each declaration, at the smallest part that it is about.
 package types
 

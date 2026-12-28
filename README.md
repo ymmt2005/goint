@@ -131,7 +131,7 @@ Most of the memory in the charts is not for the states, but for the values and t
 
 **What this costs:** all states must fit into memory, while TLC can use the disk. And goint is at its best if there are many states at each step from the start. It gains less if
 a model needs tens of thousands of steps in a row, with few states at each.
-[PLAN.md](PLAN.md#9-states-in-little-memory) has the design, what else was tried, and what it costs in numbers.
+[The design](docs/design.md#states-in-little-memory) says what else was tried, and what it costs.
 
 ## When to use Quint's own checkers
 
@@ -162,7 +162,7 @@ report, such as a missing key of a map, and expressions for which `quint run` an
 a `fold` over a set whose result depends on the order. If you find a
 difference that is not in the list, please report it.
 
-goint is young. [PLAN.md](PLAN.md) says what is done and what comes next.
+goint is young. [The design](docs/design.md#what-is-open) says what is still open.
 
 ## License
 

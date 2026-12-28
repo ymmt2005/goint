@@ -1,15 +1,115 @@
 # Memos: problems in Quint to report upstream
 
-None of these is reported yet.
 Found by comparing goint with Quint 0.35.0, and run again on **0.35.1** on 2026-12-26 with `quint repl --backend=typescript` and
 `--backend=rust`.
 A short search of the issues of `quint-co/quint` found no report of them. Search again before filing.
+Some of the short ones have only a piece of a spec. They need a module that shows the problem before they can be filed.
 
-## Bugs
+They are sorted by what a bug does to somebody who trusts the answer of Quint, and then by how easily an ordinary spec meets it. The most severe come first. A memo is in the class of its worst effect:
+
+- **A. Silently wrong, in ordinary specs.** The answer is wrong, and nothing says so. A broken spec can pass.
+- **B. Silently wrong, in rarer specs.** The answer is wrong, and nothing says so. But it takes a special construct, one of the evaluators, or huge numbers.
+- **C. A correct spec does not work.** Quint refuses it, crashes or does not end, or a correct test fails.
+- **D. A mistake is found too late.** The checks accept a wrong spec. In most cases, it fails later with a message.
+- **E. Minor.** Messages, flags and files.
+- **F. Questions of intent.** Quint accepts what its manual forbids, or the manual does not say what is right.
+
+The numbers do not change any more, since the tests and documents of goint refer to them. A new memo gets the next free number, and goes to its place in its class.
+Once a memo is reported, the column "Issue" has the link.
+
+## Overview
+
+| Class | Memo | Problem | Where | Issue |
+|---|---|---|---|---|
+| A | [1](#1-a-nested-call-of-an-operator-gives-a-wrong-value) | A nested call of an operator gives a wrong value | Both evaluators | |
+| A | [2](#2-assume-is-ignored-in-an-instance) | `assume` is ignored in an instance | `quint verify`, both evaluators | |
+| A | [3](#3-an-action-that-does-not-set-a-variable-is-accepted) | An action that does not set a variable is accepted | Effect checker | |
+| A | [4](#4-an-action-passes-as-an-invariant) | An action passes as an invariant | `quint run` | |
+| A | [5](#5-a-value-inside-a-block-that-gives-an-operator-keeps-its-first-value) | A value inside a block that gives an operator keeps its first value | Both evaluators | |
+| A | [6](#6-negative-numbers--and--depend-on-the-command) | Negative numbers: `/` and `%` depend on the command | `quint run` against `quint verify` | |
+| A | [7](#7-a-map-with-the-same-key-twice-has-three-values) | A `Map` with the same key twice has three values | All | |
+| A | [8](#8-an-empty---invariant-checks-nothing) | An empty `--invariant` checks nothing | `quint verify --backend=tlc` | |
+| A | [9](#9-a-local-value-that-is-first-used-in-a-later-state-has-the-value-of-that-state) | A local value that is first used in a later state has the value of that state | Both evaluators | |
+| B | [10](#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree) | A `nondet` in a value is accepted, and then the commands disagree | `quint run` against `quint verify` | |
+| B | [11](#11-an-action-that-is-an-argument-runs-only-once-before-the-body) | An action that is an argument runs only once, before the body | `quint test`, `quint run`, both evaluators | |
+| B | [12](#12-quint-test-in-rust-runs-a-local-action-only-once) | `quint test` in Rust runs a local action only once | `quint test`, Rust | |
+| B | [13](#13-quint-run-merges-two-instances-of-a-module-inside-other-instances) | `quint run` merges two instances of a module inside other instances | Both evaluators | |
+| B | [14](#14-quint-compile-confuses-an-imported-variable-with-a-private-one-of-an-instance) | `quint compile` confuses an imported variable with a private one of an instance | `quint compile`, `quint verify` | |
+| B | [15](#15-a-second-instance-with--silently-replaces-the-first) | A second instance with `.*` silently replaces the first | `quint run`, `quint compile` | |
+| B | [16](#16-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants) | TypeScript: a call into another instance of the same module changes the constants | TypeScript | |
+| B | [17](#17-quint-test-a-way-of-any-that-fails-after-then-leaves-its-state-behind) | `quint test`: a way of `any` that fails after `then` leaves its state behind | Both evaluators | |
+| B | [18](#18-nondet-never-chooses-some-elements-beside-a-map-without-keys) | `nondet` never chooses some elements beside a map without keys | Both evaluators | |
+| B | [19](#19-rust-the-parts-of-a-random-map-of-maps-depend-on-each-other) | Rust: the parts of a random map of maps depend on each other | Rust | |
+| B | [20](#20-tlc-takes-the-empty-set-for-apalachegenerate) | TLC takes the empty set for `apalache::generate` | `quint verify --backend=tlc` | |
+| B | [21](#21-quint-run-crashes-or-says-ok-if-the-initial-action-is-not-possible) | `quint run` crashes or says `[ok]` if the initial action is not possible | `quint run`, both evaluators | |
+| B | [22](#22-a-constant-can-get-two-values) | A constant can get two values | Both evaluators | |
+| B | [23](#23-isfinite-is-true-for-infinite-sets) | `isFinite` is true for infinite sets | Both evaluators | |
+| B | [24](#24-range-loses-precision-in-typescript) | `range` loses precision in TypeScript | TypeScript | |
+| C | [25](#25-correct-actions-are-refused) | Correct actions are refused | Effect checker | |
+| C | [26](#26-a-built-in-operator-cannot-be-passed-by-its-name) | A built-in operator cannot be passed by its name | Both evaluators | |
+| C | [27](#27-a-constructor-gets-the-type-of-another-module) | A constructor gets the type of another module | Type checker | |
+| C | [28](#28-an-exported-instance-loses-its-constants) | An exported instance loses its constants | `quint compile`, both evaluators | |
+| C | [29](#29-quint-verify-crashes-for-a-second-name-of-an-operator) | `quint verify` crashes for a second name of an operator | `quint verify` | |
+| C | [30](#30-a-valid-and-is-taken-for-a-name) | A valid `and` is taken for a name | Parser | |
+| C | [31](#31-quint-compile-doubles-the-variables-of-a-module-that-is-imported-by-two-ways) | `quint compile` doubles the variables of a module that is imported by two ways | `quint compile` | |
+| C | [32](#32-variables-with-the-same-name-in-two-modules-are-taken-for-one-if-both-are-imported-only-indirectly) | Variables with the same name in two modules are taken for one if both are imported only indirectly | Effect checker | |
+| C | [33](#33-two-instances-of-a-module-are-called-a-cycle) | Two instances of a module are called a cycle | Name resolution | |
+| C | [34](#34-export-of-a-prefix-that-two-imports-have-exports-only-one) | `export` of a prefix that two imports have exports only one | Name resolution | |
+| C | [35](#35-an-operator-inside-an-expression-has-only-one-type-if-it-has-an-annotation) | An operator inside an expression has only one type if it has an annotation | Type checker | |
+| C | [36](#36-a-constant-with-a-type-of-its-own-module-does-not-fit-in-another-module) | A constant with a type of its own module does not fit in another module | Type checker | |
+| C | [37](#37-a-type-with-parameters-loses-them-if-the-right-side-is-one-name) | A type with parameters loses them if the right side is one name | Parser | |
+| C | [38](#38-quint-verify-fails-for-a-lambda-with-two-_) | `quint verify` fails for a lambda with two `_` | `quint compile`, `quint verify` | |
+| C | [39](#39-rust-a-powerset-cannot-look-for-a-set-that-is-not-listed-yet) | Rust: a powerset cannot look for a set that is not listed yet | Rust | |
+| C | [40](#40-nondet-with-a-set-of-tuples-of-tuples-fails) | `nondet` with a set of tuples of tuples fails | Both evaluators | |
+| C | [41](#41-then-and-reps-count-as-reading-the-state) | `then` and `reps` count as reading the state | Effect checker | |
+| C | [42](#42-typescript-lists-a-huge-set-to-look-for-it-in-a-small-one) | TypeScript lists a huge set to look for it in a small one | TypeScript | |
+| C | [43](#43-quint-test-in-rust-crashes-for-a-test-without-a-boolean-value) | `quint test` in Rust crashes for a "test" without a Boolean value | `quint test`, Rust | |
+| C | [44](#44-deep-nesting-ends-with-maximum-call-stack-size-exceeded) | Deep nesting ends with `Maximum call stack size exceeded` | Effect checker | |
+| D | [45](#45-oneof-without-a-nondet-is-accepted-after-another-nondet) | `oneOf` without a `nondet` is accepted after another `nondet` | Effect checker | |
+| D | [46](#46-the-type-checker-forgets-the-annotation-of-a-generic-parameter) | The type checker forgets the annotation of a generic parameter | Type checker | |
+| D | [47](#47-the-type-checker-takes-the-type-of-a-field-for-generic) | The type checker takes the type of a field for generic | Type checker | |
+| D | [48](#48-the-type-checker-does-not-know-that-a-type-has-only-one-variant) | The type checker does not know that a type has only one variant | Type checker | |
+| D | [49](#49-the-last-assumption-is-not-checked-for-its-type) | The last assumption is not checked for its type | Type checker | |
+| D | [50](#50-two-updates-of-a-variable-are-accepted-if-an-operator-ignores-them) | Two updates of a variable are accepted if an operator ignores them | Effect checker | |
+| D | [51](#51-the-type-of-a-variable-stays-open-after-an-operator-sets-it) | The type of a variable stays open after an operator sets it | Type checker | |
+| D | [52](#52-two-types-without-a-definition-are-one-type-if-they-have-the-same-name) | Two types without a definition are one type if they have the same name | Type checker | |
+| D | [53](#53-a-record-type-can-have-a-field-twice-after-an-alias) | A record type can have a field twice after an alias | Type checker | |
+| D | [54](#54-a-wrong-annotation-of-the-result-of-a-local-operator-is-accepted) | A wrong annotation of the result of a local operator is accepted | Type checker | |
+| D | [55](#55-a-record-type-can-have-a-field-twice) | A record type can have a field twice | Type checker | |
+| D | [56](#56-an-exported-instance-can-lose-its-constants-to-an-import-of-the-module-with-the-same-name) | An exported instance can lose its constants to an import of the module with the same name | Name resolution | |
+| E | [57](#57-quint-verify---backendtlc---out-itf-writes-nothing) | `quint verify --backend=tlc --out-itf` writes nothing | `quint verify --backend=tlc` | |
+| E | [58](#58---out-itf-with-several-traces-a-dot-in-a-directory-breaks-the-name) | `--out-itf` with several traces: a dot in a directory breaks the name | `quint run` | |
+| E | [59](#59-quint-run---invariant-does-not-take-a-list) | `quint run --invariant` does not take a list | `quint run` | |
+| E | [60](#60-quint-typecheck-crashes-after-some-syntax-errors) | `quint typecheck` crashes after some syntax errors | `quint typecheck` | |
+| E | [61](#61-after-an-error-in-an-effect-no-later-definition-is-checked) | After an error in an effect, no later definition is checked | Effect checker | |
+| E | [62](#62-the-place-of-multiple-updates-of-variable-is-the-variable) | The place of `Multiple updates of variable` is the variable | Effect checker | |
+| E | [63](#63-quint-compile-ends-with-an-internal-error-for-a-constant-without-a-value) | `quint compile` ends with an internal error for a constant without a value | `quint compile` | |
+| F | [64](#64-a-run-can-be-part-of-a-condition) | A run can be part of a condition | Effect checker | |
+| F | [65](#65-an-operator-can-give-an-operator-if-that-comes-from-a-parameter) | An operator can give an operator if that comes from a parameter | Effect checker | |
+| F | [66](#66-tlc-accepts-alllists) | TLC accepts `allLists` | `quint verify --backend=tlc` | |
+| F | [67](#67-the-two-evaluators-disagree) | The two evaluators disagree | Both evaluators | |
+
+Some have a cause in common, so one repair could solve both:
+
+- [1](#1-a-nested-call-of-an-operator-gives-a-wrong-value) and [16](#16-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants): in TypeScript, all calls share the registers for parameters and constants.
+- [5](#5-a-value-inside-a-block-that-gives-an-operator-keeps-its-first-value) and [9](#9-a-local-value-that-is-first-used-in-a-later-state-has-the-value-of-that-state): a local value is computed at its first use, and then kept too long.
+- [11](#11-an-action-that-is-an-argument-runs-only-once-before-the-body) and [12](#12-quint-test-in-rust-runs-a-local-action-only-once): an action runs once, and then only gives its value.
+- [18](#18-nondet-never-chooses-some-elements-beside-a-map-without-keys) and [40](#40-nondet-with-a-set-of-tuples-of-tuples-fails): `bounds` and `pick` do not count the parts of a tuple in the same way.
+- [3](#3-an-action-that-does-not-set-a-variable-is-accepted) and [25](#25-correct-actions-are-refused): `unifyEntities` does not handle unions with variables.
+- [10](#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree) and [45](#45-oneof-without-a-nondet-is-accepted-after-another-nondet): `NondetChecker` looks only at where a `nondet` is.
+- [35](#35-an-operator-inside-an-expression-has-only-one-type-if-it-has-an-annotation) and [46](#46-the-type-checker-forgets-the-annotation-of-a-generic-parameter): `typeForName` returns an annotation as it is.
+- [36](#36-a-constant-with-a-type-of-its-own-module-does-not-fit-in-another-module) and [52](#52-two-types-without-a-definition-are-one-type-if-they-have-the-same-name): names of types are compared as text.
+- [53](#53-a-record-type-can-have-a-field-twice-after-an-alias) and [55](#55-a-record-type-can-have-a-field-twice): a record type can have a field twice. We do not know the cause.
+
+[2](#2-assume-is-ignored-in-an-instance), [13](#13-quint-run-merges-two-instances-of-a-module-inside-other-instances), [14](#14-quint-compile-confuses-an-imported-variable-with-a-private-one-of-an-instance), [15](#15-a-second-instance-with--silently-replaces-the-first), [22](#22-a-constant-can-get-two-values), [28](#28-an-exported-instance-loses-its-constants), [31](#31-quint-compile-doubles-the-variables-of-a-module-that-is-imported-by-two-ways), [32](#32-variables-with-the-same-name-in-two-modules-are-taken-for-one-if-both-are-imported-only-indirectly), [33](#33-two-instances-of-a-module-are-called-a-cycle), [34](#34-export-of-a-prefix-that-two-imports-have-exports-only-one), [56](#56-an-exported-instance-can-lose-its-constants-to-an-import-of-the-module-with-the-same-name), [63](#63-quint-compile-ends-with-an-internal-error-for-a-constant-without-a-value) are all about instances, imports and exports, but have different causes.
+
+## A. Silently wrong, in ordinary specs
+
+The answer is wrong, and nothing says so. A broken spec can pass.
 
 ### 1. A nested call of an operator gives a wrong value
 
-Both evaluators. The most serious one: `quint run` and `quint verify --backend=tlc` contradict each other.
+0.35.1, both evaluators. `quint run` and `quint verify --backend=tlc` contradict each other.
 
 ```quint
 module nested {
@@ -46,198 +146,7 @@ we just change this register's value before evaluating the body"). The inner cal
 still needs `f` for its second application. I did not read the Rust source. The same result suggests the same cause.
 Possible fix: save the registers before a call, and restore them afterwards.
 
-### 2. A built-in operator cannot be passed by its name
-
-Both evaluators, although the type checker accepts it.
-
-```quint
-[1, 2, 3].foldl(0, iadd)                  // want 6
-Set(Set(1), Set(2)).map(getOnlyElement)   // want Set(1, 2)
-```
-
-- TypeScript: `[QNT404]: Unknown builtin iadd`.
-- Rust: `Fatal error from Rust evaluator: not implemented: Unknown builtin name: iadd`, then `[QNT000]`.
-  This also ends the whole REPL session.
-
-The notes of 0.35.1 say that `quint verify` now handles exactly this case, `S.map(getOnlyElement)`. So it seems to be meant to work.
-
-### 3. `range` loses precision in TypeScript
-
-Above 2^53, both the values and the length are wrong.
-
-```quint
-range(9007199254740993, 9007199254740996)
-```
-
-- TypeScript: `[9007199254740992, 9007199254740992, 9007199254740992, 9007199254740992]`, 4 elements.
-- Rust: `[9007199254740993, 9007199254740994, 9007199254740995]`, which is right.
-
-Above 2^63, TypeScript gives an empty list: `range(9223372036854775806, 9223372036854775809)` is `[]`. Rust gives the 3 elements.
-
-Cause: `case 'range'` in `runtime/impl/builtins.js` converts both limits with `Number(...)`.
-
-### 4. `isFinite` is true for infinite sets
-
-Both evaluators, against the documentation of `isFinite` in `builtin.qnt`, which has the example `assert(!Nat.isFinite())`.
-
-| Expression | TypeScript and Rust |
-|---|---|
-| `Int.isFinite()`, `Nat.isFinite()` | `true` |
-| `Int.powerset().isFinite()` | `true` |
-| `Set(1).setOfMaps(Int).isFinite()` | `true` |
-
-It is the same with `tuples(Int, Set(1)).isFinite()`, for which TLC says `false`. goint gives `false` for `Int` and `Nat`, and the same as the
-evaluators for `setOfMaps` and `tuples`.
-
-### 5. TypeScript lists a huge set to look for it in a small one
-
-```quint
-1.to(1073741824).in(Set(Set(1), Set(1, 2)))
-```
-
-- TypeScript: no answer after 30 seconds.
-- Rust: `false` after a few seconds at most.
-
-With `Set(1, 2).powerset()` on the right side, TypeScript gives `false` at once too. The sizes differ, so there is no need to list the
-elements.
-
-### 6. A valid `and` is taken for a name
-
-0.35.1. After a definition without a semicolon, this is refused:
-
-```quint
-val inv = {
-  val top = limit
-  (n > top) and -n < 5
-}
-```
-
-`[QNT008]: Reserved keyword 'and' cannot be used as an identifier.` It works with a semicolon after `limit`, or with `(-n < 5)`. It is the
-same with `or`, `iff`, `implies` and `leadsTo`, if a `-` or a `[` follows.
-
-Cause: the grammar accepts reserved words as identifiers, to give a better error (`identifier : ... | reserved {...}`). So
-`limit(n > top)` as the definition and `and - n < 5` as the body is a reading that works, and it comes first.
-
-The body of a definition is optional in the grammar, with a similar effect: `{ def g(x: b): Box[b] = Set(x) [1] }` gives `[QNT006]: unexpected
-'=', did you mean '=='?`. Quint takes `def g(x: b): Box` for the definition, and `[b] = Set(x)[1]` for the expression after it. With `Set[b]` as the
-type, it is accepted.
-
-### 7. A type with parameters loses them if the right side is one name
-
-0.35.1.
-
-```quint
-type Id = int
-type Tagged[t] = Id
-val tag: Tagged[str] = 1    // too many arguments supplied: Tagged only accepts 0 parameters
-```
-
-Cause: `exitTypeSumDef` in `ToIrListener.ts` makes the alias for `type T = A` without `params`. goint keeps the parameters.
-
-### 8. `quint run` merges two instances of a module inside other instances
-
-0.35.1, both evaluators. `quint verify --backend=tlc` is right, so the two contradict each other.
-
-```quint
-module Inner {
-  const N: int
-  var x: int
-  action start = x' = N
-  action keep = x' = x
-}
-module Middle {
-  const K: int
-  import Inner(N = K) as i
-  action begin = i::start
-  action stay = i::keep
-  val value = i::x
-}
-module nested {
-  import Middle(K = 1) as a
-  import Middle(K = 2) as b
-  action init = all { a::begin, b::begin }
-  action step = all { a::stay, b::stay }
-  val differ = a::value != b::value
-}
-```
-
-There are two variables, 1 and 2. `quint run --main=nested --invariant=differ` has only one, `Middle::i::x: 1`, and reports a violation.
-`quint verify --backend=tlc` says `[ok]`. The evaluators name a variable after the instance `i` in `Middle`, without the instances
-around it, and also keep one value of `N` for both.
-
-### 9. `quint compile` confuses an imported variable with a private one of an instance
-
-0.35.1. `quint verify` uses the same program. `quint run` is right.
-
-```quint
-module Counter {
-  var x: int
-  action reset = x' = 0
-  action startAt(n) = x' = n
-  action keep = x' = x
-}
-module Proto {
-  const N: int
-  import Counter.*
-  action begin = startAt(N)
-  action stay = keep
-  val value = x
-}
-module leak {
-  import Counter.*
-  import Proto(N = 5).*
-  action init = all { reset, begin }
-  action step = all { keep, stay }
-  val apart = x == 0 and value == 5
-}
-```
-
-`Proto` does not export `x`, so `x` in `leak` is that of `Counter`. The compiled program has
-`apart = and(eq(leak::Proto::x, 0), eq(leak::Proto::value, 5))`, while `reset` sets `x`. So `quint verify --backend=tlc --invariant=apart`
-reports a violation, and `quint run` does not. With `import Proto(N = 5) as p` both are right.
-
-Cause: `flattenModules` resolves names again with modules that are flat already. There, what a module imports looks like its own
-definitions, so `copyNames` does not hide it.
-
-### 10. An exported instance loses its constants
-
-0.35.1, `quint compile` and both evaluators.
-
-```quint
-module M { const N: int
-  var x: int
-  action start = x' = N }
-module A { import M(N = 7) as m
-  export m }
-module main { import A.*
-  action init = m::start
-  action step = m::start }
-```
-
-`[QNT500]: Uninitialized const N`. It is the same with `import M(N = 7).*` and `export M.*`. `enterInstance` in `collector.ts` keeps the
-table of names under the prefix, but `enterExport` then marks the names as coming from the export, and not from an instance.
-
-If `A` also has `import M as p`, there is no error. Then the names that `export m.*` exports silently stand for the copy of `p`.
-
-### 11. Smaller problems with modules
-
-All in 0.35.1.
-
-- A module that is imported by two ways, once with a prefix, has its variables twice in `quint compile`: `t::x` and `x` for
-  `import P as t` beside `import B.*`, where `B` has `import P.*`. The checker for effects and `quint run` have one `x`.
-- Two modules `P1` and `P2` that each have a `var x`, imported only by other modules, are taken for one variable:
-  `[QNT202]: Multiple updates of variable x`.
-- `import M(N = 1).*` beside `import M(N = 2).*`: `quint run` silently takes the last one, and `quint compile` ends with an internal error,
-  `[QNT102] Module with name 'main::M' was already defined`.
-- A constant without a value that a definition uses: internal error of `quint compile`, `[QNT404] Name 'main::m::L' not found`.
-- `import M(N = 1) as a` and `import M(N = a::n) as b` is called a cycle (`QNT099`), although `a` does not need `b`. `graphAddImports` adds
-  all imports of `M`, and not only the one that the name comes from.
-- With `import a as p`, `import c as p` and `export p`, only the names of `c` are exported.
-- With `import a(N = 1) as a`, `import a as c` and `export a`, the exported `a::v` is that of the module without a value for `N`. So `quint typecheck` accepts a use of it, and
-  every run stops with "Uninitialized const N".
-- `import lib(N = 1, N = 2) as L` is accepted. `L::N` is 2 in TypeScript, and 1 in Rust.
-
-### 12. `assume` is ignored in an instance
+### 2. `assume` is ignored in an instance
 
 0.35.1. The usual place of an `assume` is a module with constants, but `quint compile` drops it when another module makes an instance:
 
@@ -261,137 +170,9 @@ module main {
 `quint verify --backend=tlc --main=main --invariant=inv` says `[ok]`. In the main module, a false `assume` is an error of TLC.
 `quint run` and `quint test` ignore every `assume`. goint checks those of all modules and instances that the program uses.
 
-### 13. The type checker forgets the annotation of a generic parameter
+### 3. An action that does not set a variable is accepted
 
-0.35.1. It accepts this, and `quint run` then fails with `[QNT500] Expected integer`:
-
-```quint
-module m {
-  def f(v: a): int = {
-    val x = Set(v).filter(z => true)
-    val y = v + 1
-    y
-  }
-  var n: int
-  action init = n' = f("s")
-  action step = n' = n
-}
-```
-
-Without `x`, there is the right error: `Type annotation is too general: a should be int`.
-
-Cause, in `types/constraintGenerator.ts`: `typeForName` returns `def.typeAnnotation` for a parameter, which is always `a`. When the
-constraints of `x` are solved, `a` gets another variable as its value, and everything in scope then has that one. So `v` in `y` has the type
-`a`, which nothing else knows any more, and `a := int` has no effect. Possible fix: return the type from `fetchResult`, as for a `var`. The
-constraint in `enterLambda` already has the annotation.
-
-### 14. The type checker takes the type of a field for generic
-
-0.35.1. It accepts this, and `quint run` then fails with `[QNT500] Expected integer`:
-
-```quint
-module m {
-  pure def f(r) = {
-    val n = r.a
-    val m = r.b
-    n * m
-  }
-  var n: int
-  action init = n' = f({ a: 1, b: "s" })
-  action step = n' = n
-}
-```
-
-The type of `f` is `{ a: int, b: t } => int` for any `t`. With `r.a * r.b`, there is the right error.
-
-Cause, in `types/constraintGenerator.ts`: `addBindingsToFreeTypes` adds only `rowNames(s.value)` if a row variable gets a value, and not the
-type variables in the fields of that row. So the type of `r.b` looks new after `m`, and is quantified. With `typeNames` of the whole
-row, the error is there, and the types of all examples of the repository are as before or more exact.
-
-### 15. The type checker does not know that a type has only one variant
-
-0.35.1. It accepts a case that the type does not have:
-
-```quint
-type One = Single(int)
-val x = match Single(1) { | Other(i) => i | _ => 0 }
-```
-
-With a second variant in `One`, there is an error. Cause: `unify` first compares the types as text, and `sumFieldsToString` leaves out the row
-variable. So `Single(int)` and "`Single(int)` and maybe others" are the same, and the variable stays open.
-
-### 16. The last assumption is not checked for its type
-
-0.35.1. It accepts this, although an `assume` must be Boolean:
-
-```quint
-module m {
-  val last = 1
-  assume wrong = last
-}
-```
-
-`exitAssume` in `types/constraintGenerator.ts` adds a constraint, but it is only solved together with the next definition. There is none
-here. `Voting.qnt` and others in the examples end up with an assumption without a type.
-
-### 17. A constructor gets the type of another module
-
-0.35.1. It refuses this right spec:
-
-```quint
-module lib {
-  type Same[a] = Ok(a) | Err(a)
-}
-module main {
-  import lib as L
-  type Result[a, e] = Ok(a) | Err(e)
-  pure def div(a: int, b: int): Result[int, str] = if (b == 0) Err("zero") else Ok(a / b)
-}
-```
-
-`Couldn't unify str and int`. Without `Same`, it is accepted. With `type R = Ok(int) | Err(str)` in `lib`, the annotation of `Ok` in `main` is
-"too general".
-
-Cause: the parser makes a definition of each constructor, such as `Ok(x: a): Result[a, e] = variant("Ok", x)`. For `variant`, the constraint
-`isDefined` in `types/constraintSolver.ts` takes the first type definition that unifies, and keeps the values from that. `Same` does, with `a` and `e`
-as one variable. Possible fix: nothing is left to find if the type of the variant is the one of the annotation.
-
-### 18. Smaller problems of the type checker
-
-All in 0.35.1. The first two refuse what is right, and the others accept what is wrong.
-
-- An operator inside an expression has only one type if it has an annotation: `{ pure def id(x: a): a = x (id(1), id("s")) }` is an
-  error, and it is none without the annotation. `typeForName` returns the annotation without new variables. A comment in `collector.ts` (`#1013`) says that
-  something breaks if a definition of a module keeps its annotation, which could be the same.
-- With `type T` and `const c: T` in a module `M`, and `import M as N` in another one, `N::c == d` is an error for `const d: N::T`: `Couldn't
-  unify uninterpreted type T with different type`. The names are compared as text.
-- For the same reason, two types `T` of two modules are one type if neither has a definition.
-- With `type G[r] = { foo: int | r }`, the type `G[{ foo: str }]` has two fields `foo`. Each use takes the first.
-- With `var s: Set[a]`, an operator `upd(k) = s' = Set(k)` and its use `upd("x")`, the type of `s` stays open. `s.map(k => k + 1)` is accepted,
-  and `quint run` fails with `[QNT500] Expected integer`.
-- `def g(s: str): a = i` inside another definition is accepted if `i` is an `int`, but the checker finds that out only later.
-- `type T = { a: int, a: bool }` is accepted, although a record value with a field twice is an error (`QNT016`).
-- After some syntax errors, `quint typecheck` ends with a `TypeError` of JavaScript in place of the list of errors.
-
-### 19. An action passes as an invariant
-
-0.35.1. With this, `quint run --invariant=wrong` says `[ok] No violation found`:
-
-```quint
-module m {
-  var n: int
-  action init = n' = 0
-  action step = n' = n + 1
-  action wrong = n' = 5
-}
-```
-
-It is the same with `--invariant="n' = 5"`, which is easy to write in place of `n == 5`. An assignment is always true. For `--init` and `--step`, `toExpr` in
-`cliHelpers.ts` looks at what a name stands for, but not for an invariant.
-
-### 20. An action that does not set a variable is accepted
-
-0.35.1. The most serious one of the effect checker, since it lets a wrong spec pass:
+0.35.1. A wrong spec passes:
 
 ```quint
 module m {
@@ -411,283 +192,23 @@ Cause: `unifyEntities` in `effects/base.ts` binds a variable to whatever is on t
 the variable itself. `bindEntity` makes two bindings of it, `a := a` and `a := y`, and the first one hides the second. With two variables on each side, it
 is an error as it should be. Possible fix: if the variable is in the union, the rest of the union has to be empty.
 
-### 21. Correct actions are refused
+### 4. An action passes as an invariant
 
-0.35.1. All of these are accepted if one writes the calls out.
-
-```quint
-action pick(a, b, c, d) = any { all { a, b }, all { c, d } }
-```
-
-`Unification for unions of entities is not implemented`, already at the definition. Other cases of the same kind:
-
-- `action g(c, a, b) = if (c) all { a, b } else all { x' = x, y' = y }` with the call `g(x > 0, x' = 1, y' = 1)`: `Expected [x,y] and [x] to be
-  the same`, and also `Multiple updates of variable x`, which there are not.
-- An operator that is a parameter has one effect for all its calls in the definition: `action f(g, a, b) = any { all { g(a), b }, all { g(b), a } }`
-  with the call `f(p => p, x' = 1, y' = 1)`.
-- `def f(a) = { action k = any { x' = 2, a } a }` says that `f` updates `x`, because of `k`, which nothing uses.
-- With `pure def ini(q: int, f: Option[(int) => Set[int]]): Set[int] = match f { | Some(g) => g(q) | None => Set() }`, the call `ini(1, None)` gives
-  `Can't unify different types of effects`.
-
-A comment in `unifyEntities` says that this should never be needed. Possible fix: keep equations between unions with variables as a part of the effect of the definition, and
-check them at each call, where the variables are known. goint does this.
-
-### 22. `oneOf` without a `nondet` is accepted after another `nondet`
-
-0.35.1. `[QNT203]` is there to refuse this, but it does not:
-
-```quint
-action step = { nondet i = Set(1).oneOf()
-  x' = Set(2, 3).oneOf() }
-```
-
-The Rust evaluator picks a value. The TypeScript one ends with `[QNT000]: Unknown stateful op`. Without the line with `nondet`, both refuse it.
-
-Cause: `NondetChecker` keeps the qualifier of the last definition that it entered, and does not go back at its end. Possible fix: restore it in `exitOpDef`.
-
-### 23. Smaller problems of the effect checker
-
-All in 0.35.1.
-
-- After the first error in an effect, no later definition is checked, not even those of other modules. So one has to fix the errors one by one.
-- `Multiple updates of variable x` is at the declaration of `x`, and not at the action.
-- It finds two updates only if they are in the result of a call. With `action f(a) = one(all { a, x' = 1 })`, where `one` ignores its argument,
-  `f(x' = 1)` is accepted. Also for `enabled(all { a, x' = 1 })`.
-- Each `then` and `reps` counts as reading the state, so `pure def f(q) = true.then(true)` is an error. `expect` forgets what its second argument
-  reads. Their signatures in `builtinSignatures.ts` have the variable `r` for this in the result only, or not at all.
-- With deep nesting, it ends with `Maximum call stack size exceeded`.
-
-### 24. An empty `--invariant` checks nothing
-
-0.35.1, `quint verify --backend=tlc`.
-
-```quint
-module counter {
-  var n: int
-  action init = n' = 0
-  action step = all { n < 3, n' = n + 1 }
-  invariant small = n < 3
-}
-```
-
-`--invariant=` says `[ok] No violation found`, although `small` is false after 3 steps, and is checked without the flag. This happens in a
-script with `--invariant="$INV"` where the variable is not set. The empty text becomes `and()`, which is true. It should be an error, since
-there is `--no-invariant`. `--invariants "$INVS"` does the same. Without the quotes, Quint gets no value at all, and checks the declared
-invariants.
-
-### 25. Negative numbers: `/` and `%` depend on the command
-
-0.35.1. The most serious one beside number 1, since `quint run` and `quint verify` contradict each other in ordinary specs.
-
-| | `quint run`, `quint repl` | `--backend=tlc` | `--backend=apalache` |
-|---|---|---|---|
-| `-7 / 2` | -3 | -4 | -3 as it stands here, and -4 for `n / t` with `n = -7`, `t = 2` |
-| `-7 % 2` | -1 | 1 | -1 as it stands here, and 1 for `n % t` |
-| `7 / -2` | -3 | -4 | -3 |
-| `7 % -2` | 1 | An error of TLC: the second argument should be positive | 1 |
-
-So Apalache even contradicts itself: it probably computes with literals in another way than with variables.
-
-```quint
-module ring {
-  var at: int
-  action init = at' = 2
-  action step = at' = (at - 1) % 5
-  invariant inRing = at.in(0.to(4))
-}
-```
-
-`quint run` finds a violation in this module, and `quint verify` says `[ok]`. The documentation only says that `i == (i / j) * j + i % j`, which holds for all of them.
-goint does what TLC does.
-
-### 26. A `Map` with the same key twice has three values
-
-0.35.1. No command says that something is wrong.
-
-| | `quint run`, `quint repl` | `--backend=tlc` | `--backend=apalache` |
-|---|---|---|---|
-| `Map(1 -> 5, 1 -> 3).get(1)` | 3, the last one | 3, the first one in the order of TLC. For strings, that is the one which appears first in the program | 5, the first one |
-| `Map(1 -> 3, 1 -> 5).get(1)` | 5 | 3 | 3 |
-
-This is easy to write by accident, as in `Map(payer -> -1, payee -> 1)` where both are the same. `setToMap` with several values for a key has the same
-problem, and there even the two evaluators differ. It should be an error.
-
-### 27. `quint test`: an action that is an argument runs before the body
-
-0.35.1, both evaluators.
+0.35.1. With this, `quint run --invariant=wrong` says `[ok] No violation found`:
 
 ```quint
 module m {
   var n: int
   action init = n' = 0
-  action inc = n' = n + 1
-  action twice(a) = a.then(a)
-  run directTest = init.then(inc.then(inc)).expect(n == 2)
-  run passedTest = init.then(twice(inc)).expect(n == 2)
-}
-```
-
-`directTest` passes. `passedTest` fails with `[QNT502] Variable n not set`: the call evaluates `inc` once, and the body only sees its value `true`. So the
-second state of the `then` has no variables. `quint verify` puts the action in place of the parameter, so a specification can mean two things.
-
-The same happens with a variable that the operator assigns to. With `action change(v, e) = v' = e`, `run aTest = init.then(change(n, 5)).expect(n == 5)` stops with "Variable n
-not set" in both evaluators. Without the `expect`, the test passes, although `n` never gets a value: the trace has a variable `v` instead. `quint run` with the step
-`change(n, 5)` stops with the same mistake, but only when the second step reads `n`. The effect checker accepts it, and `quint verify --backend=tlc` runs it.
-
-### 28. `quint test` in Rust runs a local action only once
-
-0.35.1. With the module of 27:
-
-```quint
-run localActionTest = { action go = inc init.then(go).then(go) }.expect(n == 2)
-```
-
-Rust fails with `[QNT502] Variable n not set`, since the second `go` only gives the value of the first. TypeScript passes.
-
-### 29. `nondet` with a set of tuples of tuples
-
-0.35.1.
-
-```quint
-run nestTest = { nondet x = tuples(tuples(1.to(2), 1.to(2)), 1.to(2)).oneOf() n' = x._2 }
-```
-
-TypeScript says `[QNT501] Internal error: too few positions. Report a bug.` Rust crashes. `bounds` has one number for each part of the outer tuple, and `pick`
-needs one for each part of the inner ones.
-
-The other way round, a map without keys needs none, and the next part gets its number, which is always 0. So the next part is always the first element, with both
-evaluators and without a message. `quint run --invariant=small` finds no violation here, and `n` can be 20:
-
-```quint
-module m {
-  var n: int
-  action init = { nondet p = tuples(Set().setOfMaps(1.to(5)), 1.to(20)).oneOf() n' = p._2 }
-  action step = n' = n
-  val small = n <= 5
-}
-```
-
-### 30. `quint test` in Rust crashes for a "test" without a Boolean value
-
-0.35.1. For `pure def defTest = 3`, or a definition with parameters whose name ends with `Test`, the Rust evaluator panics with `Expected boolean`, and `quint
-test` reports a failed test. TypeScript ignores such definitions.
-
-### 31. `quint run` crashes or says `[violation]` if the initial action is not possible
-
-0.35.1.
-
-```quint
-module m {
-  var n: int
-  action init = all { false, n' = 0 }
   action step = n' = n + 1
-  invariant ok = n >= 0
+  action wrong = n' = 5
 }
 ```
 
-With Rust, `quint run m.qnt` prints `[violation] Found an issue`, and then the program ends with `TypeError: Cannot read properties of undefined (reading
-'length')` in `cliCommands.js`: there is no trace to show. The simulation also stops at the first sample whose initial action is not possible because of a
-random choice. With TypeScript, `quint run` says `[ok] No violation found`, though there is no state.
+It is the same with `--invariant="n' = 5"`, which is easy to write in place of `n == 5`. An assignment is always true. For `--init` and `--step`, `toExpr` in
+`cliHelpers.ts` looks at what a name stands for, but not for an invariant.
 
-### 32. `quint run --invariant` does not take a list
-
-0.35.1. `quint verify --invariant="a, b"` checks both. `quint run --invariant="a, b"` says `[QNT501] Expected a, b to be a valid expression`.
-
-### 33. Rust: the parts of a random map of maps depend on each other
-
-0.35.1.
-
-```quint
-module m {
-  var t: str -> (str -> str)
-  pure val C = Set("A", "B")
-  pure val N = Set("x", "y", "z")
-  action init = { nondet a = C.setOfMaps(C.setOfMaps(N)).oneOf() t' = a }
-  action step = t' = t
-  observation same = t.get("A") == t.get("B")
-}
-```
-
-`t` has 81 possible values, and in 9 of them `same` is true: 11%. `quint run --max-samples=2000 --max-steps=0` observes it in 34% of the traces with Rust, and in 10%
-with TypeScript. So some values come rarely or never. The example `cosmos/ics20/denomTrace.qnt` shows it: `quint test --main=randomChannelsTests` has to fail, as its
-comment says. It does so with TypeScript after a few samples, and passes 10000 samples with Rust.
-
-### 34. A `nondet` in a value is accepted, and then the commands disagree
-
-0.35.1.
-
-```quint
-module lossy {
-  var n: int
-  action init = n' = 0
-  action step = n' = 1 - n
-  pure def lost = { nondet x = 1.to(200).oneOf() x <= 100 }
-  invariant always_lost = lost
-  invariant same = lost == lost
-}
-```
-
-`quint typecheck` accepts this. For both invariants, `quint verify` says `[ok]`, and `quint run` says `[violation]`, with both evaluators. TLC takes `lost` for "there is an
-`x` with ...", and the simulator draws a number at each use. So a `pure def` is not even equal to itself.
-
-By `docs/content/docs/lang.md`, this is no correct spec:
-
-- The table of modes for `nondet x = e1; e2` says that `e2` is an Action, and that the whole is an Action.
-- "applying an expression of the Action mode in another mode is not allowed", and the expression of a `pure def` is Stateless.
-- The condition of `expect` "must be a non-action Boolean expression".
-
-`NondetChecker.ts` checks only that a `nondet` is not at the top level ("'nondet' can only be used inside actions") and that a Boolean follows it. The effect of a `nondet`
-has no part for the choice, so the check of the qualifiers does not see it either. One of Quint's own fixtures has a `nondet` in the condition of `expect`
-(`evaluator/fixtures/jmt/test/proofs_test.qnt`), so a fix would need a change there, or another rule in the manual.
-
-### 35. `quint verify` crashes for a second name of an operator
-
-0.35.1.
-
-```quint
-module names {
-  var n: int
-  action first(a) = all { n < 3, a }
-  action other = first
-  action init = n' = 0
-  action step = other(n' = n + 1)
-  invariant small = n < 3
-}
-```
-
-`quint typecheck` accepts it, and `quint run` finds the violation with both evaluators. `quint verify` says "internal error: while type checking in Apalache". The same happens for a
-local second name, with "while parsing in Apalache". A second name of a generic operator inside a definition fails in the same way, also if the operator is no action:
-`val a = { def f(x) = 1 { def g = f g(true) } }`.
-
-### 36. Rust: a powerset cannot look for a set that is not listed yet
-
-0.35.1. `Set(1).powerset().contains(1.to(2))` is `false` in TypeScript. In Rust, it ends the run: `[QNT500] contains not implemented for PowerSet(Set({Int(1)}))`. The same
-happens with every argument that Rust keeps as a description, such as `[1].indices()`, `tuples(...)`, `S.setOfMaps(T)` or another powerset. A set that is written out, or a
-union, is fine.
-
-### 37. `quint verify` fails for a lambda with two `_`
-
-0.35.1. `Set(1).fold(0, (_, _) => 1)` is accepted by `quint typecheck`, `quint run` and `quint test`. `quint verify` and `quint compile --target=tlaplus` say:
-`Internal error while flattening [QNT101] Conflicting definitions found for name '__16' in module 'main'`.
-
-### 38. `quint test`: a way of `any` that fails after `then` leaves its state behind
-
-0.35.1, both evaluators.
-
-```quint
-module leftover {
-  var x: int
-  action init = x' = 0
-  action inc = x' = x + 1
-  run aTest = init.then(any { inc.then(all { x > 5, inc }), x' = x + 10 }).expect(x == 10)
-}
-```
-
-The first way of `any` is never possible, so `x` should be 10. The test passes with some seeds, and fails with others: if `any` tries the first way first, `then` moves the
-state on to `x == 1`, and nothing takes this back when the rest fails. The second way then starts there, and gives 11. `actionAny` restores the next state, but not the
-current one. goint goes back to the state before `any` (`anyLeavesTest`).
-
-### 39. A value inside a block that gives an operator keeps its first value
+### 5. A value inside a block that gives an operator keeps its first value
 
 0.35.1, both evaluators.
 
@@ -722,7 +243,247 @@ module sizes {
 
 `inv` holds, but `quint run --invariant=inv` says `[violation]`: `k` keeps the size of the set that comes first. `goint verify` says `[ok]` (`laterElementTest`).
 
-### 40. TypeScript: a call into another instance of the same module changes the constants
+### 6. Negative numbers: `/` and `%` depend on the command
+
+0.35.1. `quint run` and `quint verify` contradict each other in ordinary specs.
+
+| | `quint run`, `quint repl` | `--backend=tlc` | `--backend=apalache` |
+|---|---|---|---|
+| `-7 / 2` | -3 | -4 | -3 as it stands here, and -4 for `n / t` with `n = -7`, `t = 2` |
+| `-7 % 2` | -1 | 1 | -1 as it stands here, and 1 for `n % t` |
+| `7 / -2` | -3 | -4 | -3 |
+| `7 % -2` | 1 | An error of TLC: the second argument should be positive | 1 |
+
+So Apalache even contradicts itself: it probably computes with literals in another way than with variables.
+
+```quint
+module ring {
+  var at: int
+  action init = at' = 2
+  action step = at' = (at - 1) % 5
+  invariant inRing = at.in(0.to(4))
+}
+```
+
+`quint run` finds a violation in this module, and `quint verify` says `[ok]`. The documentation only says that `i == (i / j) * j + i % j`, which holds for all of them.
+goint does what TLC does.
+
+### 7. A `Map` with the same key twice has three values
+
+0.35.1. No command says that something is wrong.
+
+| | `quint run`, `quint repl` | `--backend=tlc` | `--backend=apalache` |
+|---|---|---|---|
+| `Map(1 -> 5, 1 -> 3).get(1)` | 3, the last one | 3, the first one in the order of TLC. For strings, that is the one which appears first in the program | 5, the first one |
+| `Map(1 -> 3, 1 -> 5).get(1)` | 5 | 3 | 3 |
+
+This is easy to write by accident, as in `Map(payer -> -1, payee -> 1)` where both are the same. `setToMap` with several values for a key has the same
+problem, and there even the two evaluators differ. It should be an error.
+
+### 8. An empty `--invariant` checks nothing
+
+0.35.1, `quint verify --backend=tlc`.
+
+```quint
+module counter {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 3, n' = n + 1 }
+  invariant small = n < 3
+}
+```
+
+`--invariant=` says `[ok] No violation found`, although `small` is false after 3 steps, and is checked without the flag. This happens in a
+script with `--invariant="$INV"` where the variable is not set. The empty text becomes `and()`, which is true. It should be an error, since
+there is `--no-invariant`. `--invariants "$INVS"` does the same. Without the quotes, Quint gets no value at all, and checks the declared
+invariants.
+
+### 9. A local value that is first used in a later state has the value of that state
+
+0.35.1, both evaluators.
+
+```quint
+module before {
+  var n: int
+  action init = n' = 0
+  action inc = n' = n + 1
+  run laterTest = init.then({ val old = n inc.then(all { assert(old == 0), inc }) })
+  run sameTest = init.then({ val old = n all { assert(old == 0), inc }.then(all { assert(old == 0), inc }) })
+}
+```
+
+`laterTest` fails and `sameTest` passes. The only difference is that `sameTest` also uses `old` before the step. A local value is computed when something uses it, and then kept. So
+`val old = n` followed by a step compares `n` with itself if nothing has used `old` before, and a check such as "this step does not change n" always passes. Either the value
+of its place, as in goint, or an error would be clear (`placeValueTest`).
+
+## B. Silently wrong, in rarer specs
+
+The answer is wrong, and nothing says so. But it takes a special construct, one of the evaluators, or huge numbers.
+
+### 10. A `nondet` in a value is accepted, and then the commands disagree
+
+0.35.1.
+
+```quint
+module lossy {
+  var n: int
+  action init = n' = 0
+  action step = n' = 1 - n
+  pure def lost = { nondet x = 1.to(200).oneOf() x <= 100 }
+  invariant always_lost = lost
+  invariant same = lost == lost
+}
+```
+
+`quint typecheck` accepts this. For both invariants, `quint verify` says `[ok]`, and `quint run` says `[violation]`, with both evaluators. TLC takes `lost` for "there is an
+`x` with ...", and the simulator draws a number at each use. So a `pure def` is not even equal to itself.
+
+By `docs/content/docs/lang.md`, this is no correct spec:
+
+- The table of modes for `nondet x = e1; e2` says that `e2` is an Action, and that the whole is an Action.
+- "applying an expression of the Action mode in another mode is not allowed", and the expression of a `pure def` is Stateless.
+- The condition of `expect` "must be a non-action Boolean expression".
+
+`NondetChecker.ts` checks only that a `nondet` is not at the top level ("'nondet' can only be used inside actions") and that a Boolean follows it. The effect of a `nondet`
+has no part for the choice, so the check of the qualifiers does not see it either. One of Quint's own fixtures has a `nondet` in the condition of `expect`
+(`evaluator/fixtures/jmt/test/proofs_test.qnt`), so a fix would need a change there, or another rule in the manual.
+
+### 11. An action that is an argument runs only once, before the body
+
+0.35.1, both evaluators. The call evaluates the argument once, and the body only sees its value `true`. So a wrong test can pass:
+
+```quint
+module coin {
+  var n: int
+  action init = n' = 0
+  action fair = { nondet k = 1.to(200).oneOf() k > 100 }
+  action both(a) = any { all { a, init }, all { a.fail(), init } }
+  run calledTest = init.then(both(fair))
+  run writtenTest = init.then(any { all { fair, init }, all { fair.fail(), init } })
+}
+```
+
+The two tests mean the same. With `quint test --max-samples=1000`, `writtenTest` fails after a few samples, as it should, and `calledTest` passes all of them: `a` has the same value in both places, so one of
+the two ways is always possible. `quint verify` puts the action in place of the parameter, so a specification can mean two things.
+
+A correct test can fail for the same reason:
+
+```quint
+module m {
+  var n: int
+  action init = n' = 0
+  action inc = n' = n + 1
+  action twice(a) = a.then(a)
+  run directTest = init.then(inc.then(inc)).expect(n == 2)
+  run passedTest = init.then(twice(inc)).expect(n == 2)
+}
+```
+
+`directTest` passes. `passedTest` fails with `[QNT502] Variable n not set`: the second `a` only gives `true`, so the
+second state of the `then` has no variables.
+
+The same happens with a variable that the operator assigns to. With `action change(v, e) = v' = e`, `run aTest = init.then(change(n, 5)).expect(n == 5)` stops with "Variable n
+not set" in both evaluators. Without the `expect`, the test passes, although `n` never gets a value: the trace has a variable `v` instead. `quint run` with the step
+`change(n, 5)` stops with the same mistake, but only when the second step reads `n`. The effect checker accepts it, and `quint verify --backend=tlc` runs it.
+
+### 12. `quint test` in Rust runs a local action only once
+
+0.35.1. The first use runs the action, and each later one only gives the same value. So a wrong test can pass:
+
+```quint
+module coin {
+  var n: int
+  action init = n' = 0
+  action fair = { nondet k = 1.to(200).oneOf() k > 100 }
+  run localTest = init.then({ action c = fair any { all { c, init }, all { c.fail(), init } } })
+}
+```
+
+If both uses of `c` make their own choice, `any` sometimes has no way that is possible. With `quint test --max-samples=1000`, TypeScript finds this after a few samples. With Rust, all of them pass, since `c` has the same
+value in both places.
+
+A correct test can fail for the same reason. TypeScript passes this one, and Rust fails with `[QNT502] Variable n not set`:
+
+```quint
+module m {
+  var n: int
+  action init = n' = 0
+  action inc = n' = n + 1
+  run localActionTest = { action go = inc init.then(go).then(go) }.expect(n == 2)
+}
+```
+
+### 13. `quint run` merges two instances of a module inside other instances
+
+0.35.1, both evaluators. `quint verify --backend=tlc` is right, so the two contradict each other.
+
+```quint
+module Inner {
+  const N: int
+  var x: int
+  action start = x' = N
+  action keep = x' = x
+}
+module Middle {
+  const K: int
+  import Inner(N = K) as i
+  action begin = i::start
+  action stay = i::keep
+  val value = i::x
+}
+module nested {
+  import Middle(K = 1) as a
+  import Middle(K = 2) as b
+  action init = all { a::begin, b::begin }
+  action step = all { a::stay, b::stay }
+  val differ = a::value != b::value
+}
+```
+
+There are two variables, 1 and 2. `quint run --main=nested --invariant=differ` has only one, `Middle::i::x: 1`, and reports a violation.
+`quint verify --backend=tlc` says `[ok]`. The evaluators name a variable after the instance `i` in `Middle`, without the instances
+around it, and also keep one value of `N` for both.
+
+### 14. `quint compile` confuses an imported variable with a private one of an instance
+
+0.35.1. `quint verify` uses the same program. `quint run` is right.
+
+```quint
+module Counter {
+  var x: int
+  action reset = x' = 0
+  action startAt(n) = x' = n
+  action keep = x' = x
+}
+module Proto {
+  const N: int
+  import Counter.*
+  action begin = startAt(N)
+  action stay = keep
+  val value = x
+}
+module leak {
+  import Counter.*
+  import Proto(N = 5).*
+  action init = all { reset, begin }
+  action step = all { keep, stay }
+  val apart = x == 0 and value == 5
+}
+```
+
+`Proto` does not export `x`, so `x` in `leak` is that of `Counter`. The compiled program has
+`apart = and(eq(leak::Proto::x, 0), eq(leak::Proto::value, 5))`, while `reset` sets `x`. So `quint verify --backend=tlc --invariant=apart`
+reports a violation, and `quint run` does not. With `import Proto(N = 5) as p` both are right.
+
+Cause: `flattenModules` resolves names again with modules that are flat already. There, what a module imports looks like its own
+definitions, so `copyNames` does not hide it.
+
+### 15. A second instance with `.*` silently replaces the first
+
+0.35.1. `import M(N = 1).*` beside `import M(N = 2).*`: `quint run` silently takes the last one, and `quint compile` ends with an internal error,
+`[QNT102] Module with name 'main::M' was already defined`.
+
+### 16. TypeScript: a call into another instance of the same module changes the constants
 
 0.35.1, only the TypeScript evaluator (`--backend=typescript`).
 
@@ -747,7 +508,513 @@ The evaluator in Rust and `goint` say `[ok]` (`innerInstanceTest`).
 Cause: `buildUnderDefContext` in `builder.ts` writes the constants of an instance to registers before each call. All instances share these registers, and nothing sets them
 back after the call.
 
-### 41. An operator can give an operator if that comes from a parameter
+### 17. `quint test`: a way of `any` that fails after `then` leaves its state behind
+
+0.35.1, both evaluators.
+
+```quint
+module leftover {
+  var x: int
+  action init = x' = 0
+  action inc = x' = x + 1
+  run aTest = init.then(any { inc.then(all { x > 5, inc }), x' = x + 10 }).expect(x == 10)
+}
+```
+
+The first way of `any` is never possible, so `x` should be 10. The test passes with some seeds, and fails with others: if `any` tries the first way first, `then` moves the
+state on to `x == 1`, and nothing takes this back when the rest fails. The second way then starts there, and gives 11. `actionAny` restores the next state, but not the
+current one. goint goes back to the state before `any` (`anyLeavesTest`).
+
+### 18. `nondet` never chooses some elements beside a map without keys
+
+0.35.1. Both evaluators, without a message. `quint run --invariant=small` finds no violation here, and `n` can be 20:
+
+```quint
+module m {
+  var n: int
+  action init = { nondet p = tuples(Set().setOfMaps(1.to(5)), 1.to(20)).oneOf() n' = p._2 }
+  action step = n' = n
+  val small = n <= 5
+}
+```
+
+Cause: `bounds` has one number for each part of the tuple. `pick` needs none for a map without keys, so the next part gets its number, which is always 0. So the next part is always its first element. Memo [40](#40-nondet-with-a-set-of-tuples-of-tuples-fails) has the same cause.
+
+### 19. Rust: the parts of a random map of maps depend on each other
+
+0.35.1.
+
+```quint
+module m {
+  var t: str -> (str -> str)
+  pure val C = Set("A", "B")
+  pure val N = Set("x", "y", "z")
+  action init = { nondet a = C.setOfMaps(C.setOfMaps(N)).oneOf() t' = a }
+  action step = t' = t
+  observation same = t.get("A") == t.get("B")
+}
+```
+
+`t` has 81 possible values, and in 9 of them `same` is true: 11%. `quint run --max-samples=2000 --max-steps=0` observes it in 34% of the traces with Rust, and in 10%
+with TypeScript. So some values come rarely or never. The example `cosmos/ics20/denomTrace.qnt` shows it: `quint test --main=randomChannelsTests` has to fail, as its
+comment says. It does so with TypeScript after a few samples, and passes 10000 samples with Rust.
+
+### 20. TLC takes the empty set for `apalache::generate`
+
+0.35.1, wrong result.
+
+```quint
+module g {
+  var s: Set[int]
+  action init = { nondet x: Set[int] = apalache::generate(3) s' = x }
+  action step = s' = s
+  invariant empty = s == Set()
+}
+```
+
+`quint verify --invariant=empty` finds a violation with `Set(0)`. With `--backend=tlc`, it says `[ok] No violation found`, since the operator is `Gen(__size) == {}` in the
+`Apalache.tla` that TLC reads. A refusal would be better.
+
+### 21. `quint run` crashes or says `[ok]` if the initial action is not possible
+
+0.35.1.
+
+```quint
+module m {
+  var n: int
+  action init = all { false, n' = 0 }
+  action step = n' = n + 1
+  invariant ok = n >= 0
+}
+```
+
+With Rust, `quint run m.qnt` prints `[violation] Found an issue`, and then the program ends with `TypeError: Cannot read properties of undefined (reading
+'length')` in `cliCommands.js`: there is no trace to show. The simulation also stops at the first sample whose initial action is not possible because of a
+random choice. With TypeScript, `quint run` says `[ok] No violation found`, though there is no state.
+
+### 22. A constant can get two values
+
+0.35.1. `import lib(N = 1, N = 2) as L` is accepted. `L::N` is 2 in TypeScript, and 1 in Rust.
+
+### 23. `isFinite` is true for infinite sets
+
+0.35.1. Both evaluators, against the documentation of `isFinite` in `builtin.qnt`, which has the example `assert(!Nat.isFinite())`.
+
+| Expression | TypeScript and Rust |
+|---|---|
+| `Int.isFinite()`, `Nat.isFinite()` | `true` |
+| `Int.powerset().isFinite()` | `true` |
+| `Set(1).setOfMaps(Int).isFinite()` | `true` |
+
+It is the same with `tuples(Int, Set(1)).isFinite()`, for which TLC says `false`. goint gives `false` for `Int` and `Nat`, and the same as the
+evaluators for `setOfMaps` and `tuples`.
+
+### 24. `range` loses precision in TypeScript
+
+0.35.1. Above 2^53, both the values and the length are wrong.
+
+```quint
+range(9007199254740993, 9007199254740996)
+```
+
+- TypeScript: `[9007199254740992, 9007199254740992, 9007199254740992, 9007199254740992]`, 4 elements.
+- Rust: `[9007199254740993, 9007199254740994, 9007199254740995]`, which is right.
+
+Above 2^63, TypeScript gives an empty list: `range(9223372036854775806, 9223372036854775809)` is `[]`. Rust gives the 3 elements.
+
+Cause: `case 'range'` in `runtime/impl/builtins.js` converts both limits with `Number(...)`.
+
+## C. A correct spec does not work
+
+Quint refuses it, crashes or does not end, or a correct test fails.
+
+### 25. Correct actions are refused
+
+0.35.1. All of these are accepted if one writes the calls out.
+
+```quint
+action pick(a, b, c, d) = any { all { a, b }, all { c, d } }
+```
+
+`Unification for unions of entities is not implemented`, already at the definition. Other cases of the same kind:
+
+- `action g(c, a, b) = if (c) all { a, b } else all { x' = x, y' = y }` with the call `g(x > 0, x' = 1, y' = 1)`: `Expected [x,y] and [x] to be
+  the same`, and also `Multiple updates of variable x`, which there are not.
+- An operator that is a parameter has one effect for all its calls in the definition: `action f(g, a, b) = any { all { g(a), b }, all { g(b), a } }`
+  with the call `f(p => p, x' = 1, y' = 1)`.
+- `def f(a) = { action k = any { x' = 2, a } a }` says that `f` updates `x`, because of `k`, which nothing uses.
+- With `pure def ini(q: int, f: Option[(int) => Set[int]]): Set[int] = match f { | Some(g) => g(q) | None => Set() }`, the call `ini(1, None)` gives
+  `Can't unify different types of effects`.
+
+A comment in `unifyEntities` says that this should never be needed. Possible fix: keep equations between unions with variables as a part of the effect of the definition, and
+check them at each call, where the variables are known. goint does this.
+
+### 26. A built-in operator cannot be passed by its name
+
+0.35.1. Both evaluators, although the type checker accepts it.
+
+```quint
+[1, 2, 3].foldl(0, iadd)                  // want 6
+Set(Set(1), Set(2)).map(getOnlyElement)   // want Set(1, 2)
+```
+
+- TypeScript: `[QNT404]: Unknown builtin iadd`.
+- Rust: `Fatal error from Rust evaluator: not implemented: Unknown builtin name: iadd`, then `[QNT000]`.
+  This also ends the whole REPL session.
+
+The notes of 0.35.1 say that `quint verify` now handles exactly this case, `S.map(getOnlyElement)`. So it seems to be meant to work.
+
+### 27. A constructor gets the type of another module
+
+0.35.1. It refuses this right spec:
+
+```quint
+module lib {
+  type Same[a] = Ok(a) | Err(a)
+}
+module main {
+  import lib as L
+  type Result[a, e] = Ok(a) | Err(e)
+  pure def div(a: int, b: int): Result[int, str] = if (b == 0) Err("zero") else Ok(a / b)
+}
+```
+
+`Couldn't unify str and int`. Without `Same`, it is accepted. With `type R = Ok(int) | Err(str)` in `lib`, the annotation of `Ok` in `main` is
+"too general".
+
+Cause: the parser makes a definition of each constructor, such as `Ok(x: a): Result[a, e] = variant("Ok", x)`. For `variant`, the constraint
+`isDefined` in `types/constraintSolver.ts` takes the first type definition that unifies, and keeps the values from that. `Same` does, with `a` and `e`
+as one variable. Possible fix: nothing is left to find if the type of the variant is the one of the annotation.
+
+### 28. An exported instance loses its constants
+
+0.35.1, `quint compile` and both evaluators.
+
+```quint
+module M { const N: int
+  var x: int
+  action start = x' = N }
+module A { import M(N = 7) as m
+  export m }
+module main { import A.*
+  action init = m::start
+  action step = m::start }
+```
+
+`[QNT500]: Uninitialized const N`. It is the same with `import M(N = 7).*` and `export M.*`. `enterInstance` in `collector.ts` keeps the
+table of names under the prefix, but `enterExport` then marks the names as coming from the export, and not from an instance.
+
+It is also the same if `A` has another import of `M`, such as `import M as p` or `import M(N = 1) as p`.
+
+### 29. `quint verify` crashes for a second name of an operator
+
+0.35.1.
+
+```quint
+module names {
+  var n: int
+  action first(a) = all { n < 3, a }
+  action other = first
+  action init = n' = 0
+  action step = other(n' = n + 1)
+  invariant small = n < 3
+}
+```
+
+`quint typecheck` accepts it, and `quint run` finds the violation with both evaluators. `quint verify` says "internal error: while type checking in Apalache". The same happens for a
+local second name, with "while parsing in Apalache". A second name of a generic operator inside a definition fails in the same way, also if the operator is no action:
+`val a = { def f(x) = 1 { def g = f g(true) } }`.
+
+### 30. A valid `and` is taken for a name
+
+0.35.1. After a definition without a semicolon, this is refused:
+
+```quint
+val inv = {
+  val top = limit
+  (n > top) and -n < 5
+}
+```
+
+`[QNT008]: Reserved keyword 'and' cannot be used as an identifier.` It works with a semicolon after `limit`, or with `(-n < 5)`. It is the
+same with `or`, `iff`, `implies` and `leadsTo`, if a `-` or a `[` follows.
+
+Cause: the grammar accepts reserved words as identifiers, to give a better error (`identifier : ... | reserved {...}`). So
+`limit(n > top)` as the definition and `and - n < 5` as the body is a reading that works, and it comes first.
+
+The body of a definition is optional in the grammar, with a similar effect: `{ def g(x: b): Box[b] = Set(x) [1] }` gives `[QNT006]: unexpected
+'=', did you mean '=='?`. Quint takes `def g(x: b): Box` for the definition, and `[b] = Set(x)[1]` for the expression after it. With `Set[b]` as the
+type, it is accepted.
+
+### 31. `quint compile` doubles the variables of a module that is imported by two ways
+
+0.35.1. A module that is imported by two ways, once with a prefix, has its variables twice in `quint compile`: `t::x` and `x` for
+`import P as t` beside `import B.*`, where `B` has `import P.*`. The checker for effects and `quint run` have one `x`. `quint verify --backend=tlc` stops, since
+one of the two never gets a value.
+
+### 32. Variables with the same name in two modules are taken for one if both are imported only indirectly
+
+0.35.1. Two modules `P1` and `P2` that each have a `var x`, imported only by other modules, are taken for one variable:
+`[QNT202]: Multiple updates of variable x`.
+
+### 33. Two instances of a module are called a cycle
+
+0.35.1. `import M(N = 1) as a` and `import M(N = a::n) as b` is called a cycle (`QNT099`), although `a` does not need `b`. `graphAddImports` adds
+all imports of `M`, and not only the one that the name comes from.
+
+### 34. `export` of a prefix that two imports have exports only one
+
+0.35.1. With `import a as p`, `import c as p` and `export p`, only the names of `c` are exported.
+
+### 35. An operator inside an expression has only one type if it has an annotation
+
+0.35.1. `{ pure def id(x: a): a = x (id(1), id("s")) }` is an error, and it is none without the annotation. `typeForName` returns the annotation without new variables. A comment in `collector.ts` (`#1013`) says that
+something breaks if a definition of a module keeps its annotation, which could be the same.
+
+### 36. A constant with a type of its own module does not fit in another module
+
+0.35.1. With `type T` and `const c: T` in a module `M`, and `import M as N` in another one, `N::c == d` is an error for `const d: N::T`: `Couldn't
+unify uninterpreted type T with different type`. The names are compared as text.
+
+### 37. A type with parameters loses them if the right side is one name
+
+0.35.1.
+
+```quint
+type Id = int
+type Tagged[t] = Id
+val tag: Tagged[str] = 1    // too many arguments supplied: Tagged only accepts 0 parameters
+```
+
+Cause: `exitTypeSumDef` in `ToIrListener.ts` makes the alias for `type T = A` without `params`. goint keeps the parameters.
+
+### 38. `quint verify` fails for a lambda with two `_`
+
+0.35.1. `Set(1).fold(0, (_, _) => 1)` is accepted by `quint typecheck`, `quint run` and `quint test`. `quint verify` and `quint compile --target=tlaplus` say:
+`Internal error while flattening [QNT101] Conflicting definitions found for name '__16' in module 'main'`.
+
+### 39. Rust: a powerset cannot look for a set that is not listed yet
+
+0.35.1. `Set(1).powerset().contains(1.to(2))` is `false` in TypeScript. In Rust, it ends the run: `[QNT500] contains not implemented for PowerSet(Set({Int(1)}))`. The same
+happens with every argument that Rust keeps as a description, such as `[1].indices()`, `tuples(...)`, `S.setOfMaps(T)` or another powerset. A set that is written out, or a
+union, is fine.
+
+### 40. `nondet` with a set of tuples of tuples fails
+
+0.35.1.
+
+```quint
+run nestTest = { nondet x = tuples(tuples(1.to(2), 1.to(2)), 1.to(2)).oneOf() n' = x._2 }
+```
+
+TypeScript says `[QNT501] Internal error: too few positions. Report a bug.` Rust crashes. `bounds` has one number for each part of the outer tuple, and `pick`
+needs one for each part of the inner ones.
+
+### 41. `then` and `reps` count as reading the state
+
+0.35.1. Each `then` and `reps` counts as reading the state, so `pure def f(q) = true.then(true)` is an error. `expect` forgets what its second argument
+reads. Their signatures in `builtinSignatures.ts` have the variable `r` for this in the result only, or not at all.
+
+### 42. TypeScript lists a huge set to look for it in a small one
+
+0.35.1.
+
+```quint
+1.to(1073741824).in(Set(Set(1), Set(1, 2)))
+```
+
+- TypeScript: no answer after 30 seconds.
+- Rust: `false` after a few seconds at most.
+
+With `Set(1, 2).powerset()` on the right side, TypeScript gives `false` at once too. The sizes differ, so there is no need to list the
+elements.
+
+### 43. `quint test` in Rust crashes for a "test" without a Boolean value
+
+0.35.1. For `pure def defTest = 3`, or a definition with parameters whose name ends with `Test`, the Rust evaluator panics with `Expected boolean`, and `quint
+test` reports a failed test. TypeScript ignores such definitions.
+
+### 44. Deep nesting ends with `Maximum call stack size exceeded`
+
+0.35.1. The effect checker ends with this error of JavaScript for a deeply nested expression.
+
+## D. A mistake is found too late
+
+The checks accept a wrong spec. In most cases, it fails later with a message.
+
+### 45. `oneOf` without a `nondet` is accepted after another `nondet`
+
+0.35.1. `[QNT203]` is there to refuse this, but it does not:
+
+```quint
+action step = { nondet i = Set(1).oneOf()
+  x' = Set(2, 3).oneOf() }
+```
+
+The Rust evaluator picks a value. The TypeScript one ends with `[QNT000]: Unknown stateful op`. Without the line with `nondet`, both refuse it.
+
+Cause: `NondetChecker` keeps the qualifier of the last definition that it entered, and does not go back at its end. Possible fix: restore it in `exitOpDef`.
+
+### 46. The type checker forgets the annotation of a generic parameter
+
+0.35.1. It accepts this, and `quint run` then fails with `[QNT500] Expected integer`:
+
+```quint
+module m {
+  def f(v: a): int = {
+    val x = Set(v).filter(z => true)
+    val y = v + 1
+    y
+  }
+  var n: int
+  action init = n' = f("s")
+  action step = n' = n
+}
+```
+
+Without `x`, there is the right error: `Type annotation is too general: a should be int`.
+
+Cause, in `types/constraintGenerator.ts`: `typeForName` returns `def.typeAnnotation` for a parameter, which is always `a`. When the
+constraints of `x` are solved, `a` gets another variable as its value, and everything in scope then has that one. So `v` in `y` has the type
+`a`, which nothing else knows any more, and `a := int` has no effect. Possible fix: return the type from `fetchResult`, as for a `var`. The
+constraint in `enterLambda` already has the annotation.
+
+### 47. The type checker takes the type of a field for generic
+
+0.35.1. It accepts this, and `quint run` then fails with `[QNT500] Expected integer`:
+
+```quint
+module m {
+  pure def f(r) = {
+    val n = r.a
+    val m = r.b
+    n * m
+  }
+  var n: int
+  action init = n' = f({ a: 1, b: "s" })
+  action step = n' = n
+}
+```
+
+The type of `f` is `{ a: int, b: t } => int` for any `t`. With `r.a * r.b`, there is the right error.
+
+Cause, in `types/constraintGenerator.ts`: `addBindingsToFreeTypes` adds only `rowNames(s.value)` if a row variable gets a value, and not the
+type variables in the fields of that row. So the type of `r.b` looks new after `m`, and is quantified. With `typeNames` of the whole
+row, the error is there, and the types of all examples of the repository are as before or more exact.
+
+### 48. The type checker does not know that a type has only one variant
+
+0.35.1. It accepts a case that the type does not have:
+
+```quint
+type One = Single(int)
+val x = match Single(1) { | Other(i) => i | _ => 0 }
+```
+
+With a second variant in `One`, there is an error. Cause: `unify` first compares the types as text, and `sumFieldsToString` leaves out the row
+variable. So `Single(int)` and "`Single(int)` and maybe others" are the same, and the variable stays open.
+
+### 49. The last assumption is not checked for its type
+
+0.35.1. It accepts this, although an `assume` must be Boolean:
+
+```quint
+module m {
+  val last = 1
+  assume wrong = last
+}
+```
+
+`exitAssume` in `types/constraintGenerator.ts` adds a constraint, but it is only solved together with the next definition. There is none
+here. `Voting.qnt` and others in the examples end up with an assumption without a type.
+
+### 50. Two updates of a variable are accepted if an operator ignores them
+
+0.35.1. The effect checker finds two updates only if they are in the result of a call. With `action f(a) = one(all { a, x' = 1 })`, where `one` ignores its argument,
+`f(x' = 1)` is accepted. Also for `enabled(all { a, x' = 1 })`.
+
+### 51. The type of a variable stays open after an operator sets it
+
+0.35.1. With `var s: Set[a]`, an operator `upd(k) = s' = Set(k)` and its use `upd("x")`, the type of `s` stays open. `s.map(k => k + 1)` is accepted,
+and `quint run` fails with `[QNT500] Expected integer`.
+
+### 52. Two types without a definition are one type if they have the same name
+
+0.35.1. Two types `T` of two modules are one type if neither has a definition, since the names are compared as text.
+
+### 53. A record type can have a field twice after an alias
+
+0.35.1. With `type G[r] = { foo: int | r }`, the type `G[{ foo: str }]` has two fields `foo`. Each use takes the first.
+
+### 54. A wrong annotation of the result of a local operator is accepted
+
+0.35.1. `def g(s: str): a = i` inside another definition is accepted if `i` is an `int`, but the checker finds that out only later.
+
+### 55. A record type can have a field twice
+
+0.35.1. `type T = { a: int, a: bool }` is accepted, although a record value with a field twice is an error (`QNT016`).
+
+### 56. An exported instance can lose its constants to an import of the module with the same name
+
+0.35.1. With `import a(N = 1) as a`, `import a as c` and `export a`, the exported `a::v` is that of the module without a value for `N`. So `quint typecheck` accepts a use of it, and
+every run stops with "Uninitialized const N".
+
+## E. Minor
+
+Messages, flags and files.
+
+### 57. `quint verify --backend=tlc --out-itf` writes nothing
+
+0.35.1. With a violation, the call says nothing about the flag, and there is no file. With Apalache, there is one.
+
+### 58. `--out-itf` with several traces: a dot in a directory breaks the name
+
+0.35.1. `quint run spec.qnt --n-traces=2 --out-itf=./a.json` crashes with an error of Node.js, since it tries to write to a wrong place. `a.json` works, and gives `a0.json` and `a1.json`.
+
+`expandOutputTemplate` in `cliHelpers.ts` puts the number before the first dot of the whole path, and not of the file's name. So for `./a.json` the number comes before the `/`. A path such as `../out/a.json` or
+`v1.2/a.json` has the same problem.
+
+### 59. `quint run --invariant` does not take a list
+
+0.35.1. `quint verify --invariant="a, b"` checks both. `quint run --invariant="a, b"` says `[QNT501] Expected a, b to be a valid expression`.
+
+### 60. `quint typecheck` crashes after some syntax errors
+
+0.35.1. It ends with a `TypeError` of JavaScript in place of the list of errors.
+
+### 61. After an error in an effect, no later definition is checked
+
+0.35.1. Not even the definitions of other modules are checked. So one has to fix the errors one by one.
+
+### 62. The place of `Multiple updates of variable` is the variable
+
+0.35.1. `Multiple updates of variable x` is at the declaration of `x`, and not at the action.
+
+### 63. `quint compile` ends with an internal error for a constant without a value
+
+0.35.1. A constant without a value that a definition uses: internal error of `quint compile`, `[QNT404] Name 'main::m::L' not found`.
+
+## F. Questions of intent
+
+Quint accepts what its manual forbids, or the manual does not say what is right.
+
+### 64. A run can be part of a condition
+
+0.35.1, both evaluators.
+
+```quint
+module joined {
+  var n: int
+  action init = n' = 0
+  run andTest = init.expect(n == 0) and true
+  run equalTest = init == true
+}
+```
+
+Both tests pass. The manual allows only values and temporal formulas in `and`, `or` and `implies`, and an operand of `==` must be a value. It is the same with `not`, the condition of `if`, and `forall` and `exists`. In an action, the effect checker refuses the
+same: for `action s = init and true`, it says ``Using an action as an argument of `and` is only allowed in temporal definitions``. A `run` can be anything that a `temporal` definition can be, so nothing looks at it there.
+
+### 65. An operator can give an operator if that comes from a parameter
 
 0.35.1. The manual says about lambdas: "They cannot be freely assigned to values or returned as a result of an operator." Quint says `Result cannot be an operator` for
 `pure def add(n) = k => k + n`, and for `pure def add(n) = plus`. But it accepts these:
@@ -769,74 +1036,13 @@ module main {
 what is wrong. The check looks at the effect of the body, and that of a parameter is not known to be an operator there. The type checker would be a better place for it. goint
 refuses all of them (`identity`, `operator_from_parameter`).
 
-### 42. A local value that is first used in a later state has the value of that state
-
-0.35.1, both evaluators.
-
-```quint
-module before {
-  var n: int
-  action init = n' = 0
-  action inc = n' = n + 1
-  run laterTest = init.then({ val old = n inc.then(all { assert(old == 0), inc }) })
-  run sameTest = init.then({ val old = n all { assert(old == 0), inc }.then(all { assert(old == 0), inc }) })
-}
-```
-
-`laterTest` fails and `sameTest` passes. The only difference is that `sameTest` also uses `old` before the step. A local value is computed when something uses it, and then kept. So
-`val old = n` followed by a step compares `n` with itself if nothing has used `old` before, and a check such as "this step does not change n" always passes. Either the value
-of its place, as in goint, or an error would be clear (`placeValueTest`).
-
-### 43. A run can be part of a condition
-
-0.35.1, both evaluators.
-
-```quint
-module joined {
-  var n: int
-  action init = n' = 0
-  run andTest = init.expect(n == 0) and true
-  run equalTest = init == true
-}
-```
-
-Both tests pass. The manual allows only values and temporal formulas in `and`, `or` and `implies`, and an operand of `==` must be a value. It is the same with `not`, the condition of `if`, and `forall` and `exists`. In an action, the effect checker refuses the
-same: for `action s = init and true`, it says ``Using an action as an argument of `and` is only allowed in temporal definitions``. A `run` can be anything that a `temporal` definition can be, so nothing looks at it there.
-
-### 44. `--out-itf` with several traces: a dot in a directory breaks the name
-
-0.35.1. `quint run spec.qnt --n-traces=2 --out-itf=./a.json` crashes with an error of Node.js, since it tries to write to a wrong place. `a.json` works, and gives `a0.json` and `a1.json`.
-
-`expandOutputTemplate` in `cliHelpers.ts` puts the number before the first dot of the whole path, and not of the file's name. So for `./a.json` the number comes before the `/`. A path such as `../out/a.json` or
-`v1.2/a.json` has the same problem.
-
-### 45. `quint verify --backend=tlc --out-itf` writes nothing
-
-0.35.1. With a violation, the call says nothing about the flag, and there is no file. With Apalache, there is one.
-
-### 46. TLC accepts `allLists`
+### 66. TLC accepts `allLists`
 
 0.35.1. The manual says of `allLists`: "Like other infinite sets, this is not supported in any execution/verification form." `quint run` and Apalache refuse it, but
 `quint verify --backend=tlc` answers `log.in(Set(1, 2).allLists())` and `Set([1]).subseteq(Set(1, 2).allLists())`. Either TLC should refuse it as well, or the manual should
 allow what works.
 
-### 47. TLC takes the empty set for `apalache::generate`
-
-0.35.1, wrong result.
-
-```quint
-module g {
-  var s: Set[int]
-  action init = { nondet x: Set[int] = apalache::generate(3) s' = x }
-  action step = s' = s
-  invariant empty = s == Set()
-}
-```
-
-`quint verify --invariant=empty` finds a violation with `Set(0)`. With `--backend=tlc`, it says `[ok] No violation found`, since the operator is `Gen(__size) == {}` in the
-`Apalache.tla` that TLC reads. A refusal would be better.
-
-## The two evaluators disagree
+### 67. The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.
 
