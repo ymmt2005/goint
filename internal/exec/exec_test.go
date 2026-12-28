@@ -62,7 +62,7 @@ func panics(t *testing.T, want string, f func()) {
 
 // TestMemoSettings evaluates random definitions with a memo for each, also if many calls have the same hash. The results must be those without any optimization.
 func TestMemoSettings(t *testing.T) {
-	hits := 0
+	hits, explainerHits, mistakes := 0, 0, 0
 	for seed := range uint64(30) {
 		v := specgen.NewLibrary(seed, 25, 3)
 		if seed%2 == 0 {
@@ -96,10 +96,38 @@ func TestMemoSettings(t *testing.T) {
 			}
 			return out
 		}
-		want := results(All, false)
+		// An explainer finds the same mistakes at the same places, with the same calls around them.
+		explained := func(off Optimization) []string {
+			m, err := New(valuesOf(t, p, main, v.Names), Options{Off: off, Explain: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			x := m.Explainer(new(atomic.Bool))
+			var out []string
+			for range 2 {
+				for i := range v.Names {
+					x.w.notes = x.w.notes[:0]
+					v, err := x.w.Eval(i, make(State, len(m.Vars)))
+					if m := (*Mistake)(nil); errors.As(err, &m) {
+						mistakes++
+						out = append(out, fmt.Sprint(m, m.Calls))
+						continue
+					}
+					out = append(out, fmt.Sprint(value.Settle(v), err))
+				}
+			}
+			for _, m := range x.w.memos {
+				explainerHits += m.hits
+			}
+			return out
+		}
+		want, wantExplained := results(All, false), explained(Memos)
 		for _, mask := range []uint64{^uint64(0), 3, 0} {
 			t.Run(fmt.Sprint(seed, " ", mask), func(t *testing.T) {
 				setMemo(t, 0, mask)
+				if got := explained(0); !slices.Equal(got, wantExplained) {
+					t.Errorf("the explainer:\ngot  %v\nwant %v\n%s", got, wantExplained, v.Text)
+				}
 				for _, off := range []Optimization{0, Constants | States} {
 					for _, runs := range []bool{false, true} {
 						if got := results(off, runs); !slices.Equal(got, want) {
@@ -110,8 +138,30 @@ func TestMemoSettings(t *testing.T) {
 			})
 		}
 	}
-	if hits < 1000 {
-		t.Errorf("the memos helped only %d times", hits)
+	if hits < 1000 || explainerHits < 100 || mistakes < 100 {
+		t.Errorf("the memos helped only %d times, and those of the explainer %d times. There were %d mistakes", hits, explainerHits, mistakes)
+	}
+}
+
+// TestMemosAndMessages checks that a memo does not take away messages. In Quint, each evaluation has its own.
+func TestMemosAndMessages(t *testing.T) {
+	setMemo(t, 0, ^uint64(0))
+	p, main, err := specgen.Load(map[string]string{"main.qnt": `module main {
+		pure def inner(k: int): int = q::debug("inner", k)
+		pure def middle(k: int): int = inner(k) + 1
+		pure def outer(k: int): int = middle(k) + 1
+		val both = 1.to(3).map(k => outer(k * 0)).union([1, 1, 1].foldl(Set(), (s, k) => s.union(Set(outer(k))))) }`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(valuesOf(t, p, main, []string{"both"}), Options{Explain: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := m.Worker(new(atomic.Bool))
+	w.trace = &RunTrace{}
+	if v, err := w.Eval(0, nil); err != nil || v.String() != "Set(2, 3)" || len(w.trace.Messages) != 6 {
+		t.Errorf("got %v, error %v, and %d messages", v, err, len(w.trace.Messages))
 	}
 }
 

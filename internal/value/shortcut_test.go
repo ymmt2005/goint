@@ -193,15 +193,17 @@ func TestSetsNeedLittleMemory(t *testing.T) {
 	}
 
 	defer SetLimits(1<<16, 1<<16)()
-	// There are no more subsets than the limit allows, but they have eight times as many elements together.
-	if got := need(func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("no error")
-			}
-		}()
-		Flatten(Powerset(Interval(Int(1), Int(16))))
-	}); got > 9<<20 {
-		t.Errorf("flatten: %d bytes", got)
+	// There are no more subsets of 16 elements than the limit allows, but they have eight times as many elements together. With 17, their number alone is too large.
+	for n, most := range map[int]uint64{16: 9 << 20, 17: 1 << 14, 62: 1 << 14, 99: 1 << 14} {
+		if got := need(func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("no error")
+				}
+			}()
+			Flatten(Powerset(Interval(Int(1), Int(n))))
+		}); got > most {
+			t.Errorf("flatten %d: %d bytes", n, got)
+		}
 	}
 }

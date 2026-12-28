@@ -214,8 +214,9 @@ func (c *compiler) call(fn *function, v *core.Call) (out code) {
 		}
 	case len(args) == 0:
 		out.run = func(w *Worker, _ frame) value.Value { return enter(w, d) }
-	case pure && body.weight >= memoWeight && c.has(Memos) && !c.m.Explain:
-		out.run = memoized(d, args)
+	case pure && body.weight >= memoWeight && c.has(Memos) && !(c.m.Explain && c.m.Debugs):
+		// A message must not get lost. If the body has one, however deep, the model knows by now.
+		out.run = memoized(d, args, c.m.Explain)
 	case c.m.Explain:
 		out.run = c.watchArguments(d, args)
 	default:

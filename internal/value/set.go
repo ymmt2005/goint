@@ -249,7 +249,8 @@ func Subset(a, b Set) bool {
 func Flatten(s Set) *FiniteSet {
 	list, ok := s.(*FiniteSet)
 	if !ok {
-		// The set describes its elements. They must not all be in memory before the result is too large.
+		// Of the sets that describe their elements, only a powerset has sets. They must not all be in memory before the result is too large.
+		Count(s.Size(), "The powerset")
 		var out []Value
 		for v := range s.All() {
 			out = append(out, v.(Set).Finite().elems...)
