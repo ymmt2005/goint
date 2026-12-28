@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,19 +70,14 @@ func TestExamples(t *testing.T) {
 	_, list, _ := strings.Cut(string(doc), "\n## The examples of Quint\n")
 	list, _, _ = strings.Cut(list, "\n## ")
 	root := recorded + conformance.UpstreamDir
-	files := 0
 	all := []string{"typecheck"}
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || filepath.Ext(path) != ".qnt" {
-			return err
-		}
-		files++
+	names, err := conformance.ExampleNames(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		path := filepath.Join(root, name)
 		all = append(all, path)
-		name, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		name = filepath.ToSlash(name)
 		t.Run(name, func(t *testing.T) {
 			quint, ok := want.Files[name]
 			if !ok {
@@ -153,15 +147,11 @@ func TestExamples(t *testing.T) {
 				t.Errorf("it is in docs/differences.md: %v", inList)
 			}
 		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if code, stdout, stderr := goint(t, all...); code != 0 || stdout+stderr != "" {
 		t.Errorf("goint typecheck: exit code %d\n%s%s", code, stdout, stderr)
 	}
-	if files != len(want.Files) || files < 77 {
+	if files := len(names); files != len(want.Files) || files < 77 {
 		t.Errorf("there are %d files, and %d results", files, len(want.Files))
 	}
 }

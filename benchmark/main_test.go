@@ -3,9 +3,11 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -83,13 +85,62 @@ func TestUnfinished(t *testing.T) {
 	}
 }
 
+// TestCompareExamples runs scripts in place of goint and Quint. The names of the examples decide what they say.
+func TestCompareExamples(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir("..")
+	script := func(name, text string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	const goint = `case "$*" in *--invariant=*--no-invariant*|*--no-invariant*--invariant=*) exit 9;; *--max-memory=8*--no-invariant*|*--max-memory=8*--invariant=*) ;; *) exit 9;; esac
+case "$2" in
+*/mutex.qnt) echo "No violation found (8 states, up to 2 steps";;
+*/hello.qnt) sleep 0.3; echo "No violation found (1 state, up to 0 steps";;
+*/kettle.qnt) echo "No violation found (163 states, up to 2 steps";;
+*/coin.qnt) exit 3;;
+*) exit 1;;
+esac
+`
+	const quint = `case "$2" in
+*/mutex.qnt) sleep 1; echo "8 distinct states found, 0 states left";;
+*/hello.qnt) echo "1 distinct states found, 0 states left";;
+*) exit 1;;
+esac
+`
+	var out strings.Builder
+	if err := compareExamples(t.Context(), &out, dir, script("goint", goint), script("quint", quint)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`\| .*/mutex.qnt. \| 8 \| (\d+ ms|0\.\d s) \| [1-9]\.\d s \|\n`,
+		`\| .*/hello.qnt. \| 1 \| 0\.[3-9] s \| (\d+ ms|0\.\d s) \|\n`,
+		`\| .*/kettle.qnt. \| 163 \| (\d+ ms|0\.\d s) \| an error \|\n`,
+		`Both visit all states of 2 examples, and find the same number: goint in 0\.[3-9] s, Quint with TLC in [1-9]\.\d s\.`,
+		`Both refuse 53, .*tutorials/sets\.qnt`,
+		`Neither visits all states of these 1 more: tutorials/coin\.qnt \(goint: too much memory, TLC: an error\)\n$`,
+	} {
+		if !regexp.MustCompile(want).MatchString(out.String()) {
+			t.Errorf("there is no %s in\n%s", want, &out)
+		}
+	}
+	err := compareExamples(t.Context(), &out, dir, script("goint", goint), script("quint", strings.Replace(quint, `"8 distinct`, `"9 distinct`, 1)))
+	if err == nil || !strings.Contains(err.Error(), "goint finds 8 states, and TLC 9") {
+		t.Errorf("another number of states gives %v", err)
+	}
+}
+
 func TestAsk(t *testing.T) {
 	for script, want := range map[string]answer{
 		`echo "No violation found (1 state, up to 0 steps"`:   {states: 1},
 		`echo "No violation found (17 states, up to 2 steps"`: {states: 17},
 		`echo "No violation found (17 states"; exit 1`:        {why: failed},
 		`exit 3`: {why: "too much memory"},
-		`touch "$TMPDIR/left"; sleep 9; echo "(1 state"`: {why: tooLong},
+		`touch "$TMPDIR/left"; sleep 9; echo "No violation found (1 state"`:                         {why: tooLong},
+		`[ "$TMPDIR" = "$PWD/tmp" ] && touch "$TMPDIR/left" && echo "No violation found (2 states"`: {states: 2},
 	} {
 		dir := t.TempDir()
 		got, err := ask(t.Context(), dir, time.Second, gointStates, []string{"sh", "-c", script})
@@ -105,6 +156,35 @@ func TestAsk(t *testing.T) {
 		if _, err := ask(t.Context(), t.TempDir(), time.Second, gointStates, []string{"sh", "-c", script}); err == nil {
 			t.Errorf("%s: got no error", script)
 		}
+	}
+}
+
+// TestAskWithoutPs checks that a ps that fails is not taken for the program.
+func TestAskWithoutPs(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	if got, err := ask(t.Context(), t.TempDir(), time.Second, gointStates, []string{"sh", "-c", `echo "No violation found (17 states"`}); err == nil {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// TestRunEndsChildren checks that nothing goes on beside the next measurement, neither after a normal end nor at the limit.
+func TestRunEndsChildren(t *testing.T) {
+	for name, last := range map[string]string{"normal end": "", "limit": "; sleep 9"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+			defer cancel()
+			_, _, _ = run(ctx, dir, false, nil, []string{"sh", "-c", "(sleep 1; touch alive) &" + last})
+			time.Sleep(1500 * time.Millisecond)
+			if _, err := os.Stat(filepath.Join(dir, "alive")); err == nil {
+				t.Error("a child is still alive")
+			}
+		})
 	}
 }
 

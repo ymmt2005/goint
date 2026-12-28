@@ -1,5 +1,10 @@
 package conformance
 
+import (
+	"io/fs"
+	"path/filepath"
+)
+
 // Tests is what quint test gives for the modules of tests.qnt.
 type Tests struct {
 	// Quint is the version of Quint.
@@ -38,6 +43,19 @@ const (
 	// UpstreamSamples is how often a test with random choices runs.
 	UpstreamSamples = "1000"
 )
+
+// ExampleNames returns the names of the examples of Quint in a directory: their paths, with slashes on each system.
+func ExampleNames(root string) (names []string, err error) {
+	err = filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || filepath.Ext(path) != ".qnt" {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		names = append(names, filepath.ToSlash(name))
+		return err
+	})
+	return names, err
+}
 
 // ExampleFlags are the flags with which Quint's own script checks its examples. Files without flags are not here.
 var ExampleFlags = map[string][]string{

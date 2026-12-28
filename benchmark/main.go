@@ -8,7 +8,8 @@
 // The first call measures models of growing size, and the second one runs the examples of Quint.
 //
 // It runs on Linux and macOS, and needs Quint, Java, and the Apalache that Quint downloads at its first quint verify. The time, the
-// CPU time and the memory are those of all processes that a command starts. It fails if the two do not find the known number of states.
+// CPU time and the memory are those of all processes that a command starts. It fails if the two do not find the known number
+// of states, or two different ones for an example.
 package main
 
 import (
@@ -70,8 +71,8 @@ func main() {
 	}
 }
 
-// compare builds goint and looks for Quint before it calls measure with both and a directory for files.
-func compare(ctx context.Context, w io.Writer, quint string, measure func(ctx context.Context, w io.Writer, dir, goint, quint string) error) error {
+// compare builds goint and looks for Quint before it calls do with both and a directory for files.
+func compare(ctx context.Context, w io.Writer, quint string, do func(ctx context.Context, w io.Writer, dir, goint, quint string) error) error {
 	dir, err := os.MkdirTemp("", "benchmark")
 	if err != nil {
 		return err
@@ -92,7 +93,7 @@ func compare(ctx context.Context, w io.Writer, quint string, measure func(ctx co
 		return fmt.Errorf("%s --version: %w", quint, err)
 	}
 	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs\n\n", bytes.TrimSpace(version), runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
-	return measure(ctx, w, dir, goint, quint)
+	return do(ctx, w, dir, goint, quint)
 }
 
 func compareModels(ctx context.Context, w io.Writer, dir, goint, quint string, runs int) error {
@@ -173,14 +174,20 @@ func measure(ctx context.Context, dir string, m model, found *regexp.Regexp, env
 	if err != nil {
 		return usage{}, fmt.Errorf("%w\n%s", err, text)
 	}
+	n, err := count(found, text)
+	if err == nil && n != m.states {
+		err = fmt.Errorf("found %d states, want %d", n, m.states)
+	}
+	return u, err
+}
+
+// count finds the number of states in the output of a command.
+func count(found *regexp.Regexp, text []byte) (int, error) {
 	match := found.FindSubmatch(text)
 	if match == nil {
-		return usage{}, fmt.Errorf("no number of states in the output:\n%s", text)
+		return 0, fmt.Errorf("no number of states in the output:\n%s", text)
 	}
-	if n, err := strconv.Atoi(string(match[1])); err != nil || n != m.states {
-		return usage{}, fmt.Errorf("found %s states, want %d", match[1], m.states)
-	}
-	return u, nil
+	return strconv.Atoi(string(match[1]))
 }
 
 // run runs a command in a directory, and returns its output, also with an error.
@@ -190,6 +197,12 @@ func run(ctx context.Context, dir string, quint bool, env, args []string) (u usa
 		return usage{}, nil, err
 	}
 	defer out.Close()
+	// Quint and TLC leave files there, some gigabytes if TLC has to stop.
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.Mkdir(tmp, 0o755); err != nil {
+		return usage{}, nil, err
+	}
+	defer os.RemoveAll(tmp)
 	if quint {
 		// Without a port of its own, Quint could talk to a server that somebody else started, which would not count. That the port was
 		// just in use matters on WSL: others do not refuse a connection there, and Quint would wait 5 seconds for an answer.
@@ -202,7 +215,7 @@ func run(ctx context.Context, dir string, quint bool, env, args []string) (u usa
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = dir // Quint leaves files there.
 	cmd.Stdout, cmd.Stderr = out, out
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(append(os.Environ(), "TMPDIR="+tmp), env...)
 	// All children are in the group of the command.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -251,7 +264,7 @@ func watch(group int, ended <-chan struct{}) (usage, error) {
 		// The output of ps is the same on Linux and macOS, except for the fractions of a second, which Linux does not show.
 		out, err := exec.Command("ps", "-A", "-o", "pgid=,pid=,rss=,time=").Output()
 		if err != nil {
-			return usage{}, fmt.Errorf("ps does not list the processes: %w", err)
+			return usage{}, fmt.Errorf("ps does not list the processes: %v", err) // not %w, as this says nothing about the command
 		}
 		w.look(string(out))
 		select {
