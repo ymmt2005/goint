@@ -414,7 +414,8 @@ func (s *search) end(l Limit) {
 	s.stop.Store(true)
 }
 
-// WatchHeap sets heavy when the heap has more than so many bytes. The result ends that.
+// WatchHeap sets heavy when the heap has more than so many bytes. The result ends that, and waits for it: heavy can be part of something large, which would stay in
+// memory until then.
 func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
 	over := func() bool {
@@ -437,7 +438,8 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 		return func() {}
 	}
 	done := make(chan struct{})
-	go func() {
+	var wg sync.WaitGroup
+	wg.Go(func() {
 		t := time.NewTicker(10 * time.Millisecond)
 		defer t.Stop()
 		for {
@@ -450,8 +452,11 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 				}
 			}
 		}
-	}()
-	return func() { close(done) }
+	})
+	return func() {
+		close(done)
+		wg.Wait()
+	}
 }
 
 // stopWith makes the search stop when the context ends, and what follows it as well. The result

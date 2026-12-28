@@ -27,9 +27,9 @@ func TestCheckSharesMemory(t *testing.T) {
 	if code != 0 || strings.Count(stdout, "(2801 states)") != models {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
-	// With too little for a single one, all have to say so.
-	code, stdout, stderr = goint(t, "check", dir, "--max-memory=0.05", "--run=holds")
-	if code != exitNo || strings.Count(stdout, "[incomplete] The search stopped at --max-memory=0.05.") != models {
+	// With far too little for a single one, all have to say so. goint notices this only when the garbage collector runs.
+	code, stdout, stderr = goint(t, "check", dir, "--max-memory=0.02", "--run=holds")
+	if code != exitNo || strings.Count(stdout, "[incomplete] The search stopped at --max-memory=0.02.") != models {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
