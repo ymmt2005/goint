@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -70,7 +69,7 @@ func (a answer) String() string {
 }
 
 // compareExamples runs all other examples of Quint with the flags of Quint's own script. Both programs can use 8 GB, which Quint gives to TLC.
-func compareExamples(ctx context.Context, w io.Writer, dir, goint, quint string) error {
+func compareExamples(ctx context.Context, w io.Writer, run runner, dir, goint, quint string) error {
 	root, err := filepath.Abs(filepath.Join("internal/conformance", conformance.UpstreamDir))
 	if err != nil {
 		return err
@@ -93,11 +92,11 @@ func compareExamples(ctx context.Context, w io.Writer, dir, goint, quint string)
 			// goint wants to know that this is on purpose. TLC then visits the states without a word.
 			own = append(own, "--no-invariant")
 		}
-		a, err := ask(ctx, dir, limit, gointStates, append(own, flags...))
+		a, err := ask(ctx, run, dir, gointStates, append(own, flags...))
 		if err != nil {
 			return err
 		}
-		b, err := ask(ctx, dir, limit, tlcStates, append([]string{quint, "verify", file, "--backend=tlc", "--verbosity=3"}, flags...))
+		b, err := ask(ctx, run, dir, tlcStates, append([]string{quint, "verify", file, "--backend=tlc", "--verbosity=3"}, flags...))
 		if err != nil {
 			return err
 		}
@@ -126,12 +125,15 @@ func compareExamples(ctx context.Context, w io.Writer, dir, goint, quint string)
 	return nil
 }
 
-// ask runs a program on an example. An error means that it did not run at all.
-func ask(ctx context.Context, dir string, most time.Duration, found *regexp.Regexp, args []string) (answer, error) {
-	limited, cancel := context.WithTimeout(ctx, most)
+// runner is run, or what a test has in its place. The error has the method ExitCode if the program failed.
+type runner func(ctx context.Context, dir string, quint bool, env, args []string) (usage, []byte, error)
+
+// ask runs a program on an example, up to the limit. An error means that it did not run at all.
+func ask(ctx context.Context, run runner, dir string, found *regexp.Regexp, args []string) (answer, error) {
+	limited, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	u, text, err := run(limited, dir, found == tlcStates, nil, args)
-	switch exit := (*exec.ExitError)(nil); {
+	switch exit := (interface{ ExitCode() int })(nil); {
 	case ctx.Err() != nil:
 		return answer{}, ctx.Err()
 	case errors.Is(err, errWatch):

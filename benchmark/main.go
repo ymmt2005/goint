@@ -62,7 +62,7 @@ func main() {
 	defer stop()
 	if err := compare(ctx, os.Stdout, *quint, func(ctx context.Context, w io.Writer, dir, goint, quint string) error {
 		if *examples {
-			return compareExamples(ctx, w, dir, goint, quint)
+			return compareExamples(ctx, w, run, dir, goint, quint)
 		}
 		return compareModels(ctx, w, dir, goint, quint, max(*runs, 1))
 	}); err != nil {
