@@ -3,6 +3,11 @@
 // The search goes breadth first, one level after another, on all cores. It compares
 // states in full, and not only by their hash. The result does not depend on the number
 // of cores: the counts are the same, and so is each counterexample, which is a shortest one.
+// Only a limit on states or memory leaves it to chance what the search finds last, and by which way.
+//
+// All that the search remembers is in tables of sorted rows: the states, and for branches of
+// the step that read only some variables, the values that they ran on. It does not note how it
+// found a state. If it needs the way to one, it goes back level by level, see trace.go.
 package check
 
 import (
@@ -11,6 +16,8 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/metrics"
+	"slices"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,9 +37,9 @@ type Options struct {
 	StopWhenReached bool
 	// Workers is how many goroutines search. 0 stands for one for each core.
 	Workers int
-	// MaxStates ends the search as soon as it finds more states. 0 stands for no limit. The search still looks at
+	// MaxStates ends the search soon after it finds more states. 0 stands for no limit. The search still looks at
 	// those that it has found by then. Which ones these are depends on chance, except that all states with fewer steps
-	// are among them. So a violation or a mistake in the last level may not show every time.
+	// are among them. So a violation or a mistake in the last level may not show every time, or with another way that is as short.
 	MaxStates int
 	// MaxHeap ends the search in the same way, after a garbage collection that leaves more bytes than this in use. 0
 	// stands for no limit. MaxStates alone does not protect the memory, since states can grow. The search looks at this
@@ -45,12 +52,14 @@ type Options struct {
 
 	// noSkip runs every branch in every state, and off switches off optimizations of package exec, for tests.
 	noSkip bool
-	off    exec.Optimization
+	// traceReached finds a trace for each observation without StopWhenReached.
+	traceReached bool
+	off          exec.Optimization
 }
 
 // Result is what a search found.
 type Result struct {
-	// States is the number of different states with at most Depth steps. If the search ended at MaxStates or MaxHeap, there
+	// States is the number of different states with at most Depth steps. If the search ended at any Limit but StepsLimit, there
 	// are more with Depth steps.
 	States int
 	// Depth is the number of steps to the farthest state.
@@ -65,15 +74,15 @@ type Result struct {
 	Stepped bool
 	// Violated has a shortest trace for each invariant that is false.
 	Violated map[int]*Trace
-	// Reached has a shortest trace for each observation that a state reached.
+	// Reached has a trace for each observation that a state reached. It is a shortest one if StopWhenReached is set, and
+	// empty otherwise.
 	Reached map[int]*Trace
 	// Mistake is nil, or a mistake that evaluating a property ran into in the same level as
-	// the violation, but not before it. The search did not look at every state after it, so
-	// other invariants may be false in this level, too.
+	// the violation.
 	Mistake *SpecError
 }
 
-// Limit is one of the limits in Options.
+// Limit is what can end a search early: one of the limits in Options, or StoreLimit.
 type Limit int32
 
 const (
@@ -81,6 +90,8 @@ const (
 	StatesLimit
 	HeapLimit
 	StepsLimit
+	// StoreLimit is the most values that a variable can have in all states together, whatever the options say: about four billion.
+	StoreLimit
 )
 
 // Trace is a run of a spec.
@@ -89,7 +100,8 @@ type Trace struct {
 	// States has the values of Vars in each state.
 	States [][]value.Value
 	// Steps has what led to each state: the actions with their arguments, and what nondet
-	// chose. If a step can do so in more than one way, this is the first of them. It is nil for
+	// chose. If a step can do so in more than one way, this is the first of them, unless a limit
+	// on states or memory ended the search in the last level. It is nil for
 	// a state if the context ended before goint found out.
 	Steps [][]exec.Event
 	// Messages are those of q::debug. A search has none.
@@ -97,8 +109,8 @@ type Trace struct {
 }
 
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that
-// a map does not have. Run returns it for the first such state. If an invariant is false
-// in an earlier one or in the same one, it is in the Result instead.
+// a map does not have. Run returns it for one of the first states with a mistake. If an invariant is false
+// after the same number of steps, it is in the Result instead.
 type SpecError struct {
 	// Property is the condition that the mistake is in, or 0 if it is in the initial action or the step.
 	Property int
@@ -121,37 +133,74 @@ type search struct {
 	explaining
 	model *exec.Model
 	o     Options
-	store *store
-	// done has what each branch of the step ran on. It is nil for a branch that depends on
-	// all variables.
-	done []*done
+	// init and step are the branches of these actions.
+	init, step []*exec.Branch
+	vars       variables
+	states     *table
+	groups     []*group
 	// workers stay the same during the search, since each keeps its memory.
 	workers []*worker
 
-	// found counts the states, for o.MaxStates.
-	found atomic.Int64
-	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if the search keeps them.
+	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if a graph keeps them.
 	heavy atomic.Bool
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
 	// stop makes the workers stop.
 	stop atomic.Bool
+	// failed becomes true at the first mistake in a step. left is how many next states the search goes through after that.
+	failed atomic.Bool
+	left   atomic.Int64
+	// at is where the search is in a level. unfinished is the level that it was about to find when it came to a limit, or 0.
+	at         pass
+	unfinished int
+}
 
-	// The rest is for Visit. graph says that it needs the steps, visited has all states, and initial is how many of them are initial.
-	graph   bool
-	visited []ref
-	initial int
+// pass is the last group that the search has begun to run in a level, and the rows on which it runs. All groups before it have run on the whole level.
+type pass struct {
+	group int
+	rows  []*run
+}
+
+// group is those branches of the step that read the same variables.
+//
+// Many variables only record something for the invariants, and no step reads them. States
+// that differ in nothing else have the same next states, so the search needs to run the
+// branches only once for the same values of the others.
+type group struct {
+	// branches has the places of the branches in the step.
+	branches []int
+	// ran has the values that they ran on. It is nil if they read all variables, since two states always differ in one of them.
+	ran *table
+}
+
+// table returns the table whose rows the branches run on.
+func (g *group) table(s *search) *table {
+	if g.ran != nil {
+		return g.ran
+	}
+	return s.states
 }
 
 type worker struct {
 	*exec.Worker
-	// These are memory for one state.
-	state    exec.State
-	row, key []uint32
+	tool
+	number int
+	// state and row are the state that the worker looks at, and its numbers. If the table has only some of the variables, the others are those of an earlier state.
+	state exec.State
+	row   []uint32
+	// next is the row of a state after it.
+	next []uint32
+	// add adds a state after it.
+	add func(exec.State)
+	// found and key are for the ways to the ends of traces.
+	found []bool
+	key   []uint64
+	// ran counts how often each branch of the step ran, for tests.
+	ran []int
 	// stepped is true if a step was possible.
 	stepped bool
-	// taken has the steps that the worker took, for Visit.
-	taken []taken
+	// left is the part of search.left that the worker has taken.
+	left int
 }
 
 // Init and Step are the conditions of a program that are its initial action and its step.
@@ -162,26 +211,33 @@ var errFull = errors.New("too many states, or too large ones")
 
 // Run searches all states of a program. Its conditions are the initial action, the step, and then the properties. If the spec assumes something that is false, it returns an error.
 func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
-	_, r, err := runSearch(ctx, p, o, false)
+	_, r, err := runSearch(ctx, p, o, nil)
 	return r, err
 }
 
-func runSearch(ctx context.Context, p *core.Program, o Options, graph bool) (*search, *Result, error) {
-	s := &search{explaining: explaining{program: p, off: o.off}, o: o, graph: graph}
+// runSearch searches all states. If the search is complete, it calls then, which can still end at a limit.
+func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search) error) (*search, *Result, error) {
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
 		return nil, nil, err
 	}
 	vars := len(s.model.Vars)
-	s.store = newStore(vars)
+	s.init, s.step = s.model.Branches(Init), s.model.Branches(Step)
+	s.vars = make(variables, vars)
 	if o.Workers <= 0 {
 		o.Workers = runtime.GOMAXPROCS(0)
 	}
-	for range o.Workers {
+	for i := range o.Workers {
 		s.workers = append(s.workers, &worker{
-			Worker: s.model.Worker(&s.stop), state: make(exec.State, vars), row: make([]uint32, vars), key: make([]uint32, 0, vars+2),
+			number: i, Worker: s.model.Worker(&s.stop), state: make(exec.State, vars),
+			row: make([]uint32, vars), next: make([]uint32, vars), ran: make([]int, len(s.step)),
 		})
 	}
+	for _, w := range s.workers {
+		w.add = s.adder(w)
+	}
+	s.makeTables()
 	defer s.stopWith(ctx)()
 	if o.MaxHeap > 0 {
 		defer WatchHeap(o.MaxHeap, &s.heavy)()
@@ -190,9 +246,53 @@ func runSearch(ctx context.Context, p *core.Program, o Options, graph bool) (*se
 		return nil, nil, err
 	}
 	r, err := s.run(ctx)
-	// This can take a while. It must not cost the search its time, so it comes last.
-	s.explainTraces()
+	if err == nil && r.Complete && then != nil {
+		if err = then(s); err == errFull {
+			r.Limit, r.Complete, err = Limit(s.limit.Swap(int32(NoLimit))), false, nil
+			s.stop.Store(false)
+		}
+	}
+	// This can take a while, so it happens only once, for all traces together.
+	if err := s.findTraces(ctx); err != nil {
+		return nil, nil, err
+	}
 	return s, r, err
+}
+
+func (s *search) makeTables() {
+	var tools []*tool
+	for _, w := range s.workers {
+		tools = append(tools, &w.tool)
+	}
+	vars := len(s.vars)
+	all := make([]int, vars)
+	for i := range all {
+		all[i] = i
+	}
+	s.states = newTable(tools, all, vars)
+	s.states.look = s.o.MaxStates
+	for i, b := range s.step {
+		reads := b.Reads
+		if s.o.noSkip {
+			reads = all
+		}
+		at := slices.IndexFunc(s.groups, func(g *group) bool {
+			columns := all
+			if g.ran != nil {
+				columns = g.ran.reads
+			}
+			return slices.Equal(columns, reads)
+		})
+		if at < 0 {
+			at = len(s.groups)
+			g := &group{}
+			if len(reads) < vars {
+				g.ran = newTable(tools, reads, vars)
+			}
+			s.groups = append(s.groups, g)
+		}
+		s.groups[at].branches = append(s.groups[at].branches, i)
+	}
 }
 
 // Assumptions returns an error if the spec assumes something that is false. Run does this itself.
@@ -249,38 +349,31 @@ func (s *search) assumptions(ctx context.Context) error {
 
 func (s *search) run(ctx context.Context) (*Result, error) {
 	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}}
-	for i, b := range s.model.Branches(Init) {
-		w := s.workers[0]
-		err := w.Next(b, nil, s.adder(w, nil, nil, origin{parent: noRef, step: step{branch: uint32(i)}}))
+	w := s.workers[0]
+	for i, b := range s.init {
+		err := w.Next(b, nil, w.add)
 		if err := s.stopped(ctx); err == errFull {
-			return s.last(ctx, 1, r)
+			return s.last(ctx, r)
 		} else if err != nil {
 			return nil, err
 		}
 		if err != nil {
-			return nil, &SpecError{Err: s.explainStep(err, Init, nil), Trace: &Trace{Vars: s.model.Vars}}
+			return nil, &SpecError{Err: s.explainStep(err, Init, i, nil), Trace: &Trace{Vars: s.model.Vars}}
 		}
 	}
-	branches := s.model.Branches(Step)
-	for _, b := range branches {
-		var d *done
-		// A graph needs the steps of every state.
-		if len(b.Reads) < len(s.model.Vars) && !s.o.noSkip && !s.graph {
-			d = newDone(b.Reads)
-		}
-		s.done = append(s.done, d)
-	}
-	level := s.store.next(1)
-	if len(level) == 0 {
+	w.stepped = false
+	if s.flush(0); s.states.n == 0 {
 		return nil, errors.New("the initial action allows no state")
 	}
-	s.initial = len(level)
-	for depth := uint32(0); ; depth++ {
-		r.States += len(level)
-		r.Depth = int(depth)
-		if s.graph {
-			s.visited = append(s.visited, level...)
+	for depth := 0; ; depth++ {
+		if s.stopped(ctx) == errFull {
+			r.Depth = depth
+			return s.last(ctx, r)
 		}
+		r.States, r.Depth = s.states.n, depth
+		// The rows need not stay in memory.
+		s.at = pass{}
+		level := s.states.take()
 		if err := s.properties(ctx, level, r); err != nil {
 			return nil, err
 		}
@@ -294,79 +387,193 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 			r.Limit = StepsLimit
 			return r, nil
 		}
-		at, err := s.each(ctx, level, func(w *worker, i int) error {
-			row := s.store.row(level[i])
-			for j, b := range branches {
-				if s.done[j] != nil && s.done[j].before(row, depth, uint32(i), w.key) {
-					continue
-				}
-				o := origin{parent: level[i], depth: depth + 1, step: step{from: uint32(i), branch: uint32(j)}}
-				if err := w.Next(b, w.state, s.adder(w, w.state, row, o)); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
+		err := s.steps(ctx, level, uint32(depth))
 		for _, w := range s.workers {
 			r.Stepped = r.Stepped || w.stepped
 		}
 		if err == errFull {
 			r.Depth++
-			return s.last(ctx, len(level), r)
-		}
-		if err != nil && at == len(level) {
-			return nil, err
+			return s.last(ctx, r)
 		}
 		if err != nil {
-			t := s.trace(level[at])
-			return nil, &SpecError{Err: s.explainStep(err, Step, t.States[len(t.States)-1]), Trace: t}
+			return nil, err
 		}
-		if level = s.store.next(len(level)); len(level) == 0 {
+		if len(s.states.fresh) == 0 {
 			r.Complete = true
 			return r, nil
 		}
 	}
 }
 
-// last looks at the states that a full search has found, but not looked at. before is the number of states in the level
-// before.
-func (s *search) last(ctx context.Context, before int, r *Result) (*Result, error) {
+// last looks at the states that a full search has found, but not looked at. They are r.Depth steps away.
+func (s *search) last(ctx context.Context, r *Result) (*Result, error) {
+	s.unfinished = r.Depth
+	s.states.flush(uint32(r.Depth))
 	r.Limit = Limit(s.limit.Swap(int32(NoLimit)))
 	s.stop.Store(false)
 	if ctx.Err() != nil {
 		// The context may have set stop just before.
 		return nil, ctx.Err()
 	}
-	level := s.store.next(before)
+	level := s.states.rest()
 	if len(level) == 0 {
-		// With a graph, the steps alone can reach the limit.
-		return r, nil
+		// All that it has found last are states that it knew.
+		r.Depth = max(0, r.Depth-1)
 	}
-	r.States += len(level)
+	r.States = s.states.n
 	if err := s.properties(ctx, level, r); err != nil {
 		return nil, err
 	}
 	return r, nil
 }
 
-// adder returns a function that adds the states after a state, which is nil for an initial
-// action. o is the origin of the first one.
-func (s *search) adder(w *worker, before exec.State, beforeRow []uint32, o origin) func(exec.State) {
-	return func(st exec.State) {
-		w.stepped = w.stepped || before != nil
-		s.store.number(w.row, st, before, beforeRow)
-		at, isNew := s.store.add(w.row, o)
-		if s.graph && before != nil {
-			w.taken = append(w.taken, taken{o.parent, at})
+// afterMistake is how many next states a search goes through after a mistake in a step. This takes about a second.
+const afterMistake = 10_000_000
+
+// steps finds the states after those of a level. After a mistake, it goes on with the rest of the level, since it depends on the workers which one comes first. If there is a lot
+// left, that has to do: nobody wants to wait long for a mistake that goint knows already, and a step may have no end.
+func (s *search) steps(ctx context.Context, level []*run, depth uint32) error {
+	s.left.Store(afterMistake)
+	mistakes := make([]*table, len(s.groups))
+	err := s.passes(ctx, level, depth, mistakes)
+	if ctx.Err() == nil && slices.ContainsFunc(mistakes, func(t *table) bool { return t != nil }) {
+		return s.mistake(ctx, level, depth, mistakes)
+	}
+	return err
+}
+
+// passes runs each group on a level. mistakes gets the rows on which one of its branches runs into a mistake, if there are any.
+func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistakes []*table) error {
+	for i, g := range s.groups {
+		t, rows := g.table(s), level
+		if g.ran != nil {
+			// What is left of the level without the values that the branches ran on already.
+			for c := s.cursor(level); !c.over(); t.flush(depth) {
+				if err := s.each(ctx, s.states, c, &t.full, func(w *worker) error { t.add(w.number, w.row); return nil }); err != nil {
+					return err
+				}
+			}
+			rows = t.take()
 		}
-		if isNew && s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates) {
+		s.at = pass{i, rows}
+		addMistake, found := collector(t)
+		for c := s.cursor(rows); !c.over(); {
+			err := s.each(ctx, t, c, &s.states.full, func(w *worker) error {
+				for _, j := range g.branches {
+					w.ran[j]++
+					if err := w.Next(s.step[j], w.state, w.add); err == exec.ErrStopped {
+						return err
+					} else if err != nil {
+						addMistake(w)
+						s.failed.Store(true)
+						return nil
+					}
+				}
+				return nil
+			})
+			mistakes[i] = found()
+			if err != nil {
+				return err
+			}
+			if s.states.full.Load() {
+				s.flush(depth + 1)
+			}
+		}
+	}
+	s.flush(depth + 1)
+	return s.stopped(ctx)
+}
+
+// mistake returns the first mistake that a step runs into, from what passes found. It runs only branches that came to their end or to a mistake, since others may have no end.
+func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistakes []*table) error {
+	// If there was a limit, such as afterMistake, it does not matter any more.
+	s.states.flush(depth + 1)
+	s.limit.Store(int32(NoLimit))
+	s.stop.Store(false)
+	if ctx.Err() != nil {
+		// The context may have set stop just before.
+		return ctx.Err()
+	}
+	keys := make([][]uint64, len(s.groups))
+	for i, g := range s.groups {
+		if mistakes[i] != nil {
+			keys[i] = g.table(s).sortedKeys(s.again(g.table(s), mistakes[i]))
+		}
+	}
+	// failed calls f with each group that runs into a mistake in a state.
+	failed := func(row []uint32, f func(g *group)) {
+		for i, g := range s.groups {
+			if len(keys[i]) > 0 {
+				shape := g.table(s).shape
+				key := make([]uint64, shape.words)
+				if shape.pack(key, row); hasKey(keys[i], key) {
+					f(g)
+				}
+			}
+		}
+	}
+	add, states := collector(s.states)
+	if err := s.each(ctx, s.states, s.cursor(level), nil, func(w *worker) error {
+		some := false
+		if failed(w.row, func(*group) { some = true }); some {
+			add(w)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	e := &SpecError{}
+	e.Trace = s.trace(states(), int(depth), func(state exec.State) {
+		row := make([]uint32, len(s.vars))
+		s.vars.find(row, state, nil, nil)
+		first, mistake := len(s.step), error(nil)
+		failed(row, func(g *group) {
+			for _, j := range g.branches {
+				if err := s.workers[0].Next(s.step[j], state, func(exec.State) {}); err != nil {
+					if j < first {
+						first, mistake = j, err
+					}
+					return
+				}
+			}
+		})
+		e.Err = s.explainStep(mistake, Step, first, state)
+	})
+	return e
+}
+
+// adder returns a function that adds the states after the one that a worker looks at.
+func (s *search) adder(w *worker) func(exec.State) {
+	return func(next exec.State) {
+		w.stepped = true
+		if s.failed.Load() {
+			// The states do not matter any more.
+			if w.left--; w.left <= 0 {
+				const share = 1 << 10
+				if w.left = share; s.left.Add(-share) < 0 {
+					s.end(StatesLimit)
+				}
+			}
+			return
+		}
+		if !s.vars.number(w.next, next, w.state, w.row) {
+			s.end(StoreLimit)
+			return
+		}
+		// A single step can lead to so many states.
+		if n := s.states.add(w.number, w.next); s.o.MaxStates > 0 && n > s.o.MaxStates {
 			s.end(StatesLimit)
 		}
-		// Every step needs memory if it stays.
-		if (isNew || s.graph) && s.heavy.Load() {
+		if s.heavy.Load() {
 			s.end(HeapLimit)
 		}
-		o.nth++
+	}
+}
+
+// flush counts the states that the search has found. They are so many steps away.
+func (s *search) flush(depth uint32) {
+	if s.states.flush(depth); s.o.MaxStates > 0 && s.states.n > s.o.MaxStates {
+		s.end(StatesLimit)
 	}
 }
 
@@ -376,12 +583,21 @@ func (s *search) end(l Limit) {
 	s.stop.Store(true)
 }
 
-// WatchHeap sets heavy when the heap has more than so many bytes. The result ends that.
+// WatchHeap sets heavy when the heap has more than so many bytes. The result ends that, and waits for it: heavy can be part of something large, which would stay in
+// memory until then.
 func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-	look := func() bool {
+	over := func() bool {
 		metrics.Read(live)
-		if live[0].Value.Uint64() <= most {
+		return live[0].Value.Uint64() > most
+	}
+	look := func() bool {
+		if !over() {
+			return false
+		}
+		// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
+		// A second look is wrong less often, but still can be, since the program goes on.
+		if runtime.GC(); !over() {
 			return false
 		}
 		heavy.Store(true)
@@ -391,7 +607,8 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 		return func() {}
 	}
 	done := make(chan struct{})
-	go func() {
+	var wg sync.WaitGroup
+	wg.Go(func() {
 		t := time.NewTicker(10 * time.Millisecond)
 		defer t.Stop()
 		for {
@@ -404,8 +621,11 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 				}
 			}
 		}
-	}()
-	return func() { close(done) }
+	})
+	return func() {
+		close(done)
+		wg.Wait()
+	}
 }
 
 // stopWith makes the search stop when the context ends, and what follows it as well. The result
@@ -428,105 +648,197 @@ func (s *search) stopped(ctx context.Context) error {
 	return nil
 }
 
-// each calls f for each state of a level, on all workers, with the state in w.state. If f
-// fails for some, it returns the first of these and its error.
-func (s *search) each(ctx context.Context, level []ref, f func(w *worker, i int) error) (at int, err error) {
-	const chunk = 16
-	var next atomic.Int64
+// cursor goes through rows, some at a time, for all workers together. A worker that has to stop in between keeps the rest.
+type cursor struct {
+	pieces []*sorted
+	// chunks has the number of the first chunk of each piece, and of the end.
+	chunks []int
+	next   atomic.Int64
+	// size is how many rows are in a chunk.
+	size int
+	// rest is where each worker goes on.
+	rest []chunk
+}
+
+// chunk is some rows of a block that are left.
+type chunk struct {
+	piece    *sorted
+	block    int
+	from, to int
+}
+
+// take returns the next rows for a worker. There are none if the cursor is at the end.
+func (c *cursor) take(worker int) (next chunk) {
+	if next = c.rest[worker]; next.from < next.to {
+		c.rest[worker] = chunk{}
+		return next
+	}
+	n := int(c.next.Add(1)) - 1
+	if n >= c.end() {
+		return chunk{}
+	}
+	i := sort.Search(len(c.pieces), func(i int) bool { return c.chunks[i+1] > n })
+	p, from := c.pieces[i], (n-c.chunks[i])*c.size
+	block := from / blockRows
+	from %= blockRows
+	return chunk{p, block, from, min(from+c.size, p.size(block))}
+}
+
+func (s *search) cursor(rows []*run) *cursor {
+	var pieces []*sorted
+	for _, r := range rows {
+		pieces = append(pieces, r.pieces...)
+	}
+	return s.cursorOfPieces(pieces)
+}
+
+func (s *search) cursorOfPieces(pieces []*sorted) *cursor {
+	n := 0
+	for _, p := range pieces {
+		n += p.n
+	}
+	// If there is enough work for all, each block is for one worker. Otherwise, several read it.
+	c := &cursor{pieces: pieces, chunks: make([]int, 1, len(pieces)+1), size: blockRows, rest: make([]chunk, len(s.workers))}
+	if n < 8*blockRows*len(s.workers) {
+		c.size = 16
+	}
+	for i, p := range pieces {
+		c.chunks = append(c.chunks, c.chunks[i]+(p.n+c.size-1)/c.size)
+	}
+	return c
+}
+
+func (c *cursor) end() int { return c.chunks[len(c.pieces)] }
+
+func (c *cursor) over() bool {
+	return int(c.next.Load()) >= c.end() && !slices.ContainsFunc(c.rest, func(r chunk) bool { return r.from < r.to })
+}
+
+// each calls f for each of the rows of a table, on all workers, with the state in w.state. It ends at any error, or
+// when pause, which can be nil, becomes true. Then the cursor is where it has to go on.
+func (s *search) each(ctx context.Context, t *table, c *cursor, pause *atomic.Bool, f func(w *worker) error) error {
 	var mu sync.Mutex
-	at = len(level)
+	var first error
+	var failed atomic.Bool
 	work := func(w *worker) {
-		for !s.stop.Load() {
-			end := int(next.Add(chunk))
-			if end-chunk >= len(level) {
+		k := t.shape.words
+		for !failed.Load() {
+			rows := c.take(w.number)
+			if rows.from == rows.to {
 				return
 			}
-			for i := end - chunk; i < min(end, len(level)) && !s.stop.Load(); i++ {
-				s.store.read(w.state, s.store.row(level[i]))
-				if e := f(w, i); e != nil {
+			keys, _ := w.a.read(t.shape, rows.piece, rows.block)
+			for ; rows.from < rows.to; rows.from++ {
+				// A single row can lead to a lot, so this cannot wait until the end of the chunk.
+				if s.stop.Load() || pause != nil && pause.Load() {
+					c.rest[w.number] = rows
+					return
+				}
+				t.shape.unpack(w.row, keys[rows.from*k:(rows.from+1)*k])
+				for _, v := range t.shape.columns {
+					w.state[v] = s.vars[v].value(w.row[v])
+				}
+				if err := f(w); err != nil {
+					failed.Store(true)
 					mu.Lock()
-					if i < at {
-						at, err = i, e
-					}
+					first = err
 					mu.Unlock()
-					// The chunks before this one still run, since one may fail earlier.
-					next.Store(int64(len(level)))
 					return
 				}
 			}
 		}
 	}
-	workers := s.workers[:min(len(s.workers), (len(level)+chunk-1)/chunk)]
 	var wg sync.WaitGroup
-	for _, w := range workers[1:] {
-		wg.Go(func() { work(w) })
+	left := c.end() - int(c.next.Load())
+	for i, w := range s.workers[1:] {
+		if r := c.rest[w.number]; i+1 < left || r.from < r.to {
+			wg.Go(func() { work(w) })
+		}
 	}
-	work(workers[0])
+	work(s.workers[0])
 	wg.Wait()
 	if err := s.stopped(ctx); err != nil {
-		return len(level), err
+		return err
 	}
-	return at, err
-}
-
-// failure is an error of a property.
-type failure struct {
-	error
-	property int
+	return first
 }
 
 // properties evaluates the invariants and the open observations in each state of a level.
-func (s *search) properties(ctx context.Context, level []ref, r *Result) error {
+func (s *search) properties(ctx context.Context, level []*run, r *Result) error {
 	type property struct {
 		condition int
 		want      bool
-		found     map[int]*Trace
-		mu        sync.Mutex
-		at        int
+		traces    map[int]*Trace
+		// If nobody shows the trace, it would take long and much memory to find it. Then seen is all that counts, and add is nil.
+		seen  atomic.Bool
+		add   func(w *worker)
+		found func() *table
 	}
 	var ps []*property
 	for _, c := range s.o.Invariants {
-		ps = append(ps, &property{condition: c, want: false, found: r.Violated, at: len(level)})
+		p := &property{condition: c, want: false, traces: r.Violated}
+		p.add, p.found = collector(s.states)
+		ps = append(ps, p)
 	}
 	for _, c := range s.o.Observations {
 		if r.Reached[c] == nil {
-			ps = append(ps, &property{condition: c, want: true, found: r.Reached, at: len(level)})
+			p := &property{condition: c, want: true, traces: r.Reached}
+			if s.o.StopWhenReached || s.o.traceReached {
+				p.add, p.found = collector(s.states)
+			}
+			ps = append(ps, p)
 		}
 	}
-	at, err := s.each(ctx, level, func(w *worker, i int) error {
-		var first error
+	if len(ps) == 0 {
+		return nil
+	}
+	addMistake, mistakes := collector(s.states)
+	if err := s.each(ctx, s.states, s.cursor(level), nil, func(w *worker) error {
+		failed := false
 		for _, p := range ps {
 			got, err := w.Holds(p.condition, w.state)
-			if err != nil && first == nil {
-				first = &failure{err, p.condition}
-			}
-			if err == nil && got == p.want {
-				p.mu.Lock()
-				p.at = min(p.at, i)
-				p.mu.Unlock()
+			failed = failed || err != nil
+			switch {
+			case err != nil || got != p.want:
+			case p.add != nil:
+				p.add(w)
+			case !p.seen.Load():
+				p.seen.Store(true)
 			}
 		}
-		return first
-	})
-	if err != nil && at == len(level) {
+		if failed {
+			addMistake(w)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	for _, p := range ps {
-		// Whether a state after the one with the error counted depends on the workers.
-		if p.at <= at && p.at < len(level) {
-			p.found[p.condition] = s.trace(level[p.at])
+		if p.add == nil {
+			if p.seen.Load() {
+				p.traces[p.condition] = &Trace{}
+			}
+		} else if t := p.found(); t != nil {
+			p.traces[p.condition] = s.trace(t, r.Depth, nil)
 		}
 	}
-	if err == nil {
+	t := mistakes()
+	if t == nil {
 		return nil
 	}
-	t := s.trace(level[at])
-	f := err.(*failure)
-	err = s.explain(f.error, func(x *exec.Explainer) error { return x.Property(f.property, t.States[len(t.States)-1]) })
-	mistake := &SpecError{Property: f.property, Err: err, Trace: t}
+	e := &SpecError{}
+	e.Trace = s.trace(t, r.Depth, func(state exec.State) {
+		for _, p := range ps {
+			if _, err := s.workers[0].Holds(p.condition, state); err != nil {
+				e.Property = p.condition
+				e.Err = s.explain(err, func(x *exec.Explainer) error { return x.Property(p.condition, state) })
+				return
+			}
+		}
+	})
 	if len(r.Violated) == 0 {
-		return mistake
+		return e
 	}
-	r.Mistake = mistake
+	r.Mistake = e
 	return nil
 }

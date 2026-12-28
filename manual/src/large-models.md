@@ -5,7 +5,7 @@ Each buyer in the shop is on one of three pages, so 4 buyers give up to 3<sup>4<
 
 ## When goint stops
 
-goint stops at 10 million states or 4 GB of memory, whatever comes first.
+goint stops at 100 million states or 4 GB of memory, whatever comes first.
 `--max-states` and `--max-memory` change that, and 0 stands for no limit.
 You can also limit the number of steps.
 This is [a shop with 10 seats and 20 buyers](https://github.com/ymmt2005/goint/tree/main/manual/examples/large/shop.qnt):
@@ -21,6 +21,11 @@ Observations not reached so far: soldOut
 **`[incomplete]` is not `[ok]`.**
 goint found nothing so far, but it has not seen every state.
 The exit code is 3, and `goint check` counts it as a failure.
+
+At `--max-states` or `--max-memory`, goint stops in the middle of a step.
+Which states it has seen by then depends on chance.
+So a violation in the last step may show in one run and not in the next, or with another way that is as short.
+`--max-steps` always gives the same result.
 
 ## Make the model smaller
 
@@ -66,5 +71,12 @@ If that is not enough, look for these:
 ## Memory
 
 goint keeps all states in memory, and uses all processors.
-As a rough measure, a million states of a small spec take a few hundred megabytes.
+How much it needs depends on the values of the variables more than on the number of states, since it keeps each different value once:
+
+- If the variables have few different values, ten million states take a few hundred megabytes.
+- If a variable is different in nearly every state, such as a map with an entry for each of many buyers, or a log that grows, ten million states can take several gigabytes.
+  Two or three small variables need less than a large one with everything.
+
+After a violation, goint looks for the way that leads to it. In a large model, this can take as long as the search before it.
+
 TLC also uses the disk, so `quint verify --backend=tlc` can check models that are too large for goint.

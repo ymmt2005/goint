@@ -38,7 +38,7 @@ goint does not have these flags:
 
 It refuses `--temporal`, since it does not check temporal properties.
 
-goint stops at 10 million states or 4 GB of memory, unless `--max-states` and `--max-memory` say something else. TLC goes on, and keeps what
+goint stops at 100 million states or 4 GB of memory, unless `--max-states` and `--max-memory` say something else. TLC goes on, and keeps what
 does not fit into the memory on the disk.
 
 goint does not have these operators, and says so if a spec uses one: `allLists`, `apalache::generate`, and the temporal ones.

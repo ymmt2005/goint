@@ -1,6 +1,6 @@
 # goint: Quint for Go, in Go
 
-Status: milestones 0 to 7 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
+Status: milestones 0 to 7 and 9 are built. Open are the measurement of milestone 0 in CI, the use in a real CI job of milestone 3, and a run of the ported tests of milestone 5 on the real code.
 
 goint follows the latest release of Quint, which is 0.35.1 now.
 
@@ -132,14 +132,19 @@ Integers use `int64` and move to `big.Int` on overflow. TLC stops at 32 bits.
 
 **5. The search is exact and deterministic.**
 Breadth-first, level by level, on all cores. States are compared in full and not only by a 64-bit fingerprint, so no state is
-lost to a collision. The store numbers the different values of each variable, and keeps a state as a row of these numbers. This is exact,
-and takes a fraction of the memory of the values. The same spec always gives the same counts, and the same shortest counterexample, however many
-cores run it. A fingerprint mode for very large models can come later, and must print the risk.
+lost to a collision. The search numbers the different values of each variable, and a state is a row of these numbers. This is exact,
+and takes a fraction of the memory of the values. The rows are sorted, in tries of 256 (see milestone 9), so a state takes about 3 bytes. There is no
+index: the new states of a level are sorted, and compared with the older ones in one pass. A variable can have about four billion different values. The
+same spec always gives the same counts, and the same shortest counterexample, however many cores run it, unless a limit on states or memory ends the search. A fingerprint mode for even larger models can
+come later, and must print the risk.
 
 **6. Do not repeat work.**
 The step is split at its `any` into branches, and goint finds out which variables each branch depends on.
 If two states agree on these variables, a branch runs for only one of them.
 Many specs have variables that only record something for an invariant, so this saves most of the work in some models.
+For this, goint keeps the combinations of values on which the branches ran, in tries like those of the states, once for all branches that depend on the
+same variables. This takes about 3 bytes for each combination. Some of them save nearly nothing, but goint keeps them, since whether they
+will help shows only later.
 Results of pure definitions are also kept for a while, by their arguments.
 Neither changes a result, and tests compare with both turned off.
 A mistake in finding out what a branch reads would hide states, and so violations. So every run of a branch also records what it
@@ -324,7 +329,7 @@ be refused if it is wrong with all calls written out.
 `goint verify` works. `internal/conformance/verify.go` has calls with these flags, and what Quint with TLC gives for them. The test in `cmd/goint` lists
 where goint differs on purpose:
 
-- It always looks for the observations of the module, since this costs no second search. It warns about one that no state reaches.
+- It always looks for the observations of the module, since this costs no second search. It finds the way to one only with `--observation`, since this does. It warns about one that no state reaches.
 - `--max-steps` is a limit, while TLC ignores it. There is also `--max-states`, with a default, and `--max-memory`, because an endless spec would
   fill the memory. The second one is for states that grow, as with a log without a bound: 30,000 of them can need 7 GB.
   A search that stops at a limit has an exit code of its own, so that a script cannot take it for a success.
@@ -437,6 +442,47 @@ These come only if somebody needs them:
 
 - Inductive invariants, symmetry reduction, states on disk, a fingerprint mode.
 - A language server or a REPL.
+
+### 9. States in little memory
+
+The search kept each state as a packed row of numbers in a hash table, with the state before it. This took about 40 bytes for each state of a model with
+15 variables. An experiment measured what else is possible: the bits for the values of a state in `two_phase_7`, and the time of
+a random lookup in a made-up set of 2 million rows with 15 variables, on one core:
+
+| | Bits | Index | Lookup |
+|---|--:|---|--:|
+| Packed rows | 32 | 50 to 100 bits more | 0.2 µs |
+| Wavelet tree for each variable | 24 | the same | not measured |
+| Run-length Burrows-Wheeler transform, estimated from its runs | 41 | none | not measured |
+| Trie of the sorted rows, as LOUDS | 12 | none | 0.8 µs |
+| The same trie, as DFUDS | a bit more | none | 1.7 µs |
+| LOUDS on bit vectors that can grow | more | none | 4 µs |
+
+A search that goes level by level needs no random lookups, so LOUDS (level-order unary degree sequence) is the best of these. This is how it works:
+
+- **Tables.** A `table` has sorted rows, for the states, and for each group of branches that read the same variables. The rows are in blocks of 256. A
+  block is a trie: column by column, each node is a number and a bit that says whether it is the last child of its parent. There are no pointers and
+  no index in a block, since it is quick to read all of it. A column with a single number takes nothing.
+- **New rows.** Each worker collects rows on its own, without a lock. After a level, or when there are many, all are sorted, compared with the older ones
+  in one pass, and written as new tries. Two tries of similar size become one, so there are few of them.
+- **Numbers get longer.** A trie says for each column how many bits it uses, so the older ones stay as they are.
+- **The order of the columns** has a large effect. Those with the fewest different numbers come first. A table changes the order while it is small.
+- **Traces.** Nothing says how the search found a state, but its level. To show a trace, goint runs the steps of the earlier levels again: backwards for all
+  states on a way to the last one, then forwards along the first way in the order of the spec. So a trace does not depend on the workers.
+  Only after a limit it can: goint then repeats the last level in the order of the search until it has one step to each state in question.
+- **The graph for tests** comes from running the steps of all states a second time, once their numbers are final.
+
+What it costs:
+
+- A counterexample takes up to about as long as the search before it. If several properties are false in the same level, it takes longer, and more memory than
+  `--max-memory` allows, since goint keeps the states on the way to each of them.
+- If a step needs hardly any time to run, sorting the new states takes longer than looking them up would. The worst model so far takes 1.7 times as long.
+- A model with very many levels and few states in each is slower than with a hash table, since each level needs a pass. 100,000 levels take about a
+  second more.
+- After a mistake in a property, the search still looks at the other states of the level. After one in a step, it runs the rest of the level as well, but at most ten
+  million next states. Beyond that, it depends on the workers which mistake it shows.
+- `--max-states` can end later than it says: the workers count new states only from time to time, and each finishes the step that it is in. This matters only if
+  single states have very many next ones.
 
 ## One meaning for a spec
 

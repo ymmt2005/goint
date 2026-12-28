@@ -69,9 +69,24 @@ func forModels(t *testing.T, test func(t *testing.T, p *core.Program, properties
 
 func text(s []value.Value) string { return fmt.Sprint(s) }
 
+// found is a state that the simple search has found, and the first way there.
+type found struct {
+	state  exec.State
+	before *found
+}
+
+// way returns the states on the way, as texts.
+func (f *found) way() (out []string) {
+	for ; f != nil; f = f.before {
+		out = append(out, text(f.state))
+	}
+	slices.Reverse(out)
+	return out
+}
+
 // reference is a search that is as simple as possible. It returns the depth of each
-// state, and the states after each one.
-func reference(t *testing.T, p *core.Program) (depth map[string]int, next map[string]map[string]bool, states []exec.State) {
+// state, the states after each one, and all states in the order of the spec.
+func reference(t *testing.T, p *core.Program) (depth map[string]int, next map[string]map[string]bool, states []found) {
 	t.Helper()
 	m, err := exec.New(p, exec.Options{Off: exec.All})
 	if err != nil {
@@ -88,23 +103,23 @@ func reference(t *testing.T, p *core.Program) (depth map[string]int, next map[st
 		}
 		return out
 	}
-	add := func(d int, ss []exec.State) {
+	add := func(before *found, d int, ss []exec.State) {
 		for _, s := range ss {
 			if _, ok := depth[text(s)]; !ok {
 				depth[text(s)] = d
-				states = append(states, s)
+				states = append(states, found{s, before})
 			}
 		}
 	}
-	add(0, after(Init, nil))
+	add(nil, 0, after(Init, nil))
 	for i := 0; i < len(states); i++ {
-		s := states[i]
-		ns := after(Step, s)
-		next[text(s)] = map[string]bool{}
+		f := states[i]
+		ns := after(Step, f.state)
+		next[text(f.state)] = map[string]bool{}
 		for _, n := range ns {
-			next[text(s)][text(n)] = true
+			next[text(f.state)][text(n)] = true
 		}
-		add(depth[text(s)]+1, ns)
+		add(&f, depth[text(f.state)]+1, ns)
 	}
 	return depth, next, states
 }
@@ -116,22 +131,22 @@ func TestSearchAgainstReference(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// first has the depth of the first state in which each property is true.
-		first := map[int]int{}
+		// first has the depth of the first state in which each property is true, and way the first way there.
+		first, way := map[int]int{}, map[int][]string{}
 		w := m.Worker(new(atomic.Bool))
-		for _, s := range states {
+		for _, f := range states {
 			for _, c := range properties {
-				ok, err := w.Holds(c, s)
+				ok, err := w.Holds(c, f.state)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if d, seen := first[c]; ok && (!seen || depth[text(s)] < d) {
-					first[c] = depth[text(s)]
+				if d, seen := first[c]; ok && (!seen || depth[text(f.state)] < d) {
+					first[c], way[c] = depth[text(f.state)], f.way()
 				}
 			}
 		}
 
-		r, err := Run(t.Context(), p, Options{Observations: properties})
+		r, err := Run(t.Context(), p, Options{Observations: properties, traceReached: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,6 +159,9 @@ func TestSearchAgainstReference(t *testing.T) {
 		for name, trace := range r.Reached {
 			if len(trace.States)-1 != first[name] {
 				t.Errorf("%d: the trace has %d steps, want %d", name, len(trace.States)-1, first[name])
+			}
+			if !slices.EqualFunc(trace.States, way[name], func(s []value.Value, name string) bool { return text(s) == name }) {
+				t.Errorf("%d: the trace is %v, want %v", name, trace.States, way[name])
 			}
 			if depth[text(trace.States[0])] != 0 {
 				t.Errorf("%d: the trace starts with %v", name, trace.States[0])
@@ -162,7 +180,7 @@ func TestSearchAgainstReference(t *testing.T) {
 func TestSameResult(t *testing.T) {
 	forModels(t, func(t *testing.T, p *core.Program, properties []int) {
 		for _, asInvariants := range []bool{false, true} {
-			o := Options{Workers: 1, noSkip: true}
+			o := Options{Workers: 1, noSkip: true, traceReached: true}
 			if asInvariants {
 				o.Invariants = properties
 			} else {
@@ -208,6 +226,41 @@ func TestSkips(t *testing.T) {
 	}
 }
 
+// TestRuns counts how often each branch runs, since this does not show in a result. No branch runs twice on the same values, however many workers there are.
+func TestRuns(t *testing.T) {
+	forModels(t, func(t *testing.T, p *core.Program, _ []int) {
+		for _, o := range []Options{{Workers: 1}, {Workers: 5}, {Workers: 3, noSkip: true}} {
+			s, r, err := runSearch(t.Context(), p, o, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := checkRuns(t, s.states, s.states.runs)
+			for i, b := range s.step {
+				different := map[string]bool{}
+				for name := range rows {
+					var key []string
+					for v, n := range strings.Fields(strings.Trim(name, "[]")) {
+						if slices.Contains(b.Reads, v) {
+							key = append(key, n)
+						}
+					}
+					different[strings.Join(key, " ")] = true
+				}
+				want, got := len(different), 0
+				if o.noSkip {
+					want = r.States
+				}
+				for _, w := range s.workers {
+					got += w.ran[i]
+				}
+				if got != want {
+					t.Errorf("%+v: branch %d, which reads %v, ran %d times in %d states, want %d", o, i, b.Reads, got, r.States, want)
+				}
+			}
+		}
+	})
+}
+
 func TestLimits(t *testing.T) {
 	p := load(t, "choices_model")
 	o := Options{}
@@ -218,7 +271,7 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Complete || r.States <= 20 || r.States > 20+runtime.GOMAXPROCS(0) {
+	if r.Complete || r.States <= 20 || r.States > 40+runtime.GOMAXPROCS(0) {
 		t.Errorf("%d states, complete %v", r.States, r.Complete)
 	}
 

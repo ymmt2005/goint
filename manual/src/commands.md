@@ -44,9 +44,9 @@ Exit codes:
 
 Flags:
   -max-memory gigabytes
-    	stop before goint uses more than so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)
+    	stop when goint uses about so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can need more (default 4, or GOMEMLIMIT if that is less)
   -max-states states
-    	stop after so many states. 0 stands for no limit (default 10000000)
+    	stop after so many states. 0 stands for no limit (default 100000000)
   -run regexp
     	check only what has a match of this regexp in its line of the output. What the list lacks is left out then. A mutant shows something only if its model holds, so check that, too
 ```
@@ -81,9 +81,9 @@ Flags:
   -check
     	write nothing, and only say whether the files are up to date
   -max-memory gigabytes
-    	stop before goint uses more than so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)
+    	stop when goint uses about so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can need more (default 4, or GOMEMLIMIT if that is less)
   -max-states states
-    	stop after so many states. 0 stands for no limit (default 10000000)
+    	stop after so many states. 0 stands for no limit (default 100000000)
   -root directory
     	the directory that the paths in the lists start from. The default is the nearest one above each list with a .git
 ```
@@ -126,9 +126,9 @@ Flags:
   -main module
     	the module to check (default: the only one, or the one with the name of the file)
   -max-memory gigabytes
-    	stop before goint uses more than so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)
+    	stop when goint uses about so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can need more (default 4, or GOMEMLIMIT if that is less)
   -max-states states
-    	stop after so many states. 0 stands for no limit (default 10000000)
+    	stop after so many states. 0 stands for no limit (default 100000000)
   -max-steps steps
     	look only at states after at most so many steps (default: no limit)
   -no-invariant

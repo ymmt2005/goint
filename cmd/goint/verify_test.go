@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/conformance"
 )
 
@@ -462,5 +463,17 @@ func TestDoubleDash(t *testing.T) {
 		if err != nil || strings.Join(got, " ") != c[1] {
 			t.Errorf("%s: %q, %v", c[0], got, err)
 		}
+	}
+}
+
+// TestLimitText checks that a message can name every limit.
+func TestLimitText(t *testing.T) {
+	v := &verification{maxStates: 5, maxSteps: 6, maxMemory: 7 * gigabyte}
+	var got []string
+	for l := check.NoLimit + 1; l <= check.StoreLimit; l++ {
+		got = append(got, v.limitText(l))
+	}
+	if want := []string{"--max-states=5", "--max-memory=7", "--max-steps=6", "the most values of a variable that goint can number"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

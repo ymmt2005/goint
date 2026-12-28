@@ -30,9 +30,9 @@ Exit codes:
 
 Flags:
   -max-memory gigabytes
-    	stop before goint uses more than so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)
+    	stop when goint uses about so many gigabytes. 0 stands for no limit. A single expression that builds a huge set can need more (default 4, or GOMEMLIMIT if that is less)
   -max-states states
-    	stop after so many states. 0 stands for no limit (default 10000000)
+    	stop after so many states. 0 stands for no limit (default 100000000)
   -run regexp
     	check only what has a match of this regexp in its line of the output. What the list lacks is left out then. A mutant shows something only if its model holds, so check that, too
 exit code 0

@@ -130,7 +130,7 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		full := false
 		if l := (*datafile.LimitError)(nil); errors.As(err, &l) {
 			full = l.Limit == check.HeapLimit
-			err = fmt.Errorf("goint stopped at %s, so there is no data", common.flagOf(l.Limit))
+			err = fmt.Errorf("goint stopped at %s, so there is no data", common.limitText(l.Limit))
 		}
 		return dataAnswer{d, err}, full
 	}) {

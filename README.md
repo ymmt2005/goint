@@ -86,18 +86,18 @@ Intel Core Ultra 9 285, median of 3 runs:
 
 | Model | States | | Time | CPU time | Memory |
 |---|--:|---|--:|--:|--:|
-| `code_flow_design` | 5208 | goint | 0.02 s | 0.2 s | 68 MB |
-| `code_flow_design` | 5208 | Quint with TLC | 3.7 s | 6.0 s | 731 MB |
-| `code_flow_design` | 5208 | the same with a small heap | 3.7 s | 6.0 s | 641 MB |
-| `two_phase_6` | 50816 | goint | 0.06 s | 0.7 s | 96 MB |
-| `two_phase_6` | 50816 | Quint with TLC | 3.8 s | 8.0 s | 901 MB |
-| `two_phase_6` | 50816 | the same with a small heap | 3.8 s | 7.0 s | 856 MB |
-| `two_phase_7` | 296448 | goint | 0.4 s | 4.2 s | 262 MB |
-| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 14 s | 2361 MB |
-| `two_phase_7` | 296448 | the same with a small heap | 5.8 s | 14 s | 907 MB |
-| `two_phase_8` | 1745408 | goint | 2.2 s | 29 s | 642 MB |
-| `two_phase_8` | 1745408 | Quint with TLC | 8.2 s | 53 s | 3866 MB |
-| `two_phase_8` | 1745408 | the same with a small heap | 19 s | 60 s | 958 MB |
+| `code_flow_design` | 5208 | goint | 0.02 s | 0.1 s | 21 MB |
+| `code_flow_design` | 5208 | Quint with TLC | 3.8 s | 6.0 s | 803 MB |
+| `code_flow_design` | 5208 | the same with a small heap | 3.7 s | 6.0 s | 650 MB |
+| `two_phase_6` | 50816 | goint | 0.05 s | 0.4 s | 41 MB |
+| `two_phase_6` | 50816 | Quint with TLC | 3.8 s | 8.0 s | 931 MB |
+| `two_phase_6` | 50816 | the same with a small heap | 3.9 s | 7.0 s | 866 MB |
+| `two_phase_7` | 296448 | goint | 0.2 s | 2.9 s | 74 MB |
+| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 15 s | 2442 MB |
+| `two_phase_7` | 296448 | the same with a small heap | 5.8 s | 14 s | 904 MB |
+| `two_phase_8` | 1745408 | goint | 1.5 s | 21 s | 204 MB |
+| `two_phase_8` | 1745408 | Quint with TLC | 8.9 s | 61 s | 3710 MB |
+| `two_phase_8` | 1745408 | the same with a small heap | 20 s | 63 s | 959 MB |
 
 - CPU time and memory are the sums over all processes that a command starts, and memory is the peak. On Linux, the CPU time of Quint is up to a
   second too low for each of its three processes.
@@ -108,7 +108,7 @@ Intel Core Ultra 9 285, median of 3 runs:
 - goint keeps all states in memory, up to a limit of 4 GB that you can change. TLC also uses the disk, so it can check models that are too large for goint.
 - This says nothing about Apalache's own symbolic checking, which goint does not replace.
 
-`goint check` runs all 62 checks of `examples/oauth` in 0.7 s on this machine. With Quint, each of them is a run of its own.
+`goint check` runs all 62 checks of `examples/oauth` in 0.5 s on this machine. With Quint, each of them is a run of its own.
 
 To repeat it on Linux or macOS, with Quint, Java, `ps` and a clone of this repository:
 

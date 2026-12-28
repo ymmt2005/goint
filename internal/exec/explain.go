@@ -1,7 +1,6 @@
 package exec
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -102,26 +101,27 @@ const (
 	notePick
 )
 
-// errFound ends a step when it has reached the state in question.
-var errFound = errors.New("found")
-
 // Step returns what the first way from one state to another does in a branch of an action, as Branches counts them. from is nil if the action is an initial one. The events are nil
 // if there is no such way, or if the explainer was stopped.
 func (x *Explainer) Step(condition, branch int, from, to State) []Event {
+	events, _ := x.step(condition, x.path(condition, branch), from, to)
+	return events
+}
+
+// StepMistake returns the first mistake that a branch of an action runs into, or nil. It is a *Mistake, or ErrStopped if the explainer was stopped.
+func (x *Explainer) StepMistake(condition, branch int, from State) error {
+	_, err := x.step(condition, x.path(condition, branch), from, nil)
+	return err
+}
+
+// path returns the way to a branch in the whole action. The branch alone could not tell the actions around it.
+func (x *Explainer) path(condition, branch int) map[*core.Any]int {
 	bs, ok := x.branches[condition]
 	if !ok {
 		bs = x.w.m.Branches(condition)
 		x.branches[condition] = bs
 	}
-	// The branch alone could not tell the actions around it.
-	events, _ := x.step(condition, bs[branch].path, from, to)
-	return events
-}
-
-// StepMistake returns the first mistake that an action runs into, or nil. It is a *Mistake, or ErrStopped if the explainer was stopped.
-func (x *Explainer) StepMistake(condition int, from State) error {
-	_, err := x.step(condition, nil, from, nil)
-	return err
+	return bs[branch].path
 }
 
 func (x *Explainer) step(condition int, path map[*core.Any]int, from, to State) (out []Event, err error) {
@@ -135,14 +135,14 @@ func (x *Explainer) step(condition int, path map[*core.Any]int, from, to State) 
 		}
 		if to != nil && slices.EqualFunc(w.next, to, value.Equal) {
 			out = w.done()
-			panic(errFound)
+			panic(ErrFound)
 		}
 	}
 	err = w.in(from, func() {
 		w.returns = append(w.returns, back{arrive, nil})
 		fn.search.run(w, w.push(fn.slots))
 	})
-	if err == errFound {
+	if err == ErrFound {
 		return out, nil
 	}
 	return nil, err

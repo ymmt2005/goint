@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/ymmt2005/goint/internal/conformance"
 	"github.com/ymmt2005/goint/internal/core"
-	"github.com/ymmt2005/goint/internal/value"
+	"github.com/ymmt2005/goint/internal/exec"
 )
 
 // aPlace is a place in the file with the models. TestPlaces checks places.
@@ -43,11 +48,11 @@ func TestMistakes(t *testing.T) {
 		{"step_mistake", nil, "after 0 steps: [QNT503] Division by zero at [[21 0]]"},
 		// The invariant is false for 30, before the mistake at 50.
 		{"step_mistake", []string{"early"}, "200 states, depth 0, complete false\n2:\n  0: a = 26 b = 0\n    i = 26 0\nafter 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]\n"},
-		// The invariant is false for 70, after the mistake at 50.
-		{"step_mistake", []string{"late"}, "after 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]"},
-		{"step_mistake", []string{"late", "early"}, "200 states, depth 0, complete false\n3:\n  0: a = 26 b = 0\n    i = 26 0\nafter 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]\n"},
+		// The invariant is false for 67, after the mistake at 50. Both count.
+		{"step_mistake", []string{"late"}, "200 states, depth 0, complete false\n2:\n  0: a = 67 b = 0\n    i = 67 0\nafter 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]\n"},
+		{"step_mistake", []string{"late", "early"}, "200 states, depth 0, complete false\n2:\n  0: a = 67 b = 0\n    i = 67 0\n3:\n  0: a = 26 b = 0\n    i = 26 0\nafter 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]\n"},
 		// One invariant is false in the state in which the other one has the mistake.
-		{"step_mistake", []string{"late", "same"}, "200 states, depth 0, complete false\n3:\n  0: a = 50 b = 0\n    i = 50 0\nafter 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]\n"},
+		{"step_mistake", []string{"late", "same"}, "200 states, depth 0, complete false\n2:\n  0: a = 67 b = 0\n    i = 67 0\n3:\n  0: a = 50 b = 0\n    i = 50 0\nafter 0 steps: condition 2: [QNT503] Division by zero at [[50 0]]\n"},
 		// Nothing uses the argument with the mistake.
 		{"argument_mistake", nil, "after 2 steps: [QNT503] Division by zero at [[0 0] [0 1] [0 2]]"},
 		{"name_mistake", nil, "after 0 steps: [QNT503] Division by zero at [[0]]"},
@@ -62,6 +67,162 @@ func TestMistakes(t *testing.T) {
 				o := Options{Invariants: conformance.Conditions(0, len(c.invariants)), Workers: 1 + i%8, noSkip: i%3 == 0}
 				if got := outcome(Run(t.Context(), p, o)); got != c.want {
 					t.Fatalf("with %+v:\n%s\nwant:\n%s", o, got, c.want)
+				}
+			}
+		})
+	}
+}
+
+// mistakenSpec returns a random spec in which some branches of the step run into a mistake in some states. The key in its text says which branch it is.
+func mistakenSpec(r *rand.Rand) string {
+	const states = 20
+	some := func(most int) string {
+		var out []string
+		for range 1 + r.IntN(most) {
+			out = append(out, strconv.Itoa(r.IntN(states)))
+		}
+		return "Set(" + strings.Join(out, ", ") + ")"
+	}
+	var step strings.Builder
+	for i := range 3 + r.IntN(6) {
+		// A branch that reads fewer variables runs on fewer states.
+		when, b, c := some(12)+".contains(a)", "0", "0"
+		if r.IntN(2) == 0 {
+			b = "(b + 1) % 3"
+		}
+		if r.IntN(2) == 0 {
+			c = "(b + c + i) % 3"
+			if r.IntN(2) == 0 {
+				when += fmt.Sprintf(", c != %d", r.IntN(3))
+			}
+		}
+		to := "i"
+		if r.IntN(3) == 0 {
+			// The set is small, or most mistakes would be in the first states.
+			to, when = fmt.Sprintf("Map(-1 -> 0).get(%d)", 100+i), some(2)+".contains(a)"
+		}
+		fmt.Fprintf(&step, "    all { %s, nondet i = %s.oneOf() all { a' = %s, b' = %s, c' = %s } },\n", when, some(4), to, b, c)
+	}
+	return fmt.Sprintf("module main { var a: int var b: int var c: int\n  action init = { nondet i = %s.oneOf() all { a' = i, b' = i %% 2, c' = 0 } }\n  action step = any {\n%s  } }", some(3), &step)
+}
+
+// TestMistakesOfRandom compares the mistakes that a search runs into with those of the simple search: the first one in the first state that has any.
+func TestMistakesOfRandom(t *testing.T) {
+	mistakes, late := 0, 0
+	for seed := range uint64(1000) {
+		r := rand.New(rand.NewPCG(seed, 2))
+		src := mistakenSpec(r)
+		p, err := program(t, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		states, mistake := referenceUntilMistake(t, p)
+		want := fmt.Sprintf("%d states", len(states))
+		if mistake != nil {
+			way := states[len(states)-1].way()
+			want = fmt.Sprintf("%s after %v", mistake, way)
+			if mistakes++; len(way) > 2 {
+				late++
+			}
+		}
+		for i := range 8 {
+			o := Options{Workers: 1 + i%5, noSkip: i%4 == 3}
+			got := ""
+			res, err := Run(t.Context(), p, o)
+			if e := (*SpecError)(nil); errors.As(err, &e) {
+				var way []string
+				for _, state := range e.Trace.States {
+					way = append(way, text(state))
+				}
+				m := (*exec.Mistake)(nil)
+				if !errors.As(err, &m) {
+					t.Fatalf("seed %d, %+v: %v has no place", seed, o, err)
+				}
+				got = fmt.Sprintf("%s after %v", m.Err, way)
+			} else if err != nil {
+				t.Fatal(err)
+			} else {
+				got = fmt.Sprintf("%d states", res.States)
+			}
+			if got != want {
+				t.Fatalf("seed %d, %+v: got\n%s\nwant\n%s\n%s", seed, o, got, want, src)
+			}
+		}
+	}
+	if mistakes < 300 || mistakes > 800 || late < 30 {
+		t.Errorf("%d specs have mistakes, %d of them after several steps", mistakes, late)
+	}
+}
+
+// referenceUntilMistake is reference for a spec with mistakes. If there is one, it is in the last state.
+func referenceUntilMistake(t *testing.T, p *core.Program) (states []found, mistake error) {
+	t.Helper()
+	m, err := exec.New(p, exec.Options{Off: exec.All})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := m.Worker(new(atomic.Bool))
+	seen := map[string]bool{}
+	after := func(action int, before *found, from exec.State) error {
+		for _, b := range m.Branches(action) {
+			if err := w.Next(b, from, func(s exec.State) {
+				if !seen[text(s)] {
+					seen[text(s)] = true
+					states = append(states, found{slices.Clone(s), before})
+				}
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := after(Init, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(states); i++ {
+		f := states[i]
+		if err := after(Step, &f, f.state); err != nil {
+			return states[:i+1], err
+		}
+	}
+	return states, nil
+}
+
+// TestMistakeBesideHugeStep has a mistake in one branch, while another one has more next states than anybody can wait for. goint must show the mistake if it
+// comes to it, or end at the limit.
+func TestMistakeBesideHugeStep(t *testing.T) {
+	const huge = "nondet i = 100.to(2^62).oneOf() "
+	const mistake = "Map(5 -> 1).get(a)"
+	for name, src := range map[string]string{
+		"limit":                 "var a: int action init = { nondet i = 0.to(1).oneOf() a' = i } action step = any { all { a == 0, " + huge + "a' = i }, all { a == 1, a' = " + mistake + " } }",
+		"state after":           "var a: int action init = { nondet i = 0.to(1).oneOf() a' = i } action step = any { all { a == 0, a' = " + mistake + " }, all { a == 1, " + huge + "a' = i } }",
+		"many states, or limit": "var a: int action init = { nondet i = 10.to(99).oneOf() a' = i } action step = any { all { a != 50, a < 100, " + huge + "a' = i }, all { a == 50, a' = " + mistake + " } }",
+		// The first and the last branch read only a, so they run before the one in between.
+		"branch before": "var a: int var b: int action init = all { a' = 0, b' = 0 } action step = any { all { a == 9, a' = 1, b' = 0 }, all { a == b, " + huge +
+			"all { a' = i, b' = b } }, all { a == 0, a' = " + mistake + ", b' = 0 } }",
+		"branch after": "var a: int var b: int action init = all { a' = 0, b' = 0 } action step = any { all { a == 0, a' = " + mistake + ", b' = 0 }, all { a == b, " + huge +
+			"all { a' = i, b' = b } } }",
+		"init": "var a: int action init = any { a' = 1 / 0, { " + huge + "a' = i } } action step = a' = a",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := program(t, "module main { "+src+" }")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, o := range []Options{{Workers: 1, MaxStates: 100_000}, {Workers: 4, MaxStates: 100_000}, {Workers: 4, MaxStates: 1000}, {Workers: 1}} {
+				if o.MaxStates == 0 && strings.Contains(name, "limit") {
+					continue
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				r, err := Run(ctx, p, o)
+				cancel()
+				m := (*exec.Mistake)(nil)
+				if errors.As(err, &m) {
+					if name == "limit" {
+						t.Errorf("%+v: got %v", o, err)
+					}
+				} else if err != nil || !strings.Contains(name, "limit") || r.Limit != StatesLimit {
+					t.Errorf("%+v: got %+v, error %v", o, r, err)
 				}
 			}
 		})
@@ -108,13 +269,13 @@ func TestLimitInsideLevel(t *testing.T) {
 	}
 }
 
-// TestCollisions checks that states with the same hash stay different.
+// TestCollisions checks that values with the same hash stay different.
 func TestCollisions(t *testing.T) {
 	defer func(m uint64) { hashMask = m }(hashMask)
 	for _, name := range []string{"choices_model", "arguments_model", "ghosts_model", "leases_unchecked_model", "sets_model"} {
 		properties := models(t)[name]
 		p := load(t, name, properties...)
-		o := Options{Observations: conformance.Conditions(0, len(properties))}
+		o := Options{Observations: conformance.Conditions(0, len(properties)), traceReached: true}
 		hashMask = ^uint64(0)
 		want := outcome(Run(t.Context(), p, o))
 		for _, mask := range []uint64{0, 1, 0x700} {
@@ -122,73 +283,6 @@ func TestCollisions(t *testing.T) {
 			if got := outcome(Run(t.Context(), p, o)); got != want {
 				t.Errorf("%s with the hash mask %x:\n%s\nwant:\n%s", name, mask, got, want)
 			}
-		}
-	}
-}
-
-// TestRows reads old rows while others are added.
-func TestRows(t *testing.T) {
-	r := rows[value.Value]{columns: 2}
-	const n = 5 * pageSize
-	seen := make(chan uint32, n)
-	go func() {
-		defer close(seen)
-		for i := range n {
-			seen <- r.add([]value.Value{value.Int(i), value.Int(-i)})
-		}
-	}()
-	for i := range seen {
-		if got := r.at(i); got[0] != value.Value(value.Int(i)) || got[1] != value.Value(-value.Int(i)) {
-			t.Fatalf("row %d is %v", i, got)
-		}
-	}
-}
-
-// TestOrder checks that the first step to a state counts, and the first run of a branch,
-// although another worker comes earlier with a later one.
-func TestOrder(t *testing.T) {
-	at := func(from, branch, nth uint32) step { return step{from, branch, nth} }
-	s := newStore(1)
-	add := func(parent ref, depth uint32, st step) { s.add([]uint32{7}, origin{parent, depth, st}) }
-	add(5, 1, at(5, 0, 0))
-	for _, c := range []struct {
-		depth uint32
-		at    step
-		want  step
-	}{
-		{1, at(5, 0, 1), at(5, 0, 0)},
-		{1, at(4, 2, 2), at(4, 2, 2)},
-		{1, at(4, 1, 3), at(4, 1, 3)},
-		{1, at(4, 1, 2), at(4, 1, 2)},
-		{1, at(4, 2, 0), at(4, 1, 2)},
-		// An earlier place in a later level does not count.
-		{2, at(0, 0, 0), at(4, 1, 2)},
-	} {
-		add(ref(c.at.from), c.depth, c.at)
-		level := s.next(10)
-		for i := range s.shards {
-			s.shards[i].old = 0
-		}
-		if o := s.origin(level[0]); len(level) != 1 || o.step != c.want || o.parent != ref(c.want.from) {
-			t.Errorf("after %+v: %+v", c, o)
-		}
-	}
-
-	d := newDone([]int{1})
-	for _, c := range []struct {
-		state     []uint32
-		depth, at uint32
-		want      bool
-	}{
-		{[]uint32{1, 9}, 3, 5, false},
-		{[]uint32{2, 9}, 3, 6, true},
-		{[]uint32{2, 9}, 3, 4, false},
-		{[]uint32{3, 9}, 3, 5, true},
-		{[]uint32{3, 9}, 4, 0, true},
-		{[]uint32{3, 8}, 4, 0, false},
-	} {
-		if got := d.before(c.state, c.depth, c.at, nil); got != c.want {
-			t.Errorf("%+v: got %v", c, got)
 		}
 	}
 }

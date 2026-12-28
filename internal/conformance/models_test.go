@@ -47,20 +47,18 @@ func TestModels(t *testing.T) {
 				if holds := r.Violated[inv[0]] == nil; holds != want.Holds[p] {
 					t.Errorf("%s holds: %v. TLC says %v", p, holds, want.Holds[p])
 				}
-				explained(t, r)
+				explained(t, r.Violated)
 			}
 		})
 	}
 }
 
 // explained checks that each state of each trace has something that led to it.
-func explained(t *testing.T, r *check.Result) {
+func explained(t *testing.T, traces map[int]*check.Trace) {
 	t.Helper()
-	for _, traces := range []map[int]*check.Trace{r.Violated, r.Reached} {
-		for condition, trace := range traces {
-			if len(trace.Steps) != len(trace.States) || slices.ContainsFunc(trace.Steps, func(es []exec.Event) bool { return es == nil }) {
-				t.Errorf("the trace of condition %d has a state without an explanation", condition)
-			}
+	for condition, trace := range traces {
+		if len(trace.States) == 0 || len(trace.Steps) != len(trace.States) || slices.ContainsFunc(trace.Steps, func(es []exec.Event) bool { return es == nil }) {
+			t.Errorf("the trace of condition %d has a state without an explanation", condition)
 		}
 	}
 }

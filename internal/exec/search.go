@@ -227,7 +227,7 @@ type Branch struct {
 	setup []func(w *Worker, f frame) frame
 	body  step
 
-	// Reads are the places of the variables in a state that the branch depends on. The next states are the same for two states with the same values of these.
+	// Reads are the places of the variables in a state that the branch depends on. They are in ascending order. The next states are the same for two states with the same values of these.
 	Reads []int
 	// path says which part of each any{} around the branch leads to it.
 	path map[*core.Any]int
@@ -318,7 +318,7 @@ func arrive(w *Worker, _ frame) {
 }
 
 // Next calls yield for each state that the branch of an action allows after s. It may do so more than once for the same state. s is nil for an initial action. yield must copy
-// its argument to keep it, and must not use the worker.
+// its argument to keep it, and must not use the worker. It can panic with ErrFound to end the branch.
 func (w *Worker) Next(b *Branch, s State, yield func(State)) error {
 	w.yield = yield
 	err := w.in(s, func() {

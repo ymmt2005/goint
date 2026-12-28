@@ -65,7 +65,7 @@ func TestExamples(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Logf("%d states", r.States)
-			explained(t, r)
+			explained(t, r.Violated)
 			if c.Violated != "" {
 				if r.Violated[o.Invariants[0]] == nil {
 					t.Errorf("%s holds, but TLC finds a violation", c.Violated)
@@ -74,6 +74,14 @@ func TestExamples(t *testing.T) {
 			}
 			if len(r.Violated) > 0 || !r.Complete {
 				t.Errorf("violated: %v, complete: %v", r.Violated, r.Complete)
+			}
+			if len(o.Observations) > 0 {
+				o.StopWhenReached = true
+				first, err := check.Run(t.Context(), program, o)
+				if err != nil || len(first.Reached) == 0 {
+					t.Fatalf("got %+v, error %v", first, err)
+				}
+				explained(t, first.Reached)
 			}
 			for i, condition := range o.Observations {
 				if r.Reached[condition] == nil {
