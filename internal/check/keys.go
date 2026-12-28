@@ -314,7 +314,7 @@ func (w *sorter) block() {
 		number := func(i int) uint32 { return f.of(w.keys[i*k:]) }
 		least, most := number(0), number(0)
 		for i, first := range w.column {
-			if int(first) <= c {
+			if first <= c {
 				n := number(i)
 				least, most = min(least, n), max(most, n)
 			}
@@ -325,11 +325,11 @@ func (w *sorter) block() {
 		}
 		at := 0
 		for i := 1; i < len(w.column); i++ {
-			if int(w.column[i]) > c {
+			if w.column[i] > c {
 				continue
 			}
 			last := uint64(0)
-			if int(w.column[i]) < c {
+			if w.column[i] < c {
 				last = 1
 			}
 			w.put(uint64(number(at)-least)<<1|last, width+1)
@@ -351,7 +351,7 @@ type reader struct {
 	// data is the block from the word that has the next bit, and used says how many bits of it were read.
 	data []uint64
 	used uint
-	// decoded is how many blocks it has read, for tests.
+	// decoded is how many blocks it has read.
 	decoded int
 }
 

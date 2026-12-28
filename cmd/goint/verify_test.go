@@ -265,31 +265,6 @@ func TestDifferences(t *testing.T) {
 	}
 }
 
-// TestReadme runs the example of the README.
-func TestReadme(t *testing.T) {
-	b, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	readme := strings.ReplaceAll(string(b), "\r\n", "\n")
-	block := func(start string) string {
-		_, rest, ok := strings.Cut(readme, "```"+start)
-		if !ok {
-			t.Fatalf("there is no block with %q", start)
-		}
-		text, _, _ := strings.Cut(rest, "```")
-		return timing.ReplaceAllString(text, ", TIME)")
-	}
-	spec := filepath.Join(t.TempDir(), "tickets.qnt")
-	if err := os.WriteFile(spec, []byte(block("quint\n")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	want := block("\n$ goint verify tickets.qnt\n")
-	if code, stdout, stderr := goint(t, "verify", spec); code != 1 || timing.ReplaceAllString(stdout, ", TIME)") != want {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-}
-
 // TestReadmeNumbers checks what the README says about the size of the conformance suite.
 func TestReadmeNumbers(t *testing.T) {
 	b, err := os.ReadFile("../../README.md")
@@ -313,6 +288,33 @@ func TestReadmeNumbers(t *testing.T) {
 	} {
 		if !strings.Contains(readme, s) {
 			t.Errorf("the README does not say %q", s)
+		}
+	}
+}
+
+// TestCharts checks that the charts of the README have the numbers of the table in benchmark/README.md.
+func TestCharts(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	benchmark, err := os.ReadFile("../../benchmark/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	times, memory := map[string][]string{}, map[string][]string{}
+	for _, row := range regexp.MustCompile("(?m)^\\| `\\w+` \\| \\d+ \\| ([a-zA-Z ]+) \\| ([\\d.]+) s \\| [\\d.]+ s \\| (\\d+) MB").FindAllStringSubmatch(string(benchmark), -1) {
+		name := strings.Replace(row[1], "the same with a small heap", "Quint with TLC, small heap", 1)
+		times[name], memory[name] = append(times[name], row[2]), append(memory[name], row[3])
+	}
+	if len(times) != 3 {
+		t.Fatalf("the table has %d programs", len(times))
+	}
+	for name := range times {
+		for _, numbers := range [][]string{times[name], memory[name]} {
+			if line := fmt.Sprintf("line %q [%s]", name, strings.Join(numbers, ", ")); !strings.Contains(string(readme), line) {
+				t.Errorf("no chart has %s", line)
+			}
 		}
 	}
 }

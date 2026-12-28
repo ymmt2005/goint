@@ -466,8 +466,9 @@ A search that goes level by level needs no random lookups, so LOUDS (level-order
 - **New rows.** Each worker collects rows on its own, without a lock. After a level, or when there are many, all are sorted, compared with the older ones
   in one pass, and written as new tries. Two tries of similar size become one, so there are few of them.
 - **Filters.** A search with many small levels compares a few new rows with all older tries, and would decode a block for nearly each of them. So a run of
-  tries gets a Bloom filter with 12 bits for each row once it has been read about eight times. The filter tells for most rows that they are not in the run. If it is
-  wrong, this costs time, and never a state. Models with few large levels need no filter.
+  tries gets a Bloom filter with 12 bits for each row once about twice as many blocks were read as it has. The filter tells for most rows that they are not in the run. If it is
+  wrong, this costs time, and never a state. With a clock, new rows come behind all older ones. Then few blocks are read, however many levels there are, and the
+  runs need no filter.
 - **Numbers get longer.** A trie says for each column how many bits it uses, so the older ones stay as they are.
 - **The order of the columns** has a large effect. Those with the fewest different numbers come first. A table changes the order while it is small.
 - **Traces.** Nothing says how the search found a state, but its level. To show a trace, goint runs the steps of the earlier levels again: backwards for all
@@ -481,7 +482,8 @@ What it costs:
   `--max-memory` allows, since goint keeps the states on the way to each of them.
 - If a step needs hardly any time to run, sorting the new states takes longer than looking them up would. Such a model takes up to 1.7 times as long as with the hash table.
 - Each level needs a pass, so a model with very many levels and few states in each is slower, too. 300,000 levels of one state take 0.9 s instead of 0.3 s.
-  With some more states in each level, or with two counters that move on their own, it takes two to four times as long. Without the filters, it would be 7 times.
+  With some more states in each level, or with two counters that move on their own, it takes two to four times as long, and with 40 variables seven times. Without the filters, it would be much more.
+  A filter does not help if tens of thousands of levels each lead back to the same old states, in many blocks. This can take ten times as long.
 - It is much more only if there are also many branches that leave out different variables, since each of them has a table of its own: 20,000 levels with 60 of them take 7 s
   instead of 0.8 s.
 - A trace looks at each state on its way whether a branch ran before. This can take a few times as long as the search if the way has tens of thousands of steps.

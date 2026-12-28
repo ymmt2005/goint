@@ -79,7 +79,8 @@ time: goint in 7.7 s, and Quint with TLC in 141 s.** Most of them are small, so 
 | `tutorials/repl/kettle.qnt` | 163 | 3 ms | 3.2 s |
 | `verification/defaultOpNames.qnt` | 1 | 1 ms | an error |
 
-Each command ran once, and could use 8 GB and two minutes. `generate.qnt` needs an operator that only Apalache has. Quint cannot translate `play_mafia.qnt` for TLC, and TLC refuses the other
+Each command ran once, and could use 8 GB and two minutes. `generate.qnt` needs `apalache::generate`, which stands for any set of integers. Only
+Apalache can check that. TLC takes the empty set in its place, without a word, so its result says nothing. Quint cannot translate `play_mafia.qnt` for TLC, and TLC refuses the other
 three, because they have no variables.
 
 **Neither visits all states of 20.** In most of them, a number or a list grows without end, and the others have far too many states. For some, one of the two stops with an error at once. The
@@ -92,7 +93,7 @@ benchmark leaves them out, after neither came to an end within 20 seconds:
 - `language-features`: `counters`, `instances`, `lists`, `maps`, `nondetEx`, `option`, `sets`
 - `solidity`: `erc20`, `gradualPonzi`, `simplePonzi`
 
-**Both refuse 27.** 21 have no `init` or no `step`, most of them libraries. `denomTrace` and `integers` have a mistake in a step. `clockSync6`, `Lightclient` and the `bank` of `ics20` choose from
+**Both refuse 27.** In 21, the module that Quint would check does not exist, or has no `init` or no `step`. Most of them are libraries. `denomTrace` and `integers` have a mistake in a step. `clockSync6`, `Lightclient` and the `bank` of `ics20` choose from
 all integers, and `coin` from those with 256 bits. For these four, use Apalache.
 
 To repeat it:

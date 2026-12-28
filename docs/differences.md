@@ -156,7 +156,7 @@ All 77 examples of Quint are in `internal/conformance/testdata/quint-examples`, 
 Some examples are only libraries, without an `init` and a `step`. Three have a mistake that both find: `ReadersWriters.qnt`, `denomTrace.qnt` and `integers.qnt`. `Lightclient.qnt` does not end in any of them.
 
 Quint's table says that `quint verify`, with Apalache and three steps, works for nearly all of them. Apalache does not visit each state, and goint does. The test of goint does the same three steps, but stops at 20,000 states, to be fast.
-It does not come to the end for these. With its usual limits, goint searches `ewd426.qnt` and `ics23.qnt` completely in 3 seconds, and `teaching.qnt` for the three steps:
+It does not come to the end for these. With its usual limits, goint searches `ewd426.qnt` and `ics23.qnt` [completely](../benchmark/README.md#the-examples-of-quint), and `teaching.qnt` for the three steps:
 
 | Example | Why |
 |---|---|

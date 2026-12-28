@@ -21,75 +21,6 @@ project that adds one more way to run them.
 
 **[Read the manual](https://ymmt2005.github.io/goint/)** · [Your first check](https://ymmt2005.github.io/goint/first-check.html) · [Moving from Quint](https://ymmt2005.github.io/goint/moving-from-quint.html) · [Releases](https://github.com/ymmt2005/goint/releases)
 
-## See it find a mistake
-
-A shop has one ticket left, and two people want it. The shop looks careful: nobody can pay unless there is a seat. `tickets.qnt`:
-
-```quint
-module tickets {
-  type Page = Choosing | Paying | Done
-  val BUYERS = Set("ann", "bob")
-
-  var sold: int
-  var page: str -> Page
-
-  action init = all { sold' = 0, page' = BUYERS.mapBy(_ => Choosing) }
-
-  /// The shop lets a buyer go on to pay if there is a seat.
-  action choose(b) = all {
-    page.get(b) == Choosing, sold < 1,
-    sold' = sold, page' = page.set(b, Paying),
-  }
-  action pay(b) = all {
-    page.get(b) == Paying,
-    sold' = sold + 1, page' = page.set(b, Done),
-  }
-  action step = { nondet b = BUYERS.oneOf() any { choose(b), pay(b) } }
-
-  invariant neverOversold = sold <= 1
-}
-```
-
-```
-$ goint verify tickets.qnt
-State 0
-  sold = 0
-  page = Map("ann" -> Choosing, "bob" -> Choosing)
-
-State 1
-  > b = "ann"
-  > choose(b = "ann")
-  page.get("ann"): Choosing -> Paying
-
-State 2
-  > b = "bob"
-  > choose(b = "bob")
-  page.get("bob"): Choosing -> Paying
-
-State 3
-  > b = "ann"
-  > pay(b = "ann")
-  sold: 0 -> 1
-  page.get("ann"): Paying -> Done
-
-State 4
-  > b = "bob"
-  > pay(b = "bob")
-  sold: 1 -> 2
-  page.get("bob"): Paying -> Done
-
-State 4 in full
-  sold = 2
-  page = Map("ann" -> Done, "bob" -> Done)
-
-[violation] neverOversold: false after 4 steps
-
-Found a violation (9 states, up to 4 steps, 1.4ms)
-```
-
-Both buyers saw the free seat before one of them had paid. [Your first check](https://ymmt2005.github.io/goint/first-check.html) goes on from here: it fixes the
-shop, proves that the check works, and finds the same mistake in real code.
-
 ## Install
 
 Download a program from the [releases](https://github.com/ymmt2005/goint/releases), for amd64 or arm64. Or with Go 1.27 or later:
@@ -171,12 +102,12 @@ that goint cannot. goint has a single job, which is to visit the states of a Qui
 
 **Faster:**
 
-- **No start, no translation.** One process reads the spec and begins to search. With Quint, about 3.5 seconds pass before the search of even the smallest model. For small
+- **No start, no translation.** One process reads the spec and begins to search. With Quint, about 3 seconds pass before the search of even the smallest model. For small
   models, this is nearly all of the difference.
-- **Compiled for this spec.** goint settles names and types first, and then builds the spec out of Go functions, while TLC interprets TLA+. In `two_phase_8`, TLC alone searches for
-  about 4 seconds, and goint for 1.5.
-- **Nothing twice.** goint remembers the results of definitions, computes a constant only once, and skips the parts of a step that depend only on values that it has seen together
-  before. Without this, `two_phase_8` takes 1.4 times as long.
+- **Compiled for this spec.** goint settles names and types first, and then builds the spec out of Go functions, while TLC interprets TLA+. In `two_phase_8`, TLC itself reports a
+  search of about 4 seconds, and goint one of 1.5.
+- **Nothing twice.** goint computes a constant only once, remembers the results of definitions, and skips the parts of a step that depend only on values that it has seen together
+  before. How much this saves depends on the spec.
 - **Workers do not wait for each other.** Each CPU collects new states on its own. Now and then, goint sorts them, and compares them with the known ones in one pass.
 
 **Smaller:**

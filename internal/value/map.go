@@ -82,7 +82,7 @@ func (m *Map) Lookup(k Value) (Value, bool) {
 func (m *Map) Get(k Value) Value {
 	v, ok := m.Lookup(k)
 	if !ok {
-		Fail("QNT507", "Called 'get' with a non-existing key. Key is %v. Map has keys: %v", Settle(k), m.Keys())
+		Fail("QNT507", "Called 'get' with a non-existing key. Key is %v. Map has keys: %v", k, m.Keys())
 	}
 	return v
 }
@@ -91,7 +91,7 @@ func (m *Map) Get(k Value) Value {
 func (m *Map) Set(k, v Value) *Map {
 	i, ok := slices.BinarySearchFunc(m.keys, Normal(k), Compare)
 	if !ok {
-		Fail("QNT507", "Called 'set' with a non-existing key. Key is %v. Map has keys: %v", Settle(k), m.Keys())
+		Fail("QNT507", "Called 'set' with a non-existing key. Key is %v. Map has keys: %v", k, m.Keys())
 	}
 	v = Normal(v)
 	if Equal(m.vals[i], v) {

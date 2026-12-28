@@ -171,7 +171,7 @@ func (t *table) flush(tag uint32) {
 		parts = min(parts, len(sample)/k)
 	}
 	pieces, older := make([]*sorted, parts), slices.Concat(t.runs, t.fresh)
-	t.filters(older, n)
+	t.filters(older)
 	parallel(parts, t.toolsFor(parts), func(w *tool, p int) {
 		cut := func(keys []uint64, p int) int {
 			switch p {
@@ -276,7 +276,7 @@ func (t *table) reorder() {
 		for at := 0; at < len(keys); at += k {
 			w.sorter.add(keys[at:at+k-1], uint32(keys[at+k-1]))
 		}
-		*all[i] = *newRun([]*sorted{w.sorter.end()})
+		all[i].pieces = []*sorted{w.sorter.end()}
 	})
 	t.putAway()
 	t.shape = s
@@ -321,9 +321,9 @@ type run struct {
 	// Each piece has greater rows than the one before.
 	pieces []*sorted
 	n      int
-	// filter is nil until it pays, see filters. looked is how many rows the flushes have decoded so far, about.
-	filter *filter
-	looked int
+	// filter is nil until it pays, see filters. decoded is how many blocks the flushes have read so far.
+	filter  *filter
+	decoded atomic.Int64
 }
 
 func newRun(pieces []*sorted) *run {
@@ -487,7 +487,7 @@ func (c *scanner) without(s *shape, r *run, keys []uint64) []uint64 {
 	}
 	k := s.words
 	kept := keys[:0]
-	started := false
+	started, decoded := false, c.in.decoded
 	for at := 0; at < len(keys); at += k {
 		key := keys[at : at+k]
 		if r.filter.lacks(s, key) {
@@ -508,6 +508,7 @@ func (c *scanner) without(s *shape, r *run, keys []uint64) []uint64 {
 			kept = append(kept, key...)
 		}
 	}
+	r.decoded.Add(int64(c.in.decoded - decoded))
 	return kept
 }
 

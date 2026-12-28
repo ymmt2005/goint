@@ -346,8 +346,12 @@ func TestForgetsRuns(t *testing.T) {
 	next, reordered := uint32(0), false
 	for level := range uint32(60) {
 		// A search flushes several times at a large level.
-		for i := range 1 + r.IntN(3) + 2*(1-min(1, int(level))) {
-			// Small levels use other scanners than large ones.
+		flushes := 1 + r.IntN(3)
+		if level == 0 {
+			flushes += 2
+		}
+		for i := range flushes {
+			// Small flushes use only the first tool, and large ones all.
 			n := 1 + r.IntN(1<<r.IntN(16))
 			if level == 0 {
 				// The columns get another order after this level, when small flushes have read the runs.
@@ -388,59 +392,158 @@ func TestForgetsRuns(t *testing.T) {
 	}
 }
 
-// TestFilter checks that a filter knows each row of its run, also after runs were merged or got another shape, and hardly any other key.
+// TestFilter checks that a filter knows each row of its run, also after runs were merged or got another shape, and hardly any other key. Some keys have one
+// word, and some two or more.
 func TestFilter(t *testing.T) {
-	r := rand.New(rand.NewPCG(2, 2))
-	tb := newTable(toolsOf(3), []int{0, 1, 2}, 3)
-	made, other, wrong := 0, 0, 0
-	for level := range uint32(300) {
-		// The columns get wider with the levels.
-		tb.add(0, []uint32{4 + level*level, 39, level / 3})
-		for range r.IntN(300) {
-			tb.add(r.IntN(3), []uint32{r.Uint32N(5 + level*level), r.Uint32N(40), level / 3})
+	for _, large := range []int{0, 2, 5} {
+		r := rand.New(rand.NewPCG(2, 2))
+		vars := 3 + large
+		columns := make([]int, vars)
+		for c := range columns {
+			columns[c] = c
 		}
-		tb.flush(level)
-		tb.take()
-		// It checks the filters that the table has made.
-		rows := checkRuns(t, tb, tb.runs)
-		for _, u := range tb.runs {
-			if u.filter == nil {
-				continue
+		tb := newTable(toolsOf(3), columns, vars)
+		random := func(level uint32) []uint32 {
+			row := []uint32{r.Uint32N(5 + level*level), r.Uint32N(40), level / 3}
+			for range large {
+				row = append(row, r.Uint32N(4)<<29)
 			}
-			made++
-			key := make([]uint64, tb.shape.words)
-			if u.filter.shape != tb.shape {
-				t.Fatal("a filter is of no use, since its shape is an old one")
+			return row
+		}
+		made, other, wrong := 0, 0, 0
+		for level := range uint32(100) {
+			// The columns get wider with the levels. This row has the largest numbers so far.
+			most := []uint32{4 + level*level, 39, level / 3}
+			for range large {
+				most = append(most, 3<<29)
 			}
-			if (&filter{new(shape), make([]uint64, 1)}).lacks(tb.shape, key) {
-				t.Fatal("a filter for another shape says something")
+			tb.add(0, most)
+			for range r.IntN(60) {
+				tb.add(r.IntN(3), random(level))
 			}
-			for range 20 {
-				// The first row of each level has the largest numbers so far, so this one fits.
-				row := []uint32{r.Uint32N(5 + level*level), r.Uint32N(40), r.Uint32N(level/3 + 1)}
-				if _, ok := rows[fmt.Sprint(row)]; ok {
+			for _, u := range tb.runs {
+				// As if it was read very often.
+				u.decoded.Store(1000)
+			}
+			tb.flush(level)
+			tb.take()
+			// It checks the filters that the table has made.
+			rows := checkRuns(t, tb, tb.runs)
+			for _, u := range tb.runs {
+				if u.filter == nil {
 					continue
 				}
-				tb.shape.pack(key, row)
-				if other++; !u.filter.lacks(tb.shape, key) {
-					wrong++
+				made++
+				key := make([]uint64, tb.shape.words)
+				if (&filter{new(shape), make([]uint64, 1)}).lacks(tb.shape, key) {
+					t.Fatal("a filter for another shape says something")
+				}
+				for i := range 20 {
+					// Only one column is different from a row of the run, so at most one word of the key is.
+					row := make([]uint32, vars)
+					tb.shape.unpack(row, u.pieces[0].first(0))
+					row[i%vars] = random(level)[i%vars]
+					if _, ok := rows[fmt.Sprint(row)]; ok {
+						continue
+					}
+					tb.shape.pack(key, row)
+					if other++; !u.filter.lacks(tb.shape, key) {
+						wrong++
+					}
 				}
 			}
 		}
-	}
-	if made < 100 || other < 1000 || wrong > other/10 {
-		t.Errorf("%d filters were wrong for %d of %d keys", made, wrong, other)
+		if words := tb.shape.words; made < 100 || other < 500 || wrong > other/10 || (words > 1) != (large > 0) {
+			t.Errorf("%d words: %d filters were wrong for %d of %d keys", words, made, wrong, other)
+		}
 	}
 }
 
-// TestManyLevels checks that a search with many small levels does not decode a large part of its states again at each of them.
+// TestLargeFilter checks the filter of a run that has many pieces, from one flush or from a merge.
+func TestLargeFilter(t *testing.T) {
+	// This is the best order of the columns already. Another order would make one piece of each run.
+	tb := newTable(toolsOf(3), []int{1, 0}, 2)
+	// All numbers have the same width, so the filters stay.
+	next := uint32(7 << 14)
+	add := func(level uint32, n int) {
+		for range n {
+			tb.add(int(next%3), []uint32{next / 7, next % 7})
+			next++
+		}
+		tb.flush(level)
+		tb.take()
+	}
+	add(0, 40000)
+	for level, n := range []int{100, 30000, 100} {
+		large := tb.runs[0]
+		large.decoded.Store(1 << 20)
+		add(uint32(level+1), n)
+		if len(large.pieces) < 3 || large.filter == nil {
+			t.Fatalf("a run of %d pieces has no filter", len(large.pieces))
+		}
+		if tb.runs[0] == large {
+			checkRuns(t, tb, tb.runs)
+		}
+	}
+	if n := tb.runs[0].n; n < 70000 {
+		t.Errorf("the large run has %d rows, so there was no merge", n)
+	}
+}
+
+// TestOldFilter checks that a run loses its filter when a column gets wider, and gets another one only after it was read often again.
+func TestOldFilter(t *testing.T) {
+	tb := newTable(toolsOf(1), []int{0}, 1)
+	level := uint32(0)
+	add := func(n uint32) {
+		tb.add(0, []uint32{n})
+		tb.flush(level)
+		tb.take()
+		level++
+	}
+	for n := range uint32(1000) {
+		tb.add(0, []uint32{2 * n})
+	}
+	add(2001)
+	// Each of these reads one of the four blocks of the first run.
+	for i, wide := range []uint32{5000, 50000} {
+		reads := 0
+		for ; tb.runs[0].filter == nil && reads < 1000; reads++ {
+			add(uint32(2*reads + 1 + 500*i))
+		}
+		if reads < 5 || reads > 30 {
+			t.Errorf("round %d: the run has a filter after %d reads", i, reads)
+		}
+		add(wide)
+		if tb.runs[0].n != 1001 || tb.runs[0].filter != nil {
+			t.Errorf("round %d: a run of %d rows still has its old filter", i, tb.runs[0].n)
+		}
+	}
+}
+
+// TestManyLevels checks that a search with many small levels does not read a large part of its states again at each of them, and that filters are made only
+// where they save more than they cost. The limits are between what the search needs and what it needs without filters, or with too many of them.
 func TestManyLevels(t *testing.T) {
-	for name, src := range map[string]string{
-		"a clock":       "action init = all { x' = 0, y' = 0 } action step = all { x < 4000, x' = x + 1, nondet i = 0.to(39).oneOf() y' = i }",
-		"two counters":  "action init = all { x' = 0, y' = 0 } action step = any { all { x < 400, x' = x + 1, y' = y }, all { y < 400, y' = y + 1, x' = x } }",
-		"no new values": "action init = all { x' = 0, y' = 0 } action step = all { val n = ((x * 128 + y) * 5 + 3) % 16384 all { x' = n / 128, y' = n % 128 } }",
+	// Variables that get wider at different levels, one after another.
+	const vars = 30
+	var names, zero, grow strings.Builder
+	for i := range vars {
+		fmt.Fprintf(&names, "var v%d: int ", i)
+		fmt.Fprintf(&zero, ", v%d' = 0", i)
+		fmt.Fprintf(&grow, ", v%d' = if (x %% %d == %d) v%d + 1 else v%d", i, vars, i, i, i)
+	}
+	const start = "action init = all { x' = 0, y' = 0 } "
+	for _, c := range []struct {
+		name, src    string
+		levels, most int
+	}{
+		{"a clock", start + "action step = all { x < 4000, x' = x + 1, nondet i = 0.to(39).oneOf() y' = i }", 4001, 140000},
+		{"two counters", start + "action step = any { all { x < 400, x' = x + 1, y' = y }, all { y < 400, y' = y + 1, x' = x } }", 801, 50000},
+		{"no new values", start + "action step = all { val n = ((x * 128 + y) * 5 + 3) % 16384 all { x' = n / 128, y' = n % 128 } }", 16384, 130000},
+		{"a clock with large levels", start + "action step = all { x < 300, x' = x + 1, nondet i = 0.to(1999).oneOf() y' = i }", 301, 32000},
+		{"many variables", names.String() + "action init = all { x' = 0, y' = 0" + zero.String() + " } action step = all { x < 3000, x' = x + 1, nondet i = 0.to(9).oneOf() y' = i" +
+			grow.String() + " }", 3001, 70000},
 	} {
-		p, err := program(t, "module main { var x: int var y: int "+src+" val fine = x >= 0 }", "fine")
+		p, err := program(t, "module main { var x: int var y: int "+c.src+" val fine = x >= 0 }", "fine")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -452,8 +555,8 @@ func TestManyLevels(t *testing.T) {
 		for _, w := range s.workers {
 			decoded += w.a.in.decoded + w.b.in.decoded
 		}
-		if most := 40 * r.Depth; r.Depth < 700 || decoded > most {
-			t.Errorf("%s: decoded %d blocks for %d levels, want at most %d", name, decoded, r.Depth, most)
+		if r.Depth+1 != c.levels || decoded > c.most {
+			t.Errorf("%s: read %d blocks for %d levels, want at most %d for %d", c.name, decoded, r.Depth+1, c.most, c.levels)
 		}
 	}
 }

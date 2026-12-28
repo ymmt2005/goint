@@ -13,25 +13,21 @@ type filter struct {
 	words []uint64
 }
 
-// filterBits is how many bits a filter has for each row. Then, it is wrong for a few keys in a hundred.
+// filterBits is how many bits a filter has for each row. Then, it is wrong for about one key in a hundred.
 const filterBits = 12
 
-func newFilter(s *shape, r *run) *filter {
+func newFilter(w *tool, s *shape, r *run) *filter {
 	f := &filter{s, make([]uint64, r.n*filterBits/64+1)}
-	var in reader
 	for _, p := range r.pieces {
-		for b := range p.blocks() {
-			keys, _ := in.read(s, p, b)
-			for at := 0; at < len(keys); at += s.words {
-				w, bits := f.place(keys[at : at+s.words])
-				*w |= bits
-			}
-		}
+		w.each(s, p, func(key []uint64, _ uint32) {
+			word, set := f.place(key)
+			*word |= set
+		})
 	}
 	return f
 }
 
-// place returns the bits of a key, which are all in one word.
+// place returns the bits of a key, which are all in one word. value.Mix would be wrong a few times as often for some regular rows.
 func (f *filter) place(key []uint64) (word *uint64, set uint64) {
 	h := uint64(0x9e3779b97f4a7c15)
 	for _, w := range key {
@@ -53,17 +49,19 @@ func (f *filter) lacks(s *shape, key []uint64) bool {
 	return *w&set != set
 }
 
-// filters makes filters for a flush of n rows, but only for the runs of which earlier flushes have decoded much more than it takes to make one. In a search with
-// few large levels, a flush reads nearly every block anyway, and the runs soon become a larger one.
-func (t *table) filters(runs []*run, n int) {
+// filters makes a filter for each run of which flushes have read about twice as many blocks as it has. The number of new rows would not tell this: they often are
+// next to each other, or behind all older ones, as with a clock. Then a flush reads only a few blocks, however many rows it has, and a filter would not pay.
+func (t *table) filters(runs []*run) {
 	var pay []*run
 	for _, r := range runs {
-		if r.filter != nil && r.filter.shape == t.shape {
-			continue
+		if r.filter != nil && r.filter.shape != t.shape {
+			// A variable can get wider many times. So the run has to show again that it is read often.
+			r.filter = nil
+			r.decoded.Store(0)
 		}
-		if r.looked += min(n*blockRows, r.n); r.looked >= 8*r.n {
+		if r.filter == nil && r.decoded.Load() >= int64(2*(r.n/blockRows+1)) {
 			pay = append(pay, r)
 		}
 	}
-	parallel(len(pay), t.toolsFor(len(pay)), func(_ *tool, i int) { pay[i].filter = newFilter(t.shape, pay[i]) })
+	parallel(len(pay), t.toolsFor(len(pay)), func(w *tool, i int) { pay[i].filter = newFilter(w, t.shape, pay[i]) })
 }

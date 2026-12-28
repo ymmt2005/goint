@@ -820,6 +820,22 @@ same: for `action s = init and true`, it says ``Using an action as an argument o
 `quint verify --backend=tlc` answers `log.in(Set(1, 2).allLists())` and `Set([1]).subseteq(Set(1, 2).allLists())`. Either TLC should refuse it as well, or the manual should
 allow what works.
 
+### 47. TLC takes the empty set for `apalache::generate`
+
+0.35.1, wrong result.
+
+```quint
+module g {
+  var s: Set[int]
+  action init = { nondet x: Set[int] = apalache::generate(3) s' = x }
+  action step = s' = s
+  invariant empty = s == Set()
+}
+```
+
+`quint verify --invariant=empty` finds a violation with `Set(0)`. With `--backend=tlc`, it says `[ok] No violation found`, since the operator is `Gen(__size) == {}` in the
+`Apalache.tla` that TLC reads. A refusal would be better.
+
 ## The two evaluators disagree
 
 Probably worth one issue together, as a question of what is intended.
