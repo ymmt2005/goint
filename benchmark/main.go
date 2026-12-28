@@ -257,6 +257,9 @@ func freePort() (int, error) {
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
+// errWatch means that a usage is not known, however the command ended.
+var errWatch = errors.New("ps does not list the processes")
+
 // watch looks at the processes of a group until ended is closed.
 func watch(group int, ended <-chan struct{}) (usage, error) {
 	w := watcher{group: group, times: map[int]time.Duration{}}
@@ -264,7 +267,7 @@ func watch(group int, ended <-chan struct{}) (usage, error) {
 		// The output of ps is the same on Linux and macOS, except for the fractions of a second, which Linux does not show.
 		out, err := exec.Command("ps", "-A", "-o", "pgid=,pid=,rss=,time=").Output()
 		if err != nil {
-			return usage{}, fmt.Errorf("ps does not list the processes: %v", err) // not %w, as this says nothing about the command
+			return usage{}, fmt.Errorf("%w: %v", errWatch, err) // The exit code of ps says nothing about the command.
 		}
 		w.look(string(out))
 		select {

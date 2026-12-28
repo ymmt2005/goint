@@ -134,6 +134,8 @@ func ask(ctx context.Context, dir string, most time.Duration, found *regexp.Rege
 	switch exit := (*exec.ExitError)(nil); {
 	case ctx.Err() != nil:
 		return answer{}, ctx.Err()
+	case errors.Is(err, errWatch):
+		return answer{}, err
 	case limited.Err() != nil:
 		return answer{why: tooLong}, nil
 	case bytes.Contains(text, []byte("No space left on device")):

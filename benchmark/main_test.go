@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,15 +160,18 @@ func TestAsk(t *testing.T) {
 	}
 }
 
-// TestAskWithoutPs checks that a ps that fails is not taken for the program.
+// TestAskWithoutPs checks that a ps that fails is an error of the benchmark, however the program ends.
 func TestAskWithoutPs(t *testing.T) {
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(filepath.ListSeparator)+os.Getenv("PATH"))
-	if got, err := ask(t.Context(), t.TempDir(), time.Second, gointStates, []string{"sh", "-c", `echo "No violation found (17 states"`}); err == nil {
-		t.Errorf("got %+v", got)
+	for _, script := range []string{`echo "No violation found (17 states"`, "exit 1", "exit 3", "sleep 9"} {
+		got, err := ask(t.Context(), t.TempDir(), time.Second, gointStates, []string{"sh", "-c", script})
+		if !errors.Is(err, errWatch) {
+			t.Errorf("%s: got %+v, %v", script, got, err)
+		}
 	}
 }
 
