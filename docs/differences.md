@@ -68,7 +68,7 @@ Where the two evaluators of Quint differ, goint does as the one in TypeScript. `
 | `--main=forgets`: an action that leaves out a variable, which nothing reads | Says nothing | Goes on, and warns, since it is a mistake for `verify`. A read of such a variable is a mistake, as in Quint. If it is only an argument that nothing reads, goint may go on, and Quint does not |
 | `tutorials/coin.qnt` of Quint's examples: a range of numbers that do not fit in 64 bits, such as `0.to(2^256 - 1)`, in a `nondet` or elsewhere. The same for `goint test` and `goint verify` | TypeScript takes it, and Rust stops with an error | An error. In a condition, write `0 <= x and x < 2^256`. In a `nondet`, `Int` and `Nat` are possible, and give numbers of up to 256 bits |
 | `--main=choose`: `chooseSome` | An error, since the simulators do not have it. `quint verify` does | Gives the first element in goint's order. For integers it is the smallest one, as in TLC |
-| `--main=ring`, `--main=first_in_line`, `--main=exported_instance` | | See the sections about `/` and `fold`, and [a bug of Quint](quint-issues.md) |
+| `--main=ring`, `--main=first_in_line`, `--main=exported_instance` | | See the sections about `/` and `fold`, and [a bug of Quint](quint-issues.md#28-an-exported-instance-loses-its-constants) |
 
 `goint run` does not have these flags: `--out`, `--verbosity` and `--hide` for the output, `--n-threads`, `--mbt`, and `--witnesses`,
 which is deprecated. The same `--seed` gives other choices than in Quint.
@@ -80,31 +80,31 @@ reason as with `--backend=typescript`, except for these:
 
 | Case | Quint | goint |
 |---|---|---|
-| `passedTest`: an action that is an argument, as in `action twice(a) = a.then(a)` | Runs the argument first, and only once. So it fails | Runs it where the body uses it, as `quint verify` does |
-| `targetTest`, `targetInsideTest`, `targetKeptTest`, `targetNamesTest`, `targetLocalNamesTest`: a parameter that stands for a variable, as in `action change(v, e) = v' = e` | An error, "Variable n not set". The same in `quint run` ([27](quint-issues.md)) | Assigns to the variable, as `quint verify` does |
-| `nestTest`, `mapToFewPairsTest`: `nondet` with a set of tuples of tuples, of tuples of maps, or of maps to tuples | An error. For maps to tuples, only with TypeScript | Passes |
+| `passedTest`: an action that is an argument, as in `action twice(a) = a.then(a)` | Runs the argument first, and only once. So it fails ([11](quint-issues.md#11-an-action-that-is-an-argument-runs-only-once-before-the-body)) | Runs it where the body uses it, as `quint verify` does |
+| `targetTest`, `targetInsideTest`, `targetKeptTest`, `targetNamesTest`, `targetLocalNamesTest`: a parameter that stands for a variable, as in `action change(v, e) = v' = e` | An error, "Variable n not set". The same in `quint run` ([11](quint-issues.md#11-an-action-that-is-an-argument-runs-only-once-before-the-body)) | Assigns to the variable, as `quint verify` does |
+| `nestTest`, `mapToFewPairsTest`: `nondet` with a set of tuples of tuples, of tuples of maps, or of maps to tuples | An error. For maps to tuples, only with TypeScript ([40](quint-issues.md#40-nondet-with-a-set-of-tuples-of-tuples-fails)) | Passes |
 | `mapToPairsTest`, `pairOfMapsTest`, `pairOfPairsTest`: the same, or tuples of maps, if a part has 100 possible values or more | An error. For maps to tuples, Rust tries all elements | Tries one element, as for other large sets |
-| `emptyMapTest`, `emptyLargeMapTest`: `nondet` with a set of tuples with a part such as `S.setOfMaps(V)`, where `S` is empty | Never chooses another element of the next part than the first. So a test can fail, and `quint run` can miss a violation ([29](quint-issues.md)) | Chooses any |
-| `andRunTest`, `andLastTest`, `orRunTest`, `impliesRunTest`, `iffRunTest`, `equalRunTest`, `notEqualRunTest`, `notRunTest`, `notActionRunTest`, `ifRunTest`, `forallRunTest`, `existsRunTest`, `setRunTest`: a run or an action where an operator needs a value, such as in `and`, `not`, `==`, `forall` or the condition of `if` | Runs it, and takes its result for a value ([43](quint-issues.md)) | An error, since the manual allows only values there. Use `expect`, `all` or `any`, and `anAction.fail()` in place of `not(anAction)` (`failRunTest`). In place of `S.forall(k => aRun)`, write `{ nondet k = S.oneOf() aRun }` (`nondetRunTest`) |
+| `emptyMapTest`, `emptyLargeMapTest`: `nondet` with a set of tuples with a part such as `S.setOfMaps(V)`, where `S` is empty | Never chooses another element of the next part than the first. So a test can fail, and `quint run` can miss a violation ([17](quint-issues.md#17-nondet-never-chooses-some-elements-beside-a-map-without-keys)) | Chooses any |
+| `andRunTest`, `andLastTest`, `orRunTest`, `impliesRunTest`, `iffRunTest`, `equalRunTest`, `notEqualRunTest`, `notRunTest`, `notActionRunTest`, `ifRunTest`, `forallRunTest`, `existsRunTest`, `setRunTest`: a run or an action where an operator needs a value, such as in `and`, `not`, `==`, `forall` or the condition of `if` | Runs it, and takes its result for a value ([64](quint-issues.md#64-a-run-can-be-part-of-a-condition)) | An error, since the manual allows only values there. Use `expect`, `all` or `any`, and `anAction.fail()` in place of `not(anAction)` (`failRunTest`). In place of `S.forall(k => aRun)`, write `{ nondet k = S.oneOf() aRun }` (`nondetRunTest`) |
 | `hiddenIntTest`: `exists` or `forall` where an element that is not needed any more goes through `Int` or `Nat`, as in `Set(1, 2).exists(k => k == 1 or Int.exists(j => j > k))`. The same for `goint run` | An error, since it evaluates the condition for each element, and `Int` has too many | Can stop at the element that decides the result, as TLC does. If it comes to `Int` first, an error, too |
-| `argumentCoinTest`, `argumentActionCoinTest`, `argumentLocalCoinTest`, `argumentOfOtherTest`, `lambdaCoinTest`: an action with a `nondet` that is an argument and is used several times | Makes the choice once ([27](quint-issues.md)) | Makes one in each use, as if the action stood there |
+| `argumentCoinTest`, `argumentActionCoinTest`, `argumentLocalCoinTest`, `argumentOfOtherTest`, `lambdaCoinTest`: an action with a `nondet` that is an argument and is used several times | Makes the choice once ([11](quint-issues.md#11-an-action-that-is-an-argument-runs-only-once-before-the-body)) | Makes one in each use, as if the action stood there |
 | `localRunTest`, `localRunCoinTest`: a local `run` that sets a variable or has a `nondet`, and is used twice, as in `{ run go = inc init.then(go).then(go) }` | Runs it only once | Runs it each time, as a local `action` |
-| `placeValueTest`, `laterUseTest`, `unusedValueTest`, `earlyValueTest`: a local value that is first used in a later state, as in `init.then({ val old = n inc.then(assert(old == 0)) })` | Has the value of that later state, so `old` is 1 ([42](quint-issues.md)) | Has the value of the state at its place, so `old` is 0 |
-| `anyLeavesTest`: a way of `any` with a `then` whose second part is not possible | Goes on with the next way in the state after the first part, so the result depends on the seed ([38](quint-issues.md)) | Goes back to the state before `any` |
-| `innerInstanceTest`: a definition of one instance of a module that calls an operator from another instance of the same module | TypeScript goes on with the constants of the other instance ([40](quint-issues.md)). Rust is right | Goes on with its own constants |
-| `nameTest`: another name for a built-in operator, as in `def top = head` | An error, "Unknown builtin head" | Works as the operator |
-| `laterValueTest`, `laterBlockTest`, `laterLocalTest`, `laterElementTest`, `instanceBlockTest`: a block that gives an operator and has a value in it, as in `def plus = { val z = n (k) => k + z }` or `S.map({ val z = n (k) => k + z })`, if it is evaluated several times | Keeps the first value of `z` for all later times, also in other states and other instances of the module ([39](quint-issues.md)). `quint run` does so, too, and can say `[violation]` for an invariant that holds | Takes the value of each time |
+| `placeValueTest`, `laterUseTest`, `unusedValueTest`, `earlyValueTest`: a local value that is first used in a later state, as in `init.then({ val old = n inc.then(assert(old == 0)) })` | Has the value of that later state, so `old` is 1 ([9](quint-issues.md#9-a-local-value-that-is-first-used-in-a-later-state-has-the-value-of-that-state)) | Has the value of the state at its place, so `old` is 0 |
+| `anyLeavesTest`: a way of `any` with a `then` whose second part is not possible | Goes on with the next way in the state after the first part, so the result depends on the seed ([16](quint-issues.md#16-quint-test-a-way-of-any-that-fails-after-then-leaves-its-state-behind)) | Goes back to the state before `any` |
+| `innerInstanceTest`: a definition of one instance of a module that calls an operator from another instance of the same module | TypeScript goes on with the constants of the other instance ([15](quint-issues.md#15-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants)). Rust is right | Goes on with its own constants |
+| `nameTest`: another name for a built-in operator, as in `def top = head` | An error, "Unknown builtin head" ([26](quint-issues.md#26-a-built-in-operator-cannot-be-passed-by-its-name)) | Works as the operator |
+| `laterValueTest`, `laterBlockTest`, `laterLocalTest`, `laterElementTest`, `instanceBlockTest`: a block that gives an operator and has a value in it, as in `def plus = { val z = n (k) => k + z }` or `S.map({ val z = n (k) => k + z })`, if it is evaluated several times | Keeps the first value of `z` for all later times, also in other states and other instances of the module ([5](quint-issues.md#5-a-value-inside-a-block-that-gives-an-operator-keeps-its-first-value)). `quint run` does so, too, and can say `[violation]` for an invariant that holds | Takes the value of each time |
 | `setInRecordTest`: `nondet` with a set from inside another value, such as a record, a tuple, a map, a list or a variant, if there are 100 elements or more and only some are possible | Tries them all if the set is made of small ones, such as `tuples(1.to(50), 1.to(50))` | Tries one |
-| `paramTest`, `defTest`, `tempTest`: a definition with a name like that of a test, but with parameters or no Boolean value, or a temporal one | Fails, crashes or ignores it | Says that it does not run it |
+| `paramTest`, `defTest`, `tempTest`: a definition with a name like that of a test, but with parameters or no Boolean value, or a temporal one | Fails, crashes or ignores it ([43](quint-issues.md#43-quint-test-in-rust-crashes-for-a-test-without-a-boolean-value)) | Says that it does not run it |
 
 Rust, which `quint test` uses without a flag, gives another result than TypeScript and goint for these:
 
 | Case | Rust | TypeScript and goint |
 |---|---|---|
-| `localActionTest`, `localCoinTest`, `actionAgainTest`, `actionCallAgainTest`: a local `action` that is used twice | Runs it only once, so `localCoinTest` passes and the others fail | Run it each time |
+| `localActionTest`, `localCoinTest`, `actionAgainTest`, `actionCallAgainTest`: a local `action` that is used twice | Runs it only once, so `localCoinTest` passes and the others fail ([25](quint-issues.md#25-quint-test-in-rust-runs-a-local-action-only-once)) | Run it each time |
 | `setInSetTest`: `nondet` with a set from inside another set, as in the table above | Tries all elements | Try one |
-| `mapToFewMapsTest`: `nondet` with a set of maps to maps, if there are fewer than 100 of the inner maps and only some elements are possible | Finds none, since its random maps of maps are not random enough ([33](quint-issues.md)) | Try them all |
-| `simulationTest` in Quint's example `cosmos/ics20/denomTrace.qnt`, with `--main=randomChannelsTests` | Passes, since its random maps of maps are not random enough ([33](quint-issues.md)) | Fail, as the comment in the example says |
+| `mapToFewMapsTest`: `nondet` with a set of maps to maps, if there are fewer than 100 of the inner maps and only some elements are possible | Finds none, since its random maps of maps are not random enough ([18](quint-issues.md#18-rust-the-parts-of-a-random-map-of-maps-depend-on-each-other)) | Try them all |
+| `simulationTest` in Quint's example `cosmos/ics20/denomTrace.qnt`, with `--main=randomChannelsTests` | Passes, since its random maps of maps are not random enough ([18](quint-issues.md#18-rust-the-parts-of-a-random-map-of-maps-depend-on-each-other)) | Fail, as the comment in the example says |
 
 **A test from an instance has a shorter name.** Where Quint says `m::V1::innerTest` for a test of the main module `m`, goint says `V1::innerTest`. If the import has no
 prefix, goint says `innerTest`. `--match` looks at these names. Its expressions are those of Go, which have no lookahead such as `(?!slow)`.
@@ -136,7 +136,7 @@ The files of `--out-itf` have the same states as those of `quint test` (`interna
 - A mistake before the first state gives a file without states.
 - There is no time in the file, so the same call writes the same file.
 - `status` says how the trace ends: `ok`, `violation`, `observed` or `failure`, and `passed` or `failed` for a test.
-- Without `{seq}` in the name, goint puts the number of a trace before the first dot of the file's name. Quint takes the first dot of the whole path, so `./a.json` does not work ([44](quint-issues.md)).
+- Without `{seq}` in the name, goint puts the number of a trace before the first dot of the file's name. Quint takes the first dot of the whole path, so `./a.json` does not work ([58](quint-issues.md#58---out-itf-with-several-traces-a-dot-in-a-directory-breaks-the-name)).
 - `goint verify` writes a file, too. `quint verify --backend=tlc` does not, though it takes the flag.
 - With `--n-traces=2` or more, the files of `goint run` always have a number. A violation ends the run, so there is only the file with the number 0. An older file with another number stays.
 - If `goint verify` finds several traces, the first one gets the name as it is, and the others their number.
@@ -274,7 +274,7 @@ goint refuses these, since they are wrong, and Quint accepts them:
 - A definition without effects that reads or sets a variable after all (`option_some_reads_inside`, `override_assigns_parameter`,
   `override_next_of_parameter`, `branch_assigns_parameter`).
 - An operator that gives an operator. The manual of Quint says that lambdas "cannot be freely assigned to values or returned as a result of an operator". Quint checks this
-  for a lambda and for the name of a definition, but not if the operator comes from a parameter ([41](quint-issues.md)). goint refuses it everywhere:
+  for a lambda and for the name of a definition, but not if the operator comes from a parameter ([65](quint-issues.md#65-an-operator-can-give-an-operator-if-that-comes-from-a-parameter)). goint refuses it everywhere:
 
   ```quint
   module main {
@@ -295,7 +295,7 @@ goint refuses these, since they are wrong, and Quint accepts them:
   `result_operator`.
 - `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
 - A `nondet` in a value. The manual of Quint says that what follows a `nondet` is an action, and that an action cannot be a part of a value or a condition. But
-  Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([34](quint-issues.md)). So these are mistakes
+  Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([10](quint-issues.md#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree)). So these are mistakes
   (`nondet_that_differs_from_itself`):
 
   ```quint

@@ -123,15 +123,60 @@ func checkLinks(t *testing.T, name, text string) {
 
 // TestManualLinks checks the links to the manual from elsewhere.
 func TestManualLinks(t *testing.T) {
-	for _, name := range []string{"README.md", "goint.schema.json", "PLAN.md", "mbt/mbt.go", "cmd/goint/generate.go", "examples/login/README.md"} {
+	for _, name := range []string{"README.md", "goint.schema.json", "docs/design.md", "mbt/mbt.go", "cmd/goint/generate.go", "examples/login/README.md"} {
 		b, err := os.ReadFile("../../" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name != "PLAN.md" && !siteLinks.Match(b) {
+		if !siteLinks.Match(b) {
 			t.Errorf("%s has no link to the manual", name)
 		}
 		checkLinks(t, name, string(b))
+	}
+}
+
+// TestRelativeLinks checks the links between the documents for developers, also those to a heading.
+func TestRelativeLinks(t *testing.T) {
+	code := regexp.MustCompile("(?ms)^```.*?^```")
+	headings := regexp.MustCompile(`(?m)^#+ (.*)$`)
+	dropped := regexp.MustCompile(`[^\p{L}\p{N}_ -]`)
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code.ReplaceAllString(strings.ReplaceAll(string(b), "\r\n", "\n"), "")
+	}
+	pages, err := filepath.Glob("../../docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := 0
+	for _, page := range append(pages, "../../README.md", "../../benchmark/README.md", "../../examples/login/README.md", "../../examples/oauth/README.md") {
+		for _, m := range regexp.MustCompile(`\]\(([^)\s]+)\)`).FindAllStringSubmatch(read(page), -1) {
+			if strings.Contains(m[1], "://") {
+				continue
+			}
+			links++
+			file, anchor, _ := strings.Cut(m[1], "#")
+			target := page
+			if file != "" {
+				target = filepath.Join(filepath.Dir(page), file)
+			}
+			if _, err := os.Stat(target); err != nil {
+				t.Errorf("%s: %v", page, err)
+				continue
+			}
+			// GitHub makes the anchor of a heading like this.
+			if anchor != "" && !slices.ContainsFunc(headings.FindAllStringSubmatch(read(target), -1), func(h []string) bool {
+				return strings.ReplaceAll(dropped.ReplaceAllString(strings.ToLower(h[1]), ""), " ", "-") == anchor
+			}) {
+				t.Errorf("%s: %s has no heading for #%s", page, target, anchor)
+			}
+		}
+	}
+	if links < 100 {
+		t.Errorf("there are only %d links", links)
 	}
 }
 

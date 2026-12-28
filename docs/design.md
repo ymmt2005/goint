@@ -1,0 +1,210 @@
+# The design of goint
+
+goint checks [Quint](https://quint.sh) specs, and tests real code against them, in a single Go program: no Node.js, no JVM, no downloads at run time, no cgo.
+
+This document has the decisions behind goint and their reasons. How a part works is in the comments of its package, such as `go doc ./internal/check`.
+[The manual](https://ymmt2005.github.io/goint/) is for users, and [differences.md](differences.md) lists where goint differs from Quint on purpose.
+Nearly everything that was planned is built. [What is open](#what-is-open) lists the rest.
+
+## Goals and non-goals
+
+goint reads the **same `.qnt` files** as Quint, and follows its latest release. It is another implementation, not another language. So the official tools stay usable: the editor plugins, Apalache for symbolic checks, and
+`quint` itself as the oracle that goint is tested against.
+
+A check in the same process has no startup cost. With Quint and TLC, a model with 5 states takes about 3 seconds, nearly all of it for starting programs and translating. Without that, a check can be an ordinary test, and a project can afford many of them:
+
+- A *mutant* is a spec with one deliberate mistake, which an invariant must notice. A *variant* is a worse design that must break an invariant.
+- An *observation* is something that some state should reach.
+- *Cases* and *histories* are data from a spec, with which a test asks the real code.
+
+Not goals:
+
+- **Symbolic checking and proofs** (Apalache, Veil, Lean). These need an SMT solver. The mature ones are C++, and we found no pure Go solver that covers what Apalache needs. A user can still run
+  `quint verify --backend=apalache` on the same file.
+- **TLA+ input or output.** goint has no need for TLA+.
+- **Quint's random runs for a given seed.** Seeds are reproducible within goint only.
+- **An editor plugin.** The existing ones work on the same files.
+
+Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go) replays traces in `go test`, and runs `quint` to get them. [kripke](https://github.com/matejch/kripke) and
+[diexodos](https://github.com/haru0017/diexodos) are explicit-state checkers for models in Go code.
+
+## Architecture
+
+```
+ .qnt ──► syntax ──► resolve ──► types ──► lower (effects) ──► core
+                                   │                             │
+                                   ▼                             ▼
+                               reference                exec (closures over values)
+                            (only for tests)               ┌─────┴─────┐
+                                                           ▼           ▼
+                                                         check        sim
+                                                      (all states)  (random)
+                                                        │     │        │
+                                                        ▼     └───┬────┘
+                                                    datafile ──►  ▼
+                                                        │     cmd/goint
+                                                        ▼
+                                                  mbt (go test)
+```
+
+| Package | Content |
+|---|---|
+| `internal/syntax` | Lexer, parser, AST with positions |
+| `internal/resolve` | Files, modules, imports, instances, names |
+| `internal/types` | Type inference |
+| `internal/lower` | Checks which variables a definition reads and updates, and translates to `core` at the same time |
+| `internal/core` | The program that runs. It has values and actions, but no operators as values |
+| `internal/compile` | From a module to its program, with all checks |
+| `internal/value`, `internal/builtin` | Immutable values, and the built-in operators for them |
+| `internal/exec` | Compiles `core` to Go closures, for a search and for a run |
+| `internal/reference` | A slow and simple evaluator that says what a spec means. Only tests use it |
+| `internal/check` | The search through all states |
+| `internal/sim` | Random runs, and `run` tests |
+| `internal/datafile` | The data for tests |
+| `internal/suite` | Reads `goint.yaml` |
+| `internal/paths` | Which file or directory a path stands for |
+| `internal/itf`, `internal/report` | Traces for other tools, and for people |
+| `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
+| `cmd/goint` | Command line |
+| `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
+
+## Principles
+
+- **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [four exceptions](differences.md#effects), since Quint's own examples use most of them.
+- **Strict where Quint is silent.** goint reports what would make a check pass without checking anything, such as an invariant that an import hides, or a step that is never possible. A search that stopped at a limit is "incomplete", and never "ok".
+- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way. There is one exception, `hiddenIntTest` in [differences.md](differences.md#tests), and its result is still right.
+- **The same on Linux, Windows and macOS**, with the same defaults. So goint uses only what the standard library has on all three.
+- **Few dependencies.** goint needs only the standard library, and one package to read YAML.
+- **goint does not copy the rules of others.** It asks the JSON package, the go command or the system, or it takes only input for which there is no doubt. Its own versions of such rules were the source of most bugs in the data files.
+- **What does no harm in normal use is a limitation in the documents**, and no code.
+
+## The front end
+
+**The parser is written by hand**, and not made with ANTLR. The grammar of Quint has TypeScript actions in it, so it cannot be reused as it is, and ANTLR adds a dependency at run time.
+
+**A module that is imported as it is exists once**, and an instance is a copy of the module and of what it imports. Quint breaks this rule in some cases, which [quint-issues.md](quint-issues.md) lists, and goint does not follow it there.
+
+**The rules for types and effects are those of Quint, but not the algorithms.** So goint accepts some correct actions that Quint refuses. Such a spec does not work with Quint.
+
+## One meaning for a spec
+
+There is no TLA+ in between, so names, types and positions survive into every error and trace. All commands run the same program, and every rule about the meaning of a spec has one place.
+
+This was not so at first. Flags of an analysis decided when a value was computed, operators were passed through other operators while the spec ran, and each command compiled expressions in its own way. Each fix of a bug then caused the
+next one. These decisions replaced that:
+
+- **The core language cannot express the mistakes.** A value has no place for an assignment or a random choice, so an invariant that changes the state cannot be built, and is found as a mistake of the spec.
+- **No operator is a value while the spec runs.** A call that passes an operator or an action is written out with its arguments, which is possible since nothing in Quint is recursive. Sharing copies of a definition, with a key for each combination of
+  operators, turned out not to be needed: written-out calls are simpler, and as fast.
+- **The effects are checked while the program is translated**, by the same code. So the check and the program cannot disagree.
+- **`internal/reference` states when everything is computed**, and evaluates specs by these rules without any optimization. If it and `internal/exec` disagree, it is right. It reads the source and not the core, since a mistake of the
+  translation would be in both otherwise.
+- **All commands share the compiled values.** Actions have two small compilers: a search needs all next states and has to go back, while a run takes one way and must not go back.
+
+We considered two cheaper ways. More tests alone would find more bugs, but each fix would still change flags that all commands share. With the reference evaluator for `run` and `test`, two evaluators would have to agree for users, and not only in
+tests.
+
+## The search
+
+The search goes level by level, on all cores. It is exact: goint compares states in full, and not only a fingerprint of 64 bits, so no state is lost to a collision. The same spec always gives the same counts, and the same shortest counterexample,
+however many cores run it, unless a limit or a mistake in a step ends the search.
+
+**A step is split at its `any` into branches.** If two states agree on the variables that a branch reads, it runs for only one of them. Many specs have variables that only record something for an invariant, so this saves most of the work in
+some models. For this, goint keeps the combinations of values on which the branches ran. Some of these tables save nearly nothing, but whether they will help shows only later.
+
+A mistake in finding out what a branch reads would hide states, and so violations. So every run of a branch also records what it really reads, and goint stops with an internal error if the analysis missed something.
+
+**The search notes nothing about a step**, since that would need more memory than the states. For a counterexample, goint goes backwards from the last state, and runs the steps on the way again.
+
+### States in little memory
+
+goint numbers the different values of each variable, so a state is a row of numbers. Before we chose how to store the rows, an experiment measured the bits for a state in `two_phase_7`, and the time of a random lookup among 2 million made-up rows with
+15 variables, on one core:
+
+| | Bits | Index | Lookup |
+|---|--:|---|--:|
+| Packed rows | 32 | 50 to 100 bits more | 0.2 µs |
+| Wavelet tree for each variable | 24 | the same | not measured |
+| Run-length Burrows-Wheeler transform, estimated from its runs | 41 | none | not measured |
+| Trie of the sorted rows, as LOUDS (level-order unary degree sequence) | 12 | none | 0.8 µs |
+| The same trie, as DFUDS (depth-first unary degree sequence) | a bit more | none | 1.7 µs |
+| LOUDS on bit vectors that can grow | more | none | 4 µs |
+
+A search that goes level by level needs no random lookups, so sorted tries win although a lookup in them is slow. New states are sorted, and compared with all older ones in one pass, so the workers need no lock, and the table no index. The weak spot is
+a search with very many small levels, for which filters save most of the passes.
+
+The price, against the hash table of goint 0.1.0: a counterexample can take as long as the search before it. A model with very cheap steps takes up to 1.7 times as long. One with tens of thousands of small levels takes two to seven times as long, and about ten times in the worst case
+that we found.
+
+## The commands
+
+- **The exit codes tell apart** a violation, a mistake in the spec or the arguments, and a search that stopped at a limit. Otherwise, a script that expects a violation would take a misspelled name for one.
+- **A search has limits by default**, because an endless spec would fill the memory. The one on the memory is for states that grow, as with a log without a bound.
+- **An invariant that no mutant and no variant breaks is an error in `goint check`**, since it could hold for no good reason. So is one that no model checks. Otherwise a design could get lost, and its mutants still break.
+- **The random numbers are part of goint**, so that a seed gives the same run on every system and with every version of Go.
+- **A random run shows the first sample that fails, by its number**, although the samples run side by side.
+- **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has better data for that.
+
+## Testing code against a spec
+
+[quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. [The manual](https://ymmt2005.github.io/goint/data-files.html) has the rules and the format,
+and [examples/login](../examples/login) an example.
+
+- **There is one path.** `mbt` reads the same JSON, whether it comes from a file or from a spec. So the format has one writer and one reference reader.
+- **The author of a spec does not think about the file**, and writes the cases in the form that is natural for the spec. The files are not compact: compressed, a compact form was not smaller, each reader would have to resolve its keys, and nobody could
+  read a change. It could come as version 2, without a change of any spec.
+- **A test cannot test nothing, and cannot overlook a change of the spec.** An empty table, a field that only the data has, and one that gets nothing from the data are errors.
+- **A file outside of the Go module of the test is refused.** `go test` does not notice when it changes, and would show an old pass. A symbolic link would solve this, but not for a CI job that chooses its tests by the changed files, and not for Git on Windows.
+- **`goint generate` does not look for files that no list has any more.** For this, it would have to see the whole repository, and know which files are its own.
+
+Left out, and why:
+
+- **Go types from a spec.** In the tests that we ported, these are 20 lines, and they group the variables by what the test does with them. A generator cannot know that. A mistake in them is an error at once.
+- **A scheduler to hold code between two steps.** In the only example that we have, it is one piece with the client of a database. What is left without that is a pair of channels.
+- **The names of steps from goint**, in place of a variable in the spec. goint knows the actions and the choices of a step, but half of the ported tests need more, such as what the code had read before.
+
+## How goint itself is tested
+
+A checker that misses a violation is worse than no checker. So:
+
+- **The conformance suite** says what "compatible with Quint" means. It has every operator, every way to combine actions, wrong specs on purpose, the examples of Quint, and the models in [examples/oauth](../examples/oauth). Its records of what Quint and TLC say are checked in, so
+  the tests need only Go.
+  - **TLC decides** about states and properties of a model, and about `/` and `%` with negative numbers. **The evaluators of Quint decide** about the value of other expressions. If they do not agree, goint must agree with one of them.
+  - Each difference is in [differences.md](differences.md) with its reason. A test fails if one is missing there.
+  - `exists` and `forall` fail if the condition fails for some element, also if another element decides the result. TLC and the evaluator in Rust may stop earlier, so goint can report a mistake where they find none. That is the safe direction.
+- **Random specs**, always the same for a seed, are compared with Quint, too. They find combinations of which nobody thought.
+- **Two ways to one result.** The reference against the evaluator, with every optimization on and off (`exec.Optimization`). The states of `goint run` against those of `goint verify`. One worker against many. Tiny limits against none: a wrong shortcut for
+  large sets once hid a violation.
+- **Private specs** can be checked in the same way, with `GOINT_CORPUS`. They stay out of this repository.
+
+A test for a bug covers its construct in all positions, and not only the form in the report. A safety check is removed only if a test shows that the new code catches what it caught.
+
+What the README says about correctness must be something a reader can check. It does not say that goint is more correct than Quint. The [benchmark](../benchmark/README.md) is only about Quint with TLC, and fails if the two find another number of states.
+
+## Manual and releases
+
+The manual explains goint and not the language, for which it links to Quint's documentation. A test runs each command in it and compares the output. `UPDATE=1 go test -run TestManual ./cmd/goint` writes what is right.
+
+A workflow records the conformance suite again every week with the newest Quint. If it fails, look at the differences, follow the ones that are right, and commit the new records.
+
+**A pull request that changes `cmd/goint/version.go` makes a release**, and has its notes in `docs/releases`. Nobody makes a tag or a release by hand, and a release cannot change later.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| A difference in semantics gives a wrong "ok" | The conformance suite, the reference evaluator, and running beside TLC in a real project |
+| Quint changes quickly | State the supported version, and compare with the newest one every week |
+| The scope grows towards Apalache | Non-goal, with a working alternative on the same files |
+
+## What is open
+
+- **Temporal properties** are designed in [issue 1](https://github.com/ymmt2005/goint/issues/1), and not started.
+- **Long use beside TLC.** goint should give the same results as `quint verify --backend=tlc` in the CI of a real project for a while. `mbt` has not been used against a real code base yet.
+- **Gaps in the tests.** For models, the conformance suite compares the number of states with TLC, but not the states themselves. Some comparisons were done by hand, and their programs are not in this repository: the types of random programs against
+  Quint, the choices in a trace against `quint run --mbt`, and a test of the tests, which changes each condition in `lower` and `exec`. It takes about an hour, so it is for larger changes. A change that no test notices means that a test is missing.
+- **Only if somebody needs them:** `allLists`, inductive invariants, symmetry reduction, states on disk, a fingerprint mode, random runs as data for tests, a language server, a REPL.
+
+## License
+
+goint has the license of Quint, quint-connect and Apalache. It ports behavior and test fixtures from Quint, so it keeps their notices.
