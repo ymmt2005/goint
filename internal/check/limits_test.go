@@ -148,8 +148,8 @@ func TestOptions(t *testing.T) {
 // TestWatchHeapEnds checks that nothing of a search is in memory once it is over, also if it ends while goint looks at the heap.
 func TestWatchHeapEnds(t *testing.T) {
 	type search struct {
-		heavy  atomic.Bool
-		states [20_000_000]byte
+		heavy atomic.Bool
+		_     [20_000_000]byte
 	}
 	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
 	for i := range 40 {
