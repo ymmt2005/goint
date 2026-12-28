@@ -55,12 +55,13 @@ func TestWatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	many, err := run(`for n in 1 2 3 4 5 6 7 8; do sleep 9 & done; sleep 0.5; echo "No violation found (7 states"`)
+	// alone.memory is that of this test, see run. With the race detector, that is as much as some eight children need, so there are many more.
+	many, err := run(`for i in 1 2 3 4 5; do for j in 1 2 3 4 5; do sleep 9 & done; done; sleep 0.5; echo "No violation found (7 states"`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if many.memory < 2*alone.memory {
-		t.Errorf("alone: %+v, with eight children: %+v", alone, many)
+		t.Errorf("alone: %+v, with 25 children: %+v", alone, many)
 	}
 	if _, err := run(`echo "No violation found (8 states"`); err == nil {
 		t.Error("another number of states is no error")
