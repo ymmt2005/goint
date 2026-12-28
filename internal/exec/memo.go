@@ -29,7 +29,8 @@ type memo struct {
 	off         bool
 }
 
-func memoized(d *function, args []expr) expr {
+// memoized is a call that looks into the memo first. With watch, its arguments are in the last note, for a mistake in the body.
+func memoized(d *function, args []expr, watch bool) expr {
 	n := len(args)
 	return func(w *Worker, f frame) value.Value {
 		sp := w.sp
@@ -38,7 +39,12 @@ func memoized(d *function, args []expr) expr {
 		plain := !m.off
 		h := uint64(n)
 		for i, a := range args {
-			v := a(w, f)
+			var v value.Value
+			if watch {
+				v = w.argue(d.Params[i].Name, a, f)
+			} else {
+				v = a(w, f)
+			}
 			g[d.params[i]] = v
 			if !plain {
 				continue
