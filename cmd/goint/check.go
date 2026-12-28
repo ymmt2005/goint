@@ -28,12 +28,13 @@ node_modules or with one that starts with . or _, and those in other Git reposit
 current directory. The .qnt files of the same directory have the modules.
 
   - A model must hold: every invariant is true in every state, and some state reaches each observation. This
-    leaves out those that an import hides or gives a prefix. goint names such invariants.
-  - A variant of a model must break some invariants, and may have to keep others.
-  - A mutant is a model with a small change. It must break an invariant, or else the model does not check
+    leaves out those that an import hides or gives a prefix. goint names such invariants. The temporal
+    properties that the list names must hold, too.
+  - A variant of a model must break some of these properties, and may have to keep others.
+  - A mutant is a model with a small change. It must break a property, or else the model does not check
     the changed rule at all.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
-    must check it.
+    must check it. Something must also break each temporal property that must hold.
   - The list must have each module with an init, a step, and something to check, unless a model of the list
     imports it. A module in testdata does not have to be a model, too.
   - With DIR/..., each .qnt file below must have a module that a list has or that a listed one imports. A file
@@ -55,7 +56,7 @@ Flags:
 // job is one entry of a goint.yaml, and what must come out of it.
 type job struct {
 	name string
-	// breaks are the invariants that must be false in some state, each on its own. If there are none, the invariants of v must
+	// breaks are the invariants that must be false in some state, and the temporal properties that must be false, each on its own. If there are none, those of v must
 	// hold, and some state must reach each observation.
 	breaks []string
 	v      verification
@@ -67,13 +68,10 @@ type job struct {
 
 // answer is what came out of a job. problem is empty if this is what must come out.
 type answer struct {
-	states  int
 	problem string
 	// output is that of goint verify.
 	output string
-	stuck  bool
-	// full is true if the memory was not enough.
-	full bool
+	result
 }
 
 func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -136,7 +134,12 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	var gaps []string
 	mistaken := false
 	for _, d := range dirs.order {
-		gaps = append(gaps, d.gaps()...)
+		for _, g := range d.gaps() {
+			// Several lists can have the same temporal property.
+			if !slices.Contains(gaps, g) {
+				gaps = append(gaps, g)
+			}
+		}
 		mistaken = mistaken || d.mistaken
 	}
 	if !mistaken {
@@ -183,6 +186,9 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		if len(j.unchecked) > 0 {
 			fmt.Fprintf(stdout, notChecked, strings.Join(j.unchecked, ", "))
 		}
+		for _, p := range a.unfair {
+			fmt.Fprintf(stdout, "    [warning] "+unfair+"\n", p)
+		}
 		if a.stuck {
 			fmt.Fprintln(stdout, "    [warning] The step is not possible in any state, so only the initial states were checked")
 		}
@@ -222,7 +228,7 @@ func (j *job) run(ctx context.Context, heap uint64) answer {
 	verify := func(v verification) (answer, int) {
 		var out bytes.Buffer
 		code := v.run(ctx, heap, &out, &out)
-		a := answer{states: v.states, output: out.String(), stuck: v.stuck, full: v.full}
+		a := answer{output: out.String(), result: v.result}
 		if code == 0 && len(v.unreached) > 0 {
 			a.problem = "no state reaches " + strings.Join(v.unreached, ", ")
 		}
@@ -234,6 +240,9 @@ func (j *job) run(ctx context.Context, heap uint64) answer {
 		case 0:
 		case exitNo:
 			a.problem = "an invariant is false"
+			if a.forever {
+				a.problem = "a temporal property is false"
+			}
 		case exitIncomplete:
 			a.problem = "the search stopped at a limit"
 		default:
@@ -244,7 +253,7 @@ func (j *job) run(ctx context.Context, heap uint64) answer {
 	var last answer
 	for _, name := range j.breaks {
 		v := j.v
-		v.invariants = []string{name}
+		v.properties = []string{name}
 		a, code := verify(v)
 		switch code {
 		case exitNo:
@@ -272,9 +281,10 @@ type directory struct {
 	wrong error
 	// data has the modules of testdata. goint generate checks them.
 	data map[string]bool
-	// checked are the invariants that a model must hold or keep, and broken those that a variant or a mutant must break. An
-	// invariant is known by its module and its name.
-	checked, broken map[[2]string]bool
+	// all has what every list checks and breaks.
+	all *directories
+	// temporal are the temporal properties of the lists.
+	temporal []resolve.Property
 	// models has what the models of the lists are made of.
 	models []parts
 	// listed are the modules that a list has, with those that they import.
@@ -299,7 +309,6 @@ func (d *directory) readSpecs() error {
 		return err
 	}
 	d.home, d.listed, d.data = map[string]*syntax.File{}, map[string]bool{}, map[string]bool{}
-	d.checked, d.broken = map[[2]string]bool{}, map[[2]string]bool{}
 	var errs []error
 	for _, e := range entries {
 		// Editors and systems put files of their own there, with a dot before the name.
@@ -372,24 +381,36 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			d.mistaken = true
 		} else {
 			main, _ = p.Main(m.Module)
+			for _, name := range m.Temporal {
+				t, ok := main.Property(name)
+				if !ok || !t.Temporal {
+					return nil, fmt.Errorf("%s: temporal of the module %s has %q, which is no name of a temporal definition. Define one, so that breaks can name it, too", path, m.Module, name)
+				}
+				d.temporal = append(d.temporal, t)
+			}
 			if m.Holds() {
 				invariants, others := p.Properties(main, "invariant")
 				observations, _ := p.Properties(main, "observation")
 				names := namesOf(invariants)
+				v.temporal = slices.Clone(m.Temporal)
 				for _, mu := range m.Mutants {
 					for _, name := range mu.Breaks {
-						if !slices.Contains(names, name) {
-							// It could be false without the mutant.
+						// It could be false without the mutant.
+						if isTemporal(main, name) {
+							if !slices.Contains(v.temporal, name) {
+								v.temporal = append(v.temporal, name)
+							}
+						} else if !slices.Contains(names, name) {
 							names = append(names, name)
 							v.invariants = names
 						}
 					}
 				}
-				note(d.checked, main, names)
+				d.note(d.all.checked, main, names)
 				// A model that shows only what is possible is fine.
 				v.noInvariant = len(names) == 0
-				if len(names)+len(observations) == 0 {
-					nothing = errors.New("it has no invariant and no observation without a prefix")
+				if len(names)+len(v.temporal)+len(observations) == 0 {
+					nothing = errors.New("it has no invariant and no observation without a prefix, and the list names no temporal property")
 				}
 				for _, inv := range others {
 					// A mutant can name one with its prefix.
@@ -402,10 +423,10 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 				}
 			}
 			d.models = append(d.models, partsOf(p, main, m.Init, m.Step))
-			note(d.checked, main, m.Keeps)
-			note(d.broken, main, m.Breaks)
+			d.note(d.all.checked, main, m.Keeps)
+			d.note(d.all.broken, main, m.Breaks)
 			for _, mu := range m.Mutants {
-				note(d.broken, main, mu.Breaks)
+				d.note(d.all.broken, main, mu.Breaks)
 			}
 		}
 		if m.Holds() {
@@ -419,7 +440,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 		}
 		if len(m.Keeps) > 0 {
 			keeping := breaking
-			keeping.invariants = m.Keeps
+			keeping.properties = m.Keeps
 			add("keeps "+strings.Join(m.Keeps, ", "), nil, keeping, nil)
 		}
 		for _, mu := range m.Mutants {
@@ -506,34 +527,38 @@ func (d *directory) lost() []string {
 	return out
 }
 
-// gaps returns the models that no list has, and the invariants that no list checks or breaks.
+// gaps returns the models that no list has, the invariants that no list checks or breaks, and the temporal properties that a list checks and nothing breaks.
 func (d *directory) gaps() []string {
 	if d.mistaken {
 		return nil
 	}
 	out := d.lost()
+	missing := func(pos syntax.Pos, in map[declared]bool, what, name string) {
+		if at, err := d.all.declared(pos); err != nil || !in[at] {
+			out = append(out, fmt.Sprintf("%v: %s %s", pos, what, name))
+		}
+	}
 	for _, m := range d.modules {
 		for _, inv := range m.Decls {
-			if inv.Kind != syntax.OpDef || inv.Qualifier != "invariant" {
-				continue
-			}
-			key := [2]string{m.Name, inv.Name}
-			if !d.checked[key] {
-				out = append(out, fmt.Sprintf("%v: no model that must hold has the invariant %s", inv.Pos, inv.Name))
-			}
-			if !d.broken[key] {
-				out = append(out, fmt.Sprintf("%v: no variant and no mutant breaks the invariant %s", inv.Pos, inv.Name))
+			if inv.Kind == syntax.OpDef && inv.Qualifier == "invariant" {
+				missing(inv.Pos, d.all.checked, "no model that must hold has the invariant", inv.Name)
+				missing(inv.Pos, d.all.broken, "no variant and no mutant breaks the invariant", inv.Name)
 			}
 		}
+	}
+	for _, p := range d.temporal {
+		missing(p.Pos, d.all.broken, "no variant and no mutant breaks the temporal property", p.Decl)
 	}
 	return out
 }
 
 // note adds the definitions that some names of a module stand for.
-func note(to map[[2]string]bool, m *resolve.Module, names []string) {
+func (d *directory) note(to map[declared]bool, m *resolve.Module, names []string) {
 	for _, n := range names {
 		if p, ok := m.Property(n); ok {
-			to[[2]string{p.Module, p.Decl}] = true
+			if at, err := d.all.declared(p.Pos); err == nil {
+				to[at] = true
+			}
 		}
 	}
 }

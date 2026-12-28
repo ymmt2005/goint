@@ -1,0 +1,53 @@
+$ goint check testdata/temporal/bad.yaml
+[failure] two_failures: holds: a temporal property is false
+    State 0
+      job = "waiting"
+      failures = 0
+
+    Then it stays in state 0 forever
+
+    [violation] may_stop: false for this behavior
+
+    Found a violation (9 states, up to 6 steps, TIME)
+    These hold: few, answered
+[failure] two_failures: mutant "nothing is wrong" breaks answered: nothing breaks answered
+    [ok] No violation found (9 states, up to 6 steps, TIME)
+    Checked temporal properties: answered
+[ok] any_failures: breaks ends (9 states)
+[failure] any_failures: keeps few, answered: a temporal property is false
+    State 0
+      job = "waiting"
+      failures = 0
+
+    State 1
+      > step
+        > start
+      job: "waiting" -> "running"
+
+    State 2
+      > step
+        > crash
+      job: "running" -> "waiting"
+      failures: 0 -> 1
+
+    State 3
+      > step
+        > start
+      job: "waiting" -> "running"
+
+    State 3 in full
+      job = "running"
+      failures = 1
+
+    Then it goes back to state 2, and so on forever
+      > crash_again
+      job: "running" -> "waiting"
+
+    [violation] answered: false for this behavior
+
+    Found a violation (9 states, up to 6 steps, TIME)
+    These hold: few
+[failure] testdata/temporal/jobs.qnt:14:3: no variant and no mutant breaks the invariant few
+[failure] testdata/temporal/jobs.qnt:18:3: no variant and no mutant breaks the temporal property may_stop
+1 of 4 checks came out as they must, but the list has 2 gaps
+exit code 1

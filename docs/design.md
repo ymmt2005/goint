@@ -53,7 +53,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/resolve` | Files, modules, imports, instances, names |
 | `internal/types` | Type inference |
 | `internal/lower` | Checks which variables a definition reads and updates, and translates to `core` at the same time |
-| `internal/core` | The program that runs. It has values and actions, but no operators as values |
+| `internal/core` | The program that runs. It has values, actions and the formulas of temporal properties, but no operators as values |
 | `internal/compile` | From a module to its program, with all checks |
 | `internal/value`, `internal/builtin` | Immutable values, and the built-in operators for them |
 | `internal/exec` | Compiles `core` to Go closures, for a search and for a run |
@@ -144,6 +144,8 @@ that we found.
 - **The exit codes tell apart** a violation, a mistake in the spec or the arguments, and a search that stopped at a limit. Otherwise, a script that expects a violation would take a misspelled name for one.
 - **A search has limits by default**, because an endless spec would fill the memory. The one on the memory is for states that grow, as with a log without a bound.
 - **An invariant that no mutant and no variant breaks is an error in `goint check`**, since it could hold for no good reason. So is one that no model checks. Otherwise a design could get lost, and its mutants still break.
+- **goint checks only the temporal properties that somebody names**, on the command line or in `temporal`. Most `temporal` definitions are parts of others, such as a fairness, or false without one. So one that nobody names is no gap in the list.
+- **Each temporal property has its own answer.** So a mistake in one hides nothing about another, and the user knows which one to look at.
 - **The random numbers are part of goint**, so that a seed gives the same run on every system and with every version of Go.
 - **A random run shows the first sample that fails, by its number**, although the samples run side by side.
 - **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has better data for that.
@@ -203,7 +205,6 @@ A workflow records the conformance suite again every week with the newest Quint.
 
 ## What is open
 
-- **Temporal properties** are planned in [issue 1](https://github.com/ymmt2005/goint/issues/1). [temporal.md](temporal.md) has their meaning, and the proof that the method is right.
 - **Long use beside TLC.** goint should give the same results as `quint verify --backend=tlc` in the CI of a real project for a while. `mbt` has not been used against a real code base yet.
 - **Gaps in the tests.** For models, the conformance suite compares the number of states with TLC, but not the states themselves. Some comparisons were done by hand, and their programs are not in this repository: the types of random programs against
   Quint, the choices in a trace against `quint run --mbt`, and a test of the tests, which changes each condition in `lower` and `exec`. It takes about an hour, so it is for larger changes. A change that no test notices means that a test is missing.

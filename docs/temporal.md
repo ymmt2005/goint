@@ -1,7 +1,7 @@
 # Temporal properties: what they mean, and why the answers are right
 
 A checker that says `[ok]` by mistake is worse than none, and for a temporal property such a mistake is easy to make and hard to see. So this document comes before the code: it says what a property means, how goint decides it, and why the decision is right.
-goint cannot check temporal properties yet. [Issue 1](https://github.com/ymmt2005/goint/issues/1) has the plan.
+`goint verify --temporal` and the key `temporal` of a `goint.yaml` check temporal properties. [The manual](https://ymmt2005.github.io/goint/temporal.html) shows how to use them.
 
 **The idea:** the search returns a loop that breaks the property, or a proof that there is none. Separate code checks either of them on every run. So the search can be fast and complicated, and only the small checks have to be right.
 

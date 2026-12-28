@@ -13,6 +13,7 @@ spec can reach, and shows the shortest way to a mistake.
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
 - **It tests your code, too.** Run real code through the states of a spec, [in Go](https://ymmt2005.github.io/goint/go.html) or [in any other language](https://ymmt2005.github.io/goint/other-languages.html).
+- **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it.
 - **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/project.html#mutants) puts a mistake into a spec, to prove that an invariant notices it.
 
 goint would not exist without Quint. The Quint team made formal specs something that a programmer likes to read and write. The language, its
@@ -31,7 +32,7 @@ go install github.com/ymmt2005/goint/cmd/goint@latest
 
 | Command | What it does |
 |---|---|
-| `goint verify` | Visits every state, and shows the shortest way to a violation |
+| `goint verify` | Visits every state, and shows the shortest way to a violation. With `--temporal`, it looks at endless behaviors, too |
 | `goint run`, `goint test` | Random runs, and the tests in a spec |
 | `goint check` | All models and mutants of a project, as [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists them |
 | `goint generate` | Test data from a spec, for code in any language |
@@ -139,8 +140,8 @@ a model needs tens of thousands of steps in a row, with few states at each.
 |---|---|
 | Symbolic checking, such as for integers without a bound | `quint verify --backend=apalache` |
 | A proof with an inductive invariant | `quint verify --backend=apalache` or `--backend=veil` |
-| Temporal properties, such as "every request gets an answer at some time" | `quint verify --backend=tlc` or `--backend=apalache` |
 | A model that is too large for the memory | `quint verify --backend=tlc` |
+| A temporal property with more than 62 `weakFair` | `quint verify --backend=tlc` |
 | TLA+ as output | `quint compile --target=tlaplus` |
 
 All of this works on the same files, so you need not choose.

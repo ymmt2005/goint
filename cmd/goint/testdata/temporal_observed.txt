@@ -1,0 +1,24 @@
+$ goint verify testdata/jobs.qnt --observation=failures==1 --temporal=answered
+State 0
+  job = "waiting"
+  failures = 0
+
+State 1
+  > start
+  job: "waiting" -> "running"
+
+State 2
+  > crash
+  job: "running" -> "waiting"
+  failures: 0 -> 1
+
+State 2 in full
+  job = "waiting"
+  failures = 1
+
+[observed] failures==1: true after 2 steps
+
+Stopped there (4 states, up to 2 steps, TIME)
+Checked invariants, but only up to there: few
+No answer for these temporal properties, since the search stopped before: answered
+exit code 0

@@ -30,9 +30,10 @@ At least one of the two keys must be there.
 | `module` | Required | The Quint module. It can be there more than once, with another init or step. |
 | `init` |  | The initial action. The default is init. |
 | `step` |  | The action of a step. The default is step. |
-| `breaks` |  | One or more invariants that must each be false in some state. This is for a variant of a design, such as one without a defense, to show what the defense is for. |
-| `keeps` |  | One or more invariants that must be true in every state, although this is a variant of a design. The other invariants of the module do not matter. |
-| `mutants` |  | Changes that each break a rule of the model. An invariant must notice that, or else the model does not check the rule at all. |
+| `temporal` |  | One or more temporal properties that must hold, too. goint checks no others, since many definitions with this name are only assumptions. |
+| `breaks` |  | One or more invariants that must each be false in some state, or temporal properties that must be false. This is for a variant of a design, such as one without a defense, to show what the defense is for. |
+| `keeps` |  | One or more invariants that must be true in every state, or temporal properties that must hold, although this is a variant of a design. The other invariants of the module do not matter. |
+| `mutants` |  | Changes that each break a rule of the model. An invariant or a temporal property must notice that, or else the model does not check the rule at all. |
 
 A model has either `mutants`, or `breaks` or `keeps`, but not both: a mutant proves something only if everything holds without it.
 
@@ -44,7 +45,7 @@ A mutant has either `old` and `new`, perhaps with `in`, or a list of `changes`.
 | Key | | Meaning |
 |---|---|---|
 | `name` | Required | What is wrong in the mutant, in plain words. No other mutant of the model has the same name. |
-| `breaks` | Required | One or more invariants that must each be false in some state. |
+| `breaks` | Required | One or more invariants that must each be false in some state, or temporal properties that must be false. |
 | `in` |  | The file to change, in the same directory. The default is the file with the module. |
 | `old` |  | The text to replace. It must occur exactly once in the file. Use quotes or \|- for a text with a colon, a hash or a brace. |
 | `new` |  | The text to put there. An empty one, as in '', deletes the old text. It cannot add a comment, since that could hide more than it shows. A comment of YAML, with #, can say more. |

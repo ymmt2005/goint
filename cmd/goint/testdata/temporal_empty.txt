@@ -1,0 +1,3 @@
+$ goint verify testdata/jobs.qnt --temporal=
+goint verify: invalid value "" for flag -temporal: there is no property in it
+exit code 2

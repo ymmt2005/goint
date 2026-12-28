@@ -1,0 +1,6 @@
+$ goint verify testdata/jobs.qnt --temporal=answered
+[ok] No violation found (9 states, up to 6 steps, TIME)
+Checked invariants: few
+Checked temporal properties: answered
+Reached observations: failed
+exit code 0

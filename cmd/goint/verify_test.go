@@ -189,7 +189,7 @@ func TestFlags(t *testing.T) {
 		// least is how many flags there must be, or else the record is wrong.
 		least int
 	}{
-		{"verify", want.Flags, "goint does not have these flags:", "It refuses `--temporal`", 8},
+		{"verify", want.Flags, "goint does not have these flags:", "The section about temporal properties", 8},
 		{"run", readRuns(t).Flags, "`goint run` does not have these flags:", "The same `--seed`", 8},
 		{"test", readTests(t).Flags, "goint does not have the flags", "of `quint test`", 8},
 		{"typecheck", types.Flags, "`goint typecheck` does not have the flag", "of `quint typecheck`", 3},

@@ -7,12 +7,13 @@ node_modules or with one that starts with . or _, and those in other Git reposit
 current directory. The .qnt files of the same directory have the modules.
 
   - A model must hold: every invariant is true in every state, and some state reaches each observation. This
-    leaves out those that an import hides or gives a prefix. goint names such invariants.
-  - A variant of a model must break some invariants, and may have to keep others.
-  - A mutant is a model with a small change. It must break an invariant, or else the model does not check
+    leaves out those that an import hides or gives a prefix. goint names such invariants. The temporal
+    properties that the list names must hold, too.
+  - A variant of a model must break some of these properties, and may have to keep others.
+  - A mutant is a model with a small change. It must break a property, or else the model does not check
     the changed rule at all.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
-    must check it.
+    must check it. Something must also break each temporal property that must hold.
   - The list must have each module with an init, a step, and something to check, unless a model of the list
     imports it. A module in testdata does not have to be a model, too.
   - With DIR/..., each .qnt file below must have a module that a list has or that a listed one imports. A file

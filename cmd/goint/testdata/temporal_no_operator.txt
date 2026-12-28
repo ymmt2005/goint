@@ -1,0 +1,3 @@
+$ goint verify testdata/jobs.qnt --temporal=failures==1
+<expression "failures==1">:1:1: [QNT200] this property has no temporal operator such as always, so it would only say something about the first state
+exit code 2

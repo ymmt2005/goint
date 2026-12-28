@@ -43,6 +43,16 @@ func TestDifferences(t *testing.T) {
 	for name := range otherCalls {
 		check(name)
 	}
+	for call := range temporalDifferences {
+		// It has the file, the module and the property.
+		words := strings.Fields(call)
+		if name := words[2]; words[1] == "broken_ewd426" {
+			// All of its properties are the same case.
+			check(words[1])
+		} else {
+			check(name)
+		}
+	}
 	// The text is inside a definition there.
 	if text := "def g(x: b): Box[b] = Set(x) [1]"; !strings.Contains(validText, text) || !strings.Contains(doc, "`"+text+"`") {
 		t.Error("the text that only goint accepts is missing")

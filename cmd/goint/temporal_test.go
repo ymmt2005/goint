@@ -1,0 +1,84 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestTemporalGaps checks which temporal properties of a list something must break, and that it does not matter which list has them, and which directory the definition.
+func TestTemporalGaps(t *testing.T) {
+	const design = `module design {
+  var x: int
+  action init = x' = 0
+  action step = x' = 1 - x
+  action stop = x' = x
+  temporal live = always(eventually(x == 1)) or always(eventually(x == 0))
+  temporal both = weakFair(step, x) implies always(eventually(x == 1)) and always(eventually(x == 0))
+  temporal other = eventually(x == 1)
+  temporal reach(n) = always(eventually(x == n))
+}`
+	const model = "module model { import design.* from \"%\" }\nmodule named { import design as D from \"%\" }\n"
+	in := func(from string) string { return strings.ReplaceAll(model, "%", from) }
+	const gap = "no variant and no mutant breaks the temporal property both"
+	const breaks = "    mutants:\n      - {name: m, breaks: both, old: '1 - x', new: 'x'}\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		args  []string
+		code  int
+		want  string
+	}{
+		"nothing breaks it": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: both}\n"}, code: exitNo, want: gap,
+		},
+		"a mutant does": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - module: design\n    temporal: both\n" + breaks}, want: "2 of 2",
+		},
+		"nothing breaks one of another directory": {
+			files: map[string]string{"a/design.qnt": design, "b/model.qnt": in("../a/design"), "b/goint.yaml": "models:\n  - {module: model, temporal: both}\n  - {module: named, init: 'D::init', step: 'D::step', temporal: 'D::both'}\n"},
+			args:  []string{"b"}, code: exitNo, want: "1 gap",
+		},
+		"a list of the other directory breaks it": {
+			files: map[string]string{
+				"a/design.qnt": design, "a/goint.yaml": "models:\n  - module: design\n    temporal: both\n" + breaks,
+				"b/model.qnt": in("../a/design"), "b/goint.yaml": "models:\n  - {module: model, temporal: both}\n  - {module: named, init: 'D::init', step: 'D::step', temporal: 'D::both'}\n",
+			},
+			args: []string{"./..."}, want: "4 of 4",
+		},
+		"an expression": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: 'reach(1)'}\n"},
+			code:  exitNoAnswer, want: `"reach(1)", which is no name of a temporal definition`,
+		},
+		"a name with a space": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: 'both '}\n"},
+			code:  exitNoAnswer, want: `"both ", which is no name of a temporal definition`,
+		},
+		"an action": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: step}\n"},
+			code:  exitNoAnswer, want: `"step", which is no name of a temporal definition`,
+		},
+		"an expression that must be false": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, step: stop, breaks: ['x > 0', other]}\n"},
+			want:  "1 of 1",
+		},
+		"nothing to check": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design}\n"}, code: exitNo, want: "and the list names no temporal property",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := tree(t, c.files)
+			t.Chdir(dir)
+			args := c.args
+			if args == nil {
+				args = []string{"goint.yaml"}
+			}
+			for i, a := range args {
+				args[i] = filepath.FromSlash(a)
+			}
+			code, stdout, stderr := goint(t, append([]string{"check"}, args...)...)
+			if out := stdout + stderr; code != c.code || !strings.Contains(out, c.want) {
+				t.Errorf("exit code %d, want %d and %q:\n%s", code, c.code, c.want, out)
+			}
+		})
+	}
+}

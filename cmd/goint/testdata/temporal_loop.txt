@@ -1,0 +1,27 @@
+$ goint verify testdata/jobs.qnt --temporal=goes_wrong
+State 0
+  job = "waiting"
+  failures = 0
+
+State 1
+  > start
+  job: "waiting" -> "running"
+
+State 2
+  > finish
+  job: "running" -> "done"
+
+State 2 in full
+  job = "done"
+  failures = 0
+
+Then it goes back to state 0, and so on forever
+  > another
+  job: "done" -> "waiting"
+
+[violation] goes_wrong: false for this behavior
+
+Found a violation (9 states, up to 6 steps, TIME)
+These hold: few
+Reached observations: failed
+exit code 1

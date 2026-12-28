@@ -41,6 +41,36 @@ go run ./benchmark
 
 It fails if goint and TLC do not find the same number of states.
 
+## Temporal properties
+
+The models are in [temporal.qnt](temporal.qnt). The times are for the search only, as each tool reports them: goint in the median of 3 runs, and TLC in whole seconds. Quint needs some seconds more to start. TLC had two minutes for each.
+
+| Model | Property | States | goint | TLC |
+|---|---|--:|--:|--:|
+| `lock6` | With fairness, each of 6 processes that waits gets the lock | 256 | 8 ms | < 1 s |
+| `lock8` | | 1280 | 35 ms | 1 s |
+| `lock10` | | 6144 | 0.2 s | 15 s |
+| `lock12` | | 28672 | 1.3 s | no answer |
+| `lock14` | | 131072 | 8.0 s | no answer |
+| `crash4` | If those of 4 processes that never crash are fair, the token goes on, or one has crashed | 20 | 3 ms | < 1 s |
+| `crash8` | | 72 | 39 ms | 23 s |
+| `crash12` | | 156 | 3.8 s | no answer |
+
+The limits of both are easier to see in a model of 100 states, with N assumptions in the property:
+
+| Property | goint | TLC |
+|---|---|---|
+| `weak` | 62. More are too large | 100 in less than 1 s |
+| `strong` | 38. More are too large | 22 in 11 s. 24 run out of memory, and 38 are too large |
+| `leads` | 16. More are too large | 5 in 9 s. No answer for 6 |
+
+To repeat one of them:
+
+```
+goint verify benchmark/temporal.qnt --main=lock10 --temporal=served
+quint verify --backend=tlc benchmark/temporal.qnt --main=lock10 --temporal=served
+```
+
 ## The examples of Quint
 
 All 77 [examples in the repository of Quint](../internal/conformance/testdata/quint-examples), with the flags of Quint's own script. **Both visit all states of 25 of them, and find the same number each

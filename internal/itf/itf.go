@@ -25,13 +25,17 @@ func Marshal(source, status string, t *check.Trace) ([]byte, error) {
 		}
 		states = append(states, state)
 	}
-	b, err := json.Marshal(object{
+	trace := object{
 		"#meta": object{
 			"format": "ITF", "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
 			"description": "Created by goint", "source": source, "status": status,
 		},
 		"vars": t.Vars, "states": states,
-	}, json.Deterministic(true), jsontext.WithIndent(" "))
+	}
+	if t.Loop != nil {
+		trace["loop"] = t.Loop.Back
+	}
+	b, err := json.Marshal(trace, json.Deterministic(true), jsontext.WithIndent(" "))
 	if err != nil {
 		// This can only be a string that is no text in UTF-8.
 		return nil, fmt.Errorf("a trace in the format ITF: %w", err)

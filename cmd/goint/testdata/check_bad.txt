@@ -27,7 +27,7 @@ $ goint check testdata/bad --max-states=100
 [failure] endless: mutant "the limit comes first" breaks natural: the search stopped at a limit, and nothing broke natural before
     [incomplete] The search stopped at --max-states=100. No violation so far (101 states, up to 100 steps, TIME)
     Checked invariants: natural
-[failure] nothing: holds: it has no invariant and no observation without a prefix
+[failure] nothing: holds: it has no invariant and no observation without a prefix, and the list names no temporal property
 [failure] missing: holds: no .qnt file in testdata/bad has the module missing
 [failure] stuck: holds: there is a mistake
     <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
