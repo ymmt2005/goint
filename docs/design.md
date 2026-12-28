@@ -199,7 +199,7 @@ A workflow records the conformance suite again every week with the newest Quint.
 
 ## What is open
 
-- **Temporal properties** are designed in [issue 1](https://github.com/ymmt2005/goint/issues/1), and not started.
+- **Temporal properties** are planned in [issue 1](https://github.com/ymmt2005/goint/issues/1). [temporal.md](temporal.md) has their meaning, and the proof that the method is right.
 - **Long use beside TLC.** goint should give the same results as `quint verify --backend=tlc` in the CI of a real project for a while. `mbt` has not been used against a real code base yet.
 - **Gaps in the tests.** For models, the conformance suite compares the number of states with TLC, but not the states themselves. Some comparisons were done by hand, and their programs are not in this repository: the types of random programs against
   Quint, the choices in a trace against `quint run --mbt`, and a test of the tests, which changes each condition in `lower` and `exec`. It takes about an hour, so it is for larger changes. A change that no test notices means that a test is missing.
