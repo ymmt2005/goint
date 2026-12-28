@@ -100,7 +100,7 @@ var deviations = map[string]struct {
 		conformance.Outcome{OK: true, Status: "ok", States: 1},
 	},
 	"--main=leak": {
-		"Quint takes a variable for a private one of an instance (docs/quint-issues.md, 13).",
+		"Quint takes a variable for a private one of an instance (docs/quint-issues.md, 14).",
 		conformance.Outcome{OK: true, Status: "ok", States: 1},
 	},
 	"--main=exported_instance": {

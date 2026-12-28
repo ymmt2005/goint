@@ -32,20 +32,20 @@ Once a memo is reported, the column "Issue" has the link.
 | A | [9](#9-a-local-value-that-is-first-used-in-a-later-state-has-the-value-of-that-state) | A local value that is first used in a later state has the value of that state | Both evaluators | |
 | B | [10](#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree) | A `nondet` in a value is accepted, and then the commands disagree | `quint run` against `quint verify` | |
 | B | [11](#11-an-action-that-is-an-argument-runs-only-once-before-the-body) | An action that is an argument runs only once, before the body | `quint test`, `quint run`, both evaluators | |
-| B | [12](#12-quint-run-merges-two-instances-of-a-module-inside-other-instances) | `quint run` merges two instances of a module inside other instances | Both evaluators | |
-| B | [13](#13-quint-compile-confuses-an-imported-variable-with-a-private-one-of-an-instance) | `quint compile` confuses an imported variable with a private one of an instance | `quint compile`, `quint verify` | |
-| B | [14](#14-a-second-instance-with--silently-replaces-the-first) | A second instance with `.*` silently replaces the first | `quint run`, `quint compile` | |
-| B | [15](#15-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants) | TypeScript: a call into another instance of the same module changes the constants | TypeScript | |
-| B | [16](#16-quint-test-a-way-of-any-that-fails-after-then-leaves-its-state-behind) | `quint test`: a way of `any` that fails after `then` leaves its state behind | Both evaluators | |
-| B | [17](#17-nondet-never-chooses-some-elements-beside-a-map-without-keys) | `nondet` never chooses some elements beside a map without keys | Both evaluators | |
-| B | [18](#18-rust-the-parts-of-a-random-map-of-maps-depend-on-each-other) | Rust: the parts of a random map of maps depend on each other | Rust | |
-| B | [19](#19-tlc-takes-the-empty-set-for-apalachegenerate) | TLC takes the empty set for `apalache::generate` | `quint verify --backend=tlc` | |
-| B | [20](#20-quint-run-crashes-or-says-ok-if-the-initial-action-is-not-possible) | `quint run` crashes or says `[ok]` if the initial action is not possible | `quint run`, both evaluators | |
-| B | [21](#21-a-constant-can-get-two-values) | A constant can get two values | Both evaluators | |
-| B | [22](#22-isfinite-is-true-for-infinite-sets) | `isFinite` is true for infinite sets | Both evaluators | |
-| B | [23](#23-range-loses-precision-in-typescript) | `range` loses precision in TypeScript | TypeScript | |
-| C | [24](#24-correct-actions-are-refused) | Correct actions are refused | Effect checker | |
-| C | [25](#25-quint-test-in-rust-runs-a-local-action-only-once) | `quint test` in Rust runs a local action only once | `quint test`, Rust | |
+| B | [12](#12-quint-test-in-rust-runs-a-local-action-only-once) | `quint test` in Rust runs a local action only once | `quint test`, Rust | |
+| B | [13](#13-quint-run-merges-two-instances-of-a-module-inside-other-instances) | `quint run` merges two instances of a module inside other instances | Both evaluators | |
+| B | [14](#14-quint-compile-confuses-an-imported-variable-with-a-private-one-of-an-instance) | `quint compile` confuses an imported variable with a private one of an instance | `quint compile`, `quint verify` | |
+| B | [15](#15-a-second-instance-with--silently-replaces-the-first) | A second instance with `.*` silently replaces the first | `quint run`, `quint compile` | |
+| B | [16](#16-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants) | TypeScript: a call into another instance of the same module changes the constants | TypeScript | |
+| B | [17](#17-quint-test-a-way-of-any-that-fails-after-then-leaves-its-state-behind) | `quint test`: a way of `any` that fails after `then` leaves its state behind | Both evaluators | |
+| B | [18](#18-nondet-never-chooses-some-elements-beside-a-map-without-keys) | `nondet` never chooses some elements beside a map without keys | Both evaluators | |
+| B | [19](#19-rust-the-parts-of-a-random-map-of-maps-depend-on-each-other) | Rust: the parts of a random map of maps depend on each other | Rust | |
+| B | [20](#20-tlc-takes-the-empty-set-for-apalachegenerate) | TLC takes the empty set for `apalache::generate` | `quint verify --backend=tlc` | |
+| B | [21](#21-quint-run-crashes-or-says-ok-if-the-initial-action-is-not-possible) | `quint run` crashes or says `[ok]` if the initial action is not possible | `quint run`, both evaluators | |
+| B | [22](#22-a-constant-can-get-two-values) | A constant can get two values | Both evaluators | |
+| B | [23](#23-isfinite-is-true-for-infinite-sets) | `isFinite` is true for infinite sets | Both evaluators | |
+| B | [24](#24-range-loses-precision-in-typescript) | `range` loses precision in TypeScript | TypeScript | |
+| C | [25](#25-correct-actions-are-refused) | Correct actions are refused | Effect checker | |
 | C | [26](#26-a-built-in-operator-cannot-be-passed-by-its-name) | A built-in operator cannot be passed by its name | Both evaluators | |
 | C | [27](#27-a-constructor-gets-the-type-of-another-module) | A constructor gets the type of another module | Type checker | |
 | C | [28](#28-an-exported-instance-loses-its-constants) | An exported instance loses its constants | `quint compile`, both evaluators | |
@@ -91,17 +91,17 @@ Once a memo is reported, the column "Issue" has the link.
 
 Some have a cause in common, so one repair could solve both:
 
-- [1](#1-a-nested-call-of-an-operator-gives-a-wrong-value) and [15](#15-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants): in TypeScript, all calls share the registers for parameters and constants.
+- [1](#1-a-nested-call-of-an-operator-gives-a-wrong-value) and [16](#16-typescript-a-call-into-another-instance-of-the-same-module-changes-the-constants): in TypeScript, all calls share the registers for parameters and constants.
 - [5](#5-a-value-inside-a-block-that-gives-an-operator-keeps-its-first-value) and [9](#9-a-local-value-that-is-first-used-in-a-later-state-has-the-value-of-that-state): a local value is computed at its first use, and then kept too long.
-- [11](#11-an-action-that-is-an-argument-runs-only-once-before-the-body) and [25](#25-quint-test-in-rust-runs-a-local-action-only-once): an action runs once, and then only gives its value.
-- [17](#17-nondet-never-chooses-some-elements-beside-a-map-without-keys) and [40](#40-nondet-with-a-set-of-tuples-of-tuples-fails): `bounds` and `pick` do not count the parts of a tuple in the same way.
-- [3](#3-an-action-that-does-not-set-a-variable-is-accepted) and [24](#24-correct-actions-are-refused): `unifyEntities` does not handle unions with variables.
+- [11](#11-an-action-that-is-an-argument-runs-only-once-before-the-body) and [12](#12-quint-test-in-rust-runs-a-local-action-only-once): an action runs once, and then only gives its value.
+- [18](#18-nondet-never-chooses-some-elements-beside-a-map-without-keys) and [40](#40-nondet-with-a-set-of-tuples-of-tuples-fails): `bounds` and `pick` do not count the parts of a tuple in the same way.
+- [3](#3-an-action-that-does-not-set-a-variable-is-accepted) and [25](#25-correct-actions-are-refused): `unifyEntities` does not handle unions with variables.
 - [10](#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree) and [45](#45-oneof-without-a-nondet-is-accepted-after-another-nondet): `NondetChecker` looks only at where a `nondet` is.
 - [35](#35-an-operator-inside-an-expression-has-only-one-type-if-it-has-an-annotation) and [46](#46-the-type-checker-forgets-the-annotation-of-a-generic-parameter): `typeForName` returns an annotation as it is.
 - [36](#36-a-constant-with-a-type-of-its-own-module-does-not-fit-in-another-module) and [52](#52-two-types-without-a-definition-are-one-type-if-they-have-the-same-name): names of types are compared as text.
 - [53](#53-a-record-type-can-have-a-field-twice-after-an-alias) and [55](#55-a-record-type-can-have-a-field-twice): a record type can have a field twice. We do not know the cause.
 
-[2](#2-assume-is-ignored-in-an-instance), [12](#12-quint-run-merges-two-instances-of-a-module-inside-other-instances), [13](#13-quint-compile-confuses-an-imported-variable-with-a-private-one-of-an-instance), [14](#14-a-second-instance-with--silently-replaces-the-first), [21](#21-a-constant-can-get-two-values), [28](#28-an-exported-instance-loses-its-constants), [31](#31-quint-compile-doubles-the-variables-of-a-module-that-is-imported-by-two-ways), [32](#32-variables-with-the-same-name-in-two-modules-are-taken-for-one-if-both-are-imported-only-indirectly), [33](#33-two-instances-of-a-module-are-called-a-cycle), [34](#34-export-of-a-prefix-that-two-imports-have-exports-only-one), [56](#56-an-exported-instance-can-lose-its-constants-to-an-import-of-the-module-with-the-same-name), [63](#63-quint-compile-ends-with-an-internal-error-for-a-constant-without-a-value) are all about instances, imports and exports, but have different causes.
+[2](#2-assume-is-ignored-in-an-instance), [13](#13-quint-run-merges-two-instances-of-a-module-inside-other-instances), [14](#14-quint-compile-confuses-an-imported-variable-with-a-private-one-of-an-instance), [15](#15-a-second-instance-with--silently-replaces-the-first), [22](#22-a-constant-can-get-two-values), [28](#28-an-exported-instance-loses-its-constants), [31](#31-quint-compile-doubles-the-variables-of-a-module-that-is-imported-by-two-ways), [32](#32-variables-with-the-same-name-in-two-modules-are-taken-for-one-if-both-are-imported-only-indirectly), [33](#33-two-instances-of-a-module-are-called-a-cycle), [34](#34-export-of-a-prefix-that-two-imports-have-exports-only-one), [56](#56-an-exported-instance-can-lose-its-constants-to-an-import-of-the-module-with-the-same-name), [63](#63-quint-compile-ends-with-an-internal-error-for-a-constant-without-a-value) are all about instances, imports and exports, but have different causes.
 
 ## A. Silently wrong, in ordinary specs
 
@@ -386,7 +386,34 @@ The same happens with a variable that the operator assigns to. With `action chan
 not set" in both evaluators. Without the `expect`, the test passes, although `n` never gets a value: the trace has a variable `v` instead. `quint run` with the step
 `change(n, 5)` stops with the same mistake, but only when the second step reads `n`. The effect checker accepts it, and `quint verify --backend=tlc` runs it.
 
-### 12. `quint run` merges two instances of a module inside other instances
+### 12. `quint test` in Rust runs a local action only once
+
+0.35.1. The first use runs the action, and each later one only gives the same value. So a wrong test can pass:
+
+```quint
+module coin {
+  var n: int
+  action init = n' = 0
+  action fair = { nondet k = 1.to(200).oneOf() k > 100 }
+  run localTest = init.then({ action c = fair any { all { c, init }, all { c.fail(), init } } })
+}
+```
+
+If both uses of `c` make their own choice, `any` sometimes has no way that is possible. With `quint test --max-samples=1000`, TypeScript finds this after a few samples. With Rust, all of them pass, since `c` has the same
+value in both places.
+
+A correct test can fail for the same reason. TypeScript passes this one, and Rust fails with `[QNT502] Variable n not set`:
+
+```quint
+module m {
+  var n: int
+  action init = n' = 0
+  action inc = n' = n + 1
+  run localActionTest = { action go = inc init.then(go).then(go) }.expect(n == 2)
+}
+```
+
+### 13. `quint run` merges two instances of a module inside other instances
 
 0.35.1, both evaluators. `quint verify --backend=tlc` is right, so the two contradict each other.
 
@@ -417,7 +444,7 @@ There are two variables, 1 and 2. `quint run --main=nested --invariant=differ` h
 `quint verify --backend=tlc` says `[ok]`. The evaluators name a variable after the instance `i` in `Middle`, without the instances
 around it, and also keep one value of `N` for both.
 
-### 13. `quint compile` confuses an imported variable with a private one of an instance
+### 14. `quint compile` confuses an imported variable with a private one of an instance
 
 0.35.1. `quint verify` uses the same program. `quint run` is right.
 
@@ -451,12 +478,12 @@ reports a violation, and `quint run` does not. With `import Proto(N = 5) as p` b
 Cause: `flattenModules` resolves names again with modules that are flat already. There, what a module imports looks like its own
 definitions, so `copyNames` does not hide it.
 
-### 14. A second instance with `.*` silently replaces the first
+### 15. A second instance with `.*` silently replaces the first
 
 0.35.1. `import M(N = 1).*` beside `import M(N = 2).*`: `quint run` silently takes the last one, and `quint compile` ends with an internal error,
 `[QNT102] Module with name 'main::M' was already defined`.
 
-### 15. TypeScript: a call into another instance of the same module changes the constants
+### 16. TypeScript: a call into another instance of the same module changes the constants
 
 0.35.1, only the TypeScript evaluator (`--backend=typescript`).
 
@@ -481,7 +508,7 @@ The evaluator in Rust and `goint` say `[ok]` (`innerInstanceTest`).
 Cause: `buildUnderDefContext` in `builder.ts` writes the constants of an instance to registers before each call. All instances share these registers, and nothing sets them
 back after the call.
 
-### 16. `quint test`: a way of `any` that fails after `then` leaves its state behind
+### 17. `quint test`: a way of `any` that fails after `then` leaves its state behind
 
 0.35.1, both evaluators.
 
@@ -498,7 +525,7 @@ The first way of `any` is never possible, so `x` should be 10. The test passes w
 state on to `x == 1`, and nothing takes this back when the rest fails. The second way then starts there, and gives 11. `actionAny` restores the next state, but not the
 current one. goint goes back to the state before `any` (`anyLeavesTest`).
 
-### 17. `nondet` never chooses some elements beside a map without keys
+### 18. `nondet` never chooses some elements beside a map without keys
 
 0.35.1. Both evaluators, without a message. `quint run --invariant=small` finds no violation here, and `n` can be 20:
 
@@ -513,7 +540,7 @@ module m {
 
 Cause: `bounds` has one number for each part of the tuple. `pick` needs none for a map without keys, so the next part gets its number, which is always 0. So the next part is always its first element. Memo [40](#40-nondet-with-a-set-of-tuples-of-tuples-fails) has the same cause.
 
-### 18. Rust: the parts of a random map of maps depend on each other
+### 19. Rust: the parts of a random map of maps depend on each other
 
 0.35.1.
 
@@ -532,7 +559,7 @@ module m {
 with TypeScript. So some values come rarely or never. The example `cosmos/ics20/denomTrace.qnt` shows it: `quint test --main=randomChannelsTests` has to fail, as its
 comment says. It does so with TypeScript after a few samples, and passes 10000 samples with Rust.
 
-### 19. TLC takes the empty set for `apalache::generate`
+### 20. TLC takes the empty set for `apalache::generate`
 
 0.35.1, wrong result.
 
@@ -548,7 +575,7 @@ module g {
 `quint verify --invariant=empty` finds a violation with `Set(0)`. With `--backend=tlc`, it says `[ok] No violation found`, since the operator is `Gen(__size) == {}` in the
 `Apalache.tla` that TLC reads. A refusal would be better.
 
-### 20. `quint run` crashes or says `[ok]` if the initial action is not possible
+### 21. `quint run` crashes or says `[ok]` if the initial action is not possible
 
 0.35.1.
 
@@ -565,11 +592,11 @@ With Rust, `quint run m.qnt` prints `[violation] Found an issue`, and then the p
 'length')` in `cliCommands.js`: there is no trace to show. The simulation also stops at the first sample whose initial action is not possible because of a
 random choice. With TypeScript, `quint run` says `[ok] No violation found`, though there is no state.
 
-### 21. A constant can get two values
+### 22. A constant can get two values
 
 0.35.1. `import lib(N = 1, N = 2) as L` is accepted. `L::N` is 2 in TypeScript, and 1 in Rust.
 
-### 22. `isFinite` is true for infinite sets
+### 23. `isFinite` is true for infinite sets
 
 0.35.1. Both evaluators, against the documentation of `isFinite` in `builtin.qnt`, which has the example `assert(!Nat.isFinite())`.
 
@@ -582,7 +609,7 @@ random choice. With TypeScript, `quint run` says `[ok] No violation found`, thou
 It is the same with `tuples(Int, Set(1)).isFinite()`, for which TLC says `false`. goint gives `false` for `Int` and `Nat`, and the same as the
 evaluators for `setOfMaps` and `tuples`.
 
-### 23. `range` loses precision in TypeScript
+### 24. `range` loses precision in TypeScript
 
 0.35.1. Above 2^53, both the values and the length are wrong.
 
@@ -601,7 +628,7 @@ Cause: `case 'range'` in `runtime/impl/builtins.js` converts both limits with `N
 
 Quint refuses it, crashes or does not end, or a correct test fails.
 
-### 24. Correct actions are refused
+### 25. Correct actions are refused
 
 0.35.1. All of these are accepted if one writes the calls out.
 
@@ -621,21 +648,6 @@ action pick(a, b, c, d) = any { all { a, b }, all { c, d } }
 
 A comment in `unifyEntities` says that this should never be needed. Possible fix: keep equations between unions with variables as a part of the effect of the definition, and
 check them at each call, where the variables are known. goint does this.
-
-### 25. `quint test` in Rust runs a local action only once
-
-0.35.1.
-
-```quint
-module m {
-  var n: int
-  action init = n' = 0
-  action inc = n' = n + 1
-  run localActionTest = { action go = inc init.then(go).then(go) }.expect(n == 2)
-}
-```
-
-Rust fails with `[QNT502] Variable n not set`, since the second `go` only gives the value of the first. TypeScript passes.
 
 ### 26. A built-in operator cannot be passed by its name
 
