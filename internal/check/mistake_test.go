@@ -250,6 +250,25 @@ func TestMistakeBesideHugeStep(t *testing.T) {
 	}
 }
 
+// TestManyMistakes checks that the search ends some time after the first mistake, and not after the last one.
+func TestManyMistakes(t *testing.T) {
+	a := afterMistake
+	defer func() { afterMistake = a }()
+	afterMistake = 20 * time.Millisecond
+	p, err := program(t, `module main { var a: int
+  action init = { nondet i = 0.to(9999).oneOf() a' = i }
+  action step = a' = 1 / 1.to(20000).fold(a, (s, x) => (s + x) % 2 * 0) }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without the clock, this takes 10 s or more.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := Run(ctx, p, Options{Workers: 1}); !strings.Contains(fmt.Sprint(err), "[QNT503]") {
+		t.Errorf("got %v", err)
+	}
+}
+
 // TestCancel checks that Run ends soon although a single step or property takes forever.
 func TestCancel(t *testing.T) {
 	for _, name := range []string{"endless_mistake", "endless2_mistake", "endless3_mistake"} {

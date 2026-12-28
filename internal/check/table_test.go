@@ -765,9 +765,9 @@ func TestTraceAfterLimitIsQuick(t *testing.T) {
 		"huge branch left out": {three + `action init = { nondet i = 0.to(9).oneOf() all { a' = 0, b' = i, c' = 0 } }
 			action other = all { a == 0, nondet i = 1.to(2^62).oneOf() all { a' = i, b' = b, c' = c } }
 			action step = any { all { a == 0, a' = 1, b' = b, c' = 0 }, other, all { a == 0, nondet i = 1.to(2^62).oneOf() all { a' = -i, b' = b, c' = 1 } } }`, "c == 0", 20_000},
-		// No step reads b, so the search runs only a twentieth of the states.
-		"record": {`var a: int var b: int action init = { nondet i = 0.to(99).oneOf() nondet j = 0.to(19).oneOf() all { a' = i, b' = j } }
-			action step = { nondet i = 100.to(149).oneOf() nondet j = 0.to(9).oneOf() all { a < 100, a' = a * 1000 + i, b' = j } }`, "a < 90000", 48_000},
+		// No step reads b, so the search runs only a hundredth of the states. With more values than a, b is the last column.
+		"record": {`var a: int var b: int action init = { nondet i = 0.to(49).oneOf() nondet j = 0.to(99).oneOf() all { a' = i, b' = j } }
+			action step = { nondet i = 100.to(149).oneOf() nondet j = 0.to(9).oneOf() all { a < 100, a' = a * 1000 + i, b' = j } }`, "a < 47000", 28_600},
 		// The level before the last one comes from two flushes. The second one has smaller rows, but the search ran them later.
 		"rows": {`var a: int var b: int action init = { nondet i = 0.to(1).oneOf() all { a' = 7, b' = i } }
 			action step = any {

@@ -149,8 +149,8 @@ type search struct {
 	limit atomic.Int32
 	// stop makes the workers stop.
 	stop atomic.Bool
-	// failed is nil, or the first mistake in a step that a worker ran into.
-	failed atomic.Pointer[failure]
+	// failed becomes true at the first mistake in a step that a worker runs into.
+	failed atomic.Bool
 	// at is where the search is in a level. unfinished is the level that it was about to find when it came to a limit, or 0.
 	at         pass
 	unfinished int
@@ -160,12 +160,6 @@ type search struct {
 type pass struct {
 	group int
 	rows  []*run
-}
-
-// failure is a mistake that a branch of the step ran into.
-type failure struct {
-	error
-	branch int
 }
 
 // group is those branches of the step that read the same variables.
@@ -444,22 +438,23 @@ func (s *search) steps(ctx context.Context, level []*run, depth uint32) error {
 		s.end(StatesLimit)
 		close(over)
 	})
-	err := s.passes(ctx, level, depth, mistakes, func(f *failure) {
-		if s.failed.CompareAndSwap(nil, f) {
+	err := s.passes(ctx, level, depth, mistakes, func() {
+		if s.failed.CompareAndSwap(false, true) {
 			enough.Reset(afterMistake)
 		}
 	})
 	if !enough.Stop() {
+		// It has begun, and could still end the search for the trace.
 		<-over
 	}
-	if ctx.Err() == nil && s.failed.Load() != nil {
+	if ctx.Err() == nil && s.failed.Load() {
 		return s.mistake(ctx, level, depth, mistakes)
 	}
 	return err
 }
 
 // passes runs each group on a level. mistakes gets the rows on which one of its branches runs into a mistake, if there are any. It calls failed with each mistake.
-func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistakes []*table, failed func(*failure)) error {
+func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistakes []*table, failed func()) error {
 	for i, g := range s.groups {
 		t, rows := g.table(s), level
 		if g.ran != nil {
@@ -481,7 +476,7 @@ func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistake
 						return err
 					} else if err != nil {
 						addMistake(w)
-						failed(&failure{err, j})
+						failed()
 						return nil
 					}
 				}
@@ -554,9 +549,7 @@ func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistak
 			}
 		})
 		if mistake == nil {
-			// Whether a value is too large can depend on what a worker remembers.
-			f := s.failed.Load()
-			first, mistake = f.branch, f.error
+			panic("goint: a mistake does not come up again")
 		}
 		e.Err = s.explainStep(mistake, Step, first, state)
 	})
