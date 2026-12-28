@@ -163,7 +163,7 @@ The core uses only the standard library. `goint check` reads its `goint.yaml` wi
 
 **9. The same on Linux, Windows and macOS.**
 goint uses only what the standard library has on all three, and has the same defaults on each. The CI of this repository runs the tests on
-all of them. Only the programs that record results from Quint may need Unix.
+Linux and Windows. For macOS, it only checks that everything compiles, since GitHub's runners for it are too often not available. Only the programs that record results from Quint may need Unix.
 
 ## Testing code against a spec
 
@@ -653,8 +653,8 @@ A checker that misses a violation is worse than no checker. So:
 
 - `.github/workflows/manual.yaml` builds the manual and checks the links in it. On `main`, it publishes it on GitHub Pages.
 - `.github/workflows/release.yaml` publishes a release when `main` gets a new version in `cmd/goint/version.go`, such as `0.2.0`. So a pull request with that change makes the release. It also has the release notes for users, as `docs/releases/v0.2.0.md`: what is new, in groups, and what somebody must change. A test fails without them. Nobody makes a tag or a release by hand. Immutable releases are enabled for the repository, so the tag and the files cannot change later. The workflow checks the attestation that GitHub makes for such a release.
-- `.github/workflows/test.yaml` runs `go vet` and all tests on Linux, Windows and macOS, for each push to `main` and each pull request. On Linux, it also runs the race detector on all packages but the
-  conformance suite, and checks the format of the code and `go.mod`.
+- `.github/workflows/test.yaml` runs `go vet` and all tests on Linux and Windows, for each push to `main` and each pull request. On Linux, it also runs the race detector on all packages but the
+  conformance suite, and checks the format of the code, `go.mod`, and that everything compiles for macOS.
 - `.github/workflows/quint.yaml` runs once a week. It records the conformance suite again with the newest Quint and TLC, and fails if a file in `testdata` changes. Each part is a job of its own, and one job before them downloads Quint for all. If it fails for a new release, look
   at the differences, follow the ones that are right, and commit the new records. This is the only place that needs Node.js and Java.
 
