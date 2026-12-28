@@ -325,3 +325,35 @@ func TestLimitsModels(t *testing.T) {
 		t.Errorf("%d answers, and %d are refused", answered, refused)
 	}
 }
+
+// TestDescribedSetsStayDescribed checks that the elements of a set that a definition returns are not listed at each call, if the spec only asks whether something is in it.
+func TestDescribedSetsStayDescribed(t *testing.T) {
+	for name, src := range map[string]string{
+		// 1.to(n) is no set with a hash, so there is no memo.
+		"argument without a hash": `
+  pure def some(sent: Set[int], turn: int): Set[Set[int]] = if (sent.exists(i => i > turn)) sent.powerset() else sent.filter(i => i <= turn).powerset()
+  action init = all { n' = 12, turn' = 0 }
+  val fine = Set(1).in(some(1.to(n), turn % 8 + 2))`,
+		// Each call has other arguments, so the memo is given up.
+		"memo without use": `
+  pure def some(t: int, l: int): Set[int] = if (Set(1, 2, 3).exists(h => l + h > t)) t.to(t + 100) else t.to(t + 500)
+  action init = all { n' = 0, turn' = 5 }
+  val fine = (turn + 50).in(some(turn, n))`,
+	} {
+		p, err := program(t, "module main { var n: int var turn: int "+src+"\n action step = all { turn < 40000, n' = n, turn' = turn + 1 } }", "fine")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if r, err := Run(t.Context(), p, Options{Invariants: []int{2}, Workers: 1}); err != nil || r.Violated[2] != nil {
+			t.Fatalf("%s: got %+v, error %v", name, r, err)
+		}
+		runtime.ReadMemStats(&after)
+		// This has room for the calls until the memo is given up. With the elements at each call, it would be four times as much and more.
+		t.Log(name, (after.TotalAlloc-before.TotalAlloc)>>20)
+		if n := after.TotalAlloc - before.TotalAlloc; n > 300<<20 {
+			t.Errorf("%s: it took %d MB", name, n>>20)
+		}
+	}
+}

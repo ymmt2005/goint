@@ -78,6 +78,8 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 				return
 			}
 			for _, p := range parts {
+				// Several of these one after another can have as many ways as a large set.
+				w.poll()
 				p(w, f)
 			}
 		}

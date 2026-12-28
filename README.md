@@ -84,20 +84,62 @@ From here:
 `goint verify` against `quint verify --backend=tlc`, which translates a spec with Apalache and then runs TLC. Quint 0.35.1 on Linux (WSL 2) with 16 CPUs of an
 Intel Core Ultra 9 285, median of 3 runs:
 
+🔵 goint, 🟠 Quint with TLC, 🟣 the same with a small heap (see below). Lower is better. The number of states grows from left to right, but not to scale:
+
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      plotColorPalette: "#338ced, #e76624, #7a4fd8"
+  xyChart:
+    width: 700
+    height: 320
+---
+xychart-beta
+    title "Time"
+    x-axis "States of the model" ["5,208", "50,816", "296,448", "1,745,408"]
+    y-axis "Seconds" 0 --> 20
+    line "goint" [0.02, 0.05, 0.2, 1.5]
+    line "Quint with TLC" [3.6, 3.7, 4.4, 8.1]
+    line "Quint with TLC, small heap" [3.6, 3.8, 5.6, 19]
+```
+
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      plotColorPalette: "#338ced, #e76624, #7a4fd8"
+  xyChart:
+    width: 700
+    height: 320
+---
+xychart-beta
+    title "Peak memory"
+    x-axis "States of the model" ["5,208", "50,816", "296,448", "1,745,408"]
+    y-axis "MB" 0 --> 4000
+    line "goint" [20, 40, 75, 169]
+    line "Quint with TLC" [868, 914, 2544, 3982]
+    line "Quint with TLC, small heap" [768, 870, 893, 952]
+```
+
+The same in numbers:
+
 | Model | States | | Time | CPU time | Memory |
 |---|--:|---|--:|--:|--:|
-| `code_flow_design` | 5208 | goint | 0.02 s | 0.1 s | 21 MB |
-| `code_flow_design` | 5208 | Quint with TLC | 3.8 s | 6.0 s | 803 MB |
-| `code_flow_design` | 5208 | the same with a small heap | 3.7 s | 6.0 s | 650 MB |
-| `two_phase_6` | 50816 | goint | 0.05 s | 0.4 s | 41 MB |
-| `two_phase_6` | 50816 | Quint with TLC | 3.8 s | 8.0 s | 931 MB |
-| `two_phase_6` | 50816 | the same with a small heap | 3.9 s | 7.0 s | 866 MB |
-| `two_phase_7` | 296448 | goint | 0.2 s | 2.9 s | 74 MB |
-| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 15 s | 2442 MB |
-| `two_phase_7` | 296448 | the same with a small heap | 5.8 s | 14 s | 904 MB |
-| `two_phase_8` | 1745408 | goint | 1.5 s | 21 s | 204 MB |
-| `two_phase_8` | 1745408 | Quint with TLC | 8.9 s | 61 s | 3710 MB |
-| `two_phase_8` | 1745408 | the same with a small heap | 20 s | 63 s | 959 MB |
+| `code_flow_design` | 5208 | goint | 0.02 s | 0.1 s | 20 MB |
+| `code_flow_design` | 5208 | Quint with TLC | 3.6 s | 6.0 s | 868 MB |
+| `code_flow_design` | 5208 | the same with a small heap | 3.6 s | 5.0 s | 768 MB |
+| `two_phase_6` | 50816 | goint | 0.05 s | 0.4 s | 40 MB |
+| `two_phase_6` | 50816 | Quint with TLC | 3.7 s | 8.0 s | 914 MB |
+| `two_phase_6` | 50816 | the same with a small heap | 3.8 s | 7.0 s | 870 MB |
+| `two_phase_7` | 296448 | goint | 0.2 s | 2.9 s | 75 MB |
+| `two_phase_7` | 296448 | Quint with TLC | 4.4 s | 14 s | 2544 MB |
+| `two_phase_7` | 296448 | the same with a small heap | 5.6 s | 13 s | 893 MB |
+| `two_phase_8` | 1745408 | goint | 1.5 s | 20 s | 169 MB |
+| `two_phase_8` | 1745408 | Quint with TLC | 8.1 s | 53 s | 3982 MB |
+| `two_phase_8` | 1745408 | the same with a small heap | 19 s | 61 s | 952 MB |
 
 - CPU time and memory are the sums over all processes that a command starts, and memory is the peak. On Linux, the CPU time of Quint is up to a
   second too low for each of its three processes.

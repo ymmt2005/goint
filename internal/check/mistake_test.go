@@ -250,6 +250,61 @@ func TestMistakeBesideHugeStep(t *testing.T) {
 	}
 }
 
+// TestMistakeAfterCut has the clock end at any moment after the first mistake. goint must still show a mistake of the state that it shows, after the fewest steps.
+func TestMistakeAfterCut(t *testing.T) {
+	a := afterMistake
+	defer func() { afterMistake = a }()
+	tiny(t)
+	n := 0
+	for seed := range uint64(300) {
+		r := rand.New(rand.NewPCG(seed, 2))
+		src := mistakenSpec(r)
+		p, err := program(t, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		states, mistake := referenceUntilMistake(t, p)
+		if mistake == nil || len(states) == 0 {
+			continue
+		}
+		steps := len(states[len(states)-1].way())
+		m, err := exec.New(p, exec.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range 12 {
+			afterMistake = time.Duration(i*i) * 500 * time.Nanosecond
+			o := Options{Workers: 1 + i%5}
+			if i%6 == 5 {
+				o.MaxStates = 1 + r.IntN(20)
+			}
+			res, err := Run(t.Context(), p, o)
+			if err == nil && res.Limit == StatesLimit && o.MaxStates > 0 {
+				continue
+			}
+			var e *SpecError
+			var shown *exec.Mistake
+			if !errors.As(err, &e) || !errors.As(err, &shown) {
+				t.Fatalf("seed %d, %+v: got %+v, error %v\n%s", seed, o, res, err, src)
+			}
+			n++
+			if len(e.Trace.States) != steps {
+				t.Errorf("seed %d, %+v: %d states, want %d\n%s", seed, o, len(e.Trace.States), steps, src)
+			}
+			last, w := e.Trace.States[len(e.Trace.States)-1], m.Worker(new(atomic.Bool))
+			if !slices.ContainsFunc(m.Branches(Step), func(b *exec.Branch) bool {
+				err := w.Next(b, last, func(exec.State) {})
+				return err != nil && err.Error() == shown.Err.Error()
+			}) {
+				t.Errorf("seed %d, %+v: %v is no mistake of the state %v\n%s", seed, o, shown.Err, last, src)
+			}
+		}
+	}
+	if n < 1000 {
+		t.Errorf("there were only %d mistakes", n)
+	}
+}
+
 // TestManyMistakes checks that the search ends some time after the first mistake, and not after the last one.
 func TestManyMistakes(t *testing.T) {
 	a := afterMistake
@@ -273,6 +328,66 @@ func TestManyMistakes(t *testing.T) {
 func TestCancel(t *testing.T) {
 	for _, name := range []string{"endless_mistake", "endless2_mistake", "endless3_mistake"} {
 		t.Run(name, func(t *testing.T) { testCancel(t, load(t, name, "slow")) })
+	}
+}
+
+// TestCancelManyChoices has steps with very many ways, but without any large set. Without a look at the clock, the limits and the context between them, each takes several seconds.
+func TestCancelManyChoices(t *testing.T) {
+	a := afterMistake
+	defer func() { afterMistake = a }()
+	afterMistake = 50 * time.Millisecond
+	many := func(n int, format, between string) string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf(format, i))
+		}
+		return strings.Join(out, between)
+	}
+	for _, c := range []struct {
+		n int
+		// last ends each way.
+		last string
+	}{{24, "a' = a"}, {31, "a < 0, a' = a"}} {
+		any, zero := many(c.n, "any { x%[1]d' = 0, x%[1]d' = 1 }", ", "), many(c.n, "x%d' = 0", ", ")
+		head := "module main { var a: int " + many(c.n, "var x%d: int ", "") + " action init = { nondet i = 0.to(1).oneOf() all { a' = i, " + zero + " } }" +
+			" action step = any { all { a == 1, " + any + ", " + c.last + " }"
+		p, err := program(t, head+" } }")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mistaken, err := program(t, head+", all { a == 0, a' = 1 / 0, "+zero+" } } }")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, workers := range []int{1, 4} {
+			for name, want := range map[string]error{"mistake": nil, "context": context.DeadlineExceeded, "limit": nil} {
+				if name == "limit" && c.last != "a' = a" {
+					// There are no states.
+					continue
+				}
+				p, o, limit := p, Options{Workers: workers}, time.Minute
+				switch name {
+				case "mistake":
+					p = mistaken
+				case "context":
+					limit = 50 * time.Millisecond
+				case "limit":
+					o.MaxStates = 1000
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), limit)
+				start := time.Now()
+				r, err := Run(ctx, p, o)
+				d := time.Since(start)
+				cancel()
+				if d > 2*time.Second {
+					t.Errorf("%s with %q, %d workers: it took %v to stop", name, c.last, workers, d)
+				}
+				m := (*exec.Mistake)(nil)
+				if name == "mistake" && !errors.As(err, &m) || name != "mistake" && !errors.Is(err, want) || name == "limit" && r.Limit != StatesLimit {
+					t.Errorf("%s with %q, %d workers: got %+v, error %v", name, c.last, workers, r, err)
+				}
+			}
+		}
 	}
 }
 

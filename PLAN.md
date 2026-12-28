@@ -477,12 +477,12 @@ What it costs:
 - A counterexample takes up to about as long as the search before it. If several properties are false in the same level, it takes longer, and more memory than
   `--max-memory` allows, since goint keeps the states on the way to each of them.
 - If a step needs hardly any time to run, sorting the new states takes longer than looking them up would. The worst model so far takes 1.7 times as long.
-- A model with very many levels and few states in each is slower than with a hash table, since each level needs a pass. 100,000 levels take about a
-  second more.
+- A model with very many levels and few states in each is slower than with a hash table, since each level needs a pass. 300,000 levels of
+  one state take 0.8 s instead of 0.3 s. It is much more only if there are also many branches that leave out different variables: 100,000 levels with 60 of
+  them take 30 s instead of 4 s.
 - After a mistake in a property, the search still looks at the other states of the level. After one in a step, it runs the rest of the level as well, but for
   one second at most. If that is not enough, it depends on chance which mistake it shows.
-- `--max-states` can end later than it says: the workers count new states only from time to time, and each finishes the step that it is in. This matters only if
-  single states have very many next ones.
+- `--max-states` can end later than it says: the workers count new states only from time to time.
 
 ## One meaning for a spec
 

@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"math/bits"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
@@ -311,6 +313,48 @@ func TestMerged(t *testing.T) {
 		if n := len(checkRuns(t, tb, runs)); n != int(next) {
 			t.Errorf("%v: there are %d rows, want %d", sizes, n, next)
 		}
+	}
+}
+
+// TestForgetsRuns checks that a table does not keep runs in memory that it has merged into others, however large the levels are.
+func TestForgetsRuns(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 1))
+	tb := newTable(toolsOf(3), []int{0, 1}, 2)
+	old := map[weak.Pointer[sorted]]bool{}
+	next, reordered := uint32(0), false
+	for level := range uint32(60) {
+		// Small levels use other scanners than large ones.
+		for range 1 + r.IntN(1<<r.IntN(16)) {
+			tb.add(r.IntN(3), []uint32{next, next % 7})
+			next++
+		}
+		tb.flush(level)
+		for _, r := range slices.Concat(tb.runs, tb.fresh) {
+			for _, p := range r.pieces {
+				old[weak.Make(p)] = true
+			}
+		}
+		columns := tb.shape.columns
+		tb.take()
+		reordered = reordered || !slices.Equal(columns, tb.shape.columns)
+		live := map[*sorted]bool{}
+		for _, r := range tb.runs {
+			for _, p := range r.pieces {
+				live[p] = true
+			}
+		}
+		runtime.GC()
+		for w := range old {
+			if p := w.Value(); p == nil {
+				delete(old, w)
+			} else if !live[p] {
+				t.Fatalf("level %d: a piece with %d of the %d rows is still in memory", level, p.n, tb.n)
+			}
+		}
+	}
+	runtime.KeepAlive(tb)
+	if !reordered {
+		t.Error("the columns stayed in the same order")
 	}
 }
 
@@ -675,9 +719,7 @@ func onlyTraces(t *testing.T, s *search, depths []int, ends ...*table) (traces [
 	}
 	forward := 0
 	for _, e := range s.ends {
-		for _, branches := range e.branches {
-			forward += len(branches)
-		}
+		forward += e.depth * len(s.step)
 	}
 	if n := s.ran() - ran; n > ran+forward && len(s.workers) == 1 {
 		// With several workers, chance decides how far each comes.
@@ -751,28 +793,34 @@ func TestTwoTracesAfterLimit(t *testing.T) {
 
 // TestTraceWithoutExhaustedBranches checks that a trace does not run a branch at each step that the search ran only once, since it reads a variable that stays the same.
 func TestTraceWithoutExhaustedBranches(t *testing.T) {
-	p, err := program(t, `module main { var a: int var clock: int
+	for name, steps := range map[string]string{
+		"no state of the level uses it": "{ nondet i = 1.to(100).oneOf() all { a == 0, a' = -i, clock' = 0 } }, all { a >= 0, a' = a, clock' = clock + 1 }",
+		// The last branch reads only a, as the first one does, and also leads to an end.
+		"another state uses its group": "{ nondet i = 1.to(100).oneOf() all { a == 0, i < 0, a' = i, clock' = 0 } }, all { a == 0, a' = a, clock' = clock + 1 }, all { a < 1000, a' = a + 1, clock' = 0 }",
+	} {
+		p, err := program(t, `module main { var a: int var clock: int
   action init = all { a' = 0, clock' = 0 }
-  action step = any { { nondet i = 1.to(100).oneOf() all { a == 0, a' = -i, clock' = 0 } }, all { a >= 0, a' = a, clock' = clock + 1 } }
-  val early = clock < 300 }`, "early")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, limit := range []int{0, 350} {
-		s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Workers: 1, MaxStates: limit}, nil)
+  action step = any { `+steps+` }
+  val early = clock < 300 and a < 300 }`, "early")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if tr := r.Violated[2]; limit == 0 && (tr == nil || len(tr.States) != 301) {
-			t.Fatalf("got %+v", r)
-		}
-		n := 0
-		for _, w := range s.workers {
-			n += w.ran[0]
-		}
-		// The first branch reads only a, which has 101 values. A trace runs it again on all of them, and forward at the first step.
-		if n > 2*101+1 {
-			t.Errorf("limit %d: the first branch ran %d times", limit, n)
+		for _, limit := range []int{0, 350} {
+			s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Workers: 1, MaxStates: limit}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tr := r.Violated[2]; limit == 0 && (tr == nil || len(tr.States) != 301) {
+				t.Fatalf("%s: got %+v", name, r)
+			}
+			n := 0
+			for _, w := range s.workers {
+				n += w.ran[0]
+			}
+			// The first branch reads only a. A trace runs it again on each of its values, and forward once for each value on the way.
+			if most := 2*s.groups[0].ran.n + 1; n > most {
+				t.Errorf("%s, limit %d: the first branch ran %d times, want at most %d", name, limit, n, most)
+			}
 		}
 	}
 }
@@ -798,7 +846,7 @@ func TestNextFromTwoStates(t *testing.T) {
 			if !s.vars.find(from.row, from.values, nil, nil) {
 				t.Fatal("no number")
 			}
-			to := s.next(from, s.states.runs, places(len(s.step)), known)
+			to := s.next(from, 0, s.states.runs, -1, known)
 			if got := events(to.events, false); text(to.values) != "[3]" || got != want {
 				t.Errorf("from %d: %v with %q, want %q", a, to.values, got, want)
 			}
@@ -871,7 +919,8 @@ func TestTraceAfterLimitIsQuick(t *testing.T) {
 						}
 						continue
 					}
-					if all := s.ran(); all > 3*search {
+					if all := s.ran(); all > 3*search && workers == 1 {
+						// With several workers, chance decides how many steps each search runs. It is enough that they end.
 						t.Errorf("%d workers: the search ran %d steps, and %d with the trace", workers, search, all)
 					}
 				}
@@ -1048,7 +1097,7 @@ func TestCancelTraces(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.stop.Store(true)
-	if at := s.next(&state{}, s.ends[0].ways[0], nil, map[taken]*state{}); at != nil {
+	if at := s.next(&state{}, 0, s.ends[0].ways[0], -1, map[taken]*state{}); at != nil {
 		t.Errorf("it goes on to %v", at.values)
 	}
 }

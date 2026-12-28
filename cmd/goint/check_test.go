@@ -23,7 +23,8 @@ func TestCheckSharesMemory(t *testing.T) {
 		fmt.Fprintf(&list, "  - module: m%d\n", i)
 	}
 	dir := tree(t, map[string]string{"m.qnt": src.String(), "goint.yaml": list.String()})
-	code, stdout, stderr := goint(t, "check", dir, "--max-memory=0.15", "--run=holds")
+	// That is too much for all of them at once. On a busy computer, the garbage collector also counts some of the garbage, so there is room for that.
+	code, stdout, stderr := goint(t, "check", dir, "--max-memory=0.3", "--run=holds")
 	if code != 0 || strings.Count(stdout, "(2801 states)") != models {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}

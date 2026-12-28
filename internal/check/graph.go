@@ -24,6 +24,8 @@ type Graph struct {
 	// keys has the states. Those before initial are sorted, and so are the others.
 	shape *shape
 	keys  []uint64
+	// fields has the place of each variable in a key.
+	fields []field
 	// next has the states after graphChunk states in one list, and end where those after each state end in it.
 	next [][]uint32
 	end  []uint32
@@ -81,7 +83,7 @@ func byName(vars []string) []int {
 
 // Value returns the value of a variable in a state, and its number. Two values of a variable are equal if and only if their numbers are. The numbers mean nothing else, and differ from run to run.
 func (g *Graph) Value(state uint32, variable int) (v value.Value, number uint32) {
-	number = g.shape.fields[slices.Index(g.shape.columns, variable)].of(g.key(state))
+	number = g.fields[variable].of(g.key(state))
 	return g.vars[variable].value(number), number
 }
 
@@ -103,9 +105,13 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 	t := s.states
 	for len(t.runs) > 1 {
 		last := len(t.runs) - 1
-		t.runs = append(t.runs[:last-1], t.merge(t.runs[last-1], t.runs[last]))
+		t.runs[last-1] = t.merge(t.runs[last-1], t.runs[last])
+		t.runs = slices.Delete(t.runs, last, last+1)
 	}
-	g := &Graph{Vars: s.model.Vars, vars: s.vars, shape: t.shape}
+	g := &Graph{Vars: s.model.Vars, vars: s.vars, shape: t.shape, fields: make([]field, len(s.vars))}
+	for i, v := range t.shape.columns {
+		g.fields[v] = t.shape.fields[i]
+	}
 	if t.n >= math.MaxUint32 {
 		s.end(StoreLimit)
 		return nil, errFull

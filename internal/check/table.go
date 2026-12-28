@@ -61,6 +61,10 @@ type tool struct {
 // leastBatch is how many rows a batch can always have, and leastFlush how many all batches together can. Only tests change them.
 var leastBatch, leastFlush = 1 << 6, 1 << 16
 
+// nearBlocks is how many blocks of a run stay decoded for a flush of a few rows. With fewer, a search with many small levels decodes the same ones at each
+// level, and takes several times as long.
+const nearBlocks = 64
+
 // mostReorder is how many rows a table has at most when it changes the order of its columns.
 const mostReorder = 1 << 20
 
@@ -195,7 +199,7 @@ func (t *table) flush(tag uint32) {
 			c := &w.a
 			if parts == 1 {
 				if i == len(t.near) {
-					t.near = append(t.near, &scanner{readers: make([]reader, 4)})
+					t.near = append(t.near, &scanner{readers: make([]reader, nearBlocks)})
 				}
 				c = t.near[i]
 			}
@@ -231,7 +235,7 @@ func (t *table) flush(tag uint32) {
 func (t *table) drain() []*run {
 	t.flush(0)
 	rows := t.fresh
-	t.fresh, t.n, t.most = nil, 0, int64(leastFlush)
+	t.fresh, t.n, t.most, t.near = nil, 0, int64(leastFlush), nil
 	return rows
 }
 
@@ -286,10 +290,19 @@ func (t *table) reorder() {
 		}
 		*all[i] = *newRun([]*sorted{w.sorter.end()})
 	})
-	t.shape = s
+	t.putAway()
+	t.shape, t.near = s, nil
 	t.next.Store(s)
 	for i := range t.batches {
 		t.batches[i].shape = s
+	}
+}
+
+// putAway lets the tools forget the runs that they worked on, so these do not stay in memory.
+func (t *table) putAway() {
+	for _, w := range t.tools {
+		w.a.forget()
+		w.b.forget()
 	}
 }
 
@@ -340,7 +353,9 @@ func (t *table) merged(runs []*run) []*run {
 	for _, r := range runs {
 		out = append(out, r)
 		for n := len(out); n > 1 && out[n-2].n < 2*out[n-1].n; n = len(out) {
-			out = append(out[:n-2], t.merge(out[n-2], out[n-1]))
+			out[n-2] = t.merge(out[n-2], out[n-1])
+			// Not only shorter: the run would stay in memory behind the end.
+			out = slices.Delete(out, n-1, n)
 		}
 	}
 	return out
@@ -385,6 +400,13 @@ func (t *table) merge(a, b *run) *run {
 		}
 		pieces[i] = w.sorter.end()
 	})
+	// The two runs are out of use now.
+	t.putAway()
+	for _, c := range t.near {
+		if c.run == a || c.run == b {
+			c.forget()
+		}
+	}
 	return newRun(pieces)
 }
 
@@ -457,12 +479,26 @@ func (c *scanner) before(to []uint64) bool {
 
 // has reports whether one of some runs has a key.
 func (c *scanner) has(s *shape, runs []*run, key []uint64) bool {
+	_, ok := c.tag(s, runs, key)
+	return ok
+}
+
+// tag returns the tag of a key, if one of some runs has it.
+func (c *scanner) tag(s *shape, runs []*run, key []uint64) (tag uint32, ok bool) {
 	for _, r := range runs {
 		if c.start(s, r, key); !c.done && compareKeys(c.key(), key) == 0 {
-			return true
+			return c.tags[c.at], true
 		}
 	}
-	return false
+	return 0, false
+}
+
+// forget lets go of the run, so it does not stay in memory. The buffers stay.
+func (c *scanner) forget() {
+	c.run, c.done = nil, true
+	for i := range c.readers {
+		c.readers[i].from, c.readers[i].data = nil, nil
+	}
 }
 
 // without removes from sorted keys those that a run has.
