@@ -24,6 +24,8 @@ type Condition struct {
 	Expr *syntax.Expr
 	// Action is true for the initial action and the step.
 	Action bool
+	// Temporal is true for a temporal property.
+	Temporal bool
 }
 
 // Program has all modules of a spec.

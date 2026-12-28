@@ -139,7 +139,7 @@ func TestConditions(t *testing.T) {
 		{`variant("Q", 1) == Y`, `<expression "variant(\"Q\", 1) == Y">:1:20: [QNT000] this has the type A, but argument 2 of == must have the type Q(int) | ...: variant Q is missing in A`},
 		{`variant("Q", 1) == variant("Q", 2)`, `<expression "variant(\"Q\", 1) == variant(\"Q\", 2)">:1:1: [QNT000] no type has the variants of Q(int) | ...`},
 	} {
-		q, err := p.With(m, nil, []string{"n == 0", c.expr})
+		q, err := p.With(m, nil, []string{"n == 0", c.expr}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

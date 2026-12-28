@@ -85,6 +85,11 @@ func New(p *core.Program, o Options) (*Model, error) {
 	c := &compiler{m: m, functions: map[*core.Func]*function{}}
 	m.compiler = c
 	for _, f := range p.Conditions {
+		if f.Formula != nil {
+			c.formula(f.Formula)
+			m.conditions = append(m.conditions, nil)
+			continue
+		}
 		m.conditions = append(m.conditions, c.root(f))
 	}
 	for _, f := range p.Assumptions {
@@ -111,6 +116,9 @@ type Worker struct {
 
 	// at is the number of the current state, and states the last number.
 	at, states uint64
+	// after is the state after the current one, with its number, while the worker evaluates a condition on a step.
+	after   State
+	afterAt uint64
 	// vals has the values of the definitions without parameters in the state with the number in valsAt.
 	vals   []value.Value
 	valsAt []uint64
@@ -200,6 +208,11 @@ func (w *Worker) sets(vars []int) bool {
 // in runs f in a state, and returns the mistake of the spec that it runs into.
 func (w *Worker) in(s State, f func()) (err error) {
 	w.begin(s)
+	return w.safely(f)
+}
+
+// safely is in for the current state.
+func (w *Worker) safely(f func()) (err error) {
 	w.sp, w.choosing, w.active, w.returns = 0, 0, 0, w.returns[:0]
 	clear(w.next)
 	clear(w.read)
@@ -342,6 +355,8 @@ type info struct {
 	partial bool
 	// says is true if it calls q::debug in a model that explains. Its value must not be kept for longer than Quint keeps one, since each evaluation has a message.
 	says bool
+	// steps is true if it depends on the next state, too.
+	steps bool
 	// weight estimates how much work the evaluation is.
 	weight int
 }
@@ -350,7 +365,7 @@ const maxWeight = 1 << 20
 
 func (i *info) add(j info) {
 	i.reads, i.free = i.reads.union(j.reads), i.free.union(j.free)
-	i.partial, i.says = i.partial || j.partial, i.says || j.says
+	i.partial, i.says, i.steps = i.partial || j.partial, i.says || j.says, i.steps || j.steps
 	i.weight = min(i.weight+j.weight, maxWeight)
 }
 

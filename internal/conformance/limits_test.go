@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -171,6 +172,24 @@ func TestExecKnowsAllOperators(t *testing.T) {
 			"init.then({ val r = "+write(func(s string) string { return s })+" init })")
 		if slices.Contains([]string{"actionAll", "actionAny", "then", "reps", "expect", "fail", "oneOf", "apalache::generate"}, name) {
 			text = strings.Replace(text, "val r = ", "action r = ", 1)
+		}
+		if property := map[string]string{
+			"always": "always(x == 0)", "eventually": "eventually(x == 0)", "leadsTo": "x == 0 leadsTo x == 0", "weakFair": "weakFair(init, x)", "strongFair": "strongFair(init, x)",
+			"enabled": "always(enabled(init))", "next": "always((next(x) == 0).orKeep(x))", "orKeep": "always(init.orKeep(x))", "mustChange": "not(eventually(init.mustChange(x)))",
+		}[name]; property != "" {
+			text := fmt.Sprintf("module main {\n var x: int\n action init = x' = 0\n temporal property = %s\n}", property)
+			p, m, err := specgen.Load(map[string]string{"main.qnt": text})
+			if err == nil {
+				var got string
+				if got, err = decide(t.Context(), p, m, "init", "property"); err == nil && got != Holds {
+					err = errors.New(got)
+				}
+			}
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			ran++
+			continue
 		}
 		p, m, err := specgen.Load(map[string]string{"main.qnt": text})
 		if err == nil {

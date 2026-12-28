@@ -44,6 +44,8 @@ type Func struct {
 	Value  Value
 	Action Action
 	Pos    syntax.Pos
+	// Formula is there for a condition that is a temporal property, which has neither of the others.
+	Formula Formula
 }
 
 // Value is an expression that has a value in a state. It never changes the state, and always gives the same.

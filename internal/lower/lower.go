@@ -59,6 +59,11 @@ type builder struct {
 	lacks syntax.Errors
 
 	size int
+	// formal has the expressions for which it is known whether they have a temporal operator.
+	formal map[use]bool
+	// rigid are the locals of the quantifiers around a part of a temporal property, and parts has the functions so far.
+	rigid []*meaning
+	parts map[part]*core.Func
 	context
 }
 
@@ -66,6 +71,22 @@ type builder struct {
 type key struct {
 	copy any
 	decl *syntax.Decl
+	// relation and inFormula are those of context.
+	relation, inFormula bool
+}
+
+// use is an expression with a meaning for its names.
+type use struct {
+	expr   *syntax.Expr
+	locals *local
+}
+
+// part is a use of an expression in a temporal property.
+type part struct {
+	use
+	at resolve.Place
+	// rigid is the last local of a quantifier around it.
+	rigid *meaning
 }
 
 // home is where a variable is.
@@ -85,6 +106,12 @@ type context struct {
 	calls []syntax.Span
 	// temporal is true inside a temporal definition.
 	temporal bool
+	// byName is true where a name stands for its expression, and not for the value that this had. So a definition or an argument is translated again at each use.
+	byName bool
+	// relation is true in a condition on a step. There, an action is a condition on two states.
+	relation bool
+	// inFormula is true in the conditions of a temporal property, but not in the actions that it asks about.
+	inFormula bool
 	// asTemporal is the first call in the definition that makes something temporal of an action.
 	asTemporal *syntax.Expr
 	// depends are the parameters of which a check needs to know more, and assigns those that are assigned to.
@@ -119,7 +146,7 @@ func (b *builder) next() {
 func newBuilder(p *resolve.Program, info *types.Info) *builder {
 	b := &builder{
 		p: p, info: info, roots: map[*resolve.Module]resolve.Place{}, modules: map[*syntax.Decl]*resolve.Module{}, summaries: map[*syntax.Decl]*summary{},
-		checked: map[any]bool{}, home: map[*core.Var]home{}, context: newContext(),
+		checked: map[any]bool{}, formal: map[use]bool{}, home: map[*core.Var]home{}, context: newContext(),
 	}
 	b.reset()
 	for _, m := range p.Modules {
@@ -255,6 +282,8 @@ type byName struct {
 	used  bool
 	// moves is true if it goes on to another state.
 	moves bool
+	// formal is true for an argument in a temporal formula. It has no first translation.
+	formal bool
 }
 
 // binding is a local around an expression. It is only needed if local is there.
@@ -282,7 +311,7 @@ func wrap(r result, bindings []*binding) result {
 
 // variable returns the variable of a declaration.
 func (b *builder) variable(at resolve.Place, d *syntax.Decl) *core.Var {
-	k := key{at.Copy(), d}
+	k := key{copy: at.Copy(), decl: d}
 	if v := b.vars[k]; v != nil {
 		return v
 	}
@@ -303,9 +332,19 @@ func (b *builder) variable(at resolve.Place, d *syntax.Decl) *core.Var {
 
 func isOperator(t *types.Type) bool { return t != nil && t.Value().Kind == syntax.OperType }
 
-func (b *builder) expr(e *syntax.Expr, in scope) result {
+// grow counts an expression.
+func (b *builder) grow(e *syntax.Expr) {
 	if b.size++; b.size > maxSize {
 		b.fail(e.Span, "QNT501", "with all calls written out, this has more than %d expressions, which is too large for goint", maxSize)
+	}
+}
+
+func (b *builder) expr(e *syntax.Expr, in scope) result {
+	b.grow(e)
+	if b.byName && !b.isFormal(e, in) {
+		// It is evaluated in one state, so the names inside have one value.
+		b.byName = false
+		defer func() { b.byName = true }()
 	}
 	switch e.Kind {
 	case syntax.Bool:
@@ -337,10 +376,8 @@ func (b *builder) name(e *syntax.Expr, in scope) result {
 			return result{value: &core.Lit{Is: value.Naturals}}
 		}
 		return result{value: &core.Lit{Is: booleans}}
-	case ref.Param != nil:
-		return b.use(in.find(ref.Param), e.Span)
-	case ref.Local():
-		return b.use(in.find(ref.Decl), e.Span)
+	case ref.Param != nil || ref.Local():
+		return b.use(in.find(localOf(ref)), e.Span)
 	}
 	at, d := b.p.Follow(in.at, ref), ref.Decl
 	b.reach(at)
@@ -397,7 +434,7 @@ func (b *builder) constant(at resolve.Place, d *syntax.Decl, span syntax.Span) r
 	if !b.program {
 		return result{value: never}
 	}
-	k := key{at.Copy(), d}
+	k := key{copy: at.Copy(), decl: d}
 	expr, in := at.Constant(d)
 	if expr == nil {
 		b.need(syntax.Errors{{Span: span, Code: "QNT500", Msg: fmt.Sprintf("Uninitialized const %s. Use: import %s(%s=<value>).*", d.Name, at.Module().Name, d.Name)}})
@@ -410,7 +447,7 @@ func (b *builder) constant(at resolve.Place, d *syntax.Decl, span syntax.Span) r
 // nameOf notes that the program has a definition of a module, and returns its name.
 func (b *builder) nameOf(at resolve.Place, d *syntax.Decl) string {
 	name := at.Name(d.Name)
-	if k := (key{at.Copy(), d}); b.program && !b.defined[k] {
+	if k := (key{copy: at.Copy(), decl: d}); b.program && !b.defined[k] {
 		b.defined[k] = true
 		b.named = append(b.named, name)
 	}
@@ -474,6 +511,9 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	if a := body.asAction(); a != nil && of.value != nil {
 		out.action = &core.Pick{Local: m.local, Of: of.value, In: a, Pos: d.Pos}
 	}
+	if b.relation && body.value != nil && of.value != nil {
+		out.value = &core.Over{Name: "exists", Args: []core.Value{of.value}, Func: core.Lambda{Params: []*core.Local{m.local}, Body: body.value}, Pos: d.Pos}
+	}
 	return out
 }
 
@@ -505,6 +545,9 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 		bindings := o.bindings
 		o.bindings = nil
 		return &meaning{operator: o}, bindings
+	}
+	if b.byName {
+		return &meaning{expr: &byName{name: d.Name, expr: d.Expr, in: in, used: true}}, nil
 	}
 	r := b.expr(d.Expr, in)
 	if first {

@@ -10,14 +10,15 @@ import (
 )
 
 // With returns a program for the check of a module. The conditions are the actions, which are the initial one and the
-// step, and then the properties. They are in the language of Quint, with the names that the module can use. With does not
+// step, and then the properties and the temporal properties. They are in the language of Quint, with the names that the module can use. With does not
 // change p.
-func (p *Program) With(main *Module, actions, properties []string) (*Program, error) {
-	own, err := p.with(main, slices.Concat(actions, properties), len(actions))
+func (p *Program) With(main *Module, actions, properties, temporal []string) (*Program, error) {
+	own, err := p.with(main, slices.Concat(actions, properties, temporal), len(actions))
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range own.Conditions {
+	for i, c := range own.Conditions {
+		own.Conditions[i].Temporal = i >= len(actions)+len(properties)
 		// A value such as 1 > 2 allows no step, and then every invariant holds. Like Quint, goint only refuses the
 		// name of one, and no longer expression.
 		if ref := own.Refs[c.Expr]; c.Action && c.Expr.Kind == syntax.Name && ref != nil && Kind(ref.Decl) != "action" {
@@ -43,7 +44,7 @@ func (p *Program) with(main *Module, texts []string, actions int) (*Program, err
 		if err != nil {
 			return nil, err
 		}
-		own.Conditions = append(own.Conditions, Condition{e, i < actions})
+		own.Conditions = append(own.Conditions, Condition{Expr: e, Action: i < actions})
 	}
 	return &own, nil
 }

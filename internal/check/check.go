@@ -35,6 +35,8 @@ type Options struct {
 	Invariants []int
 	// Observations are what some state should reach.
 	Observations []int
+	// Temporal are the conditions that are temporal properties. Run decides them when the search has found all states, and no invariant is false. Visit does not look at them.
+	Temporal []int
 	// StopWhenReached ends the search after the level in which a state reaches one of them.
 	StopWhenReached bool
 	// Workers is how many goroutines search. 0 stands for one for each core.
@@ -76,12 +78,26 @@ type Result struct {
 	Stepped bool
 	// Violated has a shortest trace for each invariant that is false.
 	Violated map[int]*Trace
+	// Temporal has the answers for the temporal properties. Those that the search did not get to have none.
+	Temporal map[int]*Answer
 	// Reached has a trace for each observation that a state reached. It is a shortest one if StopWhenReached is set, and
 	// empty otherwise.
 	Reached map[int]*Trace
-	// Mistake is nil, or a mistake that evaluating a property ran into in the same level as
+	// Mistake is nil, or a mistake that evaluating another invariant ran into, in the same level as
 	// the violation.
 	Mistake *SpecError
+}
+
+// Answer is what goint finds out about a temporal property. It holds if there is neither a violation nor a mistake.
+type Answer struct {
+	// Violated is a behavior that breaks it, with a Loop. It is not always a shortest one.
+	Violated *Trace
+	// Mistake is why there is no answer. This can be a mistake in the spec, or that the property is too large.
+	Mistake *SpecError
+	// Unfair is there if the property holds, but assumes a fairness that no behavior meets after some state. So it says nothing of what leads there. The trace goes to a nearest state of these.
+	Unfair *Trace
+	// Unclear is true if the property holds, but the fairness was too large to find out whether it is Unfair.
+	Unclear bool
 }
 
 // Limit is what can end a search early: one of the limits in Options, or StoreLimit.
@@ -104,21 +120,31 @@ type Trace struct {
 	// Steps has what led to each state: the actions with their arguments, and what nondet
 	// chose. If a step can do so in more than one way, this is the first of them, unless a limit
 	// on states or memory ended the search in the last level. It is nil for
-	// a state if the context ended before goint found out.
+	// a state if the context ended before goint found out. In a trace with a Loop, it is also nil if nothing happens.
 	Steps [][]exec.Event
+	// Loop is there if the trace goes on forever.
+	Loop *Loop
 	// Messages are those of q::debug. A search has none.
 	Messages []exec.Message
 }
 
+// Loop is how a trace goes on after its last state.
+type Loop struct {
+	// Back is the place of the state to which it goes, and so on.
+	Back int
+	// Step is what leads there, or nil if nothing happens.
+	Step []exec.Event
+}
+
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that
 // a map does not have. Run returns it for one of the first states with a mistake. If an invariant is false
-// after the same number of steps, it is in the Result instead.
+// after the same number of steps, or if it is in a temporal property, it is in the Result instead.
 type SpecError struct {
 	// Property is the condition that the mistake is in, or 0 if it is in the initial action or the step.
 	Property int
 	// Err has an *exec.Mistake inside, for errors.As, if goint could tell where the mistake is.
 	Err error
-	// Trace leads to the state. It is empty if the mistake is in the initial action.
+	// Trace leads to the state. It is empty if the mistake is in the initial action, or in a part of a temporal property that belongs to no state.
 	Trace *Trace
 }
 
@@ -216,12 +242,12 @@ var errFull = errors.New("too many states, or too large ones")
 
 // Run searches all states of a program. Its conditions are the initial action, the step, and then the properties. If the spec assumes something that is false, it returns an error.
 func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
-	_, r, err := runSearch(ctx, p, o, nil)
+	_, r, err := runSearch(ctx, p, o, func(s *search, r *Result) error { return s.temporal(ctx, r) })
 	return r, err
 }
 
 // runSearch searches all states. If the search is complete, it calls then, which can still end at a limit.
-func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search) error) (*search, *Result, error) {
+func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search, r *Result) error) (*search, *Result, error) {
 	s := &search{explaining: explaining{program: p, off: o.off}, o: o}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
@@ -252,7 +278,7 @@ func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *sea
 	}
 	r, err := s.run(ctx)
 	if err == nil && r.Complete && then != nil {
-		if err = then(s); err == errFull {
+		if err = then(s, r); err == errFull {
 			r.Limit, r.Complete, err = Limit(s.limit.Swap(int32(NoLimit))), false, nil
 			s.stop.Store(false)
 		}
@@ -354,7 +380,7 @@ func (s *search) assumptions(ctx context.Context) error {
 }
 
 func (s *search) run(ctx context.Context) (*Result, error) {
-	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}}
+	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}, Temporal: map[int]*Answer{}}
 	w := s.workers[0]
 	for i, b := range s.init {
 		err := w.Next(b, nil, w.add)
@@ -649,6 +675,14 @@ func (s *search) stopWith(ctx context.Context) func() bool {
 	})
 }
 
+// halted reports whether to stop now. Everything that can take long and does not evaluate the spec asks this again and again.
+func (s *search) halted() bool {
+	if s.heavy.Load() {
+		s.end(HeapLimit)
+	}
+	return s.stop.Load()
+}
+
 // stopped returns why the workers had to stop, if they had to.
 func (s *search) stopped(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
@@ -747,9 +781,7 @@ func (s *search) each(ctx context.Context, t *table, c *cursor, pause *atomic.Bo
 					return
 				}
 				t.shape.unpack(w.row, keys[rows.from*k:(rows.from+1)*k])
-				for _, v := range t.shape.columns {
-					w.state[v] = s.vars[v].value(w.row[v])
-				}
+				s.vars.values(w.state, w.row, t.shape.columns)
 				if err := f(w); err != nil {
 					failed.Store(true)
 					mu.Lock()

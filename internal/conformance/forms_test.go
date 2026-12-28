@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -34,7 +35,7 @@ var formsOf = map[string]string{
 
 // TestFormsAgree puts an assignment, a temporal formula, a nondet and a read of a variable into each place of a condition in a call of each built-in operator, in each kind of
 // definition. TestEffectsOfBuiltIns and TestChoices compare the verdict for the direct form with Quint and the manual. Here, it must be the same for each other form. If it is
-// right, the evaluator must also take the definition, or say that it does not have the operator.
+// right, the evaluator must also take the definition, or say that it does not have the operator. A temporal definition is a property as well, and that must have the same answer in each form.
 func TestFormsAgree(t *testing.T) {
 	calls, err := builtInCalls("types.txt", t.TempDir())
 	if err != nil {
@@ -49,6 +50,7 @@ func TestFormsAgree(t *testing.T) {
   var y: int
   var z: int
   action init = all { x' = 0, y' = 0, z' = 0 }
+  action step = all { x' = 1 - x, y' = y + x, z' = z, y < 2 }
   action coin = { nondet c = Set(1, 2).oneOf() c > 1 }
   %s
 }
@@ -66,6 +68,10 @@ func TestFormsAgree(t *testing.T) {
 		if err := lower.Check(p, info); err != nil {
 			return err.Error(), true
 		}
+		if strings.Contains(text, "temporal s = ") {
+			// This is no test. See answer.
+			return "", true
+		}
 		program, err := compile.ForTests(p, m, []string{"s"})
 		if err != nil {
 			return err.Error(), true
@@ -80,7 +86,26 @@ func TestFormsAgree(t *testing.T) {
 		}
 		return "", true
 	}
-	var compared, wrong atomic.Int64
+	// answer is what goint says about s as a property, or refused.
+	answer := func(t *testing.T, text string) string {
+		p, m, err := specgen.Load(map[string]string{"main.qnt": text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("panic: %v\n%s", r, text)
+			}
+		}()
+		got, err := decide(t.Context(), p, m, "step", "s")
+		if err != nil && got != "" {
+			t.Errorf("%s: %v\n%s", got, err, text)
+		}
+		return cmp.Or(got, "refused")
+	}
+	var compared, wrong, properties, decided atomic.Int64
+	// These need variables as their second argument.
+	watching := []string{"orKeep", "mustChange", "weakFair", "strongFair"}
 	t.Run("operators", func(t *testing.T) {
 		for name := range calls {
 			t.Run(name, func(t *testing.T) {
@@ -90,6 +115,9 @@ func TestFormsAgree(t *testing.T) {
 						if places++; places-1 == at {
 							return use
 						}
+						if places == 2 && slices.Contains(watching, name) {
+							return "(x, y)"
+						}
 						return s
 					})
 					return text, places
@@ -97,13 +125,16 @@ func TestFormsAgree(t *testing.T) {
 				_, n := write(-1, "")
 				helper := "def"
 				switch name {
-				case "assign", "oneOf":
+				case "assign", "assign_to", "oneOf", "apalache_generate":
 					helper = "action"
 				case "always", "eventually", "next", "orKeep", "mustChange", "enabled", "weakFair", "strongFair", "leadsTo":
 					helper = "temporal"
 				}
 				for i := range n {
-					for _, thing := range []string{"x' = 1", "always(x > 0)", "coin", "x > 0"} {
+					for _, thing := range []string{"x' = 1", "always(x > 0)", "coin", "x > 0", "next(x) > x", "(y, x)"} {
+						if thing == "(y, x)" && !(i == 1 && slices.Contains(watching, name)) {
+							continue
+						}
 						for _, qualifier := range []string{"action", "val", "run", "temporal", "pure val"} {
 							in := func(form string) string {
 								direct, _ := write(i, thing)
@@ -112,9 +143,13 @@ func TestFormsAgree(t *testing.T) {
 								return fmt.Sprintf(module, fmt.Sprintf(formsOf[form]+"%.0[1]s%.0[2]s%.0[3]s%.0[4]s%.0[5]s%.0[6]s", qualifier, direct, p, g, thing, helper))
 							}
 							want, ok := verdict(t, in("directly"))
-							if !ok || strings.Contains(want, "nondet n is temporal") {
+							if !ok || strings.Contains(want, "nondet n is temporal") || strings.Contains(want, "and not nondet n") {
 								// In a helper, the nondet only passes on what the parameter is, and that is no mistake of the helper.
 								continue
+							}
+							wanted := ""
+							if qualifier == "temporal" && want == "" {
+								wanted = answer(t, in("directly"))
 							}
 							if strings.Contains(want, "this has no value in a state") {
 								t.Errorf("%s, place %d: the message does not say what is wrong: %s\n%s", name, i, want, in("directly"))
@@ -126,6 +161,14 @@ func TestFormsAgree(t *testing.T) {
 								}
 								if compared.Add(1); want != "" {
 									wrong.Add(1)
+								}
+								if wanted != "" && got == "" {
+									if properties.Add(1); wanted != "refused" {
+										decided.Add(1)
+									}
+									if a := answer(t, in(form)); a != wanted {
+										t.Errorf("%s, place %d, %s: the property is %s, and %s directly\n%s", name, i, form, a, wanted, in(form))
+									}
 								}
 								if (got == "") != (want == "") {
 									t.Errorf("%s, place %d, %s: %q, and %q directly\n%s", name, i, form, got, want, in(form))
@@ -139,5 +182,8 @@ func TestFormsAgree(t *testing.T) {
 	})
 	if compared.Load() < 40000 || wrong.Load() < 30000 || compared.Load()-wrong.Load() < 5000 {
 		t.Errorf("only %d specs, and %d wrong ones", compared.Load(), wrong.Load())
+	}
+	if properties.Load() < 5000 || decided.Load() < 200 {
+		t.Errorf("only %d properties, and %d with an answer", properties.Load(), decided.Load())
 	}
 }

@@ -1,0 +1,480 @@
+package check
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/specgen"
+	"github.com/ymmt2005/goint/internal/temporal"
+)
+
+// temporalProgram compiles the module main of a text with temporal properties.
+func temporalProgram(t *testing.T, src string, properties ...string) *core.Program {
+	t.Helper()
+	p, main, err := specgen.Load(map[string]string{"main.qnt": src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := compile.Temporal(p, main, []string{"init", "step"}, nil, properties)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return program
+}
+
+// behavior writes a trace in short: the values of each state, and before it what led there.
+func behavior(t *Trace) string {
+	step := func(es []exec.Event) string {
+		if es == nil {
+			return "-> "
+		}
+		var out []string
+		for _, e := range es {
+			out = append(out, e.String())
+		}
+		return "-" + strings.Join(out, ", ") + "-> "
+	}
+	var b strings.Builder
+	for i, s := range t.States {
+		if i > 0 {
+			b.WriteString(" " + step(t.Steps[i]))
+		}
+		fmt.Fprint(&b, s)
+	}
+	if t.Loop != nil {
+		fmt.Fprintf(&b, " %sstate %d", step(t.Loop.Step), t.Loop.Back)
+	}
+	return b.String()
+}
+
+// said writes an answer in short.
+func said(a *Answer) string {
+	switch {
+	case a == nil:
+		return "none"
+	case a.Mistake != nil:
+		at := ""
+		if m := (*exec.Mistake)(nil); errors.As(a.Mistake, &m) {
+			at = fmt.Sprintf("%s %s ", place(m.Pos), m.Err.Code)
+			if len(m.Done) > 0 {
+				at += fmt.Sprintf("after %v ", m.Done)
+			}
+		} else {
+			at = a.Mistake.Err.Error() + " "
+		}
+		return fmt.Sprintf("condition %d: %s%s", a.Mistake.Property, at, behavior(a.Mistake.Trace))
+	case a.Violated != nil:
+		return "violated " + behavior(a.Violated)
+	case a.Unfair != nil:
+		return "holds, unfair " + behavior(a.Unfair)
+	case a.Unclear:
+		return "holds, unclear"
+	}
+	return "holds"
+}
+
+// counters has a counter that can stop, and a second one that needs the first one.
+const counters = `module main {
+  action risky(l) = all { l[x] > 0, x' = 1 }
+  var x: int
+  var m: int -> int
+  action init = any { all { x' = 1, m' = Map() }, all { x' = 0, m' = Map() } }
+  action up = all { x < 3, x' = x + 1, m' = m }
+  action reset(i) = all { x == 3, x' = i, m' = m }
+  action note = all { x == 2, m.keys().size() == 0, x' = x, m' = m.put(x, 7) }
+  action step = any { up, reset(0), note }
+  action forbidden = all { x == 2, x' = 9, m' = m }
+  val vars = (x, m)  val twice = 2 * x
+  temporal fair = weakFair(up, vars) and weakFair(reset(0), vars)
+`
+
+// TestTemporalTraces compares behaviors that break a property, and the reports about fairness.
+func TestTemporalTraces(t *testing.T) {
+	for _, c := range []struct{ property, violated, unfair string }{
+		{property: "always(x <= 3)"},
+		{property: "fair implies always(eventually(x == 0))"},
+		// Nothing happens at the end, although the step could go on.
+		{property: "eventually(x == 3)", violated: "[0 Map()] -> state 0"},
+		{property: "x == 1 leadsTo x == 0", violated: "[1 Map()] -> state 0"},
+		{property: "fair implies eventually(m.keys().contains(2))", violated: "[0 Map()] -up-> [1 Map()] -up-> [2 Map()] -up-> [3 Map()] -reset(i = 0)-> state 0"},
+		{property: "always((next(x) >= x).orKeep(x))", violated: "[1 Map()] -up-> [2 Map()] -up-> [3 Map()] -reset(i = 0)-> [0 Map()] -> state 3"},
+		{property: "weakFair(forbidden, vars) implies always(x < 9)"},
+		// The step cannot do what a fair behavior must do.
+		{property: "weakFair(all { m.keys().size() == 1, x' = 9 }, x) and fair implies always(x < 9)", unfair: "[1 Map()] -up-> [2 Map()] -note-> [2 Map(2 -> 7)]"},
+		{property: "strongFair(reset(5), vars) and fair implies always(x < 9)", unfair: "[0 Map()]"},
+		{property: "Set(0, 1).forall(i => weakFair(reset(i), vars)) implies (weakFair(all { x' = 9 }, x) implies x <= 1)", unfair: "[0 Map()]"},
+		{property: "(fair implies always(x < 9)) and (weakFair(all { x == 2, m.keys().size() == 1, x' = 9 }, x) implies x <= 1)"},
+		{property: "weakFair(all { x' = 9 }, x) implies always(x < 9)", unfair: "[0 Map()]"},
+		// Each of the two can be met, but not both.
+		{property: "strongFair(reset(5), vars) implies (fair implies always(x < 9))", unfair: "[0 Map()]"},
+		// The value of a definition is another one in the next state.
+		{property: "always((next(twice) == twice + 2 or next(twice) == twice - 6).orKeep(x))"},
+		{property: "Set(0, 1).forall(a => Set(0, 1).forall(b => Set(0, 1).forall(c => Set(0, 1).exists(d => always(a + b + c < 9 and d == 0)))))"},
+		// Fairness is the same everywhere, so an always around it changes nothing.
+		{property: "always(weakFair(all { x' = 9 }, x) implies x < 9)", unfair: "[0 Map()]"},
+		{property: "weakFair(all { x' = 9 }, x) leadsTo x < 9", unfair: "[0 Map()]"},
+		{property: "eventually(fair implies always(strongFair(reset(5), vars) implies x < 9))", unfair: "[0 Map()]"},
+		// This assumes nothing.
+		{property: "weakFair(all { x' = 9 }, x) or x <= 1"},
+	} {
+		p := temporalProgram(t, counters+"temporal property = "+c.property+"\n}", "property")
+		for _, o := range []Options{{Workers: 1}, {Workers: 7}, {Workers: 3, off: exec.All}} {
+			o.Temporal = []int{2}
+			r, err := Run(t.Context(), p, o)
+			if err != nil {
+				t.Errorf("%s: %v", c.property, err)
+				continue
+			}
+			want := "holds"
+			if c.violated != "" {
+				want = "violated " + c.violated
+			} else if c.unfair != "" {
+				want = "holds, unfair " + c.unfair
+			}
+			if got := said(r.Temporal[2]); got != want || !r.Complete {
+				t.Errorf("%s: %s, want %s", c.property, got, want)
+			}
+		}
+	}
+}
+
+// TestTemporalMistakes has properties with a part that has no value somewhere.
+func TestTemporalMistakes(t *testing.T) {
+	for property, want := range map[string]string{
+		// The right side is evaluated alone, and in all states.
+		"m.keys().contains(2) leadsTo m.get(2) == 7":         "13:50 QNT507 [1 Map()]",
+		"always(m.keys().contains(2) implies m.get(2) == 7)": "",
+		// This is about one step.
+		"always((next(x) >= 0 and [4, 5, 6][x] > 0).orKeep(x))":               "13:46 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()] -reset(i = 0)-> [0 Map()]",
+		"always((next([4, 5, 6][x]) > 0).orKeep(x))":                          "13:34 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		"weakFair(all { [4, 5, 6][x] > 0, x' = 8 }, x) implies always(x < 9)": "13:36 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		"always(enabled(all { x' = [4, 5, 6][x] }))":                          "13:47 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		"strongFair(any { all { [1, 1, 1][x] == 2, x' = 1 }, x' = x }, x)":    "13:44 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		// The step does not take these actions.
+		"always(enabled(risky([4, 5, 6])))":                                                          "2:27 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		"weakFair(risky([4, 5, 6]), x) implies x == 1":                                               "2:27 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		"Set(4, 5).map(i => [1][i]).forall(i => always(x < i))":                                      "13:40 QNT510 ",
+		"Int.forall(i => always(x < 9 + i * i))":                                                     "13:21 QNT501 ",
+		"0.to(2).forall(i => 0.to(99).forall(k => 0.to(99).forall(j => always(x < 9 + i + j + k))))": "the temporal property is too large: with all quantifiers written out, it has more than 10000 parts ",
+		// Elements need memory as well, also if there is nothing in the end.
+		"0.to(999).forall(i => 0.to(999).forall(j => Set().forall(l => always(x == l))))": "the temporal property is too large: with all quantifiers written out, it has more than 10000 parts ",
+		"0.to(999).forall(i => always(x < 9 + i))":                                        "",
+		"0.to(1000).forall(i => always(x < 9 + i))":                                       "13:21 QNT501 ",
+	} {
+		p := temporalProgram(t, counters+"temporal property = "+property+"\n}", "property")
+		for _, workers := range []int{1, 5} {
+			r, err := Run(t.Context(), p, Options{Temporal: []int{2}, Workers: workers})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want == "" && said(r.Temporal[2]) != "holds" && r.Temporal[2].Violated == nil || want != "" && said(r.Temporal[2]) != "condition 2: "+want {
+				t.Errorf("%s: got %q, want %q", property, said(r.Temporal[2]), want)
+			}
+		}
+	}
+}
+
+// TestTemporalLimits checks that there is no answer after a limit, and that everything stops soon.
+func TestTemporalLimits(t *testing.T) {
+	const src = `module main {
+  var x: int
+  action init = x' = 0
+  action step = { nondet i = 0.to(9).oneOf()  x' = (x * 10 + i) % 100000 }
+  temporal false_one = weakFair(step, x) implies eventually(x == 99999)
+  temporal true_one = always(eventually(x == 99999)) implies always(eventually(x == 99999 or x == 5))
+}`
+	p := temporalProgram(t, src, "false_one", "true_one")
+	both := []int{2, 3}
+	r, err := Run(t.Context(), p, Options{Temporal: both})
+	if err != nil || !r.Complete || said(r.Temporal[2]) == "holds" || r.Temporal[2].Violated == nil || said(r.Temporal[3]) != "holds" {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	for name, o := range map[string]Options{
+		"states": {Temporal: both, MaxStates: 50000}, "steps": {Temporal: both, MaxSteps: 2}, "heap": {Temporal: both, MaxHeap: 1},
+	} {
+		r, err := Run(t.Context(), p, o)
+		if err != nil || r.Complete || r.Limit == NoLimit || len(r.Temporal) > 0 {
+			t.Errorf("%s: %+v, %v", name, r, err)
+		}
+	}
+	// The context ends at any time.
+	start := time.Now()
+	if _, err := Run(t.Context(), p, Options{Temporal: both}); err != nil {
+		t.Fatal(err)
+	}
+	all := time.Since(start)
+	for i := range 10 {
+		ctx, cancel := context.WithTimeout(t.Context(), all*time.Duration(i)/10)
+		start := time.Now()
+		r, err := Run(ctx, p, Options{Temporal: both})
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) || err == nil && (!r.Complete || r.Temporal[2].Violated == nil || said(r.Temporal[3]) != "holds") {
+			t.Errorf("%+v, %v", r, err)
+		}
+		if d := time.Since(start) - all*time.Duration(i)/10; d > 5*time.Second {
+			t.Errorf("it took %v to stop", d)
+		}
+		cancel()
+	}
+}
+
+// TestTemporalSeveral checks that each property has an answer of its own, whatever happens with the others.
+func TestTemporalSeveral(t *testing.T) {
+	src := counters + `
+  temporal wrong = always([4, 5, 6][x] > 0)
+  temporal wrong_too = eventually([4][x] > 9)
+  temporal large = 0.to(100).forall(i => 0.to(100).forall(j => always(x < 9 + i + j)))
+  temporal holds = always(x <= 3)
+  temporal broken = always(x <= 2)
+}`
+	want := map[string]string{
+		"wrong":     "condition %d: 14:27 QNT510 [1 Map()] -up-> [2 Map()] -up-> [3 Map()]",
+		"wrong_too": "condition %d: 15:35 QNT510 [1 Map()]",
+		"large":     "condition %d: the temporal property is too large: with all quantifiers written out, it has more than 10000 parts ",
+		"holds":     "holds",
+		"broken":    "violated [1 Map()] -up-> [2 Map()] -up-> [3 Map()] -> state 2",
+	}
+	names := slices.Sorted(maps.Keys(want))
+	for range names {
+		names = append(names[1:], names[0])
+		r, err := Run(t.Context(), temporalProgram(t, src, names...), Options{Temporal: []int{2, 3, 4, 5, 6}})
+		if err != nil || !r.Complete {
+			t.Fatalf("%+v, %v", r, err)
+		}
+		for i, name := range names {
+			w := want[name]
+			if strings.Contains(w, "%d") {
+				w = fmt.Sprintf(w, 2+i)
+			}
+			if got := said(r.Temporal[2+i]); got != w {
+				t.Errorf("%s: %s, want %s", name, got, w)
+			}
+		}
+	}
+}
+
+// TestTemporalTogether checks on random specs that a property has the same answer, with the same trace, alone and with others, and with any number of workers.
+func TestTemporalTogether(t *testing.T) {
+	seen := map[string]int{}
+	for seed := range uint64(300) {
+		r := rand.New(rand.NewPCG(seed, 5))
+		var src strings.Builder
+		src.WriteString("module main {\n  var x: int\n  var last: int\n  action init = all { x' = 0, last' = 0 }\n")
+		// Nothing but a property reads last.
+		var steps, names []string
+		for i := range 3 + r.IntN(5) {
+			name := fmt.Sprintf("a%d", i)
+			fmt.Fprintf(&src, "  action %s = all { x == %d, x' = %d, last' = %d }\n", name, r.IntN(4), r.IntN(4), r.IntN(4))
+			steps = append(steps, name)
+		}
+		fmt.Fprintf(&src, "  action step = any { %s }\n  val vars = (x, last)\n", strings.Join(steps, ", "))
+		is := func() string {
+			return []string{
+				fmt.Sprintf("x == %d", r.IntN(4)), fmt.Sprintf("last == %d", r.IntN(4)), "[1, 2, 3][x] > last", "[2, 0, 1][last] == x", "Map(0 -> 1, 1 -> 0, 2 -> 1)" + ".get(last) != x", "x >= last",
+			}[r.IntN(6)]
+		}
+		for i := range 4 {
+			name := fmt.Sprintf("p%d", i)
+			fmt.Fprintf(&src, "  temporal %s = %s\n", name, []string{
+				fmt.Sprintf("always((%s and %s) implies %s)", is(), is(), is()),
+				fmt.Sprintf("(%s) leadsTo (%s and %s)", is(), is(), is()),
+				fmt.Sprintf("always((%s implies next(%s)).orKeep(vars))", is(), is()),
+				fmt.Sprintf("weakFair(%s, vars) implies (%s) leadsTo (%s)", steps[r.IntN(len(steps))], is(), is()),
+				fmt.Sprintf("(strongFair(all { %s, x' = %d }, x) and weakFair(step, vars)) implies eventually(%s)", is(), r.IntN(4), is()),
+				fmt.Sprintf("always(%s) or eventually((%s).mustChange(x))", is(), is()),
+			}[r.IntN(6)])
+			names = append(names, name)
+		}
+		src.WriteString("}\n")
+		all := []int{2, 3, 4, 5}
+		p := temporalProgram(t, src.String(), names...)
+		var want []string
+		for _, c := range all {
+			r, err := Run(t.Context(), p, Options{Temporal: []int{c}, Workers: 1})
+			if err != nil {
+				t.Fatalf("%v\n%s", err, &src)
+			}
+			want = append(want, said(r.Temporal[c]))
+			seen[strings.Fields(want[c-2])[0]]++
+			if r.Temporal[c].Unfair != nil {
+				seen["unfair"]++
+			}
+		}
+		for _, o := range []Options{{Workers: 1}, {Workers: 3}, {Workers: 2, off: exec.All, noSkip: true}} {
+			o.Temporal = slices.Clone(all)
+			r.Shuffle(len(all), func(i, j int) { o.Temporal[i], o.Temporal[j] = o.Temporal[j], o.Temporal[i] })
+			r, err := Run(t.Context(), p, o)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, &src)
+			}
+			for i, c := range all {
+				if got := said(r.Temporal[c]); got != want[i] {
+					t.Errorf("%s: alone %s, and with others %s\n%s", names[i], want[i], got, &src)
+				}
+			}
+		}
+	}
+	t.Log(seen)
+	if seen["holds"] < 50 || seen["violated"] < 50 || seen["condition"] < 50 || seen["unfair"] < 10 {
+		t.Errorf("too few of some answers: %v", seen)
+	}
+}
+
+// TestSetReadsState has a set that reads the state in a way that the check of the effects does not see, as in Quint.
+func TestSetReadsState(t *testing.T) {
+	p := temporalProgram(t, `module main {
+  type Option = Some(int) | None
+  var t: Option
+  action init = t' = None
+  action step = t' = Some(1)
+  temporal property = (match t { | Some(_) => Set(1, 2) | None => Set(3) }).forall(i => always(t != Some(i)))
+}`, "property")
+	r, err := Run(t.Context(), p, Options{Temporal: []int{2}})
+	if err != nil || !strings.HasPrefix(said(r.Temporal[2]), "condition 2: 6:24 QNT200 ") {
+		t.Errorf("%s, %v", said(r.Temporal[2]), err)
+	}
+}
+
+// TestTemporalUnclear has a property that holds whatever it assumes, and too much fairness to look at.
+func TestTemporalUnclear(t *testing.T) {
+	p := temporalProgram(t, `module main {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 70
+  temporal property = 0.to(69).forall(i => weakFair(all { x == i, x' = (x + 1) % 70 }, x)) implies always(x < 70)
+  temporal broken = 0.to(69).forall(i => weakFair(all { x == i, x' = (x + 1) % 70 }, x)) implies always(x < 60)
+}`, "property", "broken")
+	r, err := Run(t.Context(), p, Options{Temporal: []int{2, 3}})
+	if err != nil || said(r.Temporal[2]) != "holds, unclear" || !strings.Contains(said(r.Temporal[3]), "condition 3: the temporal property is too large: it needs more than") {
+		t.Errorf("%s, %s, %v", said(r.Temporal[2]), said(r.Temporal[3]), err)
+	}
+}
+
+// TestTemporalHalf checks that a limit keeps the answers that are there already.
+func TestTemporalHalf(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal p = always([4, 5, 6][x] > 0)\n temporal q = always(x <= 3)\n}", "p", "q")
+	_, r, err := runSearch(t.Context(), p, Options{Workers: 2}, func(s *search, r *Result) error {
+		s.o.Temporal = []int{2}
+		if err := s.temporal(t.Context(), r); err != nil {
+			return err
+		}
+		s.o.Temporal = []int{3}
+		s.heavy.Store(true)
+		return s.temporal(t.Context(), r)
+	})
+	if err != nil || r.Complete || r.Limit != HeapLimit || r.Temporal[2] == nil || r.Temporal[2].Mistake == nil || r.Temporal[3] != nil {
+		t.Errorf("%+v, %v", r, err)
+	}
+}
+
+// TestManyWays compares a state with many next states with one that has few, since goint looks for them in different ways.
+func TestManyWays(t *testing.T) {
+	for _, n := range []int{manyNext - 3, manyNext - 1, manyNext, manyNext + 1, 3 * manyNext} {
+		p := temporalProgram(t, fmt.Sprintf(`module main {
+  var x: int
+  var y: int
+  var z: int
+  action init = all { x' = 0, y' = 0, z' = 0 }
+  action step = any {
+    { nondet i = 1.to(%d).oneOf()  all { x == 0, x' = i + z, y' = (i + z) %% 3, z' = z } },
+    all { x > 0, x' = 0, y' = 0, z' = 1 - z },
+  }
+  action go = all { x == 0, z == 1, x' = 4, y' = 1, z' = z }
+  val vars = (x, y, z)
+  temporal reaches = weakFair(go, vars) and strongFair(go, vars) implies always(eventually(x == 4))
+  temporal other = weakFair(go, vars) and strongFair(go, vars) and weakFair(step, x) implies always(eventually(x == 4 and z == 1))
+  temporal open = strongFair(all { x == 0, z == 0, x' = 4, z' = z }, (x, z)) and weakFair(step, x) implies always(eventually(x == 4 and z == 0))
+  temporal never = strongFair(all { x == 0, x' = 4, y' = 2, z' = z }, x) and weakFair(step, x) implies always(x < 1000)
+}`, n), "reaches", "other", "open", "never")
+		r, err := Run(t.Context(), p, Options{Temporal: []int{2, 3, 4, 5}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for c := 2; c <= 5; c++ {
+			got = append(got, strings.Fields(said(r.Temporal[c]))[0])
+		}
+		if want := []string{"violated", "holds", "holds", "holds,"}; !slices.Equal(got, want) {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
+	}
+}
+
+// TestTemporalMemory checks that the limit on the memory also counts while goint evaluates a property.
+func TestTemporalMemory(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal property = always(x <= 3)\n}", "property")
+	_, r, err := runSearch(t.Context(), p, Options{Workers: 2}, func(s *search, _ *Result) error {
+		g, err := s.graph(t.Context())
+		if err != nil {
+			return err
+		}
+		property, err := expand(s.workers[0].Worker, 2, p.Conditions[2].Formula)
+		if err != nil {
+			return err
+		}
+		s.heavy.Store(true)
+		_, _, err = s.observe(t.Context(), g, property)
+		return err
+	})
+	if err != nil || r.Complete || r.Limit != HeapLimit {
+		t.Errorf("%+v, %v", r, err)
+	}
+}
+
+// TestWithoutStays checks that a behavior stays the same but for the steps in which nothing happens.
+func TestWithoutStays(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	// states returns the first states of a behavior, each of them once if the next one is the same.
+	states := func(l *temporal.Loop) (out []uint32) {
+		for i, n := 0, 0; n < 40; n++ {
+			if s := l.States[i]; len(out) == 0 || out[len(out)-1] != s {
+				out = append(out, s)
+			}
+			if i++; i == len(l.States) {
+				i = l.Back
+			}
+		}
+		return out[:min(len(out), 8)]
+	}
+	for range 100_000 {
+		l := &temporal.Loop{}
+		for range 1 + r.IntN(5) {
+			l.States = append(l.States, r.Uint32N(3))
+		}
+		l.Back = r.IntN(len(l.States))
+		got := withoutStays(l)
+		if got.Back < 0 || got.Back >= len(got.States) || !slices.Equal(states(got), states(l)) {
+			t.Fatalf("%v becomes %v", l, got)
+		}
+		for i, s := range got.States {
+			next := got.Back
+			if i+1 < len(got.States) {
+				next = i + 1
+			}
+			if s == got.States[next] && next != i {
+				t.Fatalf("%v becomes %v, which still stays in a state", l, got)
+			}
+		}
+	}
+}
+
+// TestSimplifyConditions checks that a property with the same definition in several places does not need a case for each of them.
+func TestSimplifyConditions(t *testing.T) {
+	var parts []string
+	for i := range 20 {
+		parts = append(parts, fmt.Sprintf("(eventually(x == 3) implies always(x + %d < 5 + %d))", i, i))
+	}
+	p := temporalProgram(t, counters+"temporal property = ("+strings.Join(parts, " and ")+") implies always(x <= 3)\n}", "property")
+	if r, err := Run(t.Context(), p, Options{Temporal: []int{2}}); err != nil || said(r.Temporal[2]) != "holds" {
+		t.Errorf("%+v, %v", r, err)
+	}
+}

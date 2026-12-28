@@ -40,6 +40,11 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 			moved = moved || b.epoch != start
 			b.epoch = start
 		}
+		// The argument of enabled is an action by itself, also in a condition on a step.
+		outer := b.context
+		if name == "enabled" {
+			b.relation, b.inFormula = false, false
+		}
 		var r result
 		var locals []*core.Local
 		if rule(name, i).operator {
@@ -66,6 +71,7 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				r = b.expr(a.expr, a.in)
 			}
 		}
+		b.relation, b.inFormula = outer.relation, outer.inFormula
 		if name == "ite" && i == 0 || name == "matchVariant" && i == 0 {
 			start = b.epoch
 		}
@@ -163,6 +169,29 @@ func (b *builder) translate(c *call, out *result) {
 		if isAction && all {
 			out.action = a
 		}
+	case "enabled":
+		if !b.program {
+			out.value = never
+		} else if !b.inFormula {
+			b.fail(c.at.call, "QNT200", "enabled is only possible in a condition of a temporal property, and not inside an action")
+		} else if a := actions[0]; a != nil {
+			out.value = &core.Enabled{Action: a, Pos: at}
+		}
+	case "next":
+		if !b.program {
+			out.value = never
+		} else if !b.relation {
+			b.fail(c.at.call, "QNT200", "next is only possible inside orKeep or mustChange, and not in another next or in an action")
+		} else if values[0] == nil {
+			b.noValue(c)
+		} else {
+			out.value = &core.Next{In: values[0]}
+		}
+	case "always", "eventually", "leadsTo", "weakFair", "strongFair", "orKeep", "mustChange":
+		if b.program {
+			b.fail(c.at.call, "QNT200", "%s is a temporal formula, which has no value here", c.name)
+		}
+		out.value = never
 	case "assign":
 		to := c.of[0]
 		if to.param != nil {
@@ -176,6 +205,9 @@ func (b *builder) translate(c *call, out *result) {
 		}
 		if values[1] != nil && (to.variable != nil || !b.program) {
 			out.action = &core.Assign{Var: to.variable, Is: values[1], Pos: at}
+			if b.relation && to.variable != nil {
+				out.value = &core.Op{Name: "eq", Args: []core.Value{&core.Next{In: &core.Read{Var: to.variable, Pos: at}}, values[1]}, Pos: at}
+			}
 		}
 	case "then":
 		if hasAction {
@@ -213,7 +245,7 @@ func (b *builder) translate(c *call, out *result) {
 			b.noValue(c)
 		}
 	default:
-		if !hasValue && !explicit[c.name] {
+		if !hasValue {
 			b.noValue(c)
 			break
 		}
