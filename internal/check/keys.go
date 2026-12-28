@@ -19,7 +19,7 @@ type shape struct {
 	fields  []field
 	// columnOf says for each bit of a key, from the highest one of the first word on, which
 	// column it belongs to.
-	columnOf []uint16
+	columnOf []int
 	// words is the length of a key.
 	words int
 }
@@ -44,9 +44,9 @@ func newShape(columns []int, widths []uint8) *shape {
 		}
 		free -= w
 		s.fields = append(s.fields, field{s.words - 1, free, w})
-		s.columnOf = append(s.columnOf, make([]uint16, s.words*64-int(free)-len(s.columnOf))...)
+		s.columnOf = append(s.columnOf, make([]int, s.words*64-int(free)-len(s.columnOf))...)
 		for b := range w {
-			s.columnOf[len(s.columnOf)-1-int(b)] = uint16(i)
+			s.columnOf[len(s.columnOf)-1-int(b)] = i
 		}
 	}
 	return s
@@ -231,7 +231,7 @@ type sorter struct {
 	keys []uint64
 	tags []uint32
 	// column says for each key which is the first one with another number than in the key before.
-	column []uint16
+	column []int
 	used   uint
 }
 
@@ -351,6 +351,8 @@ type reader struct {
 	// data is the block from the word that has the next bit, and used says how many bits of it were read.
 	data []uint64
 	used uint
+	// decoded is how many blocks it has read, for tests.
+	decoded int
 }
 
 // get reads up to 64 bits.
@@ -377,6 +379,7 @@ func (r *reader) read(s *shape, from *sorted, block int) (keys []uint64, tags []
 		return r.keys, r.tags
 	}
 	r.shape, r.from, r.block = s, from, block
+	r.decoded++
 	r.data, r.used = from.data[from.starts[block]:], 0
 	least, width := r.getRange()
 	r.tags = r.tags[:0]

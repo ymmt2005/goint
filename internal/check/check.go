@@ -142,6 +142,10 @@ type search struct {
 	// initial is how many of the states are initial ones.
 	initial int
 	groups  []*group
+	// groupOf has the group of each branch of the step.
+	groupOf []*group
+	// looks counts how often a trace looked whether a group had run before, for tests.
+	looks int
 	// workers stay the same during the search, since each keeps its memory.
 	workers []*worker
 
@@ -293,6 +297,7 @@ func (s *search) makeTables() {
 			s.groups = append(s.groups, g)
 		}
 		s.groups[at].branches = append(s.groups[at].branches, i)
+		s.groupOf = append(s.groupOf, s.groups[at])
 	}
 }
 
@@ -734,7 +739,7 @@ func (s *search) each(ctx context.Context, t *table, c *cursor, pause *atomic.Bo
 			if rows.from == rows.to {
 				return
 			}
-			keys, _ := w.a.read(t.shape, rows.piece, rows.block)
+			keys, _ := w.a.in.read(t.shape, rows.piece, rows.block)
 			for ; rows.from < rows.to; rows.from++ {
 				// A single row can lead to a lot, so this cannot wait until the end of the chunk.
 				if s.stop.Load() || pause != nil && pause.Load() {

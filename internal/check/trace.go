@@ -139,11 +139,22 @@ func (s *search) next(from *state, depth int, ways []*run, only int, known map[t
 		condition, branches = Init, s.init
 	}
 	key := make([]uint64, s.states.shape.words)
+	// All branches of a group ran on the same values, so one look is enough for them.
+	old := map[*group]bool{}
 	for i, b := range branches {
-		if only >= 0 && i != only || condition == Step && s.ranBefore(i, from.row, depth-1) {
+		if only >= 0 && i != only {
 			continue
 		}
 		if condition == Step {
+			g := s.groupOf[i]
+			ran, ok := old[g]
+			if !ok {
+				ran = s.ranBefore(g, from.row, depth-1)
+				old[g] = ran
+			}
+			if ran {
+				continue
+			}
 			w.ran[i]++
 		}
 		var to *state
@@ -175,19 +186,17 @@ func (s *search) next(from *state, depth int, ways []*run, only int, known map[t
 	panic("goint: no step leads to a state again")
 }
 
-// ranBefore reports whether a branch ran on the values of a row in a level before this one. So it leads only to states that were found earlier, and
+// ranBefore reports whether a group ran on the values of a row in a level before this one. So it leads only to states that were found earlier, and
 // it can take long to see this again.
-func (s *search) ranBefore(branch int, row []uint32, level int) bool {
-	for _, g := range s.groups {
-		if g.ran == nil || !slices.Contains(g.branches, branch) {
-			continue
-		}
-		key := make([]uint64, g.ran.shape.words)
-		g.ran.shape.pack(key, row)
-		tag, ok := s.workers[0].a.tag(g.ran.shape, slices.Concat(g.ran.runs, g.ran.fresh), key)
-		return ok && int(tag) < level
+func (s *search) ranBefore(g *group, row []uint32, level int) bool {
+	if g.ran == nil {
+		return false
 	}
-	return false
+	s.looks++
+	key := make([]uint64, g.ran.shape.words)
+	g.ran.shape.pack(key, row)
+	tag, ok := s.workers[0].a.tag(g.ran.shape, slices.Concat(g.ran.runs, g.ran.fresh), key)
+	return ok && int(tag) < level
 }
 
 // backward finds the states that lead to an end.

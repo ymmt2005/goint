@@ -1,0 +1,69 @@
+package check
+
+import "math/bits"
+
+// filter tells for most keys that a run does not have that it does not have them. This takes much less time than to decode a block, and a search with many
+// small levels looks for a few new rows in all older runs at each level.
+//
+// It is a Bloom filter: each row of the run sets a few bits. If one of the bits of a key is not set, the key is none of these rows. If all of them are set, this
+// says nothing, and the table looks into the run. So a filter can cost time, but never a state.
+type filter struct {
+	// shape is that of the keys. The same rows have other keys in another shape.
+	shape *shape
+	words []uint64
+}
+
+// filterBits is how many bits a filter has for each row. Then, it is wrong for a few keys in a hundred.
+const filterBits = 12
+
+func newFilter(s *shape, r *run) *filter {
+	f := &filter{s, make([]uint64, r.n*filterBits/64+1)}
+	var in reader
+	for _, p := range r.pieces {
+		for b := range p.blocks() {
+			keys, _ := in.read(s, p, b)
+			for at := 0; at < len(keys); at += s.words {
+				w, bits := f.place(keys[at : at+s.words])
+				*w |= bits
+			}
+		}
+	}
+	return f
+}
+
+// place returns the bits of a key, which are all in one word.
+func (f *filter) place(key []uint64) (word *uint64, set uint64) {
+	h := uint64(0x9e3779b97f4a7c15)
+	for _, w := range key {
+		hi, lo := bits.Mul64(h^w, 0xd6e8feb86659fd93)
+		h = hi ^ lo ^ 0xa0761d6478bd642f
+	}
+	hi, lo := bits.Mul64(h, 0xe7037ed1a0b428db)
+	h = hi ^ lo
+	at, _ := bits.Mul64(h, uint64(len(f.words)))
+	return &f.words[at], 1<<(h&63) | 1<<(h>>6&63) | 1<<(h>>12&63) | 1<<(h>>18&63)
+}
+
+// lacks returns true only if the run does not have the key. f can be nil.
+func (f *filter) lacks(s *shape, key []uint64) bool {
+	if f == nil || f.shape != s {
+		return false
+	}
+	w, set := f.place(key)
+	return *w&set != set
+}
+
+// filters makes filters for a flush of n rows, but only for the runs of which earlier flushes have decoded much more than it takes to make one. In a search with
+// few large levels, a flush reads nearly every block anyway, and the runs soon become a larger one.
+func (t *table) filters(runs []*run, n int) {
+	var pay []*run
+	for _, r := range runs {
+		if r.filter != nil && r.filter.shape == t.shape {
+			continue
+		}
+		if r.looked += min(n*blockRows, r.n); r.looked >= 8*r.n {
+			pay = append(pay, r)
+		}
+	}
+	parallel(len(pay), t.toolsFor(len(pay)), func(_ *tool, i int) { pay[i].filter = newFilter(t.shape, pay[i]) })
+}

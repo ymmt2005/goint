@@ -77,6 +77,6 @@ How much it needs depends on the values of the variables more than on the number
 - If a variable is different in nearly every state, such as a map with an entry for each of many buyers, or a log that grows, ten million states can take several gigabytes.
   Two or three small variables need less than a large one with everything.
 
-After a violation, goint looks for the way that leads to it. In a large model, this can take as long as the search before it.
+After a violation, goint looks for the way that leads to it. In a large model, this can take as long as the search before it, or a few times as long if the way has many thousands of steps.
 
 TLC also uses the disk, so `quint verify --backend=tlc` can check models that are too large for goint.

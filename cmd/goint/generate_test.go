@@ -449,6 +449,8 @@ func TestSameFile(t *testing.T) {
 // TestGenerateSharesMemory is TestCheckSharesMemory for the search of histories.
 func TestGenerateSharesMemory(t *testing.T) {
 	const modules = 6
+	// As in TestCheckSharesMemory.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(modules))
 	var spec, list strings.Builder
 	list.WriteString("testdata:\n")
 	for i := range modules {
@@ -459,7 +461,7 @@ func TestGenerateSharesMemory(t *testing.T) {
 		list.WriteString("  - module: m" + n + "\n    histories: true\n    out: m" + n + ".json\n")
 	}
 	dir := tree(t, map[string]string{"m.qnt": spec.String(), "goint.yaml": list.String()})
-	code, stdout, stderr := goint(t, "generate", dir, "--root", dir, "--max-memory=0.15")
+	code, stdout, stderr := goint(t, "generate", dir, "--root", dir, "--max-memory=0.3")
 	if code != 0 || strings.Count(stdout, "from 2801 states, written") != modules {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}

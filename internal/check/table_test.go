@@ -272,6 +272,9 @@ func checkRuns(t *testing.T, tb *table, runs []*run) map[string]uint32 {
 					last = slices.Clone(key)
 					clear(row)
 					tb.shape.unpack(row, key)
+					if r.filter.lacks(tb.shape, key) {
+						t.Fatalf("the filter of a run does not know its row %v", row)
+					}
 					if _, ok := out[fmt.Sprint(row)]; ok {
 						t.Fatalf("%v is there twice", row)
 					}
@@ -316,6 +319,25 @@ func TestMerged(t *testing.T) {
 	}
 }
 
+// TestManyColumns has rows that differ only behind the first 65,536 columns.
+func TestManyColumns(t *testing.T) {
+	const vars = 1<<16 + 1
+	columns := make([]int, vars)
+	for i := range columns {
+		columns[i] = i
+	}
+	tb := newTable(toolsOf(1), columns, vars)
+	for last := range uint32(2) {
+		row := make([]uint32, vars)
+		row[vars-1] = last
+		tb.add(0, row)
+	}
+	tb.flush(0)
+	if n := len(checkRuns(t, tb, tb.take())); n != 2 {
+		t.Errorf("there are %d rows, want 2", n)
+	}
+}
+
 // TestForgetsRuns checks that a table does not keep runs in memory that it has merged into others, however large the levels are.
 func TestForgetsRuns(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 1))
@@ -323,15 +345,23 @@ func TestForgetsRuns(t *testing.T) {
 	old := map[weak.Pointer[sorted]]bool{}
 	next, reordered := uint32(0), false
 	for level := range uint32(60) {
-		// Small levels use other scanners than large ones.
-		for range 1 + r.IntN(1<<r.IntN(16)) {
-			tb.add(r.IntN(3), []uint32{next, next % 7})
-			next++
-		}
-		tb.flush(level)
-		for _, r := range slices.Concat(tb.runs, tb.fresh) {
-			for _, p := range r.pieces {
-				old[weak.Make(p)] = true
+		// A search flushes several times at a large level.
+		for i := range 1 + r.IntN(3) + 2*(1-min(1, int(level))) {
+			// Small levels use other scanners than large ones.
+			n := 1 + r.IntN(1<<r.IntN(16))
+			if level == 0 {
+				// The columns get another order after this level, when small flushes have read the runs.
+				n = 1000 >> (3 * i)
+			}
+			for range n {
+				tb.add(r.IntN(3), []uint32{next, next % 7})
+				next++
+			}
+			tb.flush(level)
+			for _, r := range slices.Concat(tb.runs, tb.fresh) {
+				for _, p := range r.pieces {
+					old[weak.Make(p)] = true
+				}
 			}
 		}
 		columns := tb.shape.columns
@@ -355,6 +385,76 @@ func TestForgetsRuns(t *testing.T) {
 	runtime.KeepAlive(tb)
 	if !reordered {
 		t.Error("the columns stayed in the same order")
+	}
+}
+
+// TestFilter checks that a filter knows each row of its run, also after runs were merged or got another shape, and hardly any other key.
+func TestFilter(t *testing.T) {
+	r := rand.New(rand.NewPCG(2, 2))
+	tb := newTable(toolsOf(3), []int{0, 1, 2}, 3)
+	made, other, wrong := 0, 0, 0
+	for level := range uint32(300) {
+		// The columns get wider with the levels.
+		tb.add(0, []uint32{4 + level*level, 39, level / 3})
+		for range r.IntN(300) {
+			tb.add(r.IntN(3), []uint32{r.Uint32N(5 + level*level), r.Uint32N(40), level / 3})
+		}
+		tb.flush(level)
+		tb.take()
+		// It checks the filters that the table has made.
+		rows := checkRuns(t, tb, tb.runs)
+		for _, u := range tb.runs {
+			if u.filter == nil {
+				continue
+			}
+			made++
+			key := make([]uint64, tb.shape.words)
+			if u.filter.shape != tb.shape {
+				t.Fatal("a filter is of no use, since its shape is an old one")
+			}
+			if (&filter{new(shape), make([]uint64, 1)}).lacks(tb.shape, key) {
+				t.Fatal("a filter for another shape says something")
+			}
+			for range 20 {
+				// The first row of each level has the largest numbers so far, so this one fits.
+				row := []uint32{r.Uint32N(5 + level*level), r.Uint32N(40), r.Uint32N(level/3 + 1)}
+				if _, ok := rows[fmt.Sprint(row)]; ok {
+					continue
+				}
+				tb.shape.pack(key, row)
+				if other++; !u.filter.lacks(tb.shape, key) {
+					wrong++
+				}
+			}
+		}
+	}
+	if made < 100 || other < 1000 || wrong > other/10 {
+		t.Errorf("%d filters were wrong for %d of %d keys", made, wrong, other)
+	}
+}
+
+// TestManyLevels checks that a search with many small levels does not decode a large part of its states again at each of them.
+func TestManyLevels(t *testing.T) {
+	for name, src := range map[string]string{
+		"a clock":       "action init = all { x' = 0, y' = 0 } action step = all { x < 4000, x' = x + 1, nondet i = 0.to(39).oneOf() y' = i }",
+		"two counters":  "action init = all { x' = 0, y' = 0 } action step = any { all { x < 400, x' = x + 1, y' = y }, all { y < 400, y' = y + 1, x' = x } }",
+		"no new values": "action init = all { x' = 0, y' = 0 } action step = all { val n = ((x * 128 + y) * 5 + 3) % 16384 all { x' = n / 128, y' = n % 128 } }",
+	} {
+		p, err := program(t, "module main { var x: int var y: int "+src+" val fine = x >= 0 }", "fine")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Workers: 1}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded := 0
+		for _, w := range s.workers {
+			decoded += w.a.in.decoded + w.b.in.decoded
+		}
+		if most := 40 * r.Depth; r.Depth < 700 || decoded > most {
+			t.Errorf("%s: decoded %d blocks for %d levels, want at most %d", name, decoded, r.Depth, most)
+		}
 	}
 }
 
@@ -796,7 +896,9 @@ func TestTraceWithoutExhaustedBranches(t *testing.T) {
 	for name, steps := range map[string]string{
 		"no state of the level uses it": "{ nondet i = 1.to(100).oneOf() all { a == 0, a' = -i, clock' = 0 } }, all { a >= 0, a' = a, clock' = clock + 1 }",
 		// The last branch reads only a, as the first one does, and also leads to an end.
-		"another state uses its group": "{ nondet i = 1.to(100).oneOf() all { a == 0, i < 0, a' = i, clock' = 0 } }, all { a == 0, a' = a, clock' = clock + 1 }, all { a < 1000, a' = a + 1, clock' = 0 }",
+		"another state uses its group":       "{ nondet i = 1.to(100).oneOf() all { a == 0, i < 0, a' = i, clock' = 0 } }, all { a == 0, a' = a, clock' = clock + 1 }, all { a < 1000, a' = a + 1, clock' = 0 }",
+		"two branches of a group come first": "{ nondet i = 1.to(100).oneOf() all { a == 0, i < 0, a' = i, clock' = 0 } }, all { a < 100, a' = a + 1, clock' = 0 }, all { a == 0, a' = a, clock' = clock + 1 }",
+		"the first branch leads on":          "all { a == 0, a' = a, clock' = clock + 1 }, { nondet i = 1.to(100).oneOf() all { a == 0, i < 0, a' = i, clock' = 0 } }",
 	} {
 		p, err := program(t, `module main { var a: int var clock: int
   action init = all { a' = 0, clock' = 0 }
@@ -817,9 +919,19 @@ func TestTraceWithoutExhaustedBranches(t *testing.T) {
 			for _, w := range s.workers {
 				n += w.ran[0]
 			}
-			// The first branch reads only a. A trace runs it again on each of its values, and forward once for each value on the way.
-			if most := 2*s.groups[0].ran.n + 1; n > most {
-				t.Errorf("%s, limit %d: the first branch ran %d times, want at most %d", name, limit, n, most)
+			if tr := r.Violated[2]; tr != nil {
+				// Only the branches that leave out clock have a table, and all of them share it.
+				most := len(tr.States) - 1
+				if name == "the first branch leads on" {
+					most = 0
+				}
+				if s.looks > most || s.looks == 0 && most > 0 {
+					t.Errorf("%s, limit %d: a trace looked %d times whether a branch had run, want at most %d", name, limit, s.looks, most)
+				}
+			}
+			// If the first branch reads only a, a trace runs it again on each value of a, and forward once for each value on the way.
+			if ran := s.groups[0].ran; ran != nil && n > 2*ran.n+1 {
+				t.Errorf("%s, limit %d: the first branch ran %d times, want at most %d", name, limit, n, 2*ran.n+1)
 			}
 		}
 	}

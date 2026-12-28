@@ -12,7 +12,8 @@ import (
 // New rows collect in a batch for each worker, so that they need not wait for each other. Now
 // and then, flush sorts all of them, and compares them with the earlier ones in a single pass,
 // which is much quicker than to look for one after another. So the table needs no index, and
-// the earlier rows can be in tries, which take a few bytes for each.
+// the earlier rows can be in tries, which take a few bytes for each. If there are few new rows
+// each time, filters tell which of the earlier ones it need not read.
 type table struct {
 	tools []*tool
 	// reads has the variables in ascending order.
@@ -34,9 +35,6 @@ type table struct {
 	full    atomic.Bool
 	// look is 0, or a number of rows after which the search ends. If a batch alone has more, add says so soon.
 	look int
-	// near has a scanner for each run, for a flush of a few rows. In a search with many small levels, they are often near those of the last
-	// level, so these scanners have read their blocks already.
-	near []*scanner
 	// ordered is how many rows there were when the order of the columns was last decided.
 	ordered int
 }
@@ -60,10 +58,6 @@ type tool struct {
 
 // leastBatch is how many rows a batch can always have, and leastFlush how many all batches together can. Only tests change them.
 var leastBatch, leastFlush = 1 << 6, 1 << 16
-
-// nearBlocks is how many blocks of a run stay decoded for a flush of a few rows. With fewer, a search with many small levels decodes the same ones at each
-// level, and takes several times as long.
-const nearBlocks = 64
 
 // mostReorder is how many rows a table has at most when it changes the order of its columns.
 const mostReorder = 1 << 20
@@ -176,7 +170,8 @@ func (t *table) flush(tag uint32) {
 		sample = sortKeys(sample, k)
 		parts = min(parts, len(sample)/k)
 	}
-	pieces := make([]*sorted, parts)
+	pieces, older := make([]*sorted, parts), slices.Concat(t.runs, t.fresh)
+	t.filters(older, n)
 	parallel(parts, t.toolsFor(parts), func(w *tool, p int) {
 		cut := func(keys []uint64, p int) int {
 			switch p {
@@ -195,15 +190,8 @@ func (t *table) flush(tag uint32) {
 		}
 		w.keys = sortKeys(w.keys, k)
 		keys := w.keys
-		for i, r := range slices.Concat(t.runs, t.fresh) {
-			c := &w.a
-			if parts == 1 {
-				if i == len(t.near) {
-					t.near = append(t.near, &scanner{readers: make([]reader, nearBlocks)})
-				}
-				c = t.near[i]
-			}
-			keys = c.without(t.shape, r, keys)
+		for _, r := range older {
+			keys = w.a.without(t.shape, r, keys)
 		}
 		w.sorter.start(t.shape)
 		for at := 0; at < len(keys); at += k {
@@ -235,7 +223,7 @@ func (t *table) flush(tag uint32) {
 func (t *table) drain() []*run {
 	t.flush(0)
 	rows := t.fresh
-	t.fresh, t.n, t.most, t.near = nil, 0, int64(leastFlush), nil
+	t.fresh, t.n, t.most = nil, 0, int64(leastFlush)
 	return rows
 }
 
@@ -291,7 +279,7 @@ func (t *table) reorder() {
 		*all[i] = *newRun([]*sorted{w.sorter.end()})
 	})
 	t.putAway()
-	t.shape, t.near = s, nil
+	t.shape = s
 	t.next.Store(s)
 	for i := range t.batches {
 		t.batches[i].shape = s
@@ -333,6 +321,9 @@ type run struct {
 	// Each piece has greater rows than the one before.
 	pieces []*sorted
 	n      int
+	// filter is nil until it pays, see filters. looked is how many rows the flushes have decoded so far, about.
+	filter *filter
+	looked int
 }
 
 func newRun(pieces []*sorted) *run {
@@ -402,18 +393,12 @@ func (t *table) merge(a, b *run) *run {
 	})
 	// The two runs are out of use now.
 	t.putAway()
-	for _, c := range t.near {
-		if c.run == a || c.run == b {
-			c.forget()
-		}
-	}
 	return newRun(pieces)
 }
 
 // scanner goes through the keys of a run.
 type scanner struct {
-	// readers share the blocks. The zero value gets a single one.
-	readers      []reader
+	in           reader
 	shape        *shape
 	run          *run
 	piece, block int
@@ -445,15 +430,8 @@ func (c *scanner) start(s *shape, r *run, from []uint64) {
 }
 
 func (c *scanner) load() {
-	c.keys, c.tags = c.read(c.shape, c.run.pieces[c.piece], c.block)
+	c.keys, c.tags = c.in.read(c.shape, c.run.pieces[c.piece], c.block)
 	c.at = 0
-}
-
-func (c *scanner) read(s *shape, from *sorted, block int) (keys []uint64, tags []uint32) {
-	if c.readers == nil {
-		c.readers = make([]reader, 1)
-	}
-	return c.readers[block%len(c.readers)].read(s, from, block)
 }
 
 func (c *scanner) key() []uint64 { return c.keys[c.at*c.shape.words : (c.at+1)*c.shape.words] }
@@ -486,6 +464,9 @@ func (c *scanner) has(s *shape, runs []*run, key []uint64) bool {
 // tag returns the tag of a key, if one of some runs has it.
 func (c *scanner) tag(s *shape, runs []*run, key []uint64) (tag uint32, ok bool) {
 	for _, r := range runs {
+		if r.filter.lacks(s, key) {
+			continue
+		}
 		if c.start(s, r, key); !c.done && compareKeys(c.key(), key) == 0 {
 			return c.tags[c.at], true
 		}
@@ -496,9 +477,7 @@ func (c *scanner) tag(s *shape, runs []*run, key []uint64) (tag uint32, ok bool)
 // forget lets go of the run, so it does not stay in memory. The buffers stay.
 func (c *scanner) forget() {
 	c.run, c.done = nil, true
-	for i := range c.readers {
-		c.readers[i].from, c.readers[i].data = nil, nil
-	}
+	c.in.from, c.in.data = nil, nil
 }
 
 // without removes from sorted keys those that a run has.
@@ -507,11 +486,18 @@ func (c *scanner) without(s *shape, r *run, keys []uint64) []uint64 {
 		return keys
 	}
 	k := s.words
-	c.start(s, r, keys[:k])
 	kept := keys[:0]
+	started := false
 	for at := 0; at < len(keys); at += k {
 		key := keys[at : at+k]
-		if !c.done && compareKeys(c.keys[len(c.keys)-k:], key) < 0 {
+		if r.filter.lacks(s, key) {
+			kept = append(kept, key...)
+			continue
+		}
+		if !started {
+			started = true
+			c.start(s, r, key)
+		} else if !c.done && compareKeys(c.keys[len(c.keys)-k:], key) < 0 {
 			// Many blocks may be between them.
 			c.start(s, r, key)
 		}
@@ -566,7 +552,7 @@ func (t *table) levels(from, to uint32) [][]*sorted {
 // each calls f with each key of a piece, in a shape, and its tag.
 func (w *tool) each(s *shape, p *sorted, f func(key []uint64, tag uint32)) {
 	for b := range p.blocks() {
-		keys, tags := w.a.read(s, p, b)
+		keys, tags := w.a.in.read(s, p, b)
 		for i, tag := range tags {
 			f(keys[i*s.words:(i+1)*s.words], tag)
 		}

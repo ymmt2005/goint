@@ -37,8 +37,8 @@ func (e *explaining) explainer() *exec.Explainer {
 // explain returns an error again with its place in the source. run must run into it once more.
 func (s *search) explain(err error, run func(x *exec.Explainer) error) error {
 	again := run(s.explainer())
-	// The texts are the same if nothing has stopped the explainer.
-	if m := (*exec.Mistake)(nil); errors.As(again, &m) && m.Err.Error() == err.Error() {
+	// If something has stopped the explainer, this is no Mistake.
+	if m := (*exec.Mistake)(nil); errors.As(again, &m) {
 		return m
 	}
 	return err

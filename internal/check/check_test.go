@@ -357,3 +357,40 @@ func TestDescribedSetsStayDescribed(t *testing.T) {
 		}
 	}
 }
+
+// TestPlaceAfterMemo checks that a mistake has its place in the source, and always the same text, also if a worker has given up the memo of a definition by then.
+func TestPlaceAfterMemo(t *testing.T) {
+	const head = `module main { var n: int var x: int var votes: Set[int] -> int
+  pure def some(from: int, l: int): Set[int] = if (Set(1, 2, 3).exists(h => l + h > from)) from.to(from + 1) else from.to(from + 2)
+  action wait = all { some(n * 1000 + x, 0).size() > 1, n' = n + 1, x' = x, votes' = votes }
+  action init = { nondet i = 0.to(999).oneOf() all { n' = 0, x' = i, votes' = Map() } } `
+	// The worker must have called the definition often, with other arguments each time.
+	const key, at = "some(n * 1000 + x, 0)", "n == 40 and x == 7"
+	for name, src := range map[string]string{
+		"get in a step": "action step = any { wait, all { " + at + ", votes.get(" + key + ") == 0, wait } }",
+		"set in a step": "action step = any { wait, all { " + at + ", votes.set(" + key + ", 1) != votes, wait } }",
+		// There is no definition here, so nothing but the message itself can list the key.
+		"get without a memo": "action step = any { wait, all { " + at + ", val k = 1.to(2).fold(n, (s, i) => s) * 1000 + x votes.get(k.to(k + 2)) == 0, wait } }",
+		// The message does not list a set of so many maps, and says how the worker has got the set in it.
+		"a large key":       "action step = any { wait, all { " + at + ", Map(Set(Map(1 -> 1)) -> 0).get(1.to(9).setOfMaps(" + key + ")) == 0, wait } }",
+		"get in a property": "action step = all { n < 50, wait } val fine = (" + at + ") implies votes.get(" + key + ") == 0",
+		"set in a property": "action step = all { n < 50, wait } val fine = (" + at + ") implies votes.set(" + key + ", 1) != votes",
+	} {
+		var properties []string
+		o := Options{}
+		if strings.Contains(name, "property") {
+			properties, o.Invariants = []string{"fine"}, []int{2}
+		}
+		p, err := program(t, head+src+" }", properties...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o.Workers = range []int{1, 2, 8} {
+			_, err := Run(t.Context(), p, o)
+			var m *exec.Mistake
+			if !errors.As(err, &m) || m.Pos.File == nil || !strings.Contains(fmt.Sprint(err), "Set(40007, 40008, 40009)") {
+				t.Errorf("%s, %d workers: got %v", name, o.Workers, err)
+			}
+		}
+	}
+}

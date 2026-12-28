@@ -3,6 +3,9 @@
 // Command benchmark compares goint with quint verify --backend=tlc.
 //
 //	go run ./benchmark [-quint path/to/quint] [-runs 3]
+//	go run ./benchmark -examples [-quint path/to/quint]
+//
+// The first call measures models of growing size, and the second one runs the examples of Quint.
 //
 // It runs on Linux and macOS, and needs Quint, Java, and the Apalache that Quint downloads at its first quint verify. The time, the
 // CPU time and the memory are those of all processes that a command starts. It fails if the two do not find the known number of states.
@@ -52,27 +55,31 @@ func main() {
 	log.SetFlags(0)
 	quint := flag.String("quint", "quint", "the quint program")
 	runs := flag.Int("runs", 3, "how often to run each command. The table has the medians")
+	examples := flag.Bool("examples", false, "run the examples of Quint, each of them once")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := compare(ctx, os.Stdout, *quint, max(*runs, 1)); err != nil {
+	if err := compare(ctx, os.Stdout, *quint, func(ctx context.Context, w io.Writer, dir, goint, quint string) error {
+		if *examples {
+			return compareExamples(ctx, w, dir, goint, quint)
+		}
+		return compareModels(ctx, w, dir, goint, quint, max(*runs, 1))
+	}); err != nil {
 		stop()
 		log.Fatal(err)
 	}
 }
 
-func compare(ctx context.Context, w io.Writer, quint string, runs int) error {
+// compare builds goint and looks for Quint before it calls measure with both and a directory for files.
+func compare(ctx context.Context, w io.Writer, quint string, measure func(ctx context.Context, w io.Writer, dir, goint, quint string) error) error {
 	dir, err := os.MkdirTemp("", "benchmark")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	goint, config := filepath.Join(dir, "goint"), filepath.Join(dir, "tlc.json")
+	goint := filepath.Join(dir, "goint")
 	if out, err := exec.CommandContext(ctx, "go", "build", "-o", goint, "./cmd/goint").CombinedOutput(); err != nil {
 		return fmt.Errorf("%w\n%s\nRun this in the root directory of the repository", err, out)
-	}
-	if err := os.WriteFile(config, fmt.Appendf(nil, `{"maxHeap": %q}`, smallHeap), 0o644); err != nil {
-		return err
 	}
 	if quint, err = exec.LookPath(quint); err != nil {
 		return err
@@ -84,7 +91,17 @@ func compare(ctx context.Context, w io.Writer, quint string, runs int) error {
 	if err != nil {
 		return fmt.Errorf("%s --version: %w", quint, err)
 	}
-	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs, median of %d\n\n", bytes.TrimSpace(version), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runs)
+	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs\n\n", bytes.TrimSpace(version), runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
+	return measure(ctx, w, dir, goint, quint)
+}
+
+func compareModels(ctx context.Context, w io.Writer, dir, goint, quint string, runs int) error {
+	config := filepath.Join(dir, "tlc.json")
+	err := os.WriteFile(config, fmt.Appendf(nil, `{"maxHeap": %q}`, smallHeap), 0o644)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "Median of %d runs\n\n", runs)
 	fmt.Fprint(w, "| Model | States | | Time | CPU time | Memory |\n|---|--:|---|--:|--:|--:|\n")
 	for _, m := range models {
 		if m.file, err = filepath.Abs(m.file); err != nil {
@@ -140,7 +157,7 @@ func seconds(d time.Duration) string {
 func megabytes(kib int) string { return fmt.Sprintf("%d MB", kib*1024/1_000_000) }
 
 var (
-	gointStates = regexp.MustCompile(`No violation found \((\d+) states`)
+	gointStates = regexp.MustCompile(`No violation found \((\d+) states?`)
 	tlcStates   = regexp.MustCompile(`(\d+) distinct states found, 0 states left`)
 )
 
@@ -152,17 +169,33 @@ type usage struct {
 
 // measure runs a command, which has to find all states of a model.
 func measure(ctx context.Context, dir string, m model, found *regexp.Regexp, env, args []string) (usage, error) {
+	u, text, err := run(ctx, dir, found == tlcStates, env, args)
+	if err != nil {
+		return usage{}, fmt.Errorf("%w\n%s", err, text)
+	}
+	match := found.FindSubmatch(text)
+	if match == nil {
+		return usage{}, fmt.Errorf("no number of states in the output:\n%s", text)
+	}
+	if n, err := strconv.Atoi(string(match[1])); err != nil || n != m.states {
+		return usage{}, fmt.Errorf("found %s states, want %d", match[1], m.states)
+	}
+	return u, nil
+}
+
+// run runs a command in a directory, and returns its output, also with an error.
+func run(ctx context.Context, dir string, quint bool, env, args []string) (u usage, text []byte, err error) {
 	out, err := os.Create(filepath.Join(dir, "output"))
 	if err != nil {
-		return usage{}, err
+		return usage{}, nil, err
 	}
 	defer out.Close()
-	if found == tlcStates {
+	if quint {
 		// Without a port of its own, Quint could talk to a server that somebody else started, which would not count. That the port was
 		// just in use matters on WSL: others do not refuse a connection there, and Quint would wait 5 seconds for an answer.
 		port, err := freePort()
 		if err != nil {
-			return usage{}, err
+			return usage{}, nil, err
 		}
 		args = append(slices.Clip(args), fmt.Sprintf("--server-endpoint=localhost:%d", port))
 	}
@@ -175,11 +208,10 @@ func measure(ctx context.Context, dir string, m model, found *regexp.Regexp, env
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		return usage{}, err
+		return usage{}, nil, err
 	}
 	defer func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }()
 	ended := make(chan struct{})
-	var u usage
 	var watchErr error
 	watched := make(chan struct{})
 	go func() {
@@ -199,18 +231,8 @@ func measure(ctx context.Context, dir string, m model, found *regexp.Regexp, env
 	}
 	u.memory = max(u.memory, size)
 	u.cpu = max(u.cpu, cmd.ProcessState.UserTime()+cmd.ProcessState.SystemTime())
-	text, err := os.ReadFile(out.Name())
-	if err := errors.Join(runErr, watchErr, err); err != nil {
-		return usage{}, fmt.Errorf("%w\n%s", err, text)
-	}
-	match := found.FindSubmatch(text)
-	if match == nil {
-		return usage{}, fmt.Errorf("no number of states in the output:\n%s", text)
-	}
-	if n, err := strconv.Atoi(string(match[1])); err != nil || n != m.states {
-		return usage{}, fmt.Errorf("found %s states, want %d", match[1], m.states)
-	}
-	return u, nil
+	text, err = os.ReadFile(out.Name())
+	return u, text, errors.Join(runErr, watchErr, err)
 }
 
 func freePort() (int, error) {

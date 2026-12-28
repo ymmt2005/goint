@@ -265,7 +265,7 @@ func TestDifferences(t *testing.T) {
 	}
 }
 
-// TestReadme runs the examples of the README.
+// TestReadme runs the example of the README.
 func TestReadme(t *testing.T) {
 	b, err := os.ReadFile("../../README.md")
 	if err != nil {
@@ -280,21 +280,12 @@ func TestReadme(t *testing.T) {
 		text, _, _ := strings.Cut(rest, "```")
 		return timing.ReplaceAllString(text, ", TIME)")
 	}
-	dir := t.TempDir()
-	write := func(name, text string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	spec := filepath.Join(t.TempDir(), "tickets.qnt")
+	if err := os.WriteFile(spec, []byte(block("quint\n")), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	spec, list := block("quint\n"), block("yaml\n")
-	verified, checked := block("\n$ goint verify counter.qnt\n"), block("\n$ goint check\n")
-	write("counter.qnt", spec)
-	if code, stdout, stderr := goint(t, "verify", filepath.Join(dir, "counter.qnt")); code != 1 || timing.ReplaceAllString(stdout, ", TIME)") != verified {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-	write("counter.qnt", strings.Replace(spec, "n < 4", "n < 2", 1))
-	write("goint.yaml", list)
-	if code, stdout, stderr := goint(t, "check", dir); code != 0 || stdout != checked {
+	want := block("\n$ goint verify tickets.qnt\n")
+	if code, stdout, stderr := goint(t, "verify", spec); code != 1 || timing.ReplaceAllString(stdout, ", TIME)") != want {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
