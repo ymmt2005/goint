@@ -285,6 +285,35 @@ func checkRuns(t *testing.T, tb *table, runs []*run) map[string]uint32 {
 	return out
 }
 
+// TestMerged checks that there are few runs, also after some came at once. Each flush goes through all of them.
+func TestMerged(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 1))
+	tb := newTable(toolsOf(1), []int{0}, 1)
+	// The runs need the same shape, so the largest number comes first.
+	tb.add(0, []uint32{1 << 12})
+	tb.drain()
+	for _, sizes := range [][]int{{}, {5}, {100, 10, 100, 10}, {10, 100, 10, 100}, {1, 1, 1, 1, 1}, {64, 16, 4, 1, 64, 16, 4, 1, 64, 16, 4, 1}, {r.IntN(99) + 1, r.IntN(99) + 1, r.IntN(99) + 1, r.IntN(99) + 1}} {
+		var runs []*run
+		next := uint32(0)
+		for _, n := range sizes {
+			for range n {
+				tb.add(0, []uint32{next})
+				next++
+			}
+			runs = append(runs, tb.drain()...)
+		}
+		runs = tb.merged(runs)
+		for i, r := range runs {
+			if i > 0 && runs[i-1].n < 2*r.n {
+				t.Errorf("%v: a run of %d is before one of %d", sizes, runs[i-1].n, r.n)
+			}
+		}
+		if n := len(checkRuns(t, tb, runs)); n != int(next) {
+			t.Errorf("%v: there are %d rows, want %d", sizes, n, next)
+		}
+	}
+}
+
 // tiny makes tables flush all the time for a test.
 func tiny(t *testing.T) {
 	b, f, l := leastBatch, leastFlush, levelsAtOnce
@@ -644,7 +673,13 @@ func onlyTraces(t *testing.T, s *search, depths []int, ends ...*table) (traces [
 	if after := values(); after != before {
 		t.Fatalf("there are %d values after the trace, and %d before it", after, before)
 	}
-	if n := s.ran() - ran; n > ran && len(s.workers) == 1 {
+	forward := 0
+	for _, e := range s.ends {
+		for _, branches := range e.branches {
+			forward += len(branches)
+		}
+	}
+	if n := s.ran() - ran; n > ran+forward && len(s.workers) == 1 {
 		// With several workers, chance decides how far each comes.
 		t.Fatalf("the search ran %d branches, and the traces %d", ran, n)
 	}
@@ -714,6 +749,34 @@ func TestTwoTracesAfterLimit(t *testing.T) {
 	}
 }
 
+// TestTraceWithoutExhaustedBranches checks that a trace does not run a branch at each step that the search ran only once, since it reads a variable that stays the same.
+func TestTraceWithoutExhaustedBranches(t *testing.T) {
+	p, err := program(t, `module main { var a: int var clock: int
+  action init = all { a' = 0, clock' = 0 }
+  action step = any { { nondet i = 1.to(100).oneOf() all { a == 0, a' = -i, clock' = 0 } }, all { a >= 0, a' = a, clock' = clock + 1 } }
+  val early = clock < 300 }`, "early")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, limit := range []int{0, 350} {
+		s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Workers: 1, MaxStates: limit}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tr := r.Violated[2]; limit == 0 && (tr == nil || len(tr.States) != 301) {
+			t.Fatalf("got %+v", r)
+		}
+		n := 0
+		for _, w := range s.workers {
+			n += w.ran[0]
+		}
+		// The first branch reads only a, which has 101 values. A trace runs it again on all of them, and forward at the first step.
+		if n > 2*101+1 {
+			t.Errorf("limit %d: the first branch ran %d times", limit, n)
+		}
+	}
+}
+
 // TestNextFromTwoStates checks that two traces that come to a state from different ones explain their own step. After a limit, this depends on the workers.
 func TestNextFromTwoStates(t *testing.T) {
 	p, err := program(t, `module main { var a: int
@@ -735,7 +798,7 @@ func TestNextFromTwoStates(t *testing.T) {
 			if !s.vars.find(from.row, from.values, nil, nil) {
 				t.Fatal("no number")
 			}
-			to := s.next(from, s.states.runs, -1, known)
+			to := s.next(from, s.states.runs, places(len(s.step)), known)
 			if got := events(to.events, false); text(to.values) != "[3]" || got != want {
 				t.Errorf("from %d: %v with %q, want %q", a, to.values, got, want)
 			}
@@ -985,7 +1048,7 @@ func TestCancelTraces(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.stop.Store(true)
-	if at := s.next(&state{}, s.ends[0].ways[0], -1, map[taken]*state{}); at != nil {
+	if at := s.next(&state{}, s.ends[0].ways[0], nil, map[taken]*state{}); at != nil {
 		t.Errorf("it goes on to %v", at.values)
 	}
 }

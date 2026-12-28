@@ -111,18 +111,16 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 		return nil, errFull
 	}
 	k, order := t.shape.words, byName(g.Vars)
-	var others []uint64
-	g.keys = make([]uint64, 0, t.n*k)
+	g.Initial = s.initial
+	g.keys = make([]uint64, t.n*k)
+	initial, others := g.keys[:g.Initial*k], g.keys[g.Initial*k:]
 	t.keysOf(t.runs, func(key []uint64, tag uint32) {
 		if tag == 0 {
-			g.keys = append(g.keys, key...)
+			initial = initial[copy(initial, key):]
 		} else {
-			others = append(others, key...)
+			others = others[copy(others, key):]
 		}
 	})
-	g.Initial = len(g.keys) / k
-	g.keys = append(g.keys, others...)
-	others = nil
 
 	n := g.Len()
 	g.next, g.end = make([][]uint32, (n+graphChunk-1)/graphChunk), make([]uint32, n)

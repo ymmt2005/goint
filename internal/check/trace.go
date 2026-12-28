@@ -33,15 +33,16 @@ type end struct {
 	// keys has those of the level that backward is at, in order.
 	keys  []uint64
 	trace *Trace
-	// branch is the place of the branch that leads to the end if the search did not finish its level.
-	branch int
+	// branches has the places of the branches of the step that can lead to each level, in order. The others have run on the same values earlier, or not at all, and
+	// can take long.
+	branches [][]int
 	// then is nil, or gets the state at the end.
 	then func(exec.State)
 }
 
 // trace returns the way to the first one of some states. The trace is empty until the search is over, and then can be nil.
 func (s *search) trace(states *table, depth int, then func(exec.State)) *Trace {
-	e := &end{depth: depth, states: states, ways: make([][]*run, depth+1), trace: &Trace{Vars: s.model.Vars}, then: then}
+	e := &end{depth: depth, states: states, ways: make([][]*run, depth+1), branches: make([][]int, depth+1), trace: &Trace{Vars: s.model.Vars}, then: then}
 	s.ends = append(s.ends, e)
 	return e.trace
 }
@@ -92,12 +93,7 @@ func (s *search) findTraces(ctx context.Context) error {
 	for _, e := range s.ends {
 		at := start
 		for depth, ways := range e.ways {
-			only := -1
-			if depth > 0 && depth == s.unfinished {
-				// The search may not have come to the other branches, or not to their end.
-				only = e.branch
-			}
-			if at = s.next(at, ways, only, known); at == nil {
+			if at = s.next(at, ways, e.branches[depth], known); at == nil {
 				return ctx.Err()
 			}
 			e.trace.States = append(e.trace.States, at.values)
@@ -130,22 +126,22 @@ type state struct {
 	events []exec.Event
 }
 
-// next returns the first state after another one that is one of some states. It is nil if the context has ended. If only is
-// not negative, it is the only branch to try. Traces often begin with the same steps, which are in known.
-func (s *search) next(from *state, ways []*run, only int, known map[taken]*state) *state {
+// next returns the first state after another one that is one of some states. It is nil if the context has ended. It tries
+// only the branches with these places, or all for an initial state. Traces often begin with the same steps, which are in known.
+func (s *search) next(from *state, ways []*run, try []int, known map[taken]*state) *state {
 	w := s.workers[0]
 	condition, branches := Step, s.step
 	if from.values == nil {
-		condition, branches = Init, s.init
+		condition, branches, try = Init, s.init, places(len(s.init))
 	}
 	key := make([]uint64, s.states.shape.words)
-	for i, b := range branches {
-		if only >= 0 && i != only {
-			continue
+	for _, i := range try {
+		if condition == Step {
+			w.ran[i]++
 		}
 		var to *state
 		// A mistake before the state is impossible, or the search would have run into it.
-		_ = w.Next(b, from.values, func(next exec.State) {
+		_ = w.Next(branches[i], from.values, func(next exec.State) {
 			if !s.known(w, next, from.values, from.row) {
 				return
 			}
@@ -170,6 +166,14 @@ func (s *search) next(from *state, ways []*run, only int, known map[taken]*state
 		return to
 	}
 	panic("goint: no step leads to a state again")
+}
+
+// places returns the numbers below n.
+func places(n int) (out []int) {
+	for i := range n {
+		out = append(out, i)
+	}
+	return out
 }
 
 // backward finds the states that lead to an end.
@@ -284,7 +288,7 @@ func (b *backward) last(ctx context.Context, depth int) error {
 		if err := b.once(ctx, t, rows, len(open), func(w *worker, first func(int) bool) {
 			b.leads(w, g.branches, keys, func(k, branch int) {
 				if first(k) {
-					keys[k].branch = branch
+					keys[k].branches[depth] = []int{branch}
 					from[k].add(w.number, w.row)
 				}
 			})
@@ -355,6 +359,9 @@ func (b *backward) step(ctx context.Context, depth int) error {
 	from := make([][]leading, len(s.groups))
 	for i, g := range s.groups {
 		if g.ran == nil {
+			for _, e := range ends {
+				e.branches[depth] = append(e.branches[depth], g.branches...)
+			}
 			continue
 		}
 		for range ends {
@@ -368,8 +375,13 @@ func (b *backward) step(ctx context.Context, depth int) error {
 		}
 		for end := range from[i] {
 			f := &from[i][end]
-			f.keys = f.table.sortedKeys(f.table.drain())
+			if f.keys = f.table.sortedKeys(f.table.drain()); len(f.keys) > 0 {
+				ends[end].branches[depth] = append(ends[end].branches[depth], g.branches...)
+			}
 		}
+	}
+	for _, e := range ends {
+		slices.Sort(e.branches[depth])
 	}
 	if err := s.each(ctx, s.states, b.level(s.states, depth-1), nil, func(w *worker) error {
 		for i, g := range s.groups {

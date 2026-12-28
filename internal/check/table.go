@@ -336,10 +336,14 @@ func newRun(pieces []*sorted) *run {
 // merged returns the same rows in fewer runs: each of these has at least twice as many as the next one. So the number
 // of runs grows only with the logarithm of that of the rows, and so does how often each row moves.
 func (t *table) merged(runs []*run) []*run {
-	for n := len(runs); n > 1 && runs[n-2].n < 2*runs[n-1].n; n = len(runs) {
-		runs = append(runs[:n-2:n-2], t.merge(runs[n-2], runs[n-1]))
+	var out []*run
+	for _, r := range runs {
+		out = append(out, r)
+		for n := len(out); n > 1 && out[n-2].n < 2*out[n-1].n; n = len(out) {
+			out = append(out[:n-2], t.merge(out[n-2], out[n-1]))
+		}
 	}
-	return runs
+	return out
 }
 
 func (t *table) merge(a, b *run) *run {

@@ -139,7 +139,9 @@ type search struct {
 	init, step []*exec.Branch
 	vars       variables
 	states     *table
-	groups     []*group
+	// initial is how many of the states are initial ones.
+	initial int
+	groups  []*group
 	// workers stay the same during the search, since each keeps its memory.
 	workers []*worker
 
@@ -361,7 +363,8 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 		}
 	}
 	w.stepped = false
-	if s.flush(0); s.states.n == 0 {
+	s.flush(0)
+	if s.initial = s.states.n; s.initial == 0 {
 		return nil, errors.New("the initial action allows no state")
 	}
 	for depth := 0; ; depth++ {
