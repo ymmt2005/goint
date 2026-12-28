@@ -1,0 +1,270 @@
+package search
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/ymmt2005/goint/internal/temporal"
+)
+
+// component has nodes between which there can be a loop that meets the condition. It uses only steps without some marks.
+type component struct {
+	nodes   []uint32
+	without uint64
+	// some are the marks that a step between the nodes has, and all are those that each of them has.
+	some, all uint64
+}
+
+// frame is a node on the current path of the search in depth. The next step to look at is the one with the number step, which goes to the node with the free bits in sub.
+type frame struct {
+	node, sub uint32
+	step      int32
+	root      bool
+}
+
+// These are the values in the array of nodes while a search runs. The components get numbers from the top down, and nodes on the path from firstIndex up.
+const (
+	// outside is for the nodes that a search inside of another one does not look at.
+	outside    = 0
+	firstIndex = 2
+)
+
+// search looks for components with a loop that meets the condition of the problem. If there is none, prove has got the proof.
+func (n *nodes) search() error { return n.order(nil, 0, 0, n.root) }
+
+// done reports whether there is nothing more to do, since there is a loop.
+func (n *nodes) done() bool { return n.found && n.fair == nil }
+
+// order finds the strongly connected components, and looks for a loop that meets a condition in each of them. It looks only at the steps without some marks, and some of these are new: if set is nil, at those
+// from all nodes to which a path from a start leads, and otherwise at those between the nodes in set.
+//
+// This is the algorithm of David J. Pearce, "A space-efficient algorithm for finding strongly connected components", without recursion.
+func (n *nodes) order(set []uint32, without, avoid uint64, c *condition) error {
+	at, unseen, count := n.at, uint32(0), len(n.at)
+	if set != nil {
+		unseen, count = 1, len(set)
+		for _, v := range set {
+			at[v] = unseen
+		}
+	}
+	top := uint32(count) + firstIndex
+	index, number := uint32(firstIndex), top
+	var path []frame
+	// waiting are the nodes that belong to a component whose first node is still on the path.
+	var waiting []uint32
+	// more has the components with more to show, by their numbers.
+	more := map[uint32]*component{}
+
+	enter := func(v uint32) {
+		at[v] = index
+		index++
+		path = append(path, frame{node: v, step: -1, root: true})
+	}
+	// leave ends with the last node of the path.
+	leave := func() error {
+		f := path[len(path)-1]
+		path = path[:len(path)-1]
+		if !f.root {
+			waiting = append(waiting, f.node)
+			return nil
+		}
+		first := len(waiting)
+		for first > 0 && at[waiting[first-1]] >= at[f.node] {
+			first--
+		}
+		waiting = append(waiting, f.node)
+		nodes := waiting[first:]
+		for _, v := range nodes {
+			at[v] = number
+		}
+		index -= uint32(len(nodes))
+		some, all := uint64(0), ^uint64(0)
+		for _, v := range nodes {
+			if err := n.steps(v, without, func(to uint32, m uint64) bool {
+				if at[to] == number {
+					some, all = some|m, all&m
+				}
+				return len(nodes) > 1 || to>>n.free == v>>n.free
+			}); err != nil {
+				return err
+			}
+		}
+		// Without a step, all is still everything.
+		if ^all != 0 {
+			p, err := n.plan(c, some, all)
+			if err != nil {
+				return err
+			}
+			switch p.value {
+			case isTrue:
+				n.meet(&component{nodes, without, some, all})
+			case unknown:
+				// The nodes come later.
+				more[number] = &component{nil, without, some, all}
+			}
+		}
+		number--
+		waiting = waiting[:first]
+		return nil
+	}
+	run := func(v uint32) error {
+		if at[v] != unseen {
+			return nil
+		}
+		enter(v)
+	next:
+		for len(path) > 0 {
+			f := &path[len(path)-1]
+			state, low := f.node>>n.free, f.node&(1<<n.free-1)
+			tos, kinds := n.graph.Steps(state)
+			for ; int(f.step) < len(tos); f.step++ {
+				to, kind := state, n.graph.Stay[state]
+				if f.step >= 0 {
+					to, kind = tos[f.step], kinds[f.step]
+				}
+				if err := n.tick(1); err != nil {
+					return err
+				}
+				r := &n.rules[n.class[kind]<<n.free|low]
+				if !r.allowed || r.marks&without != 0 {
+					continue
+				}
+				for {
+					w := to<<n.free | r.ones | f.sub
+					if at[w] == unseen {
+						// The search comes back to the same step after this node.
+						enter(w)
+						continue next
+					}
+					if at[w] != outside && at[w] < at[f.node] {
+						at[f.node], f.root = at[w], false
+					}
+					if f.sub = (f.sub - r.free) & r.free; f.sub == 0 {
+						break
+					}
+					if err := n.tick(1); err != nil {
+						return err
+					}
+				}
+			}
+			if err := leave(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if set == nil {
+		if err := n.starts(run); err != nil {
+			return err
+		}
+	} else {
+		for _, v := range set {
+			if err := run(v); err != nil {
+				return err
+			}
+		}
+	}
+	if n.done() {
+		return nil
+	}
+
+	// The first component is number 1. The nodes with more to show come in order here.
+	last, inside := uint32(0), (*component)(nil)
+	place := func(v uint32) uint32 {
+		c := at[v]
+		if len(more) > 0 {
+			if c != last {
+				last, inside = c, more[c]
+			}
+			if inside != nil {
+				inside.nodes = append(inside.nodes, v)
+			}
+		}
+		return top - c + 1
+	}
+	if set == nil {
+		for v, c := range at {
+			if err := n.tick(1); err != nil {
+				return err
+			}
+			if c != 0 {
+				at[v] = place(uint32(v))
+			}
+		}
+		if err := n.showPaths(); err != nil {
+			return err
+		}
+		if n.fair != nil {
+			n.first = slices.Clone(at)
+		}
+		clear(at)
+	} else {
+		n.number = n.number[:0]
+		for _, v := range set {
+			n.number = append(n.number, place(v))
+		}
+		for _, v := range set {
+			at[v] = outside
+		}
+		if err := n.show(temporal.Step{Rule: temporal.Avoid, Number: n.number, Marks: avoid}); err != nil {
+			return err
+		}
+	}
+	for _, number := range slices.Backward(slices.Sorted(maps.Keys(more))) {
+		if err := n.settle(more[number], c); err != nil || n.done() {
+			return err
+		}
+	}
+	return nil
+}
+
+// showPaths gives the first numbers to the checker.
+func (n *nodes) showPaths() error {
+	formulas := func(ids []id) (all []*temporal.Formula) {
+		for _, i := range ids {
+			all = append(all, n.list[i].formula)
+		}
+		return all
+	}
+	return n.show(temporal.Step{Rule: temporal.Paths, Number: n.at, Nodes: &temporal.Nodes{Parts: formulas(n.parts), Fixed: formulas(n.fixed), Often: formulas(n.often)}})
+}
+
+// meet notes a component with a loop that meets the condition.
+func (n *nodes) meet(c *component) {
+	n.found = true
+	if n.fair != nil {
+		// One node is enough, since each other one leads to it.
+		n.fair.Add(int(c.nodes[0]))
+	} else if len(c.nodes) > 1 {
+		c.nodes = slices.Clone(c.nodes)
+		n.good = append(n.good, c)
+	}
+}
+
+// settle looks for a loop that meets a condition in a component for which this is not clear.
+func (n *nodes) settle(in *component, c *condition) error {
+	p, err := n.plan(c, in.some, in.all)
+	if err != nil {
+		return err
+	}
+	if p.avoid != 0 {
+		return n.order(in.nodes, in.without|p.avoid, p.avoid, c)
+	}
+	if err := n.show(temporal.Step{Rule: temporal.Choose, On: n.list[c.or[p.at].term].formula}); err != nil {
+		return err
+	}
+	for part := range n.list[c.or[p.at].term].args {
+		// With all marks of the steps, each part is false. So no condition is true here at once.
+		left := n.left(c, p, part)
+		if p, err := n.plan(left, in.some, in.all); err != nil {
+			return err
+		} else if p.value == isFalse || n.hasNote(left) {
+			continue
+		}
+		if err := n.settle(in, left); err != nil || n.done() {
+			return err
+		}
+	}
+	return nil
+}

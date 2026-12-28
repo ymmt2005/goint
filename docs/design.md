@@ -64,7 +64,9 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/suite` | Reads `goint.yaml` |
 | `internal/paths` | Which file or directory a path stands for |
 | `internal/itf`, `internal/report` | Traces for other tools, and for people |
-| `internal/temporal`, `internal/temporal/judge` | [Temporal properties](temporal.md) as formulas on a graph. The judge tries all short behaviors, and only tests use it |
+| `internal/temporal` | [Temporal properties](temporal.md) as formulas on a graph, and the checkers of a loop and of a proof |
+| `internal/temporal/search` | Finds the loop or the proof, and also a state after which a fairness cannot be kept. Nobody has to trust it, unless it finds no such state |
+| `internal/temporal/judge` | Says what is right for small graphs, in the simplest ways. Only tests use it |
 | `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
 | `cmd/goint` | Command line |
 | `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
@@ -176,6 +178,7 @@ A checker that misses a violation is worse than no checker. So:
 - **Random specs**, always the same for a seed, are compared with Quint, too. They find combinations of which nobody thought.
 - **Two ways to one result.** The reference against the evaluator, with every optimization on and off (`exec.Optimization`). The states of `goint run` against those of `goint verify`. One worker against many. Tiny limits against none: a wrong shortcut for
   large sets once hid a violation.
+- **Each answer about a temporal property is checked** while goint runs, by code that is much simpler than the search. The tests give that code wrong proofs of each kind, and for small graphs thousands of others, one after another. It must refuse them.
 - **Private specs** can be checked in the same way, with `GOINT_CORPUS`. They stay out of this repository.
 
 A test for a bug covers its construct in all positions, and not only the form in the report. A safety check is removed only if a test shows that the new code catches what it caught.
