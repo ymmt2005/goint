@@ -236,7 +236,8 @@ func run(ctx context.Context, dir string, quint bool, env, args []string) (u usa
 	close(ended)
 	<-watched
 	u.wall = wall
-	// The system knows this exactly for the command itself, which can be over before the first look at it.
+	// The system knows this for the command itself, which can be over before the first look at it. On Linux, the memory is at least that of this program,
+	// since a new process starts with the memory of its parent. That is much less than what goint or Quint need.
 	own := cmd.ProcessState.SysUsage().(*syscall.Rusage)
 	size := int(own.Maxrss)
 	if runtime.GOOS == "darwin" {
