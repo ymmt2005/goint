@@ -506,7 +506,7 @@ func TestTraceAtLimit(t *testing.T) {
 	}
 	violations := 0
 	for limit := range 40 {
-		r, err := Run(t.Context(), p, Options{Invariants: []int{2}, MaxStates: 300 + 8*limit, Workers: 1 + limit%4})
+		r, err := Run(t.Context(), p, Options{Invariants: []int{2}, MaxStates: 300 + 40*limit, Workers: 1 + limit%4})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -745,6 +745,9 @@ func TestNextFromTwoStates(t *testing.T) {
 
 // TestTraceAfterLimitIsQuick checks that goint does not run the steps that the search did not come to, for a trace. If it does, most of these tests never end.
 func TestTraceAfterLimitIsQuick(t *testing.T) {
+	f := leastFlush
+	defer func() { leastFlush = f }()
+	leastFlush = 1 << 12
 	const three = "var a: int var b: int var c: int "
 	for name, c := range map[string]struct {
 		spec, property string
@@ -762,19 +765,19 @@ func TestTraceAfterLimitIsQuick(t *testing.T) {
 		"huge branch left out": {three + `action init = { nondet i = 0.to(9).oneOf() all { a' = 0, b' = i, c' = 0 } }
 			action other = all { a == 0, nondet i = 1.to(2^62).oneOf() all { a' = i, b' = b, c' = c } }
 			action step = any { all { a == 0, a' = 1, b' = b, c' = 0 }, other, all { a == 0, nondet i = 1.to(2^62).oneOf() all { a' = -i, b' = b, c' = 1 } } }`, "c == 0", 20_000},
-		// No step reads b, so the search runs only a hundredth of the states.
-		"record": {`var a: int var b: int action init = { nondet i = 0.to(99).oneOf() nondet j = 0.to(99).oneOf() all { a' = i, b' = j } }
-			action step = { nondet i = 100.to(299).oneOf() nondet j = 0.to(9).oneOf() all { a < 100, a' = a * 1000 + i, b' = j } }`, "a < 98000", 206_000},
+		// No step reads b, so the search runs only a twentieth of the states.
+		"record": {`var a: int var b: int action init = { nondet i = 0.to(99).oneOf() nondet j = 0.to(19).oneOf() all { a' = i, b' = j } }
+			action step = { nondet i = 100.to(149).oneOf() nondet j = 0.to(9).oneOf() all { a < 100, a' = a * 1000 + i, b' = j } }`, "a < 90000", 48_000},
 		// The level before the last one comes from two flushes. The second one has smaller rows, but the search ran them later.
 		"rows": {`var a: int var b: int action init = { nondet i = 0.to(1).oneOf() all { a' = 7, b' = i } }
 			action step = any {
-				all { a == 7, b == 0, nondet i = 10.to(200000).oneOf() all { a' = 5, b' = i } },
-				all { a == 7, b == 1, nondet i = 300000.to(300010).oneOf() all { a' = 7, b' = i } },
+				all { a == 7, b == 0, nondet i = 10.to(20000).oneOf() all { a' = 5, b' = i } },
+				all { a == 7, b == 1, nondet i = 30000.to(30010).oneOf() all { a' = 7, b' = i } },
 				all { a == 5, b >= 10, nondet i = 1.to(2^62).oneOf() all { a' = 1, b' = -i } },
-				all { a == 7, b >= 10, nondet i = 1.to(2^62).oneOf() all { a' = 2, b' = -i } } }`, "a != 1", 400_000},
+				all { a == 7, b >= 10, nondet i = 1.to(2^62).oneOf() all { a' = 2, b' = -i } } }`, "a != 1", 40_000},
 		// The last level changes which order of the columns is the best.
-		"order": {`var a: int var b: int action init = { nondet i = 0.to(299).oneOf() nondet j = 0.to(19).oneOf() all { a' = i, b' = j } }
-			action step = { nondet k = 1.to(300).oneOf() all { b < 20, a' = a, b' = 10000 + k * 20 + b } }`, "not(b >= 20 and a == 220)", 400_000},
+		"order": {`var a: int var b: int action init = { nondet i = 0.to(99).oneOf() nondet j = 0.to(9).oneOf() all { a' = i, b' = j } }
+			action step = { nondet k = 1.to(100).oneOf() all { b < 10, a' = a, b' = 1000 + k * 10 + b } }`, "not(b >= 10 and a == 70)", 15_000},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, err := program(t, "module main { "+c.spec+"\n val none = "+c.property+"\n val some = not(none) }", "none", "some")

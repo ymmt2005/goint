@@ -135,7 +135,7 @@ Breadth-first, level by level, on all cores. States are compared in full and not
 lost to a collision. The search numbers the different values of each variable, and a state is a row of these numbers. This is exact,
 and takes a fraction of the memory of the values. The rows are sorted, in tries of 256 (see milestone 9), so a state takes about 3 bytes. There is no
 index: the new states of a level are sorted, and compared with the older ones in one pass. A variable can have about four billion different values. The
-same spec always gives the same counts, and the same shortest counterexample, however many cores run it, unless a limit on states or memory ends the search. A fingerprint mode for even larger models can
+same spec always gives the same counts, and the same shortest counterexample, however many cores run it, unless a limit on states or memory ends the search (or a mistake, see "What it costs" in milestone 9). A fingerprint mode for even larger models can
 come later, and must print the risk.
 
 **6. Do not repeat work.**
@@ -479,8 +479,8 @@ What it costs:
 - If a step needs hardly any time to run, sorting the new states takes longer than looking them up would. The worst model so far takes 1.7 times as long.
 - A model with very many levels and few states in each is slower than with a hash table, since each level needs a pass. 100,000 levels take about a
   second more.
-- After a mistake in a property, the search still looks at the other states of the level. After one in a step, it runs the rest of the level as well, but at most ten
-  million next states. Beyond that, it depends on the workers which mistake it shows.
+- After a mistake in a property, the search still looks at the other states of the level. After one in a step, it runs the rest of the level as well, but for
+  one second at most. If that is not enough, it depends on chance which mistake it shows.
 - `--max-states` can end later than it says: the workers count new states only from time to time, and each finishes the step that it is in. This matters only if
   single states have very many next ones.
 

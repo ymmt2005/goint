@@ -304,6 +304,8 @@ func TestLimitsModels(t *testing.T) {
 			}
 			for _, limits := range [][2]int{{1 << 24, 0}, {2, 0}, {2, 1}, {3, 0}, {5, 5}, {10, 2}} {
 				undo := value.SetLimits(limits[0], limits[1])
+				// The workers remember values on their own, so their number matters here.
+				o.Workers = answered % 2
 				got, err := Run(t.Context(), p, o)
 				undo()
 				if limited(err) || err == nil && got.Mistake != nil && limited(got.Mistake) {

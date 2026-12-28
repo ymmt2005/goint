@@ -25,7 +25,7 @@ The exit code is 3, and `goint check` counts it as a failure.
 At `--max-states` or `--max-memory`, goint stops in the middle of a step.
 Which states it has seen by then depends on chance.
 So a violation in the last step may show in one run and not in the next, or with another way that is as short.
-`--max-steps` always gives the same result.
+`--max-steps` does not have this effect.
 
 ## Make the model smaller
 

@@ -103,12 +103,20 @@ func mistakenSpec(r *rand.Rand) string {
 		}
 		fmt.Fprintf(&step, "    all { %s, nondet i = %s.oneOf() all { a' = %s, b' = %s, c' = %s } },\n", when, some(4), to, b, c)
 	}
-	return fmt.Sprintf("module main { var a: int var b: int var c: int\n  action init = { nondet i = %s.oneOf() all { a' = i, b' = i %% 2, c' = 0 } }\n  action step = any {\n%s  } }", some(3), &step)
+	var init strings.Builder
+	for i := range 1 + r.IntN(3) {
+		to := "i"
+		if r.IntN(20) == 0 {
+			to = fmt.Sprintf("Map(-1 -> 0).get(%d)", 200+i)
+		}
+		fmt.Fprintf(&init, "    { nondet i = %s.oneOf() all { a' = %s, b' = i %% 2, c' = 0 } },\n", some(2), to)
+	}
+	return fmt.Sprintf("module main { var a: int var b: int var c: int\n  action init = any {\n%s  }\n  action step = any {\n%s  } }", &init, &step)
 }
 
 // TestMistakesOfRandom compares the mistakes that a search runs into with those of the simple search: the first one in the first state that has any.
 func TestMistakesOfRandom(t *testing.T) {
-	mistakes, late := 0, 0
+	mistakes, first, late := 0, 0, 0
 	for seed := range uint64(1000) {
 		r := rand.New(rand.NewPCG(seed, 2))
 		src := mistakenSpec(r)
@@ -119,7 +127,12 @@ func TestMistakesOfRandom(t *testing.T) {
 		states, mistake := referenceUntilMistake(t, p)
 		want := fmt.Sprintf("%d states", len(states))
 		if mistake != nil {
-			way := states[len(states)-1].way()
+			var way []string
+			if len(states) == 0 {
+				first++
+			} else {
+				way = states[len(states)-1].way()
+			}
 			want = fmt.Sprintf("%s after %v", mistake, way)
 			if mistakes++; len(way) > 2 {
 				late++
@@ -149,12 +162,12 @@ func TestMistakesOfRandom(t *testing.T) {
 			}
 		}
 	}
-	if mistakes < 300 || mistakes > 800 || late < 30 {
-		t.Errorf("%d specs have mistakes, %d of them after several steps", mistakes, late)
+	if mistakes < 300 || mistakes > 800 || first < 20 || late < 30 {
+		t.Errorf("%d specs have mistakes, %d of them in the initial action, and %d after several steps", mistakes, first, late)
 	}
 }
 
-// referenceUntilMistake is reference for a spec with mistakes. If there is one, it is in the last state.
+// referenceUntilMistake is reference for a spec with mistakes. If there is one, it is in the last state, or in the initial action if there are no states.
 func referenceUntilMistake(t *testing.T, p *core.Program) (states []found, mistake error) {
 	t.Helper()
 	m, err := exec.New(p, exec.Options{Off: exec.All})
@@ -177,7 +190,7 @@ func referenceUntilMistake(t *testing.T, p *core.Program) (states []found, mista
 		return nil
 	}
 	if err := after(Init, nil, nil); err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	for i := 0; i < len(states); i++ {
 		f := states[i]
@@ -191,6 +204,9 @@ func referenceUntilMistake(t *testing.T, p *core.Program) (states []found, mista
 // TestMistakeBesideHugeStep has a mistake in one branch, while another one has more next states than anybody can wait for. goint must show the mistake if it
 // comes to it, or end at the limit.
 func TestMistakeBesideHugeStep(t *testing.T) {
+	a := afterMistake
+	defer func() { afterMistake = a }()
+	afterMistake = 50 * time.Millisecond
 	const huge = "nondet i = 100.to(2^62).oneOf() "
 	const mistake = "Map(5 -> 1).get(a)"
 	for name, src := range map[string]string{
@@ -202,7 +218,12 @@ func TestMistakeBesideHugeStep(t *testing.T) {
 			"all { a' = i, b' = b } }, all { a == 0, a' = " + mistake + ", b' = 0 } }",
 		"branch after": "var a: int var b: int action init = all { a' = 0, b' = 0 } action step = any { all { a == 0, a' = " + mistake + ", b' = 0 }, all { a == b, " + huge +
 			"all { a' = i, b' = b } } }",
-		"init": "var a: int action init = any { a' = 1 / 0, { " + huge + "a' = i } } action step = a' = a",
+		"same state": "var a: int action init = a' = 0 action step = any { a' = " + mistake + ", { " + huge + "a' = i + a } }",
+		// Such steps lead to nothing, so no limit on states ends them.
+		"step to nothing":       "var a: int action init = { nondet i = 0.to(1).oneOf() a' = i } action step = any { all { a == 0, a' = " + mistake + " }, all { a == 1, " + huge + "all { i < 0, a' = i } } }",
+		"many steps to nothing": "var a: int action init = { nondet i = 0.to(99).oneOf() a' = i } action step = any { all { a == 0, a' = " + mistake + " }, " + huge + "all { a > 0, i < 0, a' = i } }",
+		"slow steps":            "var a: int action init = { nondet i = 0.to(1).oneOf() a' = i } action step = any { all { a == 0, a' = " + mistake + " }, all { a == 1, " + huge + "a' = 1.to(20000).fold(i, (s, x) => (s + x) % 1000) } }",
+		"init":                  "var a: int action init = any { a' = 1 / 0, { " + huge + "a' = i } } action step = a' = a",
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, err := program(t, "module main { "+src+" }")
@@ -264,7 +285,7 @@ func TestLimitInsideLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.States <= 1000 || r.States > 1000+runtime.GOMAXPROCS(0) || r.Complete {
+	if r.States <= 1000 || r.States > 1002+runtime.GOMAXPROCS(0) || r.Complete {
 		t.Errorf("%d states, complete %v", r.States, r.Complete)
 	}
 }

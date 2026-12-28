@@ -4,6 +4,7 @@
 // states in full, and not only by their hash. The result does not depend on the number
 // of cores: the counts are the same, and so is each counterexample, which is a shortest one.
 // Only a limit on states or memory leaves it to chance what the search finds last, and by which way.
+// So does a mistake in a step, if the search needs more than a second for the rest of the level.
 //
 // All that the search remembers is in tables of sorted rows: the states, and for branches of
 // the step that read only some variables, the values that they ran on. It does not note how it
@@ -14,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"runtime/metrics"
 	"slices"
@@ -147,9 +149,8 @@ type search struct {
 	limit atomic.Int32
 	// stop makes the workers stop.
 	stop atomic.Bool
-	// failed becomes true at the first mistake in a step. left is how many next states the search goes through after that.
-	failed atomic.Bool
-	left   atomic.Int64
+	// failed is nil, or the first mistake in a step that a worker ran into.
+	failed atomic.Pointer[failure]
 	// at is where the search is in a level. unfinished is the level that it was about to find when it came to a limit, or 0.
 	at         pass
 	unfinished int
@@ -159,6 +160,12 @@ type search struct {
 type pass struct {
 	group int
 	rows  []*run
+}
+
+// failure is a mistake that a branch of the step ran into.
+type failure struct {
+	error
+	branch int
 }
 
 // group is those branches of the step that read the same variables.
@@ -199,8 +206,6 @@ type worker struct {
 	ran []int
 	// stepped is true if a step was possible.
 	stepped bool
-	// left is the part of search.left that the worker has taken.
-	left int
 }
 
 // Init and Step are the conditions of a program that are its initial action and its step.
@@ -427,23 +432,34 @@ func (s *search) last(ctx context.Context, r *Result) (*Result, error) {
 	return r, nil
 }
 
-// afterMistake is how many next states a search goes through after a mistake in a step. This takes about a second.
-const afterMistake = 10_000_000
+// afterMistake is how long a search goes on after a mistake in a step. Only tests change it.
+var afterMistake = time.Second
 
-// steps finds the states after those of a level. After a mistake, it goes on with the rest of the level, since it depends on the workers which one comes first. If there is a lot
-// left, that has to do: nobody wants to wait long for a mistake that goint knows already, and a step may have no end.
+// steps finds the states after those of a level. After a mistake, it goes on with the rest of the level, since it depends on the workers which one comes first. But
+// nobody wants to wait long for a mistake that goint knows already, and a step may have no end, with or without next states. So it does this only for a while.
 func (s *search) steps(ctx context.Context, level []*run, depth uint32) error {
-	s.left.Store(afterMistake)
 	mistakes := make([]*table, len(s.groups))
-	err := s.passes(ctx, level, depth, mistakes)
-	if ctx.Err() == nil && slices.ContainsFunc(mistakes, func(t *table) bool { return t != nil }) {
+	over := make(chan struct{})
+	enough := time.AfterFunc(math.MaxInt64, func() {
+		s.end(StatesLimit)
+		close(over)
+	})
+	err := s.passes(ctx, level, depth, mistakes, func(f *failure) {
+		if s.failed.CompareAndSwap(nil, f) {
+			enough.Reset(afterMistake)
+		}
+	})
+	if !enough.Stop() {
+		<-over
+	}
+	if ctx.Err() == nil && s.failed.Load() != nil {
 		return s.mistake(ctx, level, depth, mistakes)
 	}
 	return err
 }
 
-// passes runs each group on a level. mistakes gets the rows on which one of its branches runs into a mistake, if there are any.
-func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistakes []*table) error {
+// passes runs each group on a level. mistakes gets the rows on which one of its branches runs into a mistake, if there are any. It calls failed with each mistake.
+func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistakes []*table, failed func(*failure)) error {
 	for i, g := range s.groups {
 		t, rows := g.table(s), level
 		if g.ran != nil {
@@ -465,7 +481,7 @@ func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistake
 						return err
 					} else if err != nil {
 						addMistake(w)
-						s.failed.Store(true)
+						failed(&failure{err, j})
 						return nil
 					}
 				}
@@ -486,7 +502,7 @@ func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistake
 
 // mistake returns the first mistake that a step runs into, from what passes found. It runs only branches that came to their end or to a mistake, since others may have no end.
 func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistakes []*table) error {
-	// If there was a limit, such as afterMistake, it does not matter any more.
+	// If there was a limit, such as the one that afterMistake sets, it does not matter any more.
 	s.states.flush(depth + 1)
 	s.limit.Store(int32(NoLimit))
 	s.stop.Store(false)
@@ -537,6 +553,11 @@ func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistak
 				}
 			}
 		})
+		if mistake == nil {
+			// Whether a value is too large can depend on what a worker remembers.
+			f := s.failed.Load()
+			first, mistake = f.branch, f.error
+		}
 		e.Err = s.explainStep(mistake, Step, first, state)
 	})
 	return e
@@ -546,16 +567,6 @@ func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistak
 func (s *search) adder(w *worker) func(exec.State) {
 	return func(next exec.State) {
 		w.stepped = true
-		if s.failed.Load() {
-			// The states do not matter any more.
-			if w.left--; w.left <= 0 {
-				const share = 1 << 10
-				if w.left = share; s.left.Add(-share) < 0 {
-					s.end(StatesLimit)
-				}
-			}
-			return
-		}
 		if !s.vars.number(w.next, next, w.state, w.row) {
 			s.end(StoreLimit)
 			return
