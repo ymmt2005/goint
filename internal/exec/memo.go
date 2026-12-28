@@ -62,7 +62,8 @@ func memoized(d *function, args []expr, watch bool) expr {
 			}
 		}
 		if !plain {
-			v := d.value.run(w, g)
+			// The result must be the same as with a memo, also if it is a set that is too large to list.
+			v := w.m.settle(d.value.run(w, g))
 			w.sp = sp
 			return v
 		}
