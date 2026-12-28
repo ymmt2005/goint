@@ -122,8 +122,8 @@ func limits(fs *flag.FlagSet, v *verification) {
 	v.maxStates = 10_000_000
 	// The limit of now is that of GOMEMLIMIT.
 	v.maxMemory = min(defaultMemory, float64(debug.SetMemoryLimit(-1)))
-	fs.Func("max-memory", "stop before goint uses more than so many `gigabytes`. 0 stands for no limit. A single expression that "+
-		"builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)", func(s string) error {
+	fs.Func("max-memory", "stop when goint uses about so many `gigabytes`. 0 stands for no limit. A single expression that "+
+		"builds a huge set can need more (default 4, or GOMEMLIMIT if that is less)", func(s string) error {
 		n, err := strconv.ParseFloat(s, 64)
 		if err != nil || !(n >= 0 && n < 1e6) {
 			return errors.New("want a number of gigabytes, such as 4 or 0.5")

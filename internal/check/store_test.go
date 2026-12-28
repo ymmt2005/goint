@@ -34,6 +34,38 @@ func TestList(t *testing.T) {
 	}
 }
 
+// TestIndex checks that an index finds everything, and hardly ever looks at anything else. This does not show in a result, but makes it slow.
+func TestIndex(t *testing.T) {
+	const n = 100_000
+	hash := func(i uint32) uint64 {
+		_, h := split(uint64(i))
+		return h
+	}
+	var x index
+	looks := 0
+	for i := range uint32(n) {
+		if _, ok := x.find(hash(i), func(p uint32) bool { looks++; return p == i }); ok {
+			t.Fatalf("%d is there before anybody added it", i)
+		}
+		x.add(hash(i), i, hash)
+	}
+	if looks > n/4 {
+		t.Errorf("%d looks for %d numbers that are not there", looks, n)
+	}
+	looks = 0
+	for i := range uint32(n) {
+		if p, ok := x.find(hash(i), func(p uint32) bool { looks++; return p == i }); !ok || p != i {
+			t.Fatalf("%d is at %d, %v", i, p, ok)
+		}
+	}
+	if looks > n*5/4 {
+		t.Errorf("%d looks for %d numbers", looks, n)
+	}
+	if s := len(x.slots.Load().places); s > n*16/7+8 {
+		t.Errorf("%d slots for %d numbers", s, n)
+	}
+}
+
 // TestNumbers checks that every value has one number, whoever asks first, and that there is
 // no gap between the numbers.
 func TestNumbers(t *testing.T) {

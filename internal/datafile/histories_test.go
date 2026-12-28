@@ -362,7 +362,6 @@ func TestLongHistories(t *testing.T) {
 	text := longHistories(8000)
 	read := func(string) ([]byte, error) { return []byte(text), nil }
 	o := Options{File: "main.qnt", Histories: true, Read: read, MaxHeap: 100_000_000}
-	runtime.GC()
 	_, err := Make(t.Context(), o)
 	if !limited(err) {
 		t.Errorf("got %v, want the limit on the memory", err)

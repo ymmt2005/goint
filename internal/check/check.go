@@ -153,6 +153,12 @@ type worker struct {
 	state exec.State
 	// row is the row of the state, and next that of a state after it.
 	row, next, key []uint32
+	// add adds a state that comes from before, which parent is the place of, with a step. They are not arguments, since a function for each
+	// branch of each state would need memory.
+	add    func(exec.State)
+	before exec.State
+	parent ref
+	step   step
 	// skip says which branches of the step need not run on the state.
 	skip []bool
 	// ran counts how often each branch of the step ran, for tests.
@@ -192,6 +198,9 @@ func runSearch(ctx context.Context, p *core.Program, o Options, graph bool) (*se
 			Worker: s.model.Worker(&s.stop), state: make(exec.State, vars),
 			row: make([]uint32, vars), next: make([]uint32, vars), key: make([]uint32, 0, vars),
 		})
+	}
+	for _, w := range s.workers {
+		w.add = s.adder(w)
 	}
 	defer s.stopWith(ctx)()
 	if o.MaxHeap > 0 {
@@ -262,7 +271,8 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}}
 	for i, b := range s.init {
 		w := s.workers[0]
-		err := w.Next(b, nil, s.adder(w, nil, noRef, step{branch: uint32(i)}))
+		w.from(nil, noRef, step{branch: uint32(i)})
+		err := w.Next(b, nil, w.add)
 		if err := s.stopped(ctx); err == errFull {
 			return s.last(ctx, nil, r)
 		} else if err != nil {
@@ -317,7 +327,8 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 					continue
 				}
 				w.ran[j]++
-				if err := w.Next(b, w.state, s.adder(w, w.state, level[i], step{from: uint32(i), branch: uint32(j)})); err != nil {
+				w.from(w.state, level[i], step{from: uint32(i), branch: uint32(j)})
+				if err := w.Next(b, w.state, w.add); err != nil {
 					return err
 				}
 			}
@@ -368,19 +379,23 @@ func (s *search) last(ctx context.Context, before []ref, r *Result) (*Result, er
 	return r, nil
 }
 
-// adder returns a function that adds the states after a state, which is nil and noRef for an
-// initial action. st is the step to the first one.
-func (s *search) adder(w *worker, before exec.State, from ref, st step) func(exec.State) {
+// from sets where the next states that the worker adds come from: a state, which is nil and noRef for an initial action, and the step to the first one.
+func (w *worker) from(before exec.State, parent ref, st step) {
+	w.before, w.parent, w.step = before, parent, st
+}
+
+// adder returns the function of a worker that adds a state.
+func (s *search) adder(w *worker) func(exec.State) {
 	return func(next exec.State) {
-		w.stepped = w.stepped || before != nil
-		s.store.number(w.next, next, before, w.row)
-		at, isNew := s.store.add(w.next, st)
+		w.stepped = w.stepped || w.before != nil
+		s.store.number(w.next, next, w.before, w.row)
+		at, isNew := s.store.add(w.next, w.step)
 		if at == noRef {
 			s.end(StoreLimit)
 			return
 		}
-		if s.graph && before != nil {
-			w.taken = append(w.taken, taken{from, at})
+		if s.graph && w.before != nil {
+			w.taken = append(w.taken, taken{w.parent, at})
 		}
 		if isNew && s.o.MaxStates > 0 && s.found.Add(1) > int64(s.o.MaxStates) {
 			s.end(StatesLimit)
@@ -389,7 +404,7 @@ func (s *search) adder(w *worker, before exec.State, from ref, st step) func(exe
 		if (isNew || s.graph) && s.heavy.Load() {
 			s.end(HeapLimit)
 		}
-		st.nth++
+		w.step.nth++
 	}
 }
 
@@ -402,9 +417,17 @@ func (s *search) end(l Limit) {
 // WatchHeap sets heavy when the heap has more than so many bytes. The result ends that.
 func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-	look := func() bool {
+	over := func() bool {
 		metrics.Read(live)
-		if live[0].Value.Uint64() <= most {
+		return live[0].Value.Uint64() > most
+	}
+	look := func() bool {
+		if !over() {
+			return false
+		}
+		// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
+		// A second look is wrong less often, but still can be, since the program goes on.
+		if runtime.GC(); !over() {
 			return false
 		}
 		heavy.Store(true)

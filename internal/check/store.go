@@ -48,54 +48,87 @@ func (l *list[T]) add(v T) uint32 {
 	return i
 }
 
-// index finds the place of something in a list by its hash.
+// index finds the place of something in a list by its hash. Only one goroutine may add places at a time, but others can
+// look for some meanwhile. They may miss what is just being added.
 type index struct {
-	// places has the places plus 1, and 0 where nothing is. tags has a part of each hash.
-	places []uint32
-	tags   []uint8
-	n      int
+	slots atomic.Pointer[slots]
+	n     int
 }
 
-// tag returns a part of a hash that put does not use.
-func tag(h uint64) uint8 { return uint8(h >> 48) }
+// slots are in groups of 8. Most of the time, the tags of a single group say where to look, or that there is nothing.
+type slots struct {
+	// tags has a byte for each slot of a group: a part of the hash with the highest bit set, or 0 if the slot is empty.
+	tags []atomic.Uint64
+	// places has the place of each slot. It is there before the tag.
+	places []uint32
+}
+
+const (
+	lowBits  = 0x0101010101010101
+	highBits = 0x8080808080808080
+)
+
+// tag returns a part of a hash that does not say which group is the first one. The highest bits are 0 after split.
+func tag(h uint64) uint64 { return h>>48&0x7f | 0x80 }
 
 func (x *index) find(h uint64, same func(place uint32) bool) (uint32, bool) {
-	if len(x.places) == 0 {
+	s := x.slots.Load()
+	if s == nil {
 		return 0, false
 	}
-	mask := uint64(len(x.places) - 1)
-	for i := h & mask; x.places[i] != 0; i = (i + 1) & mask {
-		if p := x.places[i] - 1; x.tags[i] == tag(h) && same(p) {
-			return p, true
+	mask := uint64(len(s.tags) - 1)
+	for g := h & mask; ; g = (g + 1) & mask {
+		tags := s.tags[g].Load()
+		// This has the highest bit of each byte that is the tag. It can have that of another tag, too, but not that of an empty slot.
+		d := tags ^ lowBits*tag(h)
+		for m := (d - lowBits) &^ d & highBits; m != 0; m &= m - 1 {
+			i := g*8 + uint64(bits.TrailingZeros64(m)/8)
+			if p := s.places[i]; same(p) {
+				return p, true
+			}
+		}
+		if ^tags&highBits != 0 {
+			return 0, false
 		}
 	}
-	return 0, false
 }
 
 // add adds a place that find does not find. hash returns the hash of an earlier one.
 func (x *index) add(h uint64, place uint32, hash func(place uint32) uint64) {
-	if 5*(x.n+1) > 4*len(x.places) {
-		old := x.places
-		// The length stays a power of 2, for the mask.
-		size := max(8, 2*len(old))
-		x.places, x.tags = make([]uint32, size), make([]uint8, size)
-		for _, p := range old {
-			if p != 0 {
-				x.put(hash(p-1), p)
+	s := x.slots.Load()
+	if s == nil || 8*(x.n+1) > 7*len(s.places) {
+		// The number of groups stays a power of 2, for the mask.
+		groups := 1
+		if s != nil {
+			groups = 2 * len(s.tags)
+		}
+		larger := &slots{make([]atomic.Uint64, groups), make([]uint32, 8*groups)}
+		if s != nil {
+			for g := range s.tags {
+				for m := s.tags[g].Load() & highBits; m != 0; m &= m - 1 {
+					p := s.places[g*8+bits.TrailingZeros64(m)/8]
+					larger.put(hash(p), p)
+				}
 			}
 		}
+		s = larger
+		x.slots.Store(s)
 	}
-	x.put(h, place+1)
+	s.put(h, place)
 	x.n++
 }
 
-func (x *index) put(h uint64, p uint32) {
-	mask := uint64(len(x.places) - 1)
-	i := h & mask
-	for x.places[i] != 0 {
-		i = (i + 1) & mask
+func (s *slots) put(h uint64, p uint32) {
+	mask := uint64(len(s.tags) - 1)
+	for g := h & mask; ; g = (g + 1) & mask {
+		tags := s.tags[g].Load()
+		if free := ^tags & highBits; free != 0 {
+			i := bits.TrailingZeros64(free) / 8
+			s.places[int(g)*8+i] = p
+			s.tags[g].Store(tags | tag(h)<<(8*i))
+			return
+		}
 	}
-	x.places[i], x.tags[i] = p, tag(h)
 }
 
 const (
@@ -126,7 +159,7 @@ type numbers struct {
 	mu     sync.Mutex
 	vals   list[value.Value]
 	shards [shardCount]struct {
-		mu    sync.RWMutex
+		mu    sync.Mutex
 		index index
 	}
 }
@@ -135,19 +168,17 @@ func (n *numbers) of(v value.Value) uint32 {
 	shard, h := split(v.Hash())
 	s := &n.shards[shard]
 	same := func(i uint32) bool { return value.Equal(n.value(i), v) }
-	s.mu.RLock()
-	i, ok := s.index.find(h, same)
-	s.mu.RUnlock()
-	if ok {
+	if i, ok := s.index.find(h, same); ok {
 		return i
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if i, ok = s.index.find(h, same); ok {
+	// Another worker may have added it.
+	if i, ok := s.index.find(h, same); ok {
 		return i
 	}
 	n.mu.Lock()
-	i = n.vals.add(v)
+	i := n.vals.add(v)
 	n.mu.Unlock()
 	s.index.add(h, i, func(i uint32) uint64 {
 		_, h := split(n.value(i).Hash())

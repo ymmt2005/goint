@@ -1,7 +1,6 @@
 package check
 
 import (
-	"runtime"
 	"slices"
 	"strconv"
 	"testing"
@@ -161,7 +160,6 @@ func TestGraphLimit(t *testing.T) {
 	if err != nil || g != nil || r.Limit != HeapLimit || r.States != states {
 		t.Errorf("got %+v, %v, %v", r, g != nil, err)
 	}
-	runtime.GC()
 	if r, err := Run(t.Context(), program, Options{MaxHeap: 100_000_000}); err != nil || !r.Complete {
 		t.Errorf("without a graph: got %+v, %v", r, err)
 	}

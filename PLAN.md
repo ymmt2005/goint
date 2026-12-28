@@ -447,7 +447,8 @@ These come only if somebody needs them:
 
 #### Succinct data structures for the states
 
-Two experiments on 2026-12-28 looked for something better than the packed rows and the index of the store. The first one measured how many bits the
+Two experiments on 2026-12-28 looked for something better than the packed rows and the index of the store. Both
+sides have become quicker since then, so only the sizes still hold. The first one measured how many bits the
 values of a state need in `two_phase_7`, and the time of a random lookup in a made-up set of 2 million rows with 15 variables, on one core:
 
 | | Bits | Index | Lookup |

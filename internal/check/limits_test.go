@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -139,5 +140,26 @@ func TestOptions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestGarbageIsNotHeavy checks that a search does not end because of memory that nobody uses anymore.
+func TestGarbageIsNotHeavy(t *testing.T) {
+	large := make([]byte, 100_000_000)
+	runtime.GC()
+	runtime.KeepAlive(large)
+	var heavy atomic.Bool
+	WatchHeap(50_000_000, &heavy)()
+	if heavy.Load() {
+		t.Error("garbage is heavy")
+	}
+	large = make([]byte, 100_000_000)
+	WatchHeap(50_000_000, &heavy)()
+	if runtime.GC(); !heavy.Load() {
+		WatchHeap(50_000_000, &heavy)()
+	}
+	runtime.KeepAlive(large)
+	if !heavy.Load() {
+		t.Error("100 MB in use are not heavy")
 	}
 }
