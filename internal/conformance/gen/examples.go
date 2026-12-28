@@ -150,7 +150,7 @@ func readSources(dir string) (sources map[string]*source, home map[string]string
 		s.invariants = names(invariantHead, s.text)
 		s.observations = names(observationHead, s.text)
 		sources[s.name] = s
-		for _, m := range names(moduleHead, s.text) {
+		for _, m := range names(conformance.ModuleHead, s.text) {
 			home[m] = s.name
 		}
 	}

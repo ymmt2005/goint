@@ -374,7 +374,13 @@ func TestExecOfRandom(t *testing.T) {
 					compareValues(t, p, main, b.Values.Names)
 					return
 				}
-				p, main, err := specgen.Load(b.Model.Files)
+				files := map[string]string{}
+				if b.Temporal != nil {
+					files["main.qnt"] = b.Temporal.Text(b.Temporal.Names...)
+				} else {
+					files = b.Model.Files
+				}
+				p, main, err := specgen.Load(files)
 				if err != nil {
 					t.Fatal(err)
 				}

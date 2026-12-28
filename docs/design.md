@@ -64,6 +64,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/suite` | Reads `goint.yaml` |
 | `internal/paths` | Which file or directory a path stands for |
 | `internal/itf`, `internal/report` | Traces for other tools, and for people |
+| `internal/temporal`, `internal/temporal/judge` | [Temporal properties](temporal.md) as formulas on a graph. The judge tries all short behaviors, and only tests use it |
 | `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
 | `cmd/goint` | Command line |
 | `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
@@ -169,7 +170,7 @@ A checker that misses a violation is worse than no checker. So:
 
 - **The conformance suite** says what "compatible with Quint" means. It has every operator, every way to combine actions, wrong specs on purpose, the examples of Quint, and the models in [examples/oauth](../examples/oauth). Its records of what Quint and TLC say are checked in, so
   the tests need only Go.
-  - **TLC decides** about states and properties of a model, and about `/` and `%` with negative numbers. **The evaluators of Quint decide** about the value of other expressions. If they do not agree, goint must agree with one of them.
+  - **TLC decides** about states and properties of a model, also temporal ones, and about `/` and `%` with negative numbers. **The evaluators of Quint decide** about the value of other expressions. If they do not agree, goint must agree with one of them.
   - Each difference is in [differences.md](differences.md) with its reason. A test fails if one is missing there.
   - `exists` and `forall` fail if the condition fails for some element, also if another element decides the result. TLC and the evaluator in Rust may stop earlier, so goint can report a mistake where they find none. That is the safe direction.
 - **Random specs**, always the same for a seed, are compared with Quint, too. They find combinations of which nobody thought.

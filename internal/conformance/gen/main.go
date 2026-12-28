@@ -1,6 +1,6 @@
 // Command gen records what Quint does in the cases of the conformance suite.
 //
-//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|effects|models|verify|runs|tests|random|upstream|traces|examples]
+//	go run ./internal/conformance/gen -quint path/to/quint [-only operators|syntax|types|effects|models|verify|temporal|runs|tests|random|upstream|traces|examples]
 //
 // It needs Quint, Node.js and what Quint downloads. The tests need none of them.
 package main
@@ -32,7 +32,7 @@ func main() {
 	dir := flag.String("dir", "internal/conformance", "the directory of the suite")
 	builtin := flag.String("builtin", "", "the file builtin.qnt of the quint package, to record which operators there are")
 	examples := flag.String("examples", "examples/oauth", "a directory with examples")
-	only := flag.String("only", "", "record only this part: operators, syntax, types, effects, models, verify, runs, tests, random, upstream, traces or examples")
+	only := flag.String("only", "", "record only this part: operators, syntax, types, effects, models, verify, temporal, runs, tests, random, upstream, traces or examples")
 	kind := flag.String("kind", "", "with -only random, record only this kind of specs")
 	first := flag.Int("first", 0, "with -only random, the number of the first batch. With another one than 0, the tests compare goint on specs that are new to it")
 	flag.Parse()
@@ -76,6 +76,8 @@ func record(quint, dir, exampleDir, only, kind string, first int) error {
 		return models(quint, dir)
 	case "verify":
 		return verifyCalls(quint, dir)
+	case "temporal":
+		return temporalCalls(quint, dir)
 	case "runs":
 		return runCalls(quint, dir)
 	case "tests":
@@ -98,6 +100,7 @@ func record(quint, dir, exampleDir, only, kind string, first int) error {
 		effectCases(quint, dir),
 		both(func() error { return operators(quint, dir) }, func() error { return models(quint, dir) }),
 		verifyCalls(quint, dir),
+		temporalCalls(quint, dir),
 		runCalls(quint, dir),
 		runTests(quint, dir),
 		upstreamTests(quint, dir),
