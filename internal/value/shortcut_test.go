@@ -3,6 +3,7 @@ package value
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -112,6 +113,9 @@ func TestShortcuts(t *testing.T) {
 			t.Errorf("%s returned its argument %d times", name, n)
 		}
 	}
+	if got, want := Flatten(Powerset(Interval(Int(1), Int(5)))), Interval(Int(1), Int(5)); !Equal(got, want) {
+		t.Errorf("got %v", got)
+	}
 }
 
 // TestShortcutsNeedNoMemory checks the cases that a search meets again and again.
@@ -164,5 +168,40 @@ func TestSmallSetsAreSmall(t *testing.T) {
 		if c, n := cap(s.elems), len(s.elems); n == 0 || c > 2*n+4 {
 			t.Errorf("%s: room for %d elements, and there are %d", name, c, n)
 		}
+	}
+}
+
+// TestSetsNeedLittleMemory checks what a few results from large sets need on the way. An element takes 16 bytes.
+func TestSetsNeedLittleMemory(t *testing.T) {
+	const n = 1 << 18
+	large := Interval(Int(0), Int(n-1)).Finite()
+	need := func(f func()) uint64 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		f()
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	for name, keep := range map[string]func(i int) bool{
+		"first": func(i int) bool { return i < 9 },
+		"some":  func(i int) bool { return i == 5 || i == n/2 },
+		"last":  func(i int) bool { return i > n-9 },
+	} {
+		if got := need(func() { Filter(large, func(v Value) bool { return keep(int(v.(Int))) }) }); got > 1<<14 {
+			t.Errorf("%s: %d bytes", name, got)
+		}
+	}
+
+	defer SetLimits(1<<16, 1<<16)()
+	// There are no more subsets than the limit allows, but they have eight times as many elements together.
+	if got := need(func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("no error")
+			}
+		}()
+		Flatten(Powerset(Interval(Int(1), Int(16))))
+	}); got > 9<<20 {
+		t.Errorf("flatten: %d bytes", got)
 	}
 }
