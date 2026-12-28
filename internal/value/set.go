@@ -129,15 +129,9 @@ func Filter(s Set, keep func(Value) bool) *FiniteSet {
 	if kept == len(of.elems) {
 		return of
 	}
-	var out []Value
-	if kept > 0 {
-		out = append(make([]Value, 0, len(of.elems)-1), of.elems[:kept]...)
-	}
-	for i, v := range of.elems[kept+1:] {
+	out := append([]Value(nil), of.elems[:kept]...)
+	for _, v := range of.elems[kept+1:] {
 		if keep(v) {
-			if out == nil {
-				out = make([]Value, 0, len(of.elems)-kept-1-i)
-			}
 			out = append(out, v)
 		}
 	}
@@ -253,10 +247,19 @@ func Subset(a, b Set) bool {
 
 // Flatten returns the elements of the elements.
 func Flatten(s Set) *FiniteSet {
-	sets := s.Finite().elems
+	list, ok := s.(*FiniteSet)
+	if !ok {
+		// The set describes its elements. They must not all be in memory before the result is too large.
+		var out []Value
+		for v := range s.All() {
+			out = append(out, v.(Set).Finite().elems...)
+			checkSize(int64(len(out)), "The flattened set")
+		}
+		return NewSet(out...)
+	}
 	n, used := 0, 0
 	var last *FiniteSet
-	for _, v := range sets {
+	for _, v := range list.elems {
 		if f := v.(Set).Finite(); len(f.elems) > 0 {
 			last, used, n = f, used+1, n+len(f.elems)
 			checkSize(int64(n), "The flattened set")
@@ -269,7 +272,7 @@ func Flatten(s Set) *FiniteSet {
 		return last
 	}
 	out := make([]Value, 0, n)
-	for _, v := range sets {
+	for _, v := range list.elems {
 		out = append(out, v.(Set).Finite().elems...)
 	}
 	return NewSet(out...)
