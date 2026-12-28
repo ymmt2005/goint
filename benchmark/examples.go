@@ -9,13 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -73,44 +69,34 @@ func (a answer) String() string {
 }
 
 // compareExamples runs all other examples of Quint with the flags of Quint's own script. Both programs can use 8 GB, which Quint gives to TLC.
-func compareExamples(ctx context.Context, w io.Writer, dir, goint, quint string) error {
+func compareExamples(ctx context.Context, w io.Writer, run runner, dir, goint, quint string) error {
 	root, err := filepath.Abs(filepath.Join("internal/conformance", conformance.UpstreamDir))
 	if err != nil {
 		return err
 	}
-	var files []string
-	if err := filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
-		if filepath.Ext(path) == ".qnt" {
-			files = append(files, path)
-		}
-		return err
-	}); err != nil {
+	names, err := conformance.ExampleNames(root)
+	if err != nil {
 		return err
 	}
 	fmt.Fprint(w, "| Example | States | goint | Quint with TLC |\n|---|--:|--:|--:|\n")
-	var others []string
+	var refused, others []string
 	var sums [2]time.Duration
 	both := 0
-	for _, file := range files {
-		name, err := filepath.Rel(root, file)
-		if err != nil {
-			return err
-		}
-		name = filepath.ToSlash(name)
+	for _, name := range names {
 		if slices.Contains(unfinished, name) {
 			continue
 		}
-		flags := conformance.ExampleFlags[name]
+		file, flags := filepath.Join(root, name), conformance.ExampleFlags[name]
 		own := []string{goint, "verify", file, "--max-memory=8"}
 		if !slices.ContainsFunc(flags, func(f string) bool { return strings.HasPrefix(f, "--invariant=") }) {
 			// goint wants to know that this is on purpose. TLC then visits the states without a word.
 			own = append(own, "--no-invariant")
 		}
-		a, err := ask(ctx, dir, limit, gointStates, append(own, flags...))
+		a, err := ask(ctx, run, dir, gointStates, append(own, flags...))
 		if err != nil {
 			return err
 		}
-		b, err := ask(ctx, dir, limit, tlcStates, append([]string{quint, "verify", file, "--backend=tlc", "--verbosity=3"}, flags...))
+		b, err := ask(ctx, run, dir, tlcStates, append([]string{quint, "verify", file, "--backend=tlc", "--verbosity=3"}, flags...))
 		if err != nil {
 			return err
 		}
@@ -121,32 +107,37 @@ func compareExamples(ctx context.Context, w io.Writer, dir, goint, quint string)
 			}
 			both++
 			sums[0], sums[1] = sums[0]+a.wall, sums[1]+b.wall
+		case a.why == failed && b.why == failed:
+			refused = append(refused, name)
+			continue
 		case a.why != "" && b.why != "":
-			others = append(others, name)
+			others = append(others, fmt.Sprintf("%s (goint: %s, TLC: %s)", name, a, b))
 			continue
 		}
 		fmt.Fprintf(w, "| `%s` | %d | %s | %s |\n", name, cmp.Or(a.states, b.states), a, b)
 	}
 	fmt.Fprintf(w, "\nBoth visit all states of %d examples, and find the same number: goint in %s, Quint with TLC in %s.\n", both, seconds(sums[0]), seconds(sums[1]))
 	fmt.Fprintf(w, "\nLeft out are %d without an end or with far too many states: %s\n", len(unfinished), strings.Join(unfinished, ", "))
-	fmt.Fprintf(w, "\nBoth refuse %d, most of them libraries: %s\n", len(others), strings.Join(others, ", "))
+	fmt.Fprintf(w, "\nBoth refuse %d, most of them libraries: %s\n", len(refused), strings.Join(refused, ", "))
+	if len(others) > 0 {
+		fmt.Fprintf(w, "\nNeither visits all states of these %d more: %s\n", len(others), strings.Join(others, ", "))
+	}
 	return nil
 }
 
-// ask runs a program on an example. An error means that it did not run at all.
-func ask(ctx context.Context, dir string, limit time.Duration, found *regexp.Regexp, args []string) (answer, error) {
-	// A TLC that has to stop leaves its files behind.
-	tmp := filepath.Join(dir, "tmp")
-	if err := os.Mkdir(tmp, 0o755); err != nil {
-		return answer{}, err
-	}
-	defer os.RemoveAll(tmp)
+// runner is run, or what a test has in its place. The error has the method ExitCode if the program failed.
+type runner func(ctx context.Context, dir string, quint bool, env, args []string) (usage, []byte, error)
+
+// ask runs a program on an example, up to the limit. An error means that it did not run at all.
+func ask(ctx context.Context, run runner, dir string, found *regexp.Regexp, args []string) (answer, error) {
 	limited, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	u, text, err := run(limited, dir, found == tlcStates, []string{"TMPDIR=" + tmp}, args)
-	switch exit := (*exec.ExitError)(nil); {
+	u, text, err := run(limited, dir, found == tlcStates, nil, args)
+	switch exit := (interface{ ExitCode() int })(nil); {
 	case ctx.Err() != nil:
 		return answer{}, ctx.Err()
+	case errors.Is(err, errWatch):
+		return answer{}, err
 	case limited.Err() != nil:
 		return answer{why: tooLong}, nil
 	case bytes.Contains(text, []byte("No space left on device")):
@@ -158,10 +149,9 @@ func ask(ctx context.Context, dir string, limit time.Duration, found *regexp.Reg
 	case err != nil:
 		return answer{}, err
 	}
-	match := found.FindSubmatch(text)
-	if match == nil {
-		return answer{}, fmt.Errorf("%s: no number of states in the output:\n%s", args[2], text)
+	n, err := count(found, text)
+	if err != nil {
+		return answer{}, fmt.Errorf("%s: %w", args[2], err)
 	}
-	n, err := strconv.Atoi(string(match[1]))
-	return answer{states: n, wall: u.wall}, err
+	return answer{states: n, wall: u.wall}, nil
 }

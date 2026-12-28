@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -57,20 +56,18 @@ func upstreamTests(quint, dir string) error {
 	root := filepath.Join(dir, conformance.UpstreamDir)
 	var g group
 	var mu sync.Mutex
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || filepath.Ext(path) != ".qnt" {
-			return err
-		}
+	files, err := conformance.ExampleNames(root)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		path := filepath.Join(root, file)
 		b, err := os.ReadFile(path)
 		if err != nil {
-			return err
-		}
-		file, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
+			return errors.Join(err, g.wait())
 		}
 		modules := map[string]conformance.Results{}
-		want.Files[filepath.ToSlash(file)] = modules
+		want.Files[file] = modules
 		for _, module := range names(regexp.MustCompile(`(?m)^ *module (\w+)`), string(b)) {
 			results := conformance.Results{}
 			modules[module] = results
@@ -80,9 +77,8 @@ func upstreamTests(quint, dir string) error {
 				})
 			}
 		}
-		return nil
-	})
-	if err := errors.Join(err, g.wait()); err != nil {
+	}
+	if err := g.wait(); err != nil {
 		return err
 	}
 	for file, modules := range want.Files {
@@ -138,15 +134,12 @@ func exampleRuns(quint, dir string) error {
 	root := filepath.Join(dir, conformance.UpstreamDir)
 	var g group
 	var mu sync.Mutex
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || filepath.Ext(path) != ".qnt" {
-			return err
-		}
-		file, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		file = filepath.ToSlash(file)
+	files, err := conformance.ExampleNames(root)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		path := filepath.Join(root, file)
 		results := map[string]string{}
 		want.Files[file] = results
 		for _, backend := range backends {
@@ -178,9 +171,8 @@ func exampleRuns(quint, dir string) error {
 				return nil
 			})
 		}
-		return nil
-	})
-	if err := errors.Join(err, g.wait()); err != nil {
+	}
+	if err := g.wait(); err != nil {
 		return err
 	}
 	return write(filepath.Join(dir, "testdata", "quint-examples.want.json"), want)
