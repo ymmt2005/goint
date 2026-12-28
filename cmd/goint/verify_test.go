@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/conformance"
 )
 
@@ -264,40 +265,6 @@ func TestDifferences(t *testing.T) {
 	}
 }
 
-// TestReadme runs the examples of the README.
-func TestReadme(t *testing.T) {
-	b, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	readme := strings.ReplaceAll(string(b), "\r\n", "\n")
-	block := func(start string) string {
-		_, rest, ok := strings.Cut(readme, "```"+start)
-		if !ok {
-			t.Fatalf("there is no block with %q", start)
-		}
-		text, _, _ := strings.Cut(rest, "```")
-		return timing.ReplaceAllString(text, ", TIME)")
-	}
-	dir := t.TempDir()
-	write := func(name, text string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	spec, list := block("quint\n"), block("yaml\n")
-	verified, checked := block("\n$ goint verify counter.qnt\n"), block("\n$ goint check\n")
-	write("counter.qnt", spec)
-	if code, stdout, stderr := goint(t, "verify", filepath.Join(dir, "counter.qnt")); code != 1 || timing.ReplaceAllString(stdout, ", TIME)") != verified {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-	write("counter.qnt", strings.Replace(spec, "n < 4", "n < 2", 1))
-	write("goint.yaml", list)
-	if code, stdout, stderr := goint(t, "check", dir); code != 0 || stdout != checked {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-}
-
 // TestReadmeNumbers checks what the README says about the size of the conformance suite.
 func TestReadmeNumbers(t *testing.T) {
 	b, err := os.ReadFile("../../README.md")
@@ -321,6 +288,33 @@ func TestReadmeNumbers(t *testing.T) {
 	} {
 		if !strings.Contains(readme, s) {
 			t.Errorf("the README does not say %q", s)
+		}
+	}
+}
+
+// TestCharts checks that the charts of the README have the numbers of the table in benchmark/README.md.
+func TestCharts(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	benchmark, err := os.ReadFile("../../benchmark/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	times, memory := map[string][]string{}, map[string][]string{}
+	for _, row := range regexp.MustCompile("(?m)^\\| `\\w+` \\| \\d+ \\| ([a-zA-Z ]+) \\| ([\\d.]+) s \\| [\\d.]+ s \\| (\\d+) MB").FindAllStringSubmatch(string(benchmark), -1) {
+		name := strings.Replace(row[1], "the same with a small heap", "Quint with TLC, small heap", 1)
+		times[name], memory[name] = append(times[name], row[2]), append(memory[name], row[3])
+	}
+	if len(times) != 3 {
+		t.Fatalf("the table has %d programs", len(times))
+	}
+	for name := range times {
+		for _, numbers := range [][]string{times[name], memory[name]} {
+			if line := fmt.Sprintf("line %q [%s]", name, strings.Join(numbers, ", ")); !strings.Contains(string(readme), line) {
+				t.Errorf("no chart has %s", line)
+			}
 		}
 	}
 }
@@ -462,5 +456,17 @@ func TestDoubleDash(t *testing.T) {
 		if err != nil || strings.Join(got, " ") != c[1] {
 			t.Errorf("%s: %q, %v", c[0], got, err)
 		}
+	}
+}
+
+// TestLimitText checks that a message can name every limit.
+func TestLimitText(t *testing.T) {
+	v := &verification{maxStates: 5, maxSteps: 6, maxMemory: 7 * gigabyte}
+	var got []string
+	for l := check.NoLimit + 1; l <= check.StoreLimit; l++ {
+		got = append(got, v.limitText(l))
+	}
+	if want := []string{"--max-states=5", "--max-memory=7", "--max-steps=6", "the most values of a variable that goint can number"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

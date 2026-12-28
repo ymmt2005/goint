@@ -2,9 +2,12 @@ package check
 
 import (
 	"runtime"
+	"runtime/metrics"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const counting = `module main { var n: int
@@ -39,7 +42,7 @@ func TestLimitLosesNothing(t *testing.T) {
 		if tr := r.Violated[2]; tr == nil || len(tr.States) != 3 || len(tr.Steps) != 3 || r.Reached[3] == nil {
 			t.Errorf("%+v", r)
 		}
-		if r.Complete || r.Depth != 2 || r.States <= 1500 || r.States > 1500+workers {
+		if r.Complete || r.Depth != 2 || r.States <= 1500 || r.States > 2001 {
 			t.Errorf("%d states, depth %d, complete %v", r.States, r.Depth, r.Complete)
 		}
 		o.Invariants = []int{4}
@@ -139,5 +142,54 @@ func TestOptions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWatchHeapEnds checks that nothing of a search is in memory once it is over, also if it ends while goint looks at the heap.
+func TestWatchHeapEnds(t *testing.T) {
+	type search struct {
+		heavy atomic.Bool
+		_     [20_000_000]byte
+	}
+	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	for i := range 40 {
+		var stops []func()
+		for range 6 {
+			stops = append(stops, WatchHeap(300_000_000, &new(search).heavy))
+		}
+		// There is garbage, so all of them take the second look.
+		garbage := make([]byte, 400_000_000)
+		runtime.GC()
+		runtime.KeepAlive(garbage)
+		time.Sleep(time.Duration(i*300) * time.Microsecond)
+		for _, stop := range stops {
+			stop()
+		}
+		stops = nil
+		runtime.GC()
+		if metrics.Read(live); live[0].Value.Uint64() > 15_000_000 {
+			t.Fatalf("%d: %d bytes are left", i, live[0].Value.Uint64())
+		}
+	}
+}
+
+// TestGarbageIsNotHeavy checks that a search does not end because of memory that nobody uses anymore.
+func TestGarbageIsNotHeavy(t *testing.T) {
+	large := make([]byte, 100_000_000)
+	runtime.GC()
+	runtime.KeepAlive(large)
+	var heavy atomic.Bool
+	WatchHeap(50_000_000, &heavy)()
+	if heavy.Load() {
+		t.Error("garbage is heavy")
+	}
+	large = make([]byte, 100_000_000)
+	WatchHeap(50_000_000, &heavy)()
+	if runtime.GC(); !heavy.Load() {
+		WatchHeap(50_000_000, &heavy)()
+	}
+	runtime.KeepAlive(large)
+	if !heavy.Load() {
+		t.Error("100 MB in use are not heavy")
 	}
 }

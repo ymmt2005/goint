@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -352,7 +353,7 @@ func TestExplainCosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Observations: []int{3, 4, 5}}, false)
+	s, r, err := runSearch(t.Context(), p, Options{Invariants: []int{2}, Observations: []int{3, 4, 5}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +382,7 @@ func TestExplainFull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Run(t.Context(), p, Options{Observations: []int{2, 3}, MaxStates: 10})
+	r, err := Run(t.Context(), p, Options{Observations: []int{2, 3}, MaxStates: 10, traceReached: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,8 +416,6 @@ func TestExplainStops(t *testing.T) {
 	if s.model, err = exec.New(p, exec.Options{}); err != nil {
 		t.Fatal(err)
 	}
-	trace := &Trace{Vars: s.model.Vars, States: [][]value.Value{{value.Int(0)}, {value.Int(1)}}}
-	s.traces = []*storedTrace{{Trace: trace, refs: []ref{0, 1}}}
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer s.stopWith(ctx)()
@@ -426,10 +425,8 @@ func TestExplainStops(t *testing.T) {
 			t.Fatal("the end of the context stops nothing")
 		}
 	})
-	// There is no store, so to explain a step would crash.
-	s.explainTraces()
-	if len(trace.Steps) != 2 || trace.Steps[0] != nil || trace.Steps[1] != nil {
-		t.Errorf("got %v", trace.Steps)
+	if events := s.explainTo(Init, 0, nil, exec.State{value.Int(0)}); events != nil || s.x != nil {
+		t.Error("it still explains steps")
 	}
 }
 
@@ -488,6 +485,71 @@ func TestPlacesOfLargeParts(t *testing.T) {
 			if !strings.HasPrefix(at, "11:") {
 				t.Errorf("%s, %s: got %v, want a place in line 11", holder, name, err)
 			}
+		}
+	}
+}
+
+// TestExplainAllocates checks that explaining a long trace does not repeat what the search did only once: a branch that it
+// skipped, and a constant. It counts allocations, since they show all work, and hardly depend on the computer.
+func TestExplainAllocates(t *testing.T) {
+	for name, step := range map[string]string{
+		"branch":   "any { all { sets.contains(Set(1)), nondet s = sets.oneOf() val t = s.union(Set(99)) all { t.size() == 2, cfg' = t, clock' = 0 } }, all { clock' = clock + 1, cfg' = cfg } }",
+		"constant": "{ nondet s = 1.to(10).powerset().filter(s => s.size() == 2 and s.contains(1)).oneOf() all { s == Set(1, 2), clock' = clock + 1, cfg' = s } }",
+	} {
+		p, err := program(t, "module main { var clock: int var cfg: Set[int] pure val sets = 1.to(10).powerset() action init = all { clock' = 0, cfg' = Set(1, 2) } action step = "+step+" val inv = clock < 300 }", "inv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, r, err := runSearch(t.Context(), p, Options{Workers: 1, Invariants: []int{2}}, nil)
+		if err != nil || len(r.Violated) != 1 || len(r.Violated[2].States) != 301 {
+			t.Fatalf("%s: %+v, error %v", name, r, err)
+		}
+		s.x = nil
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		states := r.Violated[2].States
+		for i := range 300 {
+			// The last branch is the one that the search took.
+			if s.explainTo(Step, len(s.step)-1, states[i], states[i+1]) == nil {
+				t.Fatalf("%s: step %d has no explanation", name, i)
+			}
+		}
+		runtime.ReadMemStats(&after)
+		if n := (after.Mallocs - before.Mallocs) / 300; n > 200 {
+			t.Errorf("%s: %d allocations for each step", name, n)
+		}
+	}
+}
+
+// TestInitialBranches checks the actions of initial states if the initial action has more branches than the step.
+func TestInitialBranches(t *testing.T) {
+	const n = 9
+	var spec, any []string
+	for i := range n {
+		spec = append(spec, fmt.Sprintf("action a%d = all { x' = %d, y' = 7 } val seen%d = x == %d", i, i, i, i))
+		any = append(any, fmt.Sprintf("a%d", i))
+	}
+	var seen []string
+	o := Options{traceReached: true}
+	for i := range n {
+		seen, o.Observations = append(seen, fmt.Sprintf("seen%d", i)), append(o.Observations, 2+i)
+	}
+	p, err := program(t, "module main { var x: int var y: int "+strings.Join(spec, " ")+" action init = any { "+strings.Join(any, ", ")+" } action step = all { x' = x + 10, y' = y, x < 20 } }", seen...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Run(t.Context(), p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.States != 3*n {
+		t.Errorf("%d states, want %d", r.States, 3*n)
+	}
+	for i, c := range o.Observations {
+		if r.Reached[c] == nil {
+			t.Errorf("seen%d was not reached", i)
+		} else if got := events(r.Reached[c].Steps[0], false); !strings.Contains(got, any[i]) {
+			t.Errorf("the state %d comes from %q, want %s", i, got, any[i])
 		}
 	}
 }

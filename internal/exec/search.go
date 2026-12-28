@@ -78,6 +78,8 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 				return
 			}
 			for _, p := range parts {
+				// Several of these one after another can have as many ways as a large set.
+				w.poll()
 				p(w, f)
 			}
 		}
@@ -134,7 +136,17 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			}, a.Pos)
 		}
 		out.run = func(w *Worker, f frame) {
-			for v := range set(w, f).(value.Set).All() {
+			of := set(w, f).(value.Set)
+			if finite, ok := of.(*value.FiniteSet); ok {
+				// This is the same without an iterator, which would need memory each time.
+				for _, v := range finite.Elems() {
+					w.poll()
+					f[s] = v
+					in(w, f)
+				}
+				return
+			}
+			for v := range of.All() {
 				w.poll()
 				f[s] = v
 				in(w, f)
@@ -217,7 +229,7 @@ type Branch struct {
 	setup []func(w *Worker, f frame) frame
 	body  step
 
-	// Reads are the places of the variables in a state that the branch depends on. The next states are the same for two states with the same values of these.
+	// Reads are the places of the variables in a state that the branch depends on. They are in ascending order. The next states are the same for two states with the same values of these.
 	Reads []int
 	// path says which part of each any{} around the branch leads to it.
 	path map[*core.Any]int
@@ -308,7 +320,7 @@ func arrive(w *Worker, _ frame) {
 }
 
 // Next calls yield for each state that the branch of an action allows after s. It may do so more than once for the same state. s is nil for an initial action. yield must copy
-// its argument to keep it, and must not use the worker.
+// its argument to keep it, and must not use the worker. It can panic with ErrFound to end the branch.
 func (w *Worker) Next(b *Branch, s State, yield func(State)) error {
 	w.yield = yield
 	err := w.in(s, func() {

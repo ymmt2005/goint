@@ -88,13 +88,22 @@ func (r *Record) Field(name string) Value {
 // With returns the record with other values for fields that it has. It keeps neither
 // slice.
 func (r *Record) With(names []string, vals []Value) *Record {
-	out := slices.Clone(r.vals)
+	var out []Value
 	for i, name := range names {
 		at := r.shape.Index(name)
 		if at < 0 {
 			Fail("QNT501", "Called 'with' with a non-existent field %s", name)
 		}
+		if out == nil {
+			if Equal(r.vals[at], vals[i]) {
+				continue
+			}
+			out = slices.Clone(r.vals)
+		}
 		out[at] = vals[i]
+	}
+	if out == nil {
+		return r
 	}
 	return NewRecord(r.shape, out)
 }

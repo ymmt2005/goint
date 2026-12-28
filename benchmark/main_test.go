@@ -3,12 +3,15 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ymmt2005/goint/internal/conformance"
 )
 
 func TestParseProcess(t *testing.T) {
@@ -68,6 +71,40 @@ func TestWatchFails(t *testing.T) {
 	_, err = measure(t.Context(), t.TempDir(), model{states: 7}, gointStates, nil, []string{sh, "-c", `echo "No violation found (7 states"`})
 	if err == nil || !strings.Contains(err.Error(), "ps does not list") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// TestUnfinished checks that the list has only examples that exist.
+func TestUnfinished(t *testing.T) {
+	for _, name := range unfinished {
+		if _, err := os.Stat(filepath.Join("../internal/conformance", conformance.UpstreamDir, name)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestAsk(t *testing.T) {
+	for script, want := range map[string]answer{
+		`echo "No violation found (1 state, up to 0 steps"`:   {states: 1},
+		`echo "No violation found (17 states, up to 2 steps"`: {states: 17},
+		`echo "No violation found (17 states"; exit 1`:        {why: failed},
+		`exit 3`: {why: "too much memory"},
+		`touch "$TMPDIR/left"; sleep 9; echo "(1 state"`: {why: tooLong},
+	} {
+		dir := t.TempDir()
+		got, err := ask(t.Context(), dir, time.Second, gointStates, []string{"sh", "-c", script})
+		got.wall = 0
+		if err != nil || got != want {
+			t.Errorf("%s: got %+v, %v, want %+v", script, got, err, want)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "tmp")); err == nil {
+			t.Errorf("%s: files are left", script)
+		}
+	}
+	for _, script := range []string{"echo nothing", "echo No space left on device; exit 1"} {
+		if _, err := ask(t.Context(), t.TempDir(), time.Second, gointStates, []string{"sh", "-c", script}); err == nil {
+			t.Errorf("%s: got no error", script)
+		}
 	}
 }
 

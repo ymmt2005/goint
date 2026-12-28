@@ -121,7 +121,7 @@ func forCorpus(t *testing.T, test func(t *testing.T, c corpusCheck, p *core.Prog
 			if err != nil {
 				t.Fatal(err)
 			}
-			test(t, c, program, Options{Invariants: conformance.Conditions(0, len(c.Inv)), Observations: conformance.Conditions(len(c.Inv), len(c.Obs))})
+			test(t, c, program, Options{Invariants: conformance.Conditions(0, len(c.Inv)), Observations: conformance.Conditions(len(c.Inv), len(c.Obs)), traceReached: true})
 		})
 	}
 }

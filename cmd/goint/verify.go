@@ -112,18 +112,18 @@ func parseVerify(args []string, help io.Writer) (*verification, error) {
 
 // limits adds the flags that every search has.
 func limits(fs *flag.FlagSet, v *verification) {
-	fs.Func("max-states", "stop after so many `states`. 0 stands for no limit (default 10000000)", func(s string) error {
+	fs.Func("max-states", "stop after so many `states`. 0 stands for no limit (default 100000000)", func(s string) error {
 		n, err := strconv.ParseInt(s, 0, strconv.IntSize)
 		if v.maxStates = int(n); err == nil && n < 0 {
 			err = errors.New("cannot be negative")
 		}
 		return err
 	})
-	v.maxStates = 10_000_000
+	v.maxStates = 100_000_000
 	// The limit of now is that of GOMEMLIMIT.
 	v.maxMemory = min(defaultMemory, float64(debug.SetMemoryLimit(-1)))
-	fs.Func("max-memory", "stop before goint uses more than so many `gigabytes`. 0 stands for no limit. A single expression that "+
-		"builds a huge set can still need more (default 4, or GOMEMLIMIT if that is less)", func(s string) error {
+	fs.Func("max-memory", "stop when goint uses about so many `gigabytes`. 0 stands for no limit. A single expression that "+
+		"builds a huge set can need more (default 4, or GOMEMLIMIT if that is less)", func(s string) error {
 		n, err := strconv.ParseFloat(s, 64)
 		if err != nil || !(n >= 0 && n < 1e6) {
 			return errors.New("want a number of gigabytes, such as 4 or 0.5")
@@ -252,7 +252,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 		if len(invs) > 0 {
 			found = ". No violation so far"
 		}
-		fmt.Fprintf(stdout, "[incomplete] The search stopped at %s%s (%s)\n", v.flagOf(r.Limit), found, searched)
+		fmt.Fprintf(stdout, "[incomplete] The search stopped at %s%s (%s)\n", v.limitText(r.Limit), found, searched)
 		if r.Limit == check.HeapLimit {
 			fmt.Fprintln(stdout, "If a list or a set in the state grows without end, more memory does not help")
 		}
@@ -336,8 +336,8 @@ func progress(w io.Writer, text func(...int) string) func(...int) {
 	}
 }
 
-// flagOf returns the flag that sets a limit, with its value.
-func (v *verification) flagOf(l check.Limit) string {
+// limitText says what a search stopped at: the flag that sets the limit, with its value, if there is one.
+func (v *verification) limitText(l check.Limit) string {
 	switch l {
 	case check.StatesLimit:
 		return fmt.Sprintf("--max-states=%d", v.maxStates)
@@ -345,6 +345,8 @@ func (v *verification) flagOf(l check.Limit) string {
 		return fmt.Sprintf("--max-memory=%.3g", v.maxMemory/gigabyte)
 	case check.StepsLimit:
 		return fmt.Sprintf("--max-steps=%d", v.maxSteps)
+	case check.StoreLimit:
+		return "the most values of a variable that goint can number"
 	}
 	return ""
 }

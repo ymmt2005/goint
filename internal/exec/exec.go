@@ -105,6 +105,9 @@ type Worker struct {
 	// returns has what follows the calls in progress of a search.
 	returns []back
 	yield   func(State)
+	// callbacks are for operators in progress. active of them are in use.
+	callbacks []*callback
+	active    int
 
 	// at is the number of the current state, and states the last number.
 	at, states uint64
@@ -147,6 +150,9 @@ const stackSize = 1 << 14
 
 // ErrStopped is what a worker returns after it was told to stop.
 var ErrStopped = errors.New("stopped")
+
+// ErrFound is what Next returns after its callback has seen enough and panicked with this.
+var ErrFound = errors.New("found")
 
 // Worker returns a new worker. It stops soon after stop becomes true.
 func (m *Model) Worker(stop *atomic.Bool) *Worker {
@@ -194,7 +200,7 @@ func (w *Worker) sets(vars []int) bool {
 // in runs f in a state, and returns the mistake of the spec that it runs into.
 func (w *Worker) in(s State, f func()) (err error) {
 	w.begin(s)
-	w.sp, w.choosing, w.returns = 0, 0, w.returns[:0]
+	w.sp, w.choosing, w.active, w.returns = 0, 0, 0, w.returns[:0]
 	clear(w.next)
 	clear(w.read)
 	defer func() {
@@ -205,7 +211,7 @@ func (w *Worker) in(s State, f func()) (err error) {
 		case *Mistake:
 			err = r
 		case error:
-			if r != ErrStopped && r != errFound {
+			if r != ErrStopped && r != ErrFound {
 				panic(r)
 			}
 			err = r

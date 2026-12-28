@@ -238,7 +238,6 @@ func inOrder[A any](n int, run func(i int) (a A, full bool)) iter.Seq2[int, A] {
 					alone.RUnlock()
 					if full && n > 1 {
 						alone.Lock()
-						runtime.GC()
 						a, _ = run(i)
 						alone.Unlock()
 					}

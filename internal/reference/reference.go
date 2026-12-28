@@ -375,7 +375,7 @@ func (s *Spec) call(o operator, args []meaning, w world) value.Value {
 		of, call := s.valueOf(args[0], w).(value.Set), s.callback(args[1], w)
 		found := false
 		for v := range of.All() {
-			found = truth(call(v)) == (o.builtin == "exists") || found
+			found = truth(call(v, nil)) == (o.builtin == "exists") || found
 		}
 		return value.Bool(found == (o.builtin == "exists"))
 	}
@@ -411,7 +411,12 @@ func (s *Spec) call(o operator, args []meaning, w world) value.Value {
 
 func (s *Spec) callback(m meaning, w world) builtin.Call {
 	o := s.operator(m, w)
-	return func(vs ...value.Value) value.Value { return s.call(o, given(vs), w) }
+	return func(a, b value.Value) value.Value {
+		if b == nil {
+			return s.call(o, given([]value.Value{a}), w)
+		}
+		return s.call(o, given([]value.Value{a, b}), w)
+	}
 }
 
 func given(vs []value.Value) []meaning {

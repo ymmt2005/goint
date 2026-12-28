@@ -4,8 +4,8 @@ import "runtime/debug"
 
 const (
 	gigabyte = 1e9
-	// defaultMemory is the same on all machines, so that a spec gives the same result on each. It is enough for ten million
-	// states of a usual size.
+	// defaultMemory is the same on all machines, so that a spec gives the same result on each. It is enough for a hundred
+	// million states if the variables have few different values.
 	defaultMemory = 4 * gigabyte
 )
 

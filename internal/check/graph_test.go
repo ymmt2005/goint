@@ -1,7 +1,6 @@
 package check
 
 import (
-	"runtime"
 	"slices"
 	"strconv"
 	"testing"
@@ -90,20 +89,25 @@ func TestGraph(t *testing.T) {
 	forModels(t, func(t *testing.T, p *core.Program, _ []int) { compareGraph(t, p) })
 }
 
+// randomProgram makes a spec, always the same for a seed, and compiles it.
+func randomProgram(t *testing.T, seed uint64) *core.Program {
+	t.Helper()
+	p, main, err := specgen.Load(specgen.NewModel(seed, specgen.Options{Depth: 2, Passed: true, Nested: true}).Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := compile.Module(p, main, []string{"init", "step"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return program
+}
+
 func TestGraphOfRandom(t *testing.T) {
 	steps, large := 0, 0
 	for seed := range uint64(300) {
 		t.Run(strconv.Itoa(int(seed)), func(t *testing.T) {
-			m := specgen.NewModel(9000+seed, specgen.Options{Depth: 2, Passed: true, Nested: true})
-			p, main, err := specgen.Load(m.Files)
-			if err != nil {
-				t.Fatal(err)
-			}
-			program, err := compile.Module(p, main, []string{"init", "step"}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			n := compareGraph(t, program)
+			n := compareGraph(t, randomProgram(t, 9000+seed))
 			steps += n
 			if n > 20 {
 				large++
@@ -156,13 +160,12 @@ func TestGraphLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The states need less than 1 MB, and the steps 256 MB.
-	r, g, err := Visit(t.Context(), program, Options{MaxHeap: 100_000_000})
+	// The states need less than 1 MB, and the steps 64 MB.
+	r, g, err := Visit(t.Context(), program, Options{MaxHeap: 40_000_000})
 	if err != nil || g != nil || r.Limit != HeapLimit || r.States != states {
 		t.Errorf("got %+v, %v, %v", r, g != nil, err)
 	}
-	runtime.GC()
-	if r, err := Run(t.Context(), program, Options{MaxHeap: 100_000_000}); err != nil || !r.Complete {
+	if r, err := Run(t.Context(), program, Options{MaxHeap: 40_000_000}); err != nil || !r.Complete {
 		t.Errorf("without a graph: got %+v, %v", r, err)
 	}
 }

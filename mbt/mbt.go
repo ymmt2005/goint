@@ -16,7 +16,7 @@
 //   - An embedded pointer to a struct stays nil if the data has nothing for it, and the test does not fail.
 //   - A type that decodes or encodes itself is not checked for fields that got nothing. As the key of a map, it needs both methods, and they must fit together.
 //   - A struct with the option omitzero is not checked for them if all its values are zero. A pointer to a struct is.
-//   - The search for histories stops at 10 million states, or about 4 GB of memory, and the test fails. goint generate has the flags --max-states and --max-memory. Read its file with [File].
+//   - The search for histories stops at 100 million states, or about 4 GB of memory, and the test fails. goint generate has the flags --max-states and --max-memory. Read its file with [File].
 //   - The option case:ignore of a field does not work. Give the field the name that the spec has.
 package mbt
 
@@ -80,7 +80,7 @@ func (s Spec) name() string {
 }
 
 // The limits are the defaults of goint verify. The heap may grow while the collector runs, so its limit is lower than the 4 GB there.
-var limits = datafile.Options{MaxStates: 10_000_000, MaxHeap: 2_800_000_000}
+var limits = datafile.Options{MaxStates: 100_000_000, MaxHeap: 2_800_000_000}
 
 func (s Spec) read(t testing.TB, histories bool) ([]byte, error) {
 	o := limits

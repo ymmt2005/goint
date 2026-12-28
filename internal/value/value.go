@@ -230,7 +230,8 @@ func Normal(v Value) Value {
 // Settle returns the canonical form of a value that is used often. It leaves a large set
 // as it is, since the spec may only ask whether something is in it.
 func Settle(v Value) Value {
-	const large = 1 << 12
+	// So this cannot fail, and whoever settles a value gets the same as whoever does not. Only the text of the two can differ, such as Set(1, 2) and 1.to(2).
+	large := min(1<<12, maxSize)
 	if s, ok := v.(Set); ok {
 		if _, ok := s.atMost(large); ok {
 			return s.Finite()

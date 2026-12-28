@@ -93,8 +93,12 @@ func (m *Map) Set(k, v Value) *Map {
 	if !ok {
 		Fail("QNT507", "Called 'set' with a non-existing key. Key is %v. Map has keys: %v", k, m.Keys())
 	}
+	v = Normal(v)
+	if Equal(m.vals[i], v) {
+		return m
+	}
 	vals := slices.Clone(m.vals)
-	vals[i] = Normal(v)
+	vals[i] = v
 	return newMap(m.keys, vals)
 }
 
