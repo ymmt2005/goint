@@ -3,6 +3,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -48,6 +50,29 @@ func TestBalance(t *testing.T) {
 		err := balance(&b, []property{{"a.qnt", "a", "p"}}, []result{c.before}, []result{c.now})
 		if (err != nil) != c.worse || !strings.Contains(b.String(), c.in) {
 			t.Errorf("%s: %v\n%s", c.name, err, &b)
+		}
+	}
+}
+
+// TestAgainstWhat checks that nothing is compared with a program that is not there or is not goint.
+func TestAgainstWhat(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string, mode os.FileMode) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, c := range []struct{ other, want string }{
+		{filepath.Join(dir, "nothing"), "no such file"},
+		{write("text", "#!/bin/sh\necho goint 1\n", 0o600), "permission denied"},
+		{write("fails", "#!/bin/sh\nexit 1\n", 0o700), "--version: exit status 1"},
+		{write("another", "#!/bin/sh\necho another 1\n", 0o700), "is not goint"},
+	} {
+		var b strings.Builder
+		if err := against(t.Context(), &b, dir, "goint", c.other); err == nil || !strings.Contains(err.Error(), c.want) || b.Len() > 0 {
+			t.Errorf("%s: %v, want: %s\n%s", c.other, err, c.want, &b)
 		}
 	}
 }

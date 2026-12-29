@@ -46,6 +46,14 @@ func (r result) String() string { return fmt.Sprintf("%s %.2f s", r.answer, r.ti
 
 // against compares goint with another version of it, with each property of the suite. It returns an error if this version is worse in a way that nothing else can make up for: an answer is lost, or a property takes much longer.
 func against(ctx context.Context, w io.Writer, dir, goint, other string) error {
+	other, version, err := find(ctx, other)
+	if err != nil {
+		return err
+	}
+	// Any other program would have no answers, and all of this version would count as won.
+	if !strings.HasPrefix(version, "goint ") {
+		return fmt.Errorf("%s is not goint: its version is %q", other, version)
+	}
 	files := split(suite)
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {

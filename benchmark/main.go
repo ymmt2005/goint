@@ -95,20 +95,28 @@ func build(ctx context.Context, do func(dir, goint string) error) error {
 	return do(dir, goint)
 }
 
+// find returns the absolute path of a program, and what it says about its version.
+func find(ctx context.Context, name string) (path, version string, err error) {
+	if path, err = exec.LookPath(name); err != nil {
+		return "", "", err
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return "", "", err
+	}
+	out, err := exec.CommandContext(ctx, path, "--version").Output()
+	if err != nil {
+		return "", "", fmt.Errorf("%s --version: %w", path, err)
+	}
+	return path, string(bytes.TrimSpace(out)), nil
+}
+
 // compare builds goint and looks for Quint before it calls do with both and a directory for files.
 func compare(ctx context.Context, w io.Writer, quint string, do func(ctx context.Context, w io.Writer, dir, goint, quint string) error) error {
-	quint, err := exec.LookPath(quint)
+	quint, version, err := find(ctx, quint)
 	if err != nil {
 		return err
 	}
-	if quint, err = filepath.Abs(quint); err != nil {
-		return err
-	}
-	version, err := exec.CommandContext(ctx, quint, "--version").Output()
-	if err != nil {
-		return fmt.Errorf("%s --version: %w", quint, err)
-	}
-	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs\n\n", bytes.TrimSpace(version), runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
+	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs\n\n", version, runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
 	return build(ctx, func(dir, goint string) error { return do(ctx, w, dir, goint, quint) })
 }
 

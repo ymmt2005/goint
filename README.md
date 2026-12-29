@@ -9,7 +9,7 @@
 Some mistakes only happen if two things come in just the wrong order. Tests rarely find them. goint tries **every** order: it visits each state that your
 spec can reach, and shows the shortest way to a mistake.
 
-- **Quick enough to run whenever you save.** A small model takes milliseconds, and 1.7 million states take 1.5 seconds and 175 MB. [See the benchmark](#benchmark).
+- **Quick enough to run whenever you save.** A small model takes milliseconds, and 1.7 million states take 1.6 seconds and 186 MB. [See the benchmark](#benchmark).
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
 - **It tests your code, too.** Run real code through the states of a spec, [in Go](https://ymmt2005.github.io/goint/go.html) or [in any other language](https://ymmt2005.github.io/goint/other-languages.html).
@@ -63,9 +63,9 @@ xychart-beta
     title "Time"
     x-axis "States of the model" ["5,208", "50,816", "296,448", "1,745,408"]
     y-axis "Seconds" 0 --> 20
-    line "goint" [0.02, 0.05, 0.2, 1.5]
-    line "Quint with TLC" [3.6, 3.7, 4.4, 8.1]
-    line "Quint with TLC, small heap" [3.6, 3.8, 5.6, 19]
+    line "goint" [0.02, 0.05, 0.2, 1.6]
+    line "Quint with TLC" [3.7, 3.7, 4.3, 8.6]
+    line "Quint with TLC, small heap" [3.6, 3.8, 5.5, 19]
 ```
 
 ```mermaid
@@ -83,9 +83,9 @@ xychart-beta
     title "Peak memory"
     x-axis "States of the model" ["5,208", "50,816", "296,448", "1,745,408"]
     y-axis "MB" 0 --> 4000
-    line "goint" [21, 42, 72, 175]
-    line "Quint with TLC" [868, 914, 2544, 3982]
-    line "Quint with TLC, small heap" [768, 870, 893, 952]
+    line "goint" [21, 41, 85, 186]
+    line "Quint with TLC" [792, 915, 2584, 3763]
+    line "Quint with TLC, small heap" [735, 857, 900, 967]
 ```
 
 The models of these charts are our choice, so here are some that are not: **of the 77 examples in Quint's own repository, both tools visit all states of 25, and find the same number each
@@ -109,11 +109,11 @@ xychart-beta
     title "Time for a temporal property"
     x-axis "Processes that share a lock" ["6", "8", "10", "12"]
     y-axis "Seconds" 0 --> 120
-    line "goint" [0.01, 0.03, 0.15, 0.8]
+    line "goint" [0.01, 0.04, 0.15, 0.9]
     line "Quint with TLC" [3.7, 4.4, 21, 120]
 ```
 
-With 12 processes, TLC had no answer after two minutes, and we stopped it. goint needs 0.8 s, and 5 s for 14 processes. This model, too, is our choice. The difference is in properties with many
+With 12 processes, TLC had no answer after two minutes, and we stopped it. goint needs 0.9 s, and 5 s for 14 processes. This model, too, is our choice. The difference is in properties with many
 `strongFair` or `leadsTo`. With only `weakFair`, both are fast: with 64 fair actions and 65,536 states, the search takes each of them about a second.
 
 [benchmark](benchmark) has all numbers, how they were measured, and how to repeat them.

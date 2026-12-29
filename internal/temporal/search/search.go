@@ -65,10 +65,10 @@ const (
 func (s *searcher) quick(p problem) (*temporal.Loop, error) {
 	for _, budget := range []int{1 << 14, 1 << 19} {
 		for _, o := range []order{settleLast, casesFirst} {
-			c, left := *s, budget
+			c, left, size := *s, budget, len(s.list)
 			c.order, c.budget, c.prove, c.small = o, &left, nil, float64(budget/smallPart)
 			loop, err := c.solve(p, nil)
-			s.forget(len(s.list))
+			s.forget(size)
 			switch {
 			case loop != nil:
 				return loop, nil

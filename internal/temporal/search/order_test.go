@@ -175,16 +175,19 @@ func TestNextGoal(t *testing.T) {
 	}
 }
 
-// TestSettledCostsNothing has a property that has only one problem, but with many nodes, once its formulas are settled. Then the search must not try anything else.
-func TestSettledCostsNothing(t *testing.T) {
-	t.Parallel()
-	const n = 13
-	f := temporal.Implies(temporal.And(forAll(n, func(p int) *temporal.Formula {
+// steadyOnly has a property of n processes that is true. All of its cases can become steady, since no process comes back, and the proof takes some work.
+func steadyOnly(n int) (*temporal.Graph, *temporal.Formula) {
+	return crashRing(n, false), temporal.Implies(temporal.And(forAll(n, func(p int) *temporal.Formula {
 		return temporal.Implies(temporal.Always(temporal.Cond(perProcess*p+alive)), temporal.Infinitely(temporal.Cond(perProcess*p+holds)))
 	}), forAll(n-1, func(p int) *temporal.Formula {
 		return temporal.LeadsTo(temporal.Cond(perProcess*p+holds), temporal.Cond(perProcess*(p+1)+holds))
 	})), temporal.LeadsTo(temporal.Cond(holds), temporal.Cond(perProcess*(n-1)+holds)))
-	g := crashRing(n, false)
+}
+
+// TestSettledCostsNothing has a property that has only one problem, but with many nodes, once its formulas are settled. Then the search must not try anything else.
+func TestSettledCostsNothing(t *testing.T) {
+	t.Parallel()
+	g, f := steadyOnly(13)
 	want, most := decideIn(g, f, settleLast, math.MaxInt)
 	if most < 100 {
 		t.Fatalf("this asks only %d times", most)
@@ -220,5 +223,24 @@ func TestLookIsLinear(t *testing.T) {
 	}
 	if many > 20*few {
 		t.Errorf("%d questions for %d conditions, but %d for %d", many, 16*lanes, few, lanes)
+	}
+}
+
+// TestQuickForgets checks that the quick look leaves no terms behind if it finds nothing. The search after it needs the memory.
+func TestQuickForgets(t *testing.T) {
+	t.Parallel()
+	g, f := steadyOnly(13)
+	asked := 0
+	s := &searcher{terms: newTerms(), graph: g, stop: func(int) error { asked++; return nil }}
+	p := s.problem(want{s.of(f), false})
+	s.property = len(s.list)
+	if loop, err := s.quick(p); loop != nil || err != nil {
+		t.Fatalf("the quick look found %v, %v", loop, err)
+	}
+	if asked < 50 {
+		t.Errorf("the quick look asked only %d times", asked)
+	}
+	if len(s.list) != s.property {
+		t.Errorf("there are %d terms after the quick look, and %d before", len(s.list), s.property)
 	}
 }
