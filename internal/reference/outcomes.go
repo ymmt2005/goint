@@ -174,7 +174,7 @@ func (s *Spec) do(op operator, args []meaning, w world) (o outcomes) {
 		for name, v := range w.next {
 			next[name] = v
 		}
-		o.yes.add(world{w.cur, next})
+		o.yes.add(world{cur: w.cur, next: next})
 	case "actionAll":
 		ways := worlds{}
 		ways.add(w)
@@ -250,7 +250,7 @@ func (s *Spec) do(op operator, args []meaning, w world) (o outcomes) {
 				value.Fail("QNT508", "The condition of expect is false")
 			}
 			// What follows starts from the same state.
-			o.yes.add(world{after.cur, after.cur})
+			o.yes.add(world{cur: after.cur, next: after.cur})
 		})
 	case "fail":
 		a := s.outcomesOf(args[0], w)

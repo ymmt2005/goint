@@ -27,6 +27,9 @@ Reached observations: soldOut
 
 `--init` and `--step` name other actions than `init` and `step`.
 
+`--temporal` checks what an invariant cannot say, such as that every request gets an answer.
+[What must happen at some time](temporal.md) explains it.
+
 ## Reading a counterexample
 
 If an invariant is false in some state, goint shows a shortest way to one.
@@ -79,10 +82,10 @@ If no state is like that, goint says `[not observed]`, and the exit code is 1.
 
 | Word | Meaning | Exit code |
 |---|---|---|
-| `[ok]` | Every invariant is true in every state | 0 |
+| `[ok]` | Every invariant is true in every state, and each `--temporal` property holds | 0 |
 | `[observed]` | The `--observation` is reached | 0 |
 | `[not observed]` | No state reaches the `--observation` | 1 |
-| `[violation]` | An invariant is false in some state | 1 |
+| `[violation]` | An invariant is false in some state, or a `--temporal` property for some behavior | 1 |
 | `[incomplete]` | The search stopped at a limit, and found nothing before. See [Large models](large-models.md) | 3 |
 | `[failure]` | The spec has a mistake, such as a missing key of a map | 2 |
 

@@ -77,6 +77,8 @@ func TestRandom(t *testing.T) {
 
 func compareRandom(t *testing.T, kind RandomKind, number int, b *RandomBatch, want []string) {
 	switch {
+	case b.Temporal != nil:
+		randomTemporal(t, b.Temporal, want)
 	case b.Values != nil:
 		got, err := Evaluate(b.Values)
 		if err != nil {

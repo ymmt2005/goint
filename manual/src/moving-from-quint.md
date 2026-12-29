@@ -10,7 +10,7 @@ It takes the flags of the commands of Quint that say what to check, so most call
 | `quint test spec.qnt` | `goint test spec.qnt` |
 | `quint typecheck spec.qnt` | `goint typecheck spec.qnt` |
 | `quint verify --backend=apalache` | Stay with Quint. goint does no symbolic checking |
-| `quint verify --temporal` | Stay with Quint for now |
+| `quint verify --backend=tlc --temporal p spec.qnt` | `goint verify --temporal p spec.qnt` |
 | `quint repl`, `quint compile`, `quint parse`, `quint docs` | Stay with Quint |
 
 ## What to change

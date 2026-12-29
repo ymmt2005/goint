@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [syntax, types, effects, operators, models, verify, runs, tests, traces, examples, upstream, random]
+        part: [syntax, types, effects, operators, models, verify, temporal, runs, tests, traces, examples, upstream, random]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

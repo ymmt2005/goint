@@ -1,0 +1,5 @@
+$ goint verify testdata/jobs.qnt --observation=failures==3 --temporal=answered
+[not observed] No reachable state satisfies failures==3 (9 states, up to 6 steps, TIME)
+Checked invariants: few
+Checked temporal properties: answered
+exit code 1

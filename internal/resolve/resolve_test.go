@@ -194,7 +194,7 @@ module main { import lib(C = true) as l
 			want = fmt.Sprintf("[QNT501] %s %s is no action, so it cannot be the initial action or the step", kind, name)
 		}
 		for i, actions := range [][]string{{text, "init"}, {"init", text}} {
-			_, err := p.With(m, actions, nil)
+			_, err := p.With(m, actions, nil, nil)
 			got := ""
 			if err != nil {
 				got = err.Error()
@@ -203,7 +203,7 @@ module main { import lib(C = true) as l
 				t.Errorf("%s as the action %d: got %q, want %q", text, i, got, want)
 			}
 		}
-		q, err := p.With(m, nil, []string{text})
+		q, err := p.With(m, nil, []string{text}, nil)
 		if err != nil {
 			t.Errorf("%s as a property: %v", text, err)
 		} else if q.Conditions[0].Action {

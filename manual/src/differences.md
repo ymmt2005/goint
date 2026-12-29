@@ -9,8 +9,7 @@ If you find a difference that is in neither list, please [report it](https://git
 
 ## What goint does not have
 
-- Temporal properties, and so `--temporal` and operators such as `always`, `eventually` and `weakFair`.
-  A spec may define them, as long as you check something else.
+- `guarantees`, and [some forms](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md#what-goint-refuses) of temporal properties that TLC refuses, too, or that are easy to misread.
 - Inductive invariants, `--inductive-invariant`.
 - `allLists` and `apalache::generate`.
 - Flags about Java, servers, proofs and the amount of output.
@@ -38,6 +37,13 @@ Quint says `[ok]` in these cases, and goint refuses them or warns:
   Quint and TLC each take another one of them.
 - **Mistakes count, also where they do not change the result.**
   goint reports a missing key of a map in cases in which TLC does not look at it.
+
+## Temporal properties
+
+- **Each property has its own answer.** Quint joins them, and does not say which one is false.
+- goint warns if a property assumes a fairness that nothing can meet.
+- `weakFair(A, Set(x, y))` is an error. Write a tuple, `(x, y)`, as the manual of Quint says: a set does not change if x and y exchange their values.
+- A property without a temporal operator, such as `x == 0`, is an error. TLC checks it only in the first state.
 
 ## Random runs and tests
 

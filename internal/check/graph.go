@@ -41,6 +41,15 @@ func (g *Graph) key(state uint32) []uint64 {
 
 // find returns the number of a state from its key.
 func (g *Graph) find(key []uint64) uint32 {
+	n, ok := g.look(key)
+	if !ok {
+		panic("goint: a step leads to a state that the search did not find")
+	}
+	return n
+}
+
+// look is find for a state that may not be there.
+func (g *Graph) look(key []uint64) (uint32, bool) {
 	k := len(key)
 	initial := g.Initial * k
 	at := firstNotLess(g.keys[:initial], key)
@@ -48,9 +57,9 @@ func (g *Graph) find(key []uint64) uint32 {
 		at = initial + firstNotLess(g.keys[initial:], key)
 	}
 	if at == len(g.keys) || compareKeys(g.keys[at:at+k], key) != 0 {
-		panic("goint: a step leads to a state that the search did not find")
+		return 0, false
 	}
-	return uint32(at / k)
+	return uint32(at / k), true
 }
 
 // Next returns the states that a step leads to from a state, each of them once. Their order is that of their values, one variable after another by the name of its declaration, without those of modules and
@@ -87,10 +96,10 @@ func (g *Graph) Value(state uint32, variable int) (v value.Value, number uint32)
 	return g.vars[variable].value(number), number
 }
 
-// Visit is Run, and also returns the graph if the search visited every state.
+// Visit is Run, and also returns the graph if the search visited every state. It does not decide temporal properties.
 func Visit(ctx context.Context, p *core.Program, o Options) (*Result, *Graph, error) {
 	var g *Graph
-	_, r, err := runSearch(ctx, p, o, func(s *search) (err error) {
+	_, r, err := runSearch(ctx, p, o, func(s *search, _ *Result) (err error) {
 		g, err = s.graph(ctx)
 		return err
 	})
@@ -130,48 +139,39 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 
 	n := g.Len()
 	g.next, g.end = make([][]uint32, (n+graphChunk-1)/graphChunk), make([]uint32, n)
-	var at atomic.Int64
-	var wg sync.WaitGroup
 	errs := make([]error, len(s.workers))
-	for _, w := range s.workers {
-		wg.Go(func() {
-			var after []uint32
-			key := make([]uint64, k)
-			add := func(st exec.State) {
-				// Every step needs memory.
-				if s.heavy.Load() {
-					s.end(HeapLimit)
-				}
-				s.vars.number(w.next, st, w.state, w.row)
-				g.shape.pack(key, w.next)
-				after = append(after, g.find(key))
-			}
-			for c := int(at.Add(1)) - 1; c < len(g.next) && !s.stop.Load(); c = int(at.Add(1)) - 1 {
-				for i := c * graphChunk; i < min((c+1)*graphChunk, n) && !s.stop.Load(); i++ {
-					g.shape.unpack(w.row, g.key(uint32(i)))
-					for v, number := range w.row {
-						w.state[v] = s.vars[v].value(number)
+	s.chunks(n, func(w *worker) func(chunk, from, to int) {
+		var after []uint32
+		key := make([]uint64, k)
+		add := func(st exec.State) {
+			// Every step needs memory.
+			s.halted()
+			s.vars.number(w.next, st, w.state, w.row)
+			g.shape.pack(key, w.next)
+			after = append(after, g.find(key))
+		}
+		return func(c, from, to int) {
+			for i := from; i < to && !s.stop.Load(); i++ {
+				g.shape.unpack(w.row, g.key(uint32(i)))
+				s.vars.values(w.state, w.row, g.shape.columns)
+				after = after[:0]
+				for _, b := range s.step {
+					if err := w.Next(b, w.state, add); err != nil {
+						errs[w.number] = err
+						s.stop.Store(true)
+						return
 					}
-					after = after[:0]
-					for _, b := range s.step {
-						if err := w.Next(b, w.state, add); err != nil {
-							errs[w.number] = err
-							s.stop.Store(true)
-							return
-						}
-					}
-					// Several steps can lead to the same state.
-					slices.Sort(after)
-					after = slices.Compact(after)
-					slices.SortFunc(after, func(a, b uint32) int { return g.compare(order, a, b) })
-					g.next[c] = append(g.next[c], after...)
-					g.end[i] = uint32(len(g.next[c]))
 				}
-				g.next[c] = tight(g.next[c])
+				// Several steps can lead to the same state.
+				slices.Sort(after)
+				after = slices.Compact(after)
+				slices.SortFunc(after, func(a, b uint32) int { return g.compare(order, a, b) })
+				g.next[c] = append(g.next[c], after...)
+				g.end[i] = uint32(len(g.next[c]))
 			}
-		})
-	}
-	wg.Wait()
+			g.next[c] = tight(g.next[c])
+		}
+	})
 	if err := s.stopped(ctx); err != nil {
 		return nil, err
 	}
@@ -179,6 +179,21 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 		return nil, err
 	}
 	return g, nil
+}
+
+// chunks shares the states of a graph among all workers, until the search has to stop. begin returns what a worker does with a chunk: with its number, and the states in it.
+func (s *search) chunks(states int, begin func(w *worker) func(chunk, from, to int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for _, w := range s.workers {
+		wg.Go(func() {
+			do := begin(w)
+			for c := int(next.Add(1)) - 1; c*graphChunk < states && !s.stop.Load(); c = int(next.Add(1)) - 1 {
+				do(c, c*graphChunk, min((c+1)*graphChunk, states))
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func (g *Graph) compare(order []int, a, b uint32) int {

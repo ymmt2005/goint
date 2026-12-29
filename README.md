@@ -13,6 +13,7 @@ spec can reach, and shows the shortest way to a mistake.
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
 - **It tests your code, too.** Run real code through the states of a spec, [in Go](https://ymmt2005.github.io/goint/go.html) or [in any other language](https://ymmt2005.github.io/goint/other-languages.html).
+- **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it.
 - **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/project.html#mutants) puts a mistake into a spec, to prove that an invariant notices it.
 
 goint would not exist without Quint. The Quint team made formal specs something that a programmer likes to read and write. The language, its
@@ -31,7 +32,7 @@ go install github.com/ymmt2005/goint/cmd/goint@latest
 
 | Command | What it does |
 |---|---|
-| `goint verify` | Visits every state, and shows the shortest way to a violation |
+| `goint verify` | Visits every state, and shows the shortest way to a violation. With `--temporal`, it looks at endless behaviors, too |
 | `goint run`, `goint test` | Random runs, and the tests in a spec |
 | `goint check` | All models and mutants of a project, as [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists them |
 | `goint generate` | Test data from a spec, for code in any language |
@@ -90,6 +91,31 @@ xychart-beta
 The models of these charts are our choice, so here are some that are not: **of the 77 examples in Quint's own repository, both tools visit all states of 25, and find the same number each
 time. goint takes 7.7 s for all of them, and Quint with TLC 141 s, much of it to start Java.** Most of the others have no end, or are libraries.
 
+[Temporal properties](https://ymmt2005.github.io/goint/temporal.html) are harder than invariants: here, that each process that waits for a lock gets it at some time, if the lock is fair.
+🔵 goint, 🟠 Quint with TLC:
+
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      backgroundColor: "transparent"
+      plotColorPalette: "#338ced, #e76624"
+  xyChart:
+    width: 700
+    height: 320
+---
+xychart-beta
+    title "Time for a temporal property"
+    x-axis "Processes that share a lock" ["6", "8", "10", "12"]
+    y-axis "Seconds" 0 --> 120
+    line "goint" [0.01, 0.03, 0.15, 0.8]
+    line "Quint with TLC" [3.7, 4.4, 21, 120]
+```
+
+With 12 processes, TLC had no answer after two minutes, and we stopped it. goint needs 0.8 s, and 5 s for 14 processes. This model, too, is our choice. The difference is in properties with many
+`strongFair` or `leadsTo`. With only `weakFair`, both are fast: with 64 fair actions and 65,536 states, the search takes each of them about a second.
+
 [benchmark](benchmark) has all numbers, how they were measured, and how to repeat them.
 
 The more models a project has, the more it matters: `goint check` runs all 62 checks of `examples/oauth` in 0.5 s on this machine, in one process. With Quint, each of them
@@ -139,7 +165,6 @@ a model needs tens of thousands of steps in a row, with few states at each.
 |---|---|
 | Symbolic checking, such as for integers without a bound | `quint verify --backend=apalache` |
 | A proof with an inductive invariant | `quint verify --backend=apalache` or `--backend=veil` |
-| Temporal properties, such as "every request gets an answer at some time" | `quint verify --backend=tlc` or `--backend=apalache` |
 | A model that is too large for the memory | `quint verify --backend=tlc` |
 | TLA+ as output | `quint compile --target=tlaplus` |
 

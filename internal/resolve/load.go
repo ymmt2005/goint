@@ -24,6 +24,8 @@ type Condition struct {
 	Expr *syntax.Expr
 	// Action is true for the initial action and the step.
 	Action bool
+	// Temporal is true for a temporal property.
+	Temporal bool
 }
 
 // Program has all modules of a spec.
@@ -65,6 +67,10 @@ type Property struct {
 	Module, Decl string
 	// Copy stands for the definition in this copy of its module. It is the same for all modules that see the same copy.
 	Copy string
+	// Pos is that of the definition.
+	Pos syntax.Pos
+	// Temporal is true for a definition with the qualifier temporal.
+	Temporal bool
 }
 
 func (r *Ref) property(name string) Property {
@@ -72,7 +78,7 @@ func (r *Ref) property(name string) Property {
 	for _, h := range r.hops {
 		c += fmt.Sprintf(" in %v", h.inst.Pos)
 	}
-	return Property{name, r.module.Name, r.Decl.Name, c}
+	return Property{Name: name, Module: r.module.Name, Decl: r.Decl.Name, Copy: c, Pos: r.Decl.Pos, Temporal: r.Decl.Qualifier == "temporal"}
 }
 
 // Properties returns the names of the invariants, or of the observations, that the module declares or

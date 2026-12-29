@@ -83,6 +83,7 @@ type itfFile struct {
 	Meta   map[string]string `json:"#meta"`
 	Vars   []string          `json:"vars"`
 	States []map[string]any  `json:"states"`
+	Loop   *int              `json:"loop"`
 }
 
 // TestTraceFiles checks which files --out-itf writes, how many states they have, and what goint says about them.
@@ -96,11 +97,13 @@ func TestTraceFiles(t *testing.T) {
 	}{
 		{"verify verify.qnt --main=counter --invariant=small", "a.b.json", "a.b.json violation 4", "The trace is in "},
 		{"verify verify.qnt --main=counter --no-invariant --observation=two", "a.json", "a.json observed 3", "The trace is in "},
-		{"verify verify.qnt --main=counter --invariant=positive", "a.json", "", "There is no trace"},
-		{"verify verify.qnt --main=counter --no-invariant --observation=nine", "a.json", "", "There is no trace"},
+		{"verify verify.qnt --main=counter --invariant=positive", "a.json", "", "There is nothing to write"},
+		{"verify verify.qnt --main=counter --no-invariant --observation=nine", "a.json", "", "There is nothing to write"},
 		{"verify verify.qnt --main=counter --invariant=1/n>0", "a.json", "a.json failure 1", "The trace is in "},
 		{"verify verify.qnt --main=random --invariants n!=1 n!=2", "a.b.json", "a.b.json violation 2, a1.b.json violation 2", " traces are in "},
 		{"verify verify.qnt --main=random --invariants n!=1 n!=2", "a{seq}_{seq}", "a0_0 violation 2, a1_1 violation 2", " traces are in "},
+		{"verify ../../cmd/goint/testdata/jobs.qnt --temporal=may_stop,goes_wrong", "a.json", "a.json violation 1 back to 0, a1.json violation 3 back to 0", " traces are in "},
+		{"verify ../../cmd/goint/testdata/jobs.qnt --temporal=mistaken", "a.json", "a.json failure 5", "The trace is in "},
 		{"run verify.qnt --main=counter --invariant=small", "a.json", "a.json violation 4", "The trace is in "},
 		{"run verify.qnt --main=counter --invariant=small --n-traces=3", "a.json", "a0.json violation 4", "The trace is in "},
 		{"run verify.qnt --main=counter --no-invariant --observation=two", "a.json", "a.json observed 3", "The trace is in "},
@@ -139,7 +142,11 @@ func TestTraceFiles(t *testing.T) {
 			if err := json.Unmarshal(b, &f); err != nil {
 				t.Fatal(err)
 			}
-			got = append(got, fmt.Sprintf("%s %s %d", e.Name(), f.Meta["status"], len(f.States)))
+			does := fmt.Sprintf("%s %s %d", e.Name(), f.Meta["status"], len(f.States))
+			if f.Loop != nil {
+				does += fmt.Sprintf(" back to %d", *f.Loop)
+			}
+			got = append(got, does)
 			if f.Meta["format"] != "ITF" || !strings.HasSuffix(f.Meta["source"], filepath.Base(strings.Fields(c.args)[1])) || len(f.Vars) == 0 && len(f.States) > 0 {
 				t.Errorf("%v: %s", args, b)
 			}

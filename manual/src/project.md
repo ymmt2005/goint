@@ -32,6 +32,7 @@ A model is a module that must hold:
 
 - every invariant is true in every state
 - some state reaches each observation. This is stricter than `goint verify`, which only warns
+- each [temporal property](temporal.md#in-a-project) that `temporal` names holds
 
 ## Mutants
 
@@ -69,8 +70,8 @@ models:
 
 `goint check` fails if something is not checked, although each check on the list is fine:
 
-- a module with an `init`, a `step` and something to check is not on the list
-- no mutant and no variant breaks an invariant
+- a module with an `init`, a `step` and something to check is not on the list. A temporal property alone does not count, since only the list says which ones must hold
+- no mutant and no variant breaks an invariant, or a temporal property that must hold
 - with `./...`, a `.qnt` file is used by nothing
 
 So with `./...`, nobody can add a spec and forget to check it.

@@ -24,6 +24,8 @@ These are calls of `goint verify` and `quint verify --backend=tlc` with `interna
 | `--main=member`, with an instance in an instance | TLC stops, since a copy of a variable has no value | Finds the violation |
 | `--main=mistaken_observation --no-invariant` | Says `[ok]` | Always looks for the observations, so it finds the mistake |
 | `--main=mistaken_observation --no-invariant --search-observations` | Says `[ok]`, and then finds the mistake | Finds the mistake |
+| `--temporal=p,q` | Joins them into one formula. The answer does not say which one is false | Has an answer for each |
+| `--temporal=p --temporal=q` | Refuses it | Checks both |
 
 The exit code of `goint verify` is 1 only for a violation, or if no state reaches an `--observation`. For the observations of the module itself, there is only a
 warning. A mistake in the arguments or the spec gives 2, and a search that stopped at a limit gives 3. Quint gives 1 for all that it does not call
@@ -36,12 +38,12 @@ goint does not have these flags:
 - About output: `--verbosity`, `--out`.
 - For the backend Veil: `--proofs`, `--trust-smt`, `--synthesize-invariant`, `--symbolic`, `--mbt`, `--state-constraints`.
 
-It refuses `--temporal`, since it does not check temporal properties.
+The section about temporal properties has the differences of `--temporal`.
 
 goint stops at 100 million states or 4 GB of memory, unless `--max-states` and `--max-memory` say something else. TLC goes on, and keeps what
 does not fit into the memory on the disk.
 
-goint does not have these operators, and says so if a spec uses one: `allLists`, `apalache::generate`, and the temporal ones.
+goint does not have these operators, and says so if a spec uses one: `allLists`, `apalache::generate`, and `guarantees`.
 `chooseSome` can give another element than TLC for a set of anything but integers. So a result should not depend on which one it is.
 `then`, `expect`, `reps` and `fail` are only for `goint test`. A definition that nothing uses may have any of them.
 
@@ -167,7 +169,61 @@ It does not come to the end for these. With its usual limits, goint searches `ew
 | `solidity/GradualPonzi/gradualPonzi.qnt` | Too many values for a `nondet` that lead nowhere |
 | `tutorials/coin.qnt`, `language-features/generate.qnt` | As above |
 
-The table also has checks of `--temporal` and `--inductive-invariant`, which goint does not have. goint checks the other properties of these examples.
+The table also has checks of `--inductive-invariant`, which goint does not have. The next section has those of `--temporal`.
+
+## Temporal properties
+
+goint is compared with `quint verify --backend=tlc --temporal` for the questions in `internal/conformance/temporal.qnt`, the temporal properties of Quint's own examples, and random ones.
+[temporal.md](temporal.md) says what a property means, which is the same as for TLC, and what goint refuses.
+
+goint accepts these, and Quint or TLC does not:
+
+- A name for a temporal formula, and one as an argument, wherever the formula itself could stand (`p_temporal_arguments`).
+- `iff` between temporal formulas (`p_iff`).
+- `eventually(A.mustChange(e))` by itself (`p_change_once`), and `orKeep` in more places inside other formulas. TLC accepts only a few forms with an action in them.
+
+goint refuses these, and Quint and TLC do not:
+
+- `Set(x, y)` as the last argument of `weakFair`, `strongFair`, `orKeep` and `mustChange` (`p_set`, `p_keep_set`). The manual of Quint wants a variable or a tuple of variables. TLC compares the two sets, so a
+  step that exchanges x and y does not count as a change ([68](quint-issues.md#68-orkeep-and-fairness-with-a-set-of-variables-miss-steps)). `Set(x)` is fine.
+- Another expression there, such as `x + 1` (`p_expression`).
+- `enabled` inside an action, also in one that `enabled` or a fairness asks about (`p_enabled_in_fair_action`). The manual of Quint says that `enabled` is only for temporal formulas.
+- An action in a fairness that leaves a variable of the last argument open (`p_mistake_open_variable`). TLC stops at the first state in which it is possible.
+- A property without a temporal operator (`p_first_state`, `p_first_state_false`, `p_enabled_though_never_taken`). It says something only about the first state, and is most likely meant as an invariant.
+- The properties of an instance with an `assume` that is false (`broken_ewd426`). TLC does not see it ([2](quint-issues.md#2-assume-is-ignored-in-an-instance)).
+
+A mistake, such as a missing key, counts in every state that can be reached, for each part of a property without temporal operators. TLC stops as soon as it knows the answer, so it finds some of them only by chance.
+On the other hand, goint does not evaluate `A` in `A.orKeep(e)` for a step that does not change e. TLC does, so it can report a mistake where goint has none.
+A condition evaluates the arguments of a call first, as in an invariant. TLC evaluates them where the definition needs them.
+
+### What each checker can do
+
+| | goint | Quint with TLC | Quint with Apalache |
+|---|---|---|---|
+| Temporal operators | All but `guarantees` | All but `guarantees` and `iff` | Experimental: Quint warns that it "might give incorrect results", and asks before it goes on |
+| `weakFair`, `strongFair` | Yes | Yes | No: "Handling fairness is not supported yet!" |
+| `[ok]` means | True for every behavior | True for every behavior | No violation that goes back to an earlier state within `--max-steps` |
+| Is the answer checked a second time? | Yes: a violation against the property, and an `[ok]` by a proof | We know of no such check | We know of no such check |
+| Several properties | An answer for each | One answer for all of them together | One answer for all of them together |
+| An assumption that no behavior can meet | A warning, for fairness | `[ok]` | |
+| All steps must fit into memory | Yes | No, TLC can use the disk | It does not visit the states one by one |
+
+Quint's third checker, Veil, takes a temporal property only with a proof in Lean that you write yourself. Such a proof is then for every value of the constants, which no other checker here can say.
+
+Both goint and TLC refuse a property that is too large, and never give a wrong answer for that reason. These are the largest that worked in [a small model](../benchmark/README.md#temporal-properties):
+
+| Many of these as assumptions | goint | Quint with TLC |
+|---|--:|--:|
+| `weakFair` | 1000 or more | 1000 or more |
+| `strongFair` | **1000 or more** | 22. With 24, it ran out of memory |
+| `p leadsTo q` | **16** | 5. With 6, there was no answer after two minutes |
+| "A process that never crashes is fair" | **12** | 8. With 12, there was no answer after two minutes |
+
+- Each action counts with each of its arguments: 8 processes with 8 messages are 64 actions that are fair.
+- As something to show, and not to assume, the first three can be there 300 times without any effort, for both tools.
+- goint also has a limit of 1000 elements in a quantifier around a temporal formula, and of 10,000 conditions and elements in a property with all quantifiers written out. We know of no such limit in TLC.
+
+[temporal.md](temporal.md#limits) has all limits of goint, and where they come from.
 
 ## Modules and names
 

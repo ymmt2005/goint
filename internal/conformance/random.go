@@ -38,6 +38,8 @@ const (
 	RandomTests RandomKind = "tests"
 	// The number of states and whether each invariant holds, by TLC: Holds or Violated. There are no answers if Quint cannot translate the spec.
 	RandomModels RandomKind = "models"
+	// Whether temporal properties hold, by TLC: Holds, Violated or Refused.
+	RandomTemporal RandomKind = "temporal"
 	// The trees of texts, by quint parse. An answer is a hash of the tree, or Refused.
 	RandomSentences RandomKind = "sentences" // what the grammar allows
 	RandomDamaged   RandomKind = "damaged"   // one or two tokens are not where they were
@@ -50,6 +52,7 @@ const (
 	Holds    = "holds"
 	Violated = "violated"
 	Refused  = "-"
+	Fails    = "mistake"
 	Accepted = "ok"
 )
 
@@ -65,6 +68,7 @@ func RandomBatches() map[RandomKind]int {
 		RandomPairs:     (len(specgen.Uses()) + perText - 1) / perText,
 		RandomTests:     50,
 		RandomModels:    60,
+		RandomTemporal:  60,
 		RandomSentences: 30,
 		RandomDamaged:   20,
 		RandomChanged:   40,
@@ -76,6 +80,8 @@ type RandomBatch struct {
 	Values *specgen.Values
 	Model  *specgen.Model
 	Texts  []string
+
+	Temporal *specgen.Temporal
 }
 
 // NewRandomBatch writes the specs of a batch.
@@ -100,6 +106,8 @@ func NewRandomBatch(kind RandomKind, number int) *RandomBatch {
 		return &RandomBatch{Model: specgen.NewModel(seed, specgen.Options{Depth: 3, Tests: 6})}
 	case RandomModels:
 		return &RandomBatch{Model: specgen.NewModel(seed, specgen.Options{Depth: 3, Passed: true, Nested: true, Translatable: true})}
+	case RandomTemporal:
+		return &RandomBatch{Temporal: specgen.NewTemporal(seed, 8, 1+number%3)}
 	case RandomSentences, RandomDamaged:
 		return texts(func(seed uint64) string {
 			text, _ := specgen.Sentence(seed, kind == RandomDamaged)
@@ -114,6 +122,8 @@ func NewRandomBatch(kind RandomKind, number int) *RandomBatch {
 // Hash returns that of the specs.
 func (b *RandomBatch) Hash() string {
 	switch {
+	case b.Temporal != nil:
+		return Hash(b.Temporal.Text(b.Temporal.Names...))
 	case b.Values != nil:
 		return Hash(b.Values.Text)
 	case b.Model != nil:

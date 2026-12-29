@@ -12,7 +12,6 @@ import (
 )
 
 var (
-	moduleHead = regexp.MustCompile(`(?m)^module (\w+) \{`)
 	property   = regexp.MustCompile(`(?m)^  val (\w+)`)
 	instanceOf = regexp.MustCompile(`^ import (\w+)\(`)
 )
@@ -29,7 +28,7 @@ func models(quint, dir string) error {
 	}
 
 	bodies := map[string]string{}
-	heads := moduleHead.FindAllSubmatchIndex(b, -1)
+	heads := conformance.ModuleHead.FindAllSubmatchIndex(b, -1)
 	for i, h := range heads {
 		end := len(b)
 		if i+1 < len(heads) {

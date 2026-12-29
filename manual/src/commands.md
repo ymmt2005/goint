@@ -21,12 +21,13 @@ node_modules or with one that starts with . or _, and those in other Git reposit
 current directory. The .qnt files of the same directory have the modules.
 
   - A model must hold: every invariant is true in every state, and some state reaches each observation. This
-    leaves out those that an import hides or gives a prefix. goint names such invariants.
-  - A variant of a model must break some invariants, and may have to keep others.
-  - A mutant is a model with a small change. It must break an invariant, or else the model does not check
+    leaves out those that an import hides or gives a prefix. goint names such invariants. The temporal
+    properties that the list names must hold, too.
+  - A variant of a model must break some of these properties, and may have to keep others.
+  - A mutant is a model with a small change. It must break a property, or else the model does not check
     the changed rule at all.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
-    must check it.
+    must check it. Something must also break each temporal property that must hold.
   - The list must have each module with an init, a step, and something to check, unless a model of the list
     imports it. A module in testdata does not have to be a model, too.
   - With DIR/..., each .qnt file below must have a module that a list has or that a listed one imports. A file
@@ -100,14 +101,16 @@ goint verify FILE [flags]
 Checks the invariants of a module in every state that it can reach. Without --invariant, these are
 the definitions of the module that start with "invariant", with those that it imports without a
 prefix. A module in between has to export them. goint also says which of its observations no state reaches.
+With --temporal, it also checks temporal properties, such as "every request gets an answer at some time".
 
 The flags have the meaning that they have for quint verify --backend=tlc, but for --max-steps,
 which TLC ignores.
 
 Exit codes:
-  0  every invariant holds in every state, or an --observation is reached. The search ends there,
-     so the invariants may still be false in a later state
-  1  an invariant is false, or no state reaches an --observation
+  0  every invariant holds in every state, and every --temporal property for every behavior. Or an --observation is
+     reached. The search ends there, so an invariant may still be false in a later state, and goint does not check the
+     temporal properties
+  1  an invariant or a --temporal property is false, or no state reaches an --observation
   2  there is no answer, since the arguments or the spec have a mistake, or since there is nothing to check
   3  the search stopped at a limit, and found nothing before
 
@@ -141,8 +144,8 @@ Flags:
     	goint always does this. The flag is there for Quint's sake (default true)
   -step action
     	the action of a step (default "step")
-  -temporal value
-    	not supported yet
+  -temporal expressions
+    	temporal properties that must hold, as expressions separated by commas. goint checks no others, since many definitions with this name are only assumptions
 ```
 
 ## goint run

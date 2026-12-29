@@ -69,12 +69,7 @@ func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
 			return &operator{builtin: e.Name, bindings: bindings}
 		}
 		if ref.Local() || ref.Param != nil {
-			var m *meaning
-			if ref.Param != nil {
-				m = in.find(ref.Param)
-			} else {
-				m = in.find(ref.Decl)
-			}
+			m := in.find(localOf(ref))
 			if m.operator == nil {
 				return &operator{element: m, bindings: bindings}
 			}
@@ -246,6 +241,9 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 			return b.passOn(in.find(ref.Param), e.Span)
 		}
 	}
+	if b.byName {
+		return passed{is: &meaning{expr: &byName{expr: e, in: in, used: true, formal: true}}}
+	}
 	epoch := b.epoch
 	r := b.expr(e, in)
 	moves := b.epoch != epoch
@@ -268,6 +266,9 @@ func (b *builder) passOn(m *meaning, at syntax.Span) passed {
 	switch {
 	case m.operator != nil:
 		return passed{is: m}
+	case m.expr != nil && m.expr.formal && !b.byName:
+		// A condition evaluates the arguments of its calls first, like anywhere else.
+		return b.pass(arg{expr: m.expr.expr, in: m.expr.in}, at)
 	case m.expr != nil:
 		return passed{is: m, result: m.expr.first}
 	}
@@ -365,7 +366,11 @@ func named(r result, w core.Written) result {
 
 // call calls a definition of a module that is no operator.
 func (b *builder) call(at resolve.Place, d *syntax.Decl, ps []passed, span syntax.Span) result {
-	r, _ := b.share(at, d, ps, span)
+	r, ok := b.share(at, d, ps, span)
+	if !ok {
+		// It has a temporal operator, and stands for its expression.
+		r = named(b.expr(d.Expr, scope{at: at}), core.Written{Name: d.Name, Pos: span.Pos})
+	}
 	return r
 }
 
@@ -374,6 +379,9 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	s := b.summary(d)
 	if s.unknown {
 		return broken, true
+	}
+	if b.program && b.isFormalDecl(d) {
+		return result{}, false
 	}
 	values := true
 	for _, p := range ps {
@@ -417,10 +425,9 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		}
 		return out, true
 	}
-	if slices.Contains(out.effect.sets[temporal], atom{v: chosen}) {
-		b.fail(span, "QNT200", "%s depends on a nondet, and is a temporal formula, which goint cannot evaluate", d.Name)
-	}
-	f := b.function(key{at.Copy(), d}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
+	relation, inFormula := b.relation && isAction(d), b.inFormula
+	f := b.function(key{at.Copy(), d, relation, inFormula}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
+		b.temporal, b.relation, b.inFormula = d.Qualifier == "temporal", relation, inFormula
 		e, in := d.Expr, scope{at: at}
 		lets, lambda := split(e)
 		if lambda != nil {
@@ -434,7 +441,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		}
 		r := b.inside(lets, e, in)
 		f.Value = r.value
-		if isAction(d) || r.value == nil {
+		if !relation && (isAction(d) || r.value == nil) {
 			f.Action = r.asAction()
 		}
 	})

@@ -12,7 +12,12 @@ import (
 // Module makes a program for packages check and sim. The actions are the initial one and the step. They and the properties are expressions, with the names that the module can use.
 // The conditions of the program are the actions, and then the properties. If the error is of the type syntax.Errors, the spec has mistakes.
 func Module(p *resolve.Program, main *resolve.Module, actions, properties []string) (*core.Program, error) {
-	return program(p.With(main, actions, properties))
+	return Temporal(p, main, actions, properties, nil)
+}
+
+// Temporal is Module with temporal properties after the others.
+func Temporal(p *resolve.Program, main *resolve.Module, actions, properties, temporal []string) (*core.Program, error) {
+	return program(p.With(main, actions, properties, temporal))
 }
 
 // ForTests makes a program of tests. They are its conditions.

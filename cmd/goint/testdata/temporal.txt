@@ -1,3 +1,0 @@
-$ goint verify testdata/bank.qnt --temporal=x
-goint verify: invalid value "x" for flag -temporal: goint cannot check temporal properties yet
-exit code 2

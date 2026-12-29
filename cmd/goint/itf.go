@@ -72,7 +72,7 @@ func (f *traceFiles) say(w io.Writer) {
 	switch n := len(f.written); {
 	case f.pattern == "":
 	case n == 0:
-		fmt.Fprintf(w, "There is no trace, so --out-itf wrote nothing\n")
+		fmt.Fprintf(w, "There is nothing to write for --out-itf\n")
 	case n == 1:
 		fmt.Fprintf(w, "The trace is in %s\n", f.written[0])
 	default:

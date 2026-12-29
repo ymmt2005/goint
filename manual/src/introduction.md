@@ -31,8 +31,7 @@ If you use Quint already, start with [Moving from Quint](moving-from-quint.md).
 ## What it does not do
 
 - **Symbolic checking and proofs.** `quint verify --backend=apalache` works on the same files.
-- **Temporal properties**, such as "every request gets an answer at some time", and inductive invariants.
-  [Temporal properties are planned](https://github.com/ymmt2005/goint/issues/1).
+- **Inductive invariants.** goint looks at all states that can be reached, and has no `--inductive-invariant`.
 - **TLA+**, as input or output.
 
 ## Learning the language

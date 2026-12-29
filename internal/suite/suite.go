@@ -54,15 +54,17 @@ func (n *Names) UnmarshalYAML(decode func(any) error) error {
 func (n Names) empty() bool { return n != nil && len(n) == 0 || slices.Contains(n, "") }
 
 // Model is what must come out of the checks of a module. Without Breaks and Keeps, all its invariants must hold, and some
-// state must reach each of its observations.
+// state must reach each of its observations. Breaks and Keeps can have temporal properties, too.
 type Model struct {
 	Module string `yaml:"module"`
 	// Init and Step are the actions. Read sets them to init and step if they are not there.
 	Init string `yaml:"init"`
 	Step string `yaml:"step"`
-	// Breaks are invariants that must each be false in some state.
+	// Temporal are the temporal properties that must hold, too. Many definitions with this name are only assumptions, so goint checks no others.
+	Temporal Names `yaml:"temporal"`
+	// Breaks are invariants that must each be false in some state, or temporal properties that must be false.
 	Breaks Names `yaml:"breaks"`
-	// Keeps are invariants that must be true in every state.
+	// Keeps are invariants that must be true in every state, or temporal properties that must hold.
 	Keeps Names `yaml:"keeps"`
 	// Mutants belong to a model that must hold.
 	Mutants []Mutant `yaml:"mutants"`
@@ -208,8 +210,11 @@ func (s *Suite) validate() error {
 			bad("%s is there twice with the same init and step", at)
 		}
 		modules[key] = true
-		if m.Breaks.empty() || m.Keeps.empty() {
-			bad("%s: breaks or keeps has no name in it", at)
+		if m.Breaks.empty() || m.Keeps.empty() || m.Temporal.empty() {
+			bad("%s: breaks, keeps or temporal has no name in it", at)
+		}
+		if m.Temporal != nil && !m.Holds() {
+			bad("%s has temporal, but also breaks or keeps, which can name temporal properties themselves", at)
 		}
 		if len(m.Mutants) > 0 && !m.Holds() {
 			bad("%s has mutants, but also breaks or keeps. A mutant proves something only if everything holds without it", at)

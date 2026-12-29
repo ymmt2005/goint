@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/value"
 )
@@ -167,5 +168,28 @@ func TestNames(t *testing.T) {
 			t.Errorf("%s stands for %s and %s", short, full, other)
 		}
 		seen[short] = full
+	}
+}
+
+// TestSame checks that traces are the same only if they also go on in the same way.
+func TestSame(t *testing.T) {
+	trace := func(back int, states ...value.Value) *check.Trace {
+		t := &check.Trace{}
+		for _, s := range states {
+			t.States = append(t.States, []value.Value{s})
+		}
+		if back >= 0 {
+			t.Loop = &check.Loop{Back: back}
+		}
+		return t
+	}
+	x, y := value.Bool(false), value.Bool(true)
+	all := []*check.Trace{trace(-1, x), trace(-1, y), trace(-1, x, y), trace(0, x), trace(0, x, y), trace(1, x, y)}
+	for i, a := range all {
+		for j, b := range all {
+			if Same(a, b) != (i == j) {
+				t.Errorf("%d and %d: %v", i, j, i != j)
+			}
+		}
 	}
 }

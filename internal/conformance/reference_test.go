@@ -31,31 +31,55 @@ func meaning(p *resolve.Program, main *resolve.Module, conditions ...string) (*r
 	return reference.New(p, info), nil
 }
 
-// searched is what a search of all states finds.
-type searched struct {
+// behaviors has the states of a model by the reference, and which of them follow each other.
+type behaviors struct {
+	spec   *reference.Spec
 	states []reference.State
-	wrong  error
+	// The first states are the initial ones.
+	initial int
+	// next has the states after each state. The first of them is the state itself, since a behavior can stay there.
+	next [][]int
 }
 
-// search looks at all states of a model, with the initial action as condition 0 and the step as condition 1.
-func search(s *reference.Spec) (out searched) {
-	seen := map[string]bool{}
-	add := func(next []reference.State, err error) {
-		if err != nil && out.wrong == nil {
-			out.wrong = err
+// behaviorsOf looks at all states of a model, with the initial action as condition 0 and the step as condition 1.
+func behaviorsOf(s *reference.Spec) (*behaviors, error) {
+	const limit = 10000
+	b := &behaviors{spec: s}
+	at := map[string]int{}
+	find := func(state reference.State) int {
+		key := state.String()
+		i, ok := at[key]
+		if !ok {
+			i = len(b.states)
+			at[key], b.states = i, append(b.states, state)
 		}
-		for _, n := range next {
-			if key := n.String(); !seen[key] {
-				seen[key] = true
-				out.states = append(out.states, n)
+		return i
+	}
+	first, err := s.Next(0, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, state := range first {
+		find(state)
+	}
+	b.initial = len(b.states)
+	for i := 0; i < len(b.states); i++ {
+		if len(b.states) > limit {
+			return nil, fmt.Errorf("more than %d states", limit)
+		}
+		states, err := s.Next(1, b.states[i])
+		if err != nil {
+			return nil, err
+		}
+		next := []int{i}
+		for _, state := range states {
+			if n := find(state); !slices.Contains(next, n) {
+				next = append(next, n)
 			}
 		}
+		b.next = append(b.next, next)
 	}
-	add(s.Next(0, nil))
-	for i := 0; i < len(out.states); i++ {
-		add(s.Next(1, out.states[i]))
-	}
-	return out
+	return b, nil
 }
 
 // TestReference compares the reference with the answers of Quint and TLC about random specs.
@@ -68,9 +92,15 @@ func TestReference(t *testing.T) {
 	if err := json.Unmarshal(b, &want); err != nil {
 		t.Fatal(err)
 	}
+	temporal := 0
 	for kind, batches := range want.Batches {
 		for _, number := range slices.Sorted(maps.Keys(batches)) {
 			b := NewRandomBatch(kind, number)
+			for _, answer := range batches[number].Answers {
+				if kind == RandomTemporal && answer != Refused {
+					temporal++
+				}
+			}
 			if b.Texts != nil || len(batches[number].Answers) == 0 {
 				continue
 			}
@@ -81,6 +111,9 @@ func TestReference(t *testing.T) {
 				}
 			})
 		}
+	}
+	if temporal < 350 {
+		t.Errorf("TLC has only %d answers about random temporal properties", temporal)
 	}
 }
 
@@ -123,6 +156,9 @@ func referenceAnswers(kind RandomKind, b *RandomBatch, want []string) error {
 		}
 		return nil
 	}
+	if b.Temporal != nil {
+		return referenceTemporal(b.Temporal, want)
+	}
 	p, main, err := specgen.Load(b.Model.Files)
 	if err != nil {
 		return err
@@ -147,9 +183,9 @@ func referenceAnswers(kind RandomKind, b *RandomBatch, want []string) error {
 	if err != nil {
 		return err
 	}
-	all := search(s)
-	if all.wrong != nil {
-		return all.wrong
+	all, err := behaviorsOf(s)
+	if err != nil {
+		return err
 	}
 	got := []string{strconv.Itoa(len(all.states))}
 	for i := range b.Model.Invariants {
@@ -237,9 +273,12 @@ func TestReferenceOfModels(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			all := search(s)
-			if all.wrong != nil || len(all.states) != want.States {
-				t.Errorf("%d states (%v). TLC finds %d", len(all.states), all.wrong, want.States)
+			all, err := behaviorsOf(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(all.states) != want.States {
+				t.Errorf("%d states. TLC finds %d", len(all.states), want.States)
 			}
 			for i, property := range properties {
 				holds := !slices.ContainsFunc(all.states, func(state reference.State) bool {

@@ -11,13 +11,9 @@ import (
 
 // unsupported are operators of Quint that no evaluator of goint has, with the reason.
 var unsupported = map[string]string{
-	"always": temporal, "eventually": temporal, "next": temporal, "orKeep": temporal, "mustChange": temporal,
-	"enabled": temporal, "weakFair": temporal, "strongFair": temporal, "leadsTo": temporal,
 	"allLists":           "the set of all lists is infinite. Use allListsUpTo",
 	"apalache::generate": "it is only for Apalache",
 }
-
-const temporal = "goint cannot check temporal properties yet"
 
 // total has the operators that never fail on arguments of the right types. There are three exceptions: a set can have too many elements to put it into another value, an operator can
 // need the elements of Int or Nat, also in an exists or a forall, and an integer can be too large for the memory. If a quantifier stops before such a mistake, its result is still right,
@@ -131,6 +127,10 @@ func (c *compiler) plain(fn *function, v core.Value) (out code, pos syntax.Pos) 
 		if c.m.Explain {
 			out.run = c.watchNamed(fn, &v.Written, out.run)
 		}
+	case *core.Next:
+		out = c.next(fn, v)
+	case *core.Enabled:
+		return c.enabled(fn, v), v.Pos
 	default:
 		panic("goint: unknown value")
 	}
@@ -196,14 +196,14 @@ func (c *compiler) call(fn *function, v *core.Call) (out code) {
 	out.weight = 1
 	args := c.values(fn, v.Args, &out.info)
 	body := d.value
-	out.add(info{reads: body.reads, partial: body.partial, weight: body.weight})
+	out.add(info{reads: body.reads, partial: body.partial, steps: body.steps, weight: body.weight})
 	pure := body.reads.empty()
 	switch {
 	case len(args) == 0 && pure && c.has(Constants):
 		run := func(w *Worker, _ frame) value.Value { return enter(w, d) }
 		out.run = func(w *Worker, f frame) value.Value { return d.cell.get(w, f, run) }
 		out.constant = !c.m.Explain
-	case len(args) == 0 && !pure && c.has(States):
+	case len(args) == 0 && !pure && !body.steps && c.has(States):
 		out.run = func(w *Worker, _ frame) value.Value {
 			if w.valsAt[d.index] == w.at {
 				return w.vals[d.index]

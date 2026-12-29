@@ -85,6 +85,8 @@ func matches(root, schema object, v any) bool {
 			ok = !isText || len(text) >= int(arg.(float64))
 		case "pattern":
 			ok = !isText || regexp.MustCompile(arg.(string)).MatchString(text)
+		case "allOf":
+			ok = count(arg) == len(arg.([]any))
 		case "anyOf":
 			ok = count(arg) > 0
 		case "oneOf":

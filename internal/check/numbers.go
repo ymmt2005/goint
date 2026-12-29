@@ -204,3 +204,10 @@ func (vs variables) number(row []uint32, st, before exec.State, beforeRow []uint
 	}
 	return true
 }
+
+// values sets the values of some variables from their numbers.
+func (vs variables) values(st exec.State, row []uint32, columns []int) {
+	for _, v := range columns {
+		st[v] = vs[v].value(row[v])
+	}
+}

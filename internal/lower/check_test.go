@@ -240,7 +240,7 @@ func TestConditions(t *testing.T) {
 		{"all { coin, step }", "inv", ""},
 		{"all { not(coin), step }", "inv", "[QNT200] not needs a value here, but this chooses one with nondet, which only an action can do"},
 		{"if (coin) step else init", "inv", "[QNT200] if needs a value here, but this chooses one with nondet, which only an action can do. Put the nondet before the if"},
-		{"all { tails, step }", "inv", "[QNT200] tails depends on a nondet, and is a temporal formula, which goint cannot evaluate"},
+		{"all { tails, step }", "inv", "[QNT200] not needs a value here, but this is an action"},
 		{"pick(coin, step, init)", "inv", "[QNT200] if needs a value here, but this chooses one with nondet, which only an action can do. Put the nondet before the if, at a.qnt:9:28"},
 		{"step", "coin", "[QNT200] this value depends on a nondet, which only an action can do"},
 		{"step", "x > 5 or not(coin)", "[QNT200] not needs a value here, but this chooses one with nondet, which only an action can do"},
@@ -251,7 +251,7 @@ func TestConditions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p, err = p.With(m, []string{"init", tt.step}, []string{tt.property}); err != nil {
+		if p, err = p.With(m, []string{"init", tt.step}, []string{tt.property}, nil); err != nil {
 			t.Fatal(err)
 		}
 		// wrong is a mistake in all of them.
