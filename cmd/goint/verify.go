@@ -53,6 +53,8 @@ type verification struct {
 
 	// quiet leaves out the progress. goint check sets it.
 	quiet bool
+	// shared is SharedHeap of check.Options.
+	shared bool
 	result
 }
 
@@ -194,7 +196,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	}
 	o := check.Options{
 		Invariants: conditions(q.invariants), Observations: conditions(q.observations), Temporal: conditions(q.temporal),
-		StopWhenReached: len(v.observations) > 0, MaxStates: v.maxStates, MaxSteps: v.maxSteps, MaxHeap: heap,
+		StopWhenReached: len(v.observations) > 0, MaxStates: v.maxStates, MaxSteps: v.maxSteps, MaxHeap: heap, SharedHeap: v.shared,
 	}
 	if !v.quiet {
 		p := progress(stderr, func(n ...int) string { return fmt.Sprintf("%d states so far, up to %d steps", n[0], n[1]) })

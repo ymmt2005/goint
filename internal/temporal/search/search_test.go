@@ -21,7 +21,7 @@ func never(int) error { return nil }
 
 // find returns the behavior that the search finds, or its proof.
 func find(g *temporal.Graph, f *temporal.Formula) (loop *temporal.Loop, proof []temporal.Step, err error) {
-	loop, err = search(g, f, never, func(s temporal.Step) error {
+	loop, err = firstWay(g, f, never, func(s temporal.Step) error {
 		s.Number, s.Marks = slices.Clone(s.Number), slices.Clone(s.Marks)
 		proof = append(proof, s)
 		return nil
@@ -510,7 +510,7 @@ func ring(states int) *temporal.Graph {
 	return g
 }
 
-// TestTooLarge has properties that need too much. They must end with an error at once, and not with an answer or without an end.
+// TestTooLarge has properties that need too much. The first way must end with an error at once, and all of them at some time.
 func TestTooLarge(t *testing.T) {
 	t.Parallel()
 	cond := temporal.Cond
@@ -562,7 +562,7 @@ func TestTooLarge(t *testing.T) {
 			return answers(cond(i%100), cond((i/100+i+1)%100), cond((i/100+i+2)%100), cond((i/100+i+3)%100))
 		})), "bits"},
 	} {
-		_, err := search(c.g, c.f, few(), func(temporal.Step) error { return nil })
+		_, err := firstWay(c.g, c.f, few(), func(temporal.Step) error { return nil })
 		if !errors.Is(err, temporal.ErrTooLarge) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want: %s", c.name, err, c.want)
 		}
@@ -584,7 +584,7 @@ func TestTooLarge(t *testing.T) {
 
 	// With many goals, the search gives up to count the cases of each.
 	goals := forAll(100, func(i int) *temporal.Formula { return temporal.LeadsTo(cond(i), cond(i+1)) })
-	if _, err := search(ring(200), temporal.Implies(strong(25), goals), few(), func(temporal.Step) error { return nil }); !errors.Is(err, temporal.ErrTooLarge) {
+	if _, err := firstWay(ring(200), temporal.Implies(strong(25), goals), few(), func(temporal.Step) error { return nil }); !errors.Is(err, temporal.ErrTooLarge) {
 		t.Errorf("many goals: %v", err)
 	}
 
@@ -725,7 +725,7 @@ func TestOrder(t *testing.T) {
 	} {
 		// The assumption is false here, but goint must look at each case for that.
 		steps := 0
-		loop, err := search(g, temporal.Implies(c.assumed, temporal.False), few(), func(temporal.Step) error { steps++; return nil })
+		loop, err := firstWay(g, temporal.Implies(c.assumed, temporal.False), few(), func(temporal.Step) error { steps++; return nil })
 		if loop != nil || err != nil {
 			t.Errorf("%s: %v, %v", c.name, loop, err)
 		}
@@ -798,7 +798,7 @@ func TestSplit(t *testing.T) {
 		// A behavior can stay in any state, so nothing is certain without fairness.
 		for _, f := range []*temporal.Formula{temporal.Implies(fair, c.f), c.f} {
 			steps, nodes := 0, 0
-			loop, err := search(g, f, never, func(s temporal.Step) error {
+			loop, err := firstWay(g, f, never, func(s temporal.Step) error {
 				steps, nodes = steps+1, nodes+len(s.Number)
 				return nil
 			})
@@ -829,7 +829,7 @@ func TestPlan(t *testing.T) {
 		for range 1 + r.IntN(4) {
 			demands = append(demands, judge.RandomOften(r, 1+r.IntN(2)))
 		}
-		s := &searcher{terms: newTerms(), graph: judge.RandomSteps(r, 1, 0).Graph(), stop: never}
+		s := newSearcher(judge.RandomSteps(r, 1, 0).Graph(), never)
 		p := s.problem(want{s.of(temporal.And(demands...)), true})
 		if p == nil {
 			continue
@@ -1777,7 +1777,7 @@ func TestNested(t *testing.T) {
 	var proof []temporal.Rule
 	enough := errors.New("enough")
 	loop, err := temporal.Decide(g, f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-		return search(g, f, stop, func(s temporal.Step) error {
+		return firstWay(g, f, stop, func(s temporal.Step) error {
 			if proof = append(proof, s.Rule); len(proof) > 10 {
 				return enough
 			}
@@ -1961,7 +1961,7 @@ func TestShapes(t *testing.T) {
 				})
 				steps, orders := 0, 0
 				f := implies(fair, c.want)
-				loop, err := search(g, f, never, func(s temporal.Step) error {
+				loop, err := firstWay(g, f, never, func(s temporal.Step) error {
 					if steps++; s.Number != nil {
 						orders++
 					}
@@ -2017,7 +2017,7 @@ func TestCrashes(t *testing.T) {
 	} {
 		steps := 0
 		loop, err := temporal.Decide(g, c.f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-			return search(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
+			return firstWay(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
 		})
 		if err != nil || (loop == nil) != c.holds {
 			t.Errorf("%s: %v, %v", c.name, loop, err)

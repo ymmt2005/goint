@@ -407,6 +407,113 @@ func TestUnclearAndUnfair(t *testing.T) {
 	}
 }
 
+// TestLimitsOfTurns gives the search of one property a list of ends for its turns. A limit must not end the next turn, and nothing of this may be of matter for the other property.
+func TestLimitsOfTurns(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal some = always(x <= 3)\ntemporal other = always(x <= 2)\n}", "some", "other")
+	tooLarge, second, broken := fmt.Errorf("%w: a test", temporal.ErrTooLarge), fmt.Errorf("%w: another one", temporal.ErrTooLarge), errors.New("broken")
+	type end func(s *search, cancel func(), stop temporal.Stop) error
+	fails := func(err error) end { return func(*search, func(), temporal.Stop) error { return err } }
+	full := func(s *search, _ func(), stop temporal.Stop) error { s.heavy.Store(true); return stop(0) }
+	// The memory comes to its limit, but the search ends for another reason before it asks.
+	fullToo := func(s *search, _ func(), _ temporal.Stop) error { s.heavy.Store(true); return tooLarge }
+	canceled := func(_ *search, cancel func(), stop temporal.Stop) error {
+		cancel()
+		for stop(0) == nil {
+			runtime.Gosched()
+		}
+		return stop(0)
+	}
+	for _, c := range []struct {
+		name string
+		ends []end
+		// turns is how many of them there are until the end.
+		turns int
+		// want is the mistake of the property, and limit is that of the result. err is the error of all.
+		want  error
+		limit Limit
+		err   error
+	}{
+		{"an answer after all limits", []end{fails(tooLarge), full, fullToo, full, fails(tooLarge), nil}, 6, nil, NoLimit, nil},
+		{"too large", []end{fails(tooLarge), fails(second)}, 2, tooLarge, NoLimit, nil},
+		{"too large, and the memory is full just then", []end{fullToo, fullToo}, 2, tooLarge, NoLimit, nil},
+		{"full", []end{full, full}, 2, nil, HeapLimit, nil},
+		{"full, and too large", []end{full, fails(tooLarge)}, 2, nil, HeapLimit, nil},
+		{"too large, and full", []end{fails(tooLarge), full, fails(tooLarge)}, 3, nil, HeapLimit, nil},
+		{"broken", []end{fails(broken), nil}, 1, broken, NoLimit, nil},
+		{"too large, and broken", []end{fails(tooLarge), fails(broken), nil}, 2, broken, NoLimit, nil},
+		{"full, and broken", []end{full, fails(broken), nil}, 2, broken, NoLimit, nil},
+		// The next call has the memory alone, so this one must not waste time on other ways.
+		{"full, and shared", []end{full, nil}, 1, nil, HeapLimit, nil},
+		{"too large, and full, and shared", []end{fails(tooLarge), full, nil}, 2, nil, HeapLimit, nil},
+		{"canceled", []end{canceled, nil}, 1, nil, NoLimit, context.Canceled},
+		{"full, and canceled", []end{full, canceled, nil}, 2, nil, NoLimit, context.Canceled},
+	} {
+		for _, order := range [][]int{{2, 3}, {3, 2}} {
+			t.Run(fmt.Sprint(c.name, order), func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				property, turns := 0, 0
+				shared := strings.HasSuffix(c.name, "shared")
+				other := "violated "
+				if shared && order[0] == 2 {
+					other = "none"
+				}
+				_, r, err := runSearch(ctx, p, Options{Workers: 1, MaxHeap: 1 << 40, SharedHeap: shared, Temporal: order}, func(s *search, r *Result) error {
+					decide := s.broken
+					s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again func(error) bool) (*temporal.Loop, error) {
+						if property++; order[property-1] != 2 {
+							return decide(g, f, stop, again)
+						}
+						var first error
+						for _, end := range c.ends {
+							if err := stop(0); err != nil {
+								t.Errorf("turn %d cannot begin: %v", turns, err)
+							}
+							turns++
+							if end == nil {
+								return nil, nil
+							}
+							err := end(s, cancel, stop)
+							if first == nil {
+								first = err
+							}
+							if !again(err) {
+								return nil, err
+							}
+						}
+						return nil, first
+					}
+					return s.temporal(ctx, r)
+				})
+				if turns != c.turns {
+					t.Errorf("%d turns, want %d", turns, c.turns)
+				}
+				if !errors.Is(err, c.err) || (err == nil) != (c.err == nil) {
+					t.Fatalf("error %v, want %v", err, c.err)
+				}
+				if c.err != nil {
+					return
+				}
+				if r.Limit != c.limit || !r.Complete || !strings.HasPrefix(said(r.Temporal[3]), other) {
+					t.Errorf("the limit is %v, want %v, and the other property is %s", r.Limit, c.limit, said(r.Temporal[3]))
+				}
+				switch a := r.Temporal[2]; {
+				case c.limit != NoLimit:
+					if a != nil {
+						t.Errorf("%+v, want no answer", a)
+					}
+				case c.want != nil:
+					if a == nil || a.Mistake == nil || !errors.Is(a.Mistake.Err, c.want) {
+						t.Errorf("%+v, want the mistake %v", a, c.want)
+					}
+				case said(a) != "holds":
+					t.Errorf("%s, want that it holds", said(a))
+				}
+			})
+		}
+	}
+}
+
 // TestFollowStops checks that follow ends with the context before it looks at a state, since a behavior can have millions of them. A limit on the memory does not end it, since it shows what goint knows.
 func TestFollowStops(t *testing.T) {
 	p := temporalProgram(t, counters+"temporal p = always(x <= 3)\n}", "p")
@@ -464,23 +571,30 @@ func TestLimitAtAnyMoment(t *testing.T) {
 
 func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string) {
 	o := Options{Workers: 1, MaxHeap: 1 << 40, Temporal: order}
-	// run sets the limit at the question with this number. Each answer of the search counts as one, too, since the limit can also come after the last question.
-	run := func(limit int) (r *Result, asked int) {
+	// run sets the limit at the question with this number, and it stays until the search for the property gives up, however often that begins again. With once, it only comes to one question, and turn says that this was in such a search. Each answer of the search counts as one, too, since the limit can also come after the last question.
+	run := func(limit int, once bool) (r *Result, asked int, turn bool) {
 		violations, proofs := 0, 0
+		deciding, over := false, false
 		_, r, err := runSearch(t.Context(), p, o, func(s *search, r *Result) error {
 			s.ask = func(int) {
 				if s.unwatch == nil {
 					t.Error("nothing watches the memory")
 				}
 				if asked++; asked == limit {
+					over, turn = deciding && !once, deciding
+					s.heavy.Store(true)
+				}
+				if over {
 					s.heavy.Store(true)
 				}
 			}
 			defer func() { s.ask = nil }()
 			first, broken, unfair := false, s.broken, s.unfair
-			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
+			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again func(error) bool) (*temporal.Loop, error) {
 				first = true
-				loop, err := broken(g, f, stop)
+				deciding = true
+				loop, err := broken(g, f, stop, again)
+				deciding, over = false, false
 				s.ask(0)
 				if loop != nil {
 					violations++
@@ -516,23 +630,36 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 		if violations != 0 || proofs != 0 {
 			t.Errorf("a limit at question %d: goint loses %d violations and %d proofs that it has found", limit, violations, proofs)
 		}
-		return r, asked
+		return r, asked, turn
 	}
-	full, questions := run(0)
-	some, unclear := map[int]bool{}, map[string]bool{}
+	full, questions, _ := run(0, false)
+	lost, unclear, none, turns := map[string]bool{}, map[string]bool{}, false, 0
 	for limit := 1; limit <= questions; limit++ {
-		r, _ := run(limit)
+		if r, _, turn := run(limit, true); turn {
+			turns++
+			for _, c := range order {
+				if a := r.Temporal[c]; a == nil || said(a) != said(full.Temporal[c]) || r.Limit != NoLimit {
+					t.Errorf("only question %d: %s is %s, want %s", limit, names[c-2], said(a), said(full.Temporal[c]))
+				}
+			}
+		}
+		r, _, _ := run(limit, false)
 		n := len(r.Temporal)
 		// A limit in a question about the fairness ends only this question.
 		if !r.Complete || (r.Limit == NoLimit) != (n == len(names)) {
 			t.Errorf("question %d: %+v", limit, r)
 		}
-		some[n] = true
+		if n == 0 {
+			// The limit came before the first property.
+			none = true
+			continue
+		}
 		without := 0
-		for _, c := range order[:n] {
+		for _, c := range order {
 			a := r.Temporal[c]
 			if a == nil {
-				t.Fatalf("question %d: no answer for %s, but one for a later property", limit, names[c-2])
+				lost[names[c-2]] = true
+				continue
 			}
 			if a.Unclear {
 				without++
@@ -544,7 +671,8 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 				t.Errorf("question %d of %d: %s is %s, want %s", limit, questions, names[c-2], got, want)
 			}
 		}
-		if without > 1 || without == 1 && n < len(names) {
+		// The other properties have their answers.
+		if without+len(names)-n > 1 {
 			t.Errorf("question %d: %d properties have no answer about the fairness, and %d have no answer", limit, without, len(names)-n)
 		}
 	}
@@ -553,12 +681,18 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 			t.Errorf("%s is %s", name, is)
 		}
 	}
+	if turns == 0 {
+		t.Error("no limit came while goint decided a property")
+	}
 	if len(unclear) == 0 {
 		t.Error("no limit came while goint looked at the fairness")
 	}
-	for n := range names {
-		if !some[n] {
-			t.Errorf("no limit came after %d answers", n)
+	if !none {
+		t.Error("no limit came before the first property")
+	}
+	for _, name := range names {
+		if !lost[name] {
+			t.Errorf("no limit came while goint decided %s", name)
 		}
 	}
 }
@@ -693,7 +827,8 @@ func TestTemporalRoom(t *testing.T) {
 	if err != nil || !r.Complete || r.Limit != HeapLimit || said(r.Temporal[2]) != "holds" || r.Temporal[3] != nil {
 		t.Errorf("%+v, %v", r, err)
 	}
-	if got := after.TotalAlloc - before.TotalAlloc; got > most {
+	// This is what all turns of the search have allocated, one after the other. The block alone has more than twice the limit.
+	if got := after.TotalAlloc - before.TotalAlloc; got > 2*most {
 		t.Errorf("goint allocated %d MB", got>>20)
 	}
 }

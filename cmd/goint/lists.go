@@ -211,8 +211,8 @@ func has(m *syntax.Module, qualifier string) bool {
 }
 
 // inOrder calls run for the numbers below n, as many at a time as there are processors, and yields what it returns in order. If full is true, the memory was not enough. Then inOrder calls it again
-// while no other one runs, since they share the memory.
-func inOrder[A any](n int, run func(i int) (a A, full bool)) iter.Seq2[int, A] {
+// while no other one runs, since they share the memory. shared says that this can still happen.
+func inOrder[A any](n int, run func(i int, shared bool) (a A, full bool)) iter.Seq2[int, A] {
 	return func(yield func(int, A) bool) {
 		answers := make([]chan A, n)
 		for i := range answers {
@@ -234,11 +234,11 @@ func inOrder[A any](n int, run func(i int) (a A, full bool)) iter.Seq2[int, A] {
 				wg.Go(func() {
 					defer func() { <-free }()
 					alone.RLock()
-					a, full := run(i)
+					a, full := run(i, n > 1)
 					alone.RUnlock()
 					if full && n > 1 {
 						alone.Lock()
-						a, _ = run(i)
+						a, _ = run(i, false)
 						alone.Unlock()
 					}
 					answers[i] <- a

@@ -489,28 +489,47 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 	}
 	// So the answer does not depend on the numbers.
 	slices.SortFunc(initial, func(a, b uint32) int { return graph.compare(order, a, b) })
+	full := false
 	for _, c := range s.o.Temporal {
 		answer, err := s.decide(ctx, graph, initial, stop, c)
-		// If there is an answer, a limit came only after it, when goint was about to look for more.
-		if stopped := s.stopped(ctx); stopped != nil && err != nil {
-			return stopped
+		if ctx.Err() != nil && err != nil {
+			return ctx.Err()
 		}
-		if err != nil {
-			// The others have answers of their own.
+		switch {
+		case err == nil:
+			// If there is an answer, a limit came only after it, when goint was about to look for more.
+			r.Temporal[c] = answer
+		case s.stopped(ctx) == errFull:
+			if s.o.SharedHeap {
+				return errFull
+			}
+			full = true
+		default:
 			e := (*SpecError)(nil)
 			if !errors.As(err, &e) {
 				e = &SpecError{Property: c, Err: err, Trace: &Trace{Vars: s.model.Vars}}
 			}
-			answer = &Answer{Mistake: e}
+			r.Temporal[c] = &Answer{Mistake: e}
 		}
-		r.Temporal[c] = answer
-		// The memory for this property is free again, and what it needed says nothing about the next one. The limit can come at any moment, also just now.
-		s.rest()
-		if err := s.resume(ctx); err != nil {
+		// The others have answers of their own. The memory for this property is free again, and what it needed says nothing about the next one. The limit can come at any moment, also just now.
+		if err := s.goOn(ctx); err != nil {
 			return err
 		}
-		s.watch()
 	}
+	if full {
+		s.end(HeapLimit)
+		return errFull
+	}
+	return nil
+}
+
+// goOn watches the memory anew after something that can have come to a limit, and whose memory is free again.
+func (s *search) goOn(ctx context.Context) error {
+	s.rest()
+	if err := s.resume(ctx); err != nil {
+		return err
+	}
+	s.watch()
 	return nil
 }
 
@@ -536,8 +555,27 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 		return nil, err
 	}
 	formula := write(p.formula)
-	loop, err := s.broken(g, formula, stop)
+	full := false
+	loop, err := s.broken(g, formula, stop, func(err error) bool {
+		switch {
+		case errors.Is(err, temporal.ErrTooLarge):
+			// The way is out, or waits for its next turn.
+		case s.stopped(ctx) == errFull:
+			if full = true; s.o.SharedHeap {
+				return false
+			}
+		default:
+			// This is a mistake, and more memory does not change it.
+			full = false
+			return false
+		}
+		return s.goOn(ctx) == nil
+	})
 	if err != nil {
+		if full {
+			// More memory could give an answer, whatever the other turns say.
+			s.end(HeapLimit)
+		}
 		return nil, err
 	}
 	if loop != nil {

@@ -53,6 +53,8 @@ type Options struct {
 	// stands for no limit. MaxStates alone does not protect the memory, since states can grow. The search looks at this
 	// when it finds a new state, so what a single evaluation needs has no limit.
 	MaxHeap uint64
+	// SharedHeap says that others need memory at the same time, and that Run gets called again without them if it ends at MaxHeap. Then this limit says nothing about a temporal property, so Run ends there at once, and leaves the other ways to decide it to the next call.
+	SharedHeap bool
 	// MaxSteps ends the search after the states with so many steps. 0 stands for no limit.
 	MaxSteps int
 	// Progress is nil, or called after each level with the number of states and steps so far.
@@ -82,7 +84,7 @@ type Result struct {
 	Stepped bool
 	// Violated has a shortest trace for each invariant that is false.
 	Violated map[int]*Trace
-	// Temporal has the answers for the temporal properties. Those that the search did not get to have none.
+	// Temporal has the answers for the temporal properties. One for which the memory was not enough has none, and if the search is not Complete, no one has.
 	Temporal map[int]*Answer
 	// Reached has a trace for each observation that a state reached. It is a shortest one if StopWhenReached is set, and
 	// empty otherwise.
@@ -191,8 +193,8 @@ type search struct {
 	ask func(bytes int)
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
-	// broken and unfair are Decide and Unfair of temporalsearch. A test can have others, since fairness that is too large needs GBs of memory.
-	broken func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error)
+	// broken and unfair are DecideAgain and Unfair of temporalsearch. A test can have others, since fairness that is too large needs GBs of memory.
+	broken func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again func(error) bool) (*temporal.Loop, error)
 	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) ([]uint32, error)
 	// stop makes the workers stop.
 	stop atomic.Bool
@@ -263,7 +265,7 @@ func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
 
 // runSearch searches all states. If the search is complete, it calls then, which can still end at a limit.
 func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search, r *Result) error) (*search, *Result, error) {
-	s := &search{explaining: explaining{program: p, off: o.off}, o: o, broken: temporalsearch.Decide, unfair: temporalsearch.Unfair}
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o, broken: temporalsearch.DecideAgain, unfair: temporalsearch.Unfair}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
 		return nil, nil, err
