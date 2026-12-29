@@ -34,7 +34,9 @@ func Decide(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*tempor
 // search is a temporal.Search.
 func search(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
 	s := &searcher{terms: newTerms(), graph: g, stop: stop, prove: prove}
-	loop, err := s.solve(s.problem(want{s.of(f), false}), nil)
+	first := s.problem(want{s.of(f), false})
+	s.property = len(s.list)
+	loop, err := s.solve(first, nil)
 	if loop == nil && err == nil {
 		err = s.tooLarge
 	}
@@ -97,8 +99,13 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 		return nil, fmt.Errorf("%w: it falls into more than %d problems", temporal.ErrTooLarge, maxProblems)
 	}
 	// For a steady formula, cases are not necessary.
-	if i := s.fewest(p, in, notes); i >= 0 {
+	switch i, settles, err := s.fewest(p, in, notes); {
+	case err != nil:
+		return nil, err
+	case i >= 0:
 		return s.either(p, i, notes)
+	case settles:
+		return s.settle(p, notes)
 	}
 	if on := s.steadyBelow(p); on != no {
 		if err := s.show(temporal.Step{Rule: temporal.Steady, On: s.list[on].formula}); err != nil {
@@ -152,7 +159,8 @@ func (s *searcher) large(p problem, at int, notes [][]want, limit error) (*tempo
 }
 
 // fewest returns the place of the formula with the fewest cases that are not done at once, without the steady ones, or -1. So what follows from the rest of the problem and from the notes comes first. in has the formulas of the problem.
-func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) int {
+// If a formula can become steady, it needs no cases. This comes last, as settles says, since each case of another formula can decide some of these.
+func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, settles bool, err error) {
 	// out has what no solution can have: the opposite of each formula, and the last one of a note if the problem has all others.
 	out := make(map[want]bool, len(p)+len(notes))
 	for _, w := range p {
@@ -170,23 +178,46 @@ func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) int {
 			out[last] = true
 		}
 	}
-	best, fewest := -1, math.MaxInt
+	// left has one more than how many cases of each formula are not done, or 0 if it has none, and fewest the smallest number of them.
+	left, fewest := make([]int, len(p)), math.MaxInt
 	for i, w := range p {
 		if s.list[w.term].steady {
 			continue
 		}
 		cases := s.cases(w)
-		open := 0
+		if cases == nil {
+			continue
+		}
+		left[i] = 1
 		for _, c := range cases {
 			if !slices.ContainsFunc(s.flat(want{c, w.value}), func(w want) bool { return out[w] }) {
-				open++
+				left[i]++
 			}
 		}
-		if cases != nil && open < fewest {
-			best, fewest = i, open
+		fewest = min(fewest, left[i])
+	}
+	if fewest > 2 && fewest < math.MaxInt {
+		if err := s.look(); err != nil {
+			return -1, false, err
+		}
+		steady := map[id]id{}
+		fewest = math.MaxInt
+		for i, w := range p {
+			if left[i] == 0 {
+				continue
+			}
+			if s.settled(w.term, steady) != no {
+				left[i], settles = 0, true
+				continue
+			}
+			fewest = min(fewest, left[i])
+		}
+		if err := s.tick(len(steady)); err != nil {
+			return -1, false, err
 		}
 	}
-	return best
+	// Without such a formula, fewest is no number in left.
+	return slices.Index(left, fewest), settles, nil
 }
 
 // shorter leaves out the formulas for which the others say already that one of the cases is so. The rule "either" does this, and leaves one problem. in has the formulas of the problem.

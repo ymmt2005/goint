@@ -37,6 +37,9 @@ type terms struct {
 	// seen is for below, which counts its calls.
 	seen  []int
 	calls int
+	// property is how many terms the property has. They come first, and nobody forgets them. lasting has what the graph makes sure about those that are conditions, once somebody has asked for it.
+	property int
+	lasting  []temporal.Lasting
 }
 
 func newTerms() *terms {

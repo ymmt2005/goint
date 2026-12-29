@@ -216,6 +216,21 @@ func (s scope) find(name any) *meaning {
 	panic(fmt.Sprintf("a name has no meaning: %v", name))
 }
 
+// known puts in what the parameters are, as far as the scope knows them.
+func (s scope) known(from set) (out set) {
+	for _, a := range from {
+		is := set{a}
+		for l := s.locals; l != nil && a.param != nil; l = l.up {
+			if l.name == a.param {
+				is = l.is.effect.sets[a.of]
+				break
+			}
+		}
+		out = union(out, is)
+	}
+	return out
+}
+
 // result is a translated expression.
 type result struct {
 	// value is nil if the expression is an action or temporal.
@@ -561,7 +576,7 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 	}
 	if b.byName || b.program && d.Qualifier == "temporal" {
 		// A temporal formula has no value, so this must not matter if nothing uses the definition.
-		return &meaning{expr: &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}, epoch: epoch}, nil
+		return &meaning{expr: &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}}, nil
 	}
 	r := b.expr(d.Expr, in)
 	if first {

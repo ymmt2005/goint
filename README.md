@@ -118,7 +118,7 @@ With 12 processes, TLC had no answer after two minutes, and we stopped it. goint
 
 [benchmark](benchmark) has all numbers, how they were measured, and how to repeat them.
 
-The more models a project has, the more it matters: `goint check` runs all 62 checks of `examples/oauth` in 0.5 s on this machine, in one process. With Quint, each of them
+The more models a project has, the more it matters: `goint check` runs all checks of `examples/oauth` in 0.5 s on this machine, in one process. With Quint, each of them
 is a run of its own, and takes at least 3 to 4 s.
 
 ## Why goint is faster and smaller

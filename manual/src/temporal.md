@@ -193,7 +193,7 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
 - **Each property has its own answer.** Give several with commas, as in `--temporal fair,served`.
 - **Read the warnings.** An assumption that nothing can meet makes every property true.
   If this is so after some state, goint says it, and shows the way there. Most often, the step does not have the action of the fairness.
-  With a very large model, it can also say that it could not find this out.
+  With a very large model, it can also say that it could not find this out, and at which limit.
   goint looks at the fairness on the left side of an `implies` or a `leadsTo`, as in the examples above, alone or in an `and` or a `forall`. It does not look at one inside an `or`, an `exists`, an `if`, an `iff` or another `implies` there.
 - **goint needs all states** for an answer. If it stops at a limit before it has seen them, there is none. If the memory ends later, the answers that goint has found until then stay.
 - **It needs more memory** than for invariants, since it also has to know the steps between the states.

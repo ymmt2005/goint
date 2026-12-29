@@ -103,6 +103,14 @@ var modeForms = []struct{ text, refused string }{
 	{"temporal p%d = Set(1, 2).fold(true, (acc, e) => acc and enabled(all { e > 0, up }))", ""},
 	{"temporal p%d = [1, 2].foldr(true, (e, acc) => acc and enabled(all { e > 0, up }))", ""},
 	{"temporal p%d = Set(1, 2).fold(true, (acc, e) => and { acc, enabled(up), weakFair(up, x) })", ""},
+	{"temporal f%[1]d(g) = Set(1, 2).fold(true, g)  temporal p%[1]d = f%[1]d((acc, e) => enabled(all { acc, up }))", "enabled needs an action"},
+	{"temporal g%[1]d(acc, e) = enabled(all { acc, up })  temporal p%[1]d = Set(1, 2).fold(true, g%[1]d)", "enabled needs an action"},
+	{"temporal h%[1]d(g, s) = Set(1).fold(s, (a, e) => g(a))  temporal p%[1]d = h%[1]d(a => a and enabled(up), true)", ""},
+	{"temporal h%[1]d(g, s) = Set(1).fold(s, (a, e) => g(a))  temporal p%[1]d = h%[1]d(a => enabled(all { a, up }), true)", "enabled needs an action"},
+	{"temporal p%d = { temporal f(g) = Set(1, 2).fold(true, g)  f((acc, e) => acc) and f((acc, e) => enabled(all { acc, up })) }", "enabled needs an action"},
+	{"temporal p%d = { temporal f(g) = Set(1, 2).fold(true, (acc, e) => g(acc))  f(acc => acc) and f(acc => acc and enabled(up)) }", ""},
+	{"temporal p%d = { temporal f(g, s) = Set(1, 2).fold(true, (acc, e) => g(all { acc, s }))  f(acc => true, enabled(up)) }", ""},
+	{"temporal p%d = { temporal f(g, s) = Set(1, 2).fold(true, (acc, e) => g(all { acc, s }))  f(acc => enabled(all { acc, up }), enabled(up)) }", "enabled needs an action"},
 	// Nothing uses these.
 	{"action p%d = { temporal k = always(x > 0)  up }", ""},
 	{"action p%d = { temporal k(n) = always(x > n)  up }", ""},
@@ -234,6 +242,10 @@ func TestLongChainOfMode(t *testing.T) {
 		{"temporal d0(n) = enabled(x' = n)", "temporal d%d(n) = d%d(n) and d%[2]d(n)", "always(d60(x))"},
 		{"temporal d0(a) = enabled(a)", "temporal d%d(a) = d%d(id(a))", "always(d60(up))"},
 		{"temporal d0(a) = enabled(a)", "temporal d%d(a) = d%d(id(a))", "always(d60(up).orKeep(x))"},
+		// A fold in the function of another one, and one after another.
+		{"temporal d0(n) = enabled(x' = n)", "temporal d%d(n) = Set(1).fold(true, (acc, e) => acc and d%d(n))", "always(d60(x))"},
+		{"temporal d0(n) = enabled(x' = n)", "temporal d%d(n) = Set(1).fold(d%d(n), (acc, e) => acc and n > 0)", "always(d60(x))"},
+		{"def d0(c) = c", "def d%d(c) = [1].foldl(c, (acc, e) => acc and d%d(acc))", "always(d60(enabled(up)))"},
 		{"action d0(v) = { nondet i = Set(1, 2).oneOf()  all { i > 0, x' = v } }", "action d%d(v) = any { d%d(v), d%[2]d(v) }", "always(enabled(d60(1)))\ntemporal other(v) = always(d60(next(x) + v).orKeep(x))"},
 	} {
 		text := modeModule + "action id(a) = a\n" + tt.first + "\n"
@@ -247,6 +259,32 @@ func TestLongChainOfMode(t *testing.T) {
 		}
 		if _, err := compile.Temporal(p, m, []string{"init", "up"}, nil, []string{"property"}); err != nil {
 			t.Errorf("%s: %v", tt.next, err)
+		}
+	}
+}
+
+// TestNestedFolds has a fold in the function of a fold, and so on. goint must not go through the inner ones twice for each outer one.
+func TestNestedFolds(t *testing.T) {
+	defer lower.SetMaxSize(10_000)()
+	for _, tt := range []struct{ start, end string }{
+		{"Set(1).fold(true, (a%d, e%[1]d) => a%[1]d and ", ")"}, {"[1].foldl(true, (a%d, e%[1]d) => a%[1]d and ", ")"}, {"[1].foldr(true, (e%[1]d, a%[1]d) => a%[1]d and ", ")"},
+		{"Set(1).fold(", ", (acc, e) => acc and x > 0)"},
+	} {
+		text := "enabled(up)"
+		for i := range 30 {
+			start := tt.start
+			if strings.Contains(start, "%") {
+				start = fmt.Sprintf(start, i)
+			}
+			text = start + text + tt.end
+		}
+		p := load(t, modeModule+"temporal property = always("+text+")\n}\n")
+		m, err := p.Main("m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := compile.Temporal(p, m, []string{"init", "up"}, nil, []string{"property"}); err != nil {
+			t.Errorf("%s: %v", tt.start, err)
 		}
 	}
 }

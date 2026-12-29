@@ -102,7 +102,7 @@ next one. These decisions replaced that:
 - **The effects are checked while the program is translated**, by the same code. So the check and the program cannot disagree.
 - **`internal/reference` states when everything is computed**, and evaluates specs by these rules without any optimization. If it and `internal/exec` disagree, it is right. It reads the source and not the core, since a mistake of the
   translation would be in both otherwise.
-- **All commands share the compiled values.** Actions have two small compilers: a search needs all next states and has to go back, while a run takes one way and must not go back.
+- **All commands share the compiled values.** Actions have a small compiler for each of these: a search needs all next states and has to go back, while a run takes one way and must not go back.
 
 We considered cheaper ways. More tests alone would find more bugs, but each fix would still change flags that all commands share. With the reference evaluator for `run` and `test`, two evaluators would have to agree for users, and not only in
 tests.

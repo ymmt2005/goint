@@ -125,10 +125,10 @@ func TestFormsAgree(t *testing.T) {
 				}
 				_, n := write(-1, "")
 				helper := "def"
-				switch name {
-				case "assign", "assign_to", "oneOf", "apalache_generate":
+				switch {
+				case slices.Contains([]string{"assign", "assign_to", "oneOf", "apalache_generate"}, name):
 					helper = "action"
-				case "always", "eventually", "next", "orKeep", "mustChange", "enabled", "enabled_assign", "weakFair", "strongFair", "leadsTo":
+				case slices.Contains(onlyTemporal, name):
 					helper = "temporal"
 				}
 				for i := range n {

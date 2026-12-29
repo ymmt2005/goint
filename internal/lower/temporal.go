@@ -29,8 +29,8 @@ func (b *builder) hasTemporal(e *syntax.Expr, in scope) bool {
 	case syntax.Lambda:
 		return b.isFormal(e.Body, in)
 	case syntax.Let:
-		// The definition counts where the body uses it.
-		return b.isFormal(e.Body, in)
+		// Nothing translates a temporal definition that the body does not use, but any other one.
+		return e.Def.Qualifier != "temporal" && b.isFormal(e.Def.Expr, in) || b.isFormal(e.Body, in)
 	case syntax.Name, syntax.App:
 	default:
 		return false
@@ -83,7 +83,7 @@ func (b *builder) isFormalOperator(o *operator) bool {
 	case o.named != nil:
 		return b.isFormal(o.named, o.in)
 	case o.body != nil:
-		return b.isFormal(o.body, o.in)
+		return b.isFormal(o.body, o.in) || slices.ContainsFunc(o.lets, func(l *syntax.Expr) bool { return l.Def.Qualifier != "temporal" && b.isFormal(l.Def.Expr, o.in) })
 	}
 	return false
 }

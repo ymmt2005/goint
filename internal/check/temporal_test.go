@@ -431,9 +431,9 @@ func TestFollowStops(t *testing.T) {
 	}
 }
 
-// TestLimitAtAnyMoment has a limit that comes at each moment at which goint can notice it while it decides temporal properties. All answers so far must stay, with their traces, also if goint has not yet written the trace.
+// TestLimitAtAnyMoment has a limit that comes at each moment at which goint can notice it while it decides temporal properties, with each of the properties first and last. All answers so far must stay, with their traces, also if goint has not yet written the trace.
 func TestLimitAtAnyMoment(t *testing.T) {
-	names := []string{"violated", "inState", "inStep", "inFairness", "unfair", "holds", "last", "fairToo"}
+	names := []string{"violated", "inState", "inStep", "inFairness", "unfair", "holds", "last", "fairToo", "several"}
 	p := temporalProgram(t, counters+`
   temporal violated = always(x <= 2)
   temporal inState = always([4, 5, 6][x] > 0)
@@ -443,31 +443,54 @@ func TestLimitAtAnyMoment(t *testing.T) {
   temporal holds = fair implies always(x <= 3)
   temporal last = always(eventually(x == 3))
   temporal fairToo = fair implies always(x >= 0)
+  temporal several = and { fair implies always(x >= 0), weakFair(all { x >= 0, x' = 9 }, x) implies always(x <= 3), strongFair(step, vars) implies always(x >= 0) }
 }`, names...)
-	o := Options{Workers: 1, MaxHeap: 1 << 40}
-	for c := range names {
-		o.Temporal = append(o.Temporal, c+2)
+	var orders [][]int
+	for first := range names {
+		var up, down []int
+		for i := range names {
+			up = append(up, (first+i)%len(names)+2)
+			down = append(down, (first+len(names)-i)%len(names)+2)
+		}
+		orders = append(orders, up, down)
 	}
+	for _, order := range orders {
+		t.Run(names[order[0]-2]+" "+names[order[1]-2], func(t *testing.T) {
+			t.Parallel()
+			limitAtAnyMoment(t, p, order, names)
+		})
+	}
+}
+
+func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string) {
+	o := Options{Workers: 1, MaxHeap: 1 << 40, Temporal: order}
 	// run sets the limit at the question with this number.
 	run := func(limit int) (r *Result, asked int) {
-		violations := 0
+		violations, proofs := 0, 0
 		_, r, err := runSearch(t.Context(), p, o, func(s *search, r *Result) error {
-			s.ask = func() {
+			s.ask = func(int) {
 				if asked++; asked == limit {
 					s.heavy.Store(true)
 				}
 			}
 			defer func() { s.ask = nil }()
-			broken, unfair := s.broken, s.unfair
+			first, broken, unfair := false, s.broken, s.unfair
 			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
+				first = true
 				loop, err := broken(g, f, stop)
 				if loop != nil {
 					violations++
+				} else if err == nil {
+					proofs++
 				}
 				return loop, err
 			}
 			s.unfair = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) ([]uint32, error) {
-				// A large graph asks more often.
+				// The first question asks more often, as with a large graph. The others are so small that they never ask.
+				if !first {
+					stop = func(int) error { return nil }
+				}
+				first = false
 				if err := stop(0); err != nil {
 					return nil, err
 				}
@@ -481,42 +504,50 @@ func TestLimitAtAnyMoment(t *testing.T) {
 		for _, a := range r.Temporal {
 			if a.Violated != nil {
 				violations--
+			} else if a.Mistake == nil {
+				proofs--
 			}
 		}
-		if violations != 0 {
-			t.Errorf("a limit at question %d: goint loses a violation that it has found", limit)
+		if violations != 0 || proofs != 0 {
+			t.Errorf("a limit at question %d: goint loses %d violations and %d proofs that it has found", limit, violations, proofs)
 		}
 		return r, asked
 	}
 	full, questions := run(0)
-	want := make([]string, len(names))
-	for i, c := range o.Temporal {
-		want[i] = said(full.Temporal[c])
-	}
-	if !strings.HasPrefix(want[4], "holds, unfair") {
-		t.Error(want[4])
-	}
-	some, unclear := map[int]bool{}, map[string]int{}
+	some, unclear := map[int]bool{}, map[string]bool{}
 	for limit := 1; limit <= questions; limit++ {
 		r, _ := run(limit)
 		n := len(r.Temporal)
-		// If all have an answer, it does not matter that there was a limit.
+		// A limit in a question about the fairness ends only this question.
 		if !r.Complete || (r.Limit == NoLimit) != (n == len(names)) {
 			t.Errorf("question %d: %+v", limit, r)
 		}
 		some[n] = true
-		for i, c := range o.Temporal[:n] {
-			got := said(r.Temporal[c])
-			if got == "holds, unclear" && i == n-1 {
-				unclear[names[i]]++
-			} else if got != want[i] {
-				t.Errorf("question %d of %d: %s is %s, want %s", limit, questions, names[i], got, want[i])
+		without := 0
+		for _, c := range order[:n] {
+			a := r.Temporal[c]
+			if a == nil {
+				t.Fatalf("question %d: no answer for %s, but one for a later property", limit, names[c-2])
+			}
+			if a.Unclear {
+				without++
+				unclear[names[c-2]] = true
+				if a.Limit != HeapLimit || said(a) != "holds, unclear" || !strings.HasPrefix(said(full.Temporal[c]), "holds") {
+					t.Errorf("question %d: %s is %+v", limit, names[c-2], a)
+				}
+			} else if got, want := said(a), said(full.Temporal[c]); got != want || a.Limit != NoLimit {
+				t.Errorf("question %d of %d: %s is %s, want %s", limit, questions, names[c-2], got, want)
 			}
 		}
+		if without > 1 || without == 1 && n < len(names) {
+			t.Errorf("question %d: %d properties have no answer about the fairness, and %d have no answer", limit, without, len(names)-n)
+		}
 	}
-	// The limit can come after the proof, when goint begins to look at the fairness.
-	if want := map[string]int{"unfair": 1, "holds": 1, "fairToo": 1}; !maps.Equal(unclear, want) {
-		t.Errorf("without an answer about the fairness: %v, want %v", unclear, want)
+	if !strings.HasPrefix(said(full.Temporal[6]), "holds, unfair") || !strings.HasPrefix(said(full.Temporal[10]), "holds, unfair") {
+		t.Error(said(full.Temporal[6]), said(full.Temporal[10]))
+	}
+	if len(unclear) == 0 {
+		t.Error("no limit came while goint looked at the fairness")
 	}
 	for n := range names {
 		if !some[n] {
@@ -552,6 +583,30 @@ func TestRoomForGraph(t *testing.T) {
 	})
 	if err != nil || !r.Complete || r.Limit != HeapLimit {
 		t.Errorf("%+v, %v", r, err)
+	}
+}
+
+// TestRoomAsked checks that goint asks for the blocks with something for each state or each initial state with their real size. Small blocks do not count, so there are many states.
+func TestRoomAsked(t *testing.T) {
+	p := temporalProgram(t, `module main {
+  var x: int
+  action init = { nondet n = 1.to(300000).oneOf()  x' = n }
+  action step = x' = if (x <= 300000) x + 300000 else x
+  temporal p = always(x > 0)
+}`, "p")
+	sizes := map[int]int{}
+	_, r, err := runSearch(t.Context(), p, Options{Workers: 1, Temporal: []int{2}}, func(s *search, r *Result) error {
+		s.ask = func(bytes int) { sizes[bytes]++ }
+		defer func() { s.ask = nil }()
+		return s.temporal(t.Context(), r)
+	})
+	if err != nil || r.States != 600_000 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	for what, size := range map[string]int{"the keys and numbers of all states": 600_000 * (8 + 4), "a number for each state": 600_000 * 4, "the initial states": 300_000 * 4} {
+		if sizes[size] == 0 {
+			t.Errorf("no question for %s, %d bytes: %v", what, size, sizes)
+		}
 	}
 }
 

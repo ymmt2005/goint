@@ -60,14 +60,11 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				locals = append(locals, l)
 				given[j].is = &meaning{local: l, effect: element(name, effects, i, j)}
 			}
-			r = b.apply(p.is.operator, given, c.at.arg(i), nil)
-			if j := soFar(name); j >= 0 && !b.program && len(r.effect.sets[mode]) > 0 {
+			if j := soFar(name); j >= 0 {
 				// From the second element on, it gets its own result.
-				is := *given[j].is
-				is.effect.addMode(false, r.effect)
-				given[j].is = &is
-				r = b.apply(p.is.operator, given, c.at.arg(i), nil)
+				given[j].is.effect.addMode(false, p.result.effect)
 			}
+			r = b.apply(p.is.operator, given, c.at.arg(i), nil)
 		} else {
 			if a.is != nil && a.is.operator != nil || a.expr != nil && isOperator(b.info.Exprs[a.expr]) {
 				b.fail(c.at.arg(i), "QNT000", "an operator cannot be an argument of %s here", syntax.Symbol(name))
@@ -207,6 +204,9 @@ func (b *builder) translate(c *call, out *result) {
 			b.fail(c.at.call, "QNT200", "next is only possible inside orKeep or mustChange, and not in another next or in an action")
 		} else if values[0] == nil {
 			b.noValue(c)
+		} else if !b.byName {
+			// isFormal must know of every next. Otherwise, the names in it would have the values of this state, and the answer could be wrong.
+			b.fail(c.at.call, "QNT000", "goint has overlooked this next. This is a bug of goint")
 		} else {
 			out.value = &core.Next{In: values[0]}
 		}

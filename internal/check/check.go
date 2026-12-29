@@ -102,6 +102,8 @@ type Answer struct {
 	Unfair *Trace
 	// Unclear is true if the property holds, but a limit came before goint could find out whether it is Unfair.
 	Unclear bool
+	// Limit is HeapLimit if this was the limit. Otherwise, no option can change it.
+	Limit Limit
 }
 
 // Limit is what can end a search early: one of the limits in Options, or StoreLimit.
@@ -181,10 +183,12 @@ type search struct {
 
 	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if a graph keeps them.
 	heavy atomic.Bool
+	// unwatch ends what sets heavy.
+	unwatch func()
 	// heap is for the large blocks of memory. Only one goroutine asks for them.
 	heap heap
 	// ask is there for tests. Whoever asks whether to stop calls it before.
-	ask func()
+	ask func(bytes int)
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
 	// broken and unfair are Decide and Unfair of temporalsearch. A test can have others, since fairness that is too large needs GBs of memory.
@@ -303,14 +307,24 @@ func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *sea
 
 // watched runs a function with the limit on the memory. What comes after it only shows what is already known. That needs little memory, and must not end at the limit.
 func (s *search) watched(f func() (*Result, error)) (*Result, error) {
-	if s.o.MaxHeap > 0 {
-		stop := WatchHeap(s.o.MaxHeap, &s.heavy)
-		defer func() {
-			stop()
-			s.heavy.Store(false)
-		}()
-	}
+	s.watch()
+	defer s.rest()
 	return f()
+}
+
+func (s *search) watch() {
+	if s.o.MaxHeap > 0 {
+		s.unwatch = WatchHeap(s.o.MaxHeap, &s.heavy)
+	}
+}
+
+// rest is the opposite of watch.
+func (s *search) rest() {
+	if s.unwatch != nil {
+		s.unwatch()
+		s.unwatch = nil
+	}
+	s.heavy.Store(false)
 }
 
 func (s *search) makeTables() {
@@ -717,7 +731,7 @@ func (s *search) stopWith(ctx context.Context) func() bool {
 // halted reports whether to stop now. Everything that can take long and does not evaluate the spec asks this again and again.
 func (s *search) halted() bool {
 	if s.ask != nil {
-		s.ask()
+		s.ask(0)
 	}
 	if s.heavy.Load() {
 		s.end(HeapLimit)
@@ -727,6 +741,9 @@ func (s *search) halted() bool {
 
 // noRoom ends the search if a large block of memory would be too much. Its size is 0 if there is none.
 func (s *search) noRoom(bytes int) {
+	if s.ask != nil {
+		s.ask(bytes)
+	}
 	if s.heap.most = s.o.MaxHeap; bytes > 0 && s.o.MaxHeap > 0 && s.heap.tooMuch(uint64(bytes)) {
 		s.end(HeapLimit)
 	}

@@ -221,7 +221,7 @@ Both goint and TLC refuse a property that is too large, and never give a wrong a
 | "A process that never crashes is fair" | **300 or more** | 8. With 12, there was no answer after two minutes |
 
 - Each action counts with each of its arguments: 8 processes with 8 messages are 64 actions that are fair.
-- As something to show, and not to assume, the first three can be there 300 times without any effort, for both tools.
+- As something to show, and not to assume, `weakFair`, `strongFair` and `leadsTo` can be there 300 times without any effort, for both tools.
 
 [temporal.md](temporal.md#limits) has all limits of goint, and where they come from.
 
@@ -353,13 +353,13 @@ goint refuses these, since they are wrong, and Quint accepts them:
   Only another `temporal` definition can use these. Quint checks this only through the variables, so it accepts all of the following ([69](quint-issues.md#69-enabled-and-temporal-definitions-are-accepted-in-actions)).
   Write `temporal can = enabled(up)`, and `val` or `action` in place of `temporal` for what is no temporal formula. goint refuses
   - `enabled` in another definition (`enabled`, `enabled_in_action`, `enabled_in_def_of_action`, `enabled_as_argument_of_action`, `assume_enabled`), also as an argument that nothing uses (`enabled_in_ignored_argument`, `enabled_in_ignored_operator`), and in the calls `enabled 0 reads`, `enabled 0 updates`, `enabled_assign` and `enabled_assign 0 reads`
-  - another temporal operator there, if there is no variable in it (`always_of_constant_in_val`, and the calls `always`, `eventually`, `next`, `orKeep`, `mustChange`, `weakFair`, `strongFair` and `leadsTo`), if it is in a `run` (`run_temporal`, `nondet_in_or_keep_of_run`), or if a `match` takes its value (`match_of_next_in_action`). For the manual, `orKeep` has the mode Run, too, but no command of Quint can execute such a run: `quint test` ends with `Variable x not set`
+  - another temporal operator there, if there is no variable in it (`always_of_constant_in_val`, and the calls `always`, `eventually`, `next`, `orKeep`, `mustChange`, `weakFair`, `strongFair` and `leadsTo`), if it is in a `run` (`run_temporal`, `nondet_in_or_keep_of_run`), or if a `match` takes its value (`match_of_next_in_action`). For the manual, `orKeep` has the mode Run, too, but no command of Quint can execute such a run: `quint test` ends with an error, such as `Variable x not set` for `init.orKeep(x)`
   - a `temporal` definition in an action (`action_is_temporal_definition`, `all_with_temporal_definition`, `any_with_temporal_definition`, `temporal_name_for_action`), a value (`val_is_temporal_definition`, `invariant_is_temporal_definition`), a run (`run_expects_temporal_definition`), an assumption (`assume_temporal_definition`) or a constant (`constant_is_temporal_definition`, `constant_is_temporal_operator`), and on the command line, as in `--invariant` and `--step`
   - any of these in the argument of `enabled` or in the action of a fairness, which "must be in the Action mode" (`enabled_of_enabled`, `enabled_of_enabled_argument`, `enabled_of_enabled_element`, `enabled_in_ignored_argument_of_enabled`, `fold_start_in_enabled`, `fold_result_in_enabled`, `strong_fairness_of_enabled`, `match_of_next_in_enabled`, `enabled_of_temporal_definition`, `enabled_of_temporal_operator`, `enabled_of_local_temporal_definition`, `local_temporal_definition_twice`, `enabled_of_local_temporal_operator`, `enabled_of_temporal_argument`, `temporal_name_for_action_in_enabled`, `fairness_of_temporal_definition`, and the calls `enabled 0 temporal`, `enabled_assign 0 temporal`, `weakFair 0 temporal` and `strongFair 0 temporal`)
   - any of these in the set of a `nondet`, or in what follows it, which must be an action (`nondet_from_temporal_definition`, `nondet_before_enabled`, `nondet_before_next`)
 
   Only what is written in the action counts for a `nondet`. A caller can give something in the Temporal mode to an action, such as `next(x)`, and the manual has an example of this (`nondet_in_action_with_next`).
-  A local `temporal` definition that nothing uses does not count, and neither does an argument that only a definition of this kind has.
+  A local `temporal` definition that nothing uses does not count, and neither does an argument that only a definition of this kind has. If an operator gets a temporal formula through a parameter, and nothing calls this operator, goint does not refuse it either. This changes no answer.
 - `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
 - A `nondet` in a value. The manual of Quint says that what follows a `nondet` is an action, and that an action cannot be a part of a value or a condition. But
   Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([10](quint-issues.md#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree)). So these are mistakes

@@ -62,11 +62,8 @@ type condition struct {
 	uses *uses
 }
 
-// uses has the demands of a condition that contain each mark, once somebody has asked. all says that this is always the whole condition, since many demands have the same parts, and one after the other would be more work.
-type uses struct {
-	of  map[int][]condition
-	all bool
-}
+// uses has parts of a condition with the demands that contain each mark, once somebody has asked. Large demands are together in one part, since they can have the same terms, and one after the other would be more work.
+type uses struct{ of map[int][]condition }
 
 // marks are those that some of the steps have, and those that all of them have.
 type marks struct{ some, all Set }
@@ -490,24 +487,31 @@ func (n *nodes) demand(c *condition, wants ...want) {
 func (n *nodes) with(c condition, mark int) ([]condition, error) {
 	if c.uses.of == nil {
 		c.uses.of = map[int][]condition{}
-		work := 0
-		for _, w := range c.or {
-			part := condition{yes: c.yes, no: c.no, or: []want{w}, terms: n.termsOf([]want{w})}
-			if work += len(part.terms); work > 4*len(c.terms) {
-				c.uses.all = true
-				break
-			}
+		add := func(demands []want, terms []place) {
+			part := condition{yes: c.yes, no: c.no, or: demands, terms: terms}
 			for _, p := range part.terms {
 				if p.bit != noBit {
 					c.uses.of[p.bit] = append(c.uses.of[p.bit], part)
 				}
 			}
 		}
+		var large []want
+		work := 0
+		for _, w := range c.or {
+			terms := n.termsOf([]want{w})
+			work += len(terms)
+			if len(terms)*len(c.or) > 4*len(c.terms) {
+				large = append(large, w)
+			} else {
+				add([]want{w}, terms)
+			}
+		}
+		add(large, n.termsOf(large))
 		if err := n.tick(work); err != nil {
 			return nil, err
 		}
 	}
-	if of := c.uses.of[mark]; !c.uses.all && len(of) > 0 {
+	if of := c.uses.of[mark]; len(of) > 0 {
 		return of, nil
 	}
 	return []condition{c}, nil

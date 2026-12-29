@@ -1,40 +1,44 @@
 package temporal_test
 
 import (
-	"errors"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/temporal"
 	"github.com/ymmt2005/goint/internal/temporal/judge"
 )
 
-// settled returns the formula that Decide gives to the search.
-func settled(t *testing.T, g *temporal.Graph, f *temporal.Formula) (out *temporal.Formula) {
+// settled returns the steady formula that the checker puts in the place of another one, or nil.
+func settled(t *testing.T, g *temporal.Graph, f *temporal.Formula) *temporal.Formula {
 	t.Helper()
-	done := errors.New("done")
-	if _, err := temporal.Decide(g, f, never, func(_ *temporal.Graph, f *temporal.Formula, _ temporal.Stop, _ func(temporal.Step) error) (*temporal.Loop, error) {
-		out = f
-		return nil, done
-	}); err != done {
+	out, err := temporal.Settled(g, f)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
-// sameMeaning tells if the formula for the search has the same value as the property, at each place of all short behaviors that begin anywhere. It needs no search.
-func sameMeaning(t *testing.T, s *judge.Steps, f *temporal.Formula) (changed bool) {
+// sameMeaning tells for how many parts of a formula there is a steady one, and checks that it has the same value, at each place of all short behaviors that begin anywhere. It needs no search.
+func sameMeaning(t *testing.T, s *judge.Steps, f *temporal.Formula) (changed int) {
 	t.Helper()
 	s.Initial = nil
 	for state := range s.Kinds {
 		s.Initial = append(s.Initial, uint32(state))
 	}
 	g := s.Graph()
-	n := settled(t, g, f)
-	if bad, found := judge.Bad(g, temporal.Always(temporal.Iff(f, n)), 3); found {
-		t.Fatalf("%v on %v becomes %v, which is not the same for %v", f, *s, n, bad)
+	if n := settled(t, g, f); n != nil {
+		if bad, found := judge.Bad(g, temporal.Always(temporal.Iff(f, n)), 3); found {
+			t.Fatalf("%v on %v becomes %v, which is not the same for %v", f, *s, n, bad)
+		}
+		if n.String() != f.String() {
+			changed++
+		}
 	}
-	return n != f
+	for _, a := range f.Args {
+		changed += sameMeaning(t, s, a)
+	}
+	return changed
 }
 
 // TestSettled is about conditions that never come back, and some that almost never do.
@@ -49,7 +53,7 @@ func TestSettled(t *testing.T) {
 		if r.IntN(4) == 0 {
 			f = judge.RandomFormula(r, 1+r.IntN(4), false, new([]*temporal.Formula))
 		}
-		if sameMeaning(t, s, f) {
+		if sameMeaning(t, s, f) > 0 {
 			changed++
 		}
 	}
@@ -59,7 +63,7 @@ func TestSettled(t *testing.T) {
 	}
 }
 
-// TestSettledForms has what becomes of some formulas. goint changes only what saves cases, and only if the graph allows it.
+// TestSettledForms has what becomes of some formulas.
 func TestSettledForms(t *testing.T) {
 	// The states 0, 1, 2 and 3 come one after the other. These conditions are about the state, but the last one.
 	const (
@@ -90,12 +94,10 @@ func TestSettledForms(t *testing.T) {
 	not, and, or, always, eventually, inf := temporal.Not, temporal.And, temporal.Or, temporal.Always, temporal.Eventually, temporal.Infinitely
 	c := temporal.Cond
 	fair := inf(c(moves))
-	// other has cases, and stays as it is.
-	other := or(always(c(once)), fair)
 	goal := eventually(c(once))
 	for _, x := range []struct {
 		name string
-		// have and want are assumptions. If want is nil, nothing changes.
+		// If want is nil, there is no steady formula.
 		have, want *temporal.Formula
 	}{
 		{"always, and it never comes back", or(always(c(early)), fair), or(eventually(always(c(early))), fair)},
@@ -108,34 +110,21 @@ func TestSettledForms(t *testing.T) {
 		{"it goes at some time", or(c(early), fair), nil},
 		{"it comes at some time", or(c(late), fair), nil},
 		{"it is about the step", or(always(c(moves)), fair), nil},
+		{"its opposite is about the step", or(eventually(c(moves)), fair), nil},
 		{"not always, and it never comes back", or(not(always(c(early))), fair), or(not(eventually(always(c(early)))), fair)},
 		{"always not", or(always(not(c(late))), fair), or(not(inf(c(late))), fair)},
 		{"a condition of several", or(always(and(c(early), not(c(once)))), fair), or(eventually(always(and(c(early), not(c(once))))), fair)},
-		{"an and that must be false", not(and(always(c(early)), fair)), not(and(eventually(always(c(early))), fair))},
+		{"an and", and(always(c(early)), fair), and(eventually(always(c(early))), fair)},
 		{"with an and in it", or(and(always(c(early)), fair), eventually(c(late))), or(and(eventually(always(c(early))), fair), inf(c(late)))},
 		{"one part cannot be steady", or(always(c(early)), fair, goal), nil},
 		{"one part of a part cannot be steady", or(always(c(early)), and(fair, goal)), nil},
-		{"only a part of it", or(goal, and(or(always(c(early)), fair), fair)), or(goal, and(or(eventually(always(c(early))), fair), fair))},
-		{"it shares a part with one that stays", and(or(always(c(early)), fair), or(always(c(early)), goal)), nil},
-		{"it shares a part with one that shares another part", and(or(always(c(early)), eventually(c(late))), or(eventually(c(late)), c(yes)), or(c(yes), goal)), nil},
-		{"it shares only a steady part with one that stays", and(or(always(c(early)), fair), or(fair, goal)), and(or(eventually(always(c(early))), fair), or(fair, goal))},
-		{"it is a part of one that stays", or(goal, or(always(c(early)), fair)), or(goal, or(eventually(always(c(early))), fair))},
-		{"it is steady already", or(eventually(always(c(early))), fair), nil},
-		{"it has no cases", and(always(c(early)), eventually(c(late))), nil},
+		{"it is steady already", or(eventually(always(c(early))), fair), or(eventually(always(c(early))), fair)},
+		{"it is below another operator", always(or(always(c(early)), c(moves))), nil},
 		{"iff", temporal.Iff(always(c(early)), fair), temporal.Iff(eventually(always(c(early))), fair)},
 	} {
-		f := temporal.Implies(and(other, x.have), goal)
-		want := f
-		if x.want != nil {
-			want = or(not(and(other, x.want)), goal)
+		if got := settled(t, g, x.have); (got == nil) != (x.want == nil) || got != nil && got.String() != x.want.String() {
+			t.Errorf("%s: %v becomes %v, want %v", x.name, x.have, got, x.want)
 		}
-		if got := settled(t, g, f); got.String() != want.String() {
-			t.Errorf("%s: %v becomes %v, want %v", x.name, x.have, got, want)
-		}
-	}
-	// For a single "or", goint does not look at the graph.
-	if f := temporal.Implies(or(always(c(early)), fair), goal); settled(t, g, f) != f {
-		t.Error("a formula with a single or changes")
 	}
 }
 
@@ -155,19 +144,23 @@ func TestSettledMany(t *testing.T) {
 		judge.Add(g, s, []uint32{min(s+1, 2), s}...)
 	}
 	fair := temporal.Infinitely(temporal.Cond(n))
-	var have, want []*temporal.Formula
+	var back, have, want []*temporal.Formula
 	for i := range n {
 		up := temporal.Always(temporal.Cond(i))
-		have = append(have, temporal.Or(up, fair))
-		if !comesBack(i) {
-			up = temporal.Eventually(up)
+		if comesBack(i) {
+			back = append(back, up)
+			continue
 		}
-		want = append(want, temporal.Or(up, fair))
+		have, want = append(have, temporal.Or(up, fair)), append(want, temporal.Or(temporal.Eventually(up), fair))
 	}
-	goal := temporal.Eventually(temporal.Cond(1))
-	got := settled(t, g, temporal.Implies(temporal.And(have...), goal))
-	if want := temporal.Implies(temporal.And(want...), goal); got.String() != want.String() {
+	if got, want := settled(t, g, temporal.And(have...)), temporal.And(want...); got == nil || got.String() != want.String() {
 		t.Errorf("%v, want: %v", got, want)
+	}
+	for i := range back {
+		// Each of them is at another place.
+		if got := settled(t, g, temporal.And(slices.Concat(have[:50*i], back[i:i+1], have[50*i:])...)); got != nil {
+			t.Errorf("%v becomes steady: %v", back[i], got)
+		}
 	}
 }
 

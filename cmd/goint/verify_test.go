@@ -318,23 +318,48 @@ func TestTemporalChart(t *testing.T) {
 	}
 }
 
-// TestUnclear has an answer that is right although its fairness was too large to look at. goint verify and goint check have to say so. A spec for this would need GBs of memory.
+// TestUnclear has answers that are right although goint could not look at the fairness. goint verify and goint check have to say so, and why. A spec for this would need GBs of memory.
 func TestUnclear(t *testing.T) {
 	var out strings.Builder
 	f := &findings{
-		v:     &verification{},
-		q:     &question{temporal: []property{{condition: 2, text: "served"}, {condition: 3, text: "other"}}},
-		found: &check.Result{Temporal: map[int]*check.Answer{2: {Unclear: true}, 3: {}}},
+		v:     &verification{maxMemory: 2 * gigabyte},
+		q:     &question{temporal: []property{{condition: 2, text: "served"}, {condition: 3, text: "other"}, {condition: 4, text: "last"}}},
+		found: &check.Result{Temporal: map[int]*check.Answer{2: {Unclear: true}, 3: {}, 4: {Unclear: true, Limit: check.HeapLimit}}},
 		w:     &out,
 	}
 	f.warnings(false)
-	if s := out.String(); !strings.HasPrefix(s, "[warning] goint could not find out whether the fairness that served assumes") || strings.Contains(s, "other") {
-		t.Errorf("goint verify: %s", s)
+	want := []string{
+		"[warning] goint could not find out whether the fairness that served assumes is always possible, since this is too large. ",
+		"[warning] goint could not find out whether the fairness that last assumes is always possible, since the search stopped at --max-memory=2. ",
 	}
+	check := func(command, space string) {
+		t.Helper()
+		lines := strings.SplitAfter(out.String(), "\n")
+		if len(lines) != 3 || !strings.HasPrefix(lines[0], space+want[0]) || !strings.HasPrefix(lines[1], space+want[1]) {
+			t.Errorf("%s: %q", command, lines)
+		}
+	}
+	check("goint verify", "")
 	out.Reset()
 	f.v.writeWarnings(&out)
-	if s := out.String(); !strings.HasPrefix(s, "    [warning] goint could not find out whether the fairness that served assumes") || strings.Count(s, "\n") != 1 {
-		t.Errorf("goint check: %s", s)
+	check("goint check", "    ")
+}
+
+// TestFull checks that goint check runs a model again without the others if the memory was not enough, also if this only left a question about the fairness open.
+func TestFull(t *testing.T) {
+	for _, c := range []struct {
+		r    *check.Result
+		full bool
+	}{
+		{&check.Result{}, false},
+		{&check.Result{Limit: check.StatesLimit}, false},
+		{&check.Result{Limit: check.HeapLimit}, true},
+		{&check.Result{Temporal: map[int]*check.Answer{2: {}, 3: {Unclear: true}}}, false},
+		{&check.Result{Temporal: map[int]*check.Answer{2: {}, 3: {Unclear: true, Limit: check.HeapLimit}}}, true},
+	} {
+		if got := isFull(c.r); got != c.full {
+			t.Errorf("%+v: %t", c.r, got)
+		}
 	}
 }
 

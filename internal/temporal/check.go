@@ -5,8 +5,8 @@ import (
 	"slices"
 )
 
-// This file, terms.go and nodes.go have the checker of a proof. If it accepts, the property holds, whatever the search does. So it is as simple as possible, it shares no code with the search, and it uses only what docs/temporal.md
-// proves. The comments name the points of the section "The checks" there. The checker gets the property from settle.go, so what that file says about the formula has to be right, too.
+// This file, terms.go, settle.go and nodes.go have the checker of a proof. If it accepts, the property holds, whatever the search does. So it is as simple as possible, it shares no code with the search, and it uses only what docs/temporal.md
+// proves. The comments name the points of the section "The checks" there.
 
 // Checker checks a proof that a property is true for all behaviors of a graph. It gets one step after another, so nobody has to keep a proof.
 type Checker struct {
@@ -17,6 +17,9 @@ type Checker struct {
 	work int
 	// open is what the proof must still show. The next step is for the last one.
 	open []goal
+	// property is how many terms the property has. They come first, and nobody forgets them. lasting has what the graph makes sure about those that are conditions, once a step has asked for it.
+	property int
+	lasting  []Lasting
 }
 
 // goal is one thing that a proof must show: that a problem has no solution, or something about nodes.
@@ -33,7 +36,8 @@ type goal struct {
 func NewChecker(g *Graph, property *Formula, stop Stop) *Checker {
 	c := &Checker{terms: newTerms(), graph: g, stop: stop}
 	c.open = []goal{{problem: c.flatten(want{c.of(property), false})}}
-	c.open[0].terms = len(c.list)
+	c.property = len(c.list)
+	c.open[0].terms = c.property
 	return c
 }
 
@@ -99,6 +103,8 @@ func (c *Checker) step(s Step, g goal) ([]goal, error) {
 		return c.either(s.On, g)
 	case Steady:
 		return c.steady(s.On, g)
+	case Settle:
+		return c.settle(g)
 	case Paths:
 		return c.paths(s, g.problem)
 	case Avoid:

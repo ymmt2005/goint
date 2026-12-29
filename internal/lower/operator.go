@@ -146,7 +146,9 @@ func (b *builder) inside(lets []*syntax.Expr, body *syntax.Expr, in scope) resul
 // unknown returns the meaning of a parameter of which only the type is known.
 func (b *builder) unknown(p *syntax.Param, t *types.Type) *meaning {
 	if isOperator(t) {
-		return &meaning{operator: &operator{param: p}}
+		m := &meaning{operator: &operator{param: p}}
+		m.effect.sets[mode] = anything(p).sets[mode]
+		return m
 	}
 	m := &meaning{local: &core.Local{Name: p.Name}, param: p, effect: anything(p)}
 	switch t.Value().Kind {
@@ -247,11 +249,12 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 				s = b.alone(o, t).sets[mode]
 				b.modes[e] = s
 			}
-			is.sets[mode] = s
+			// The first check of a definition does not know its parameters.
+			is.sets[mode] = in.known(s)
 		}
 		bindings := o.bindings
 		o.bindings = nil
-		return passed{is: &meaning{operator: o}, result: result{effect: is}, bindings: bindings}
+		return passed{is: &meaning{operator: o, effect: is}, result: result{effect: is}, bindings: bindings}
 	}
 	if e.Kind == syntax.Name {
 		if ref := b.p.Refs[e]; ref != nil && ref.Param != nil {
@@ -282,7 +285,7 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 func (b *builder) passOn(m *meaning, at syntax.Span) passed {
 	switch {
 	case m.operator != nil:
-		return passed{is: m}
+		return passed{is: m, result: result{effect: m.effect}}
 	case m.expr != nil && m.expr.untranslated && !b.byName:
 		// A condition evaluates the arguments of its calls first, like anywhere else.
 		return b.pass(arg{expr: m.expr.expr, in: m.expr.in}, at)

@@ -58,11 +58,34 @@ func (o Open) wants(problem []want) []Want {
 	return all
 }
 
+// formula returns a term as a formula. Terms can share their parts, and formulas do as well.
 func (c *Checker) formula(id int) *Formula {
-	t := c.list[id]
-	f := &Formula{Op: t.op, Cond: t.cond}
-	for _, a := range t.args {
-		f.Args = append(f.Args, c.formula(a))
+	done := map[int]*Formula{}
+	var of func(id int) *Formula
+	of = func(id int) *Formula {
+		f := done[id]
+		if f == nil {
+			t := c.list[id]
+			f = &Formula{Op: t.op, Cond: t.cond}
+			for _, a := range t.args {
+				f.Args = append(f.Args, of(a))
+			}
+			done[id] = f
+		}
+		return f
 	}
-	return f
+	return of(id)
+}
+
+// Settled returns a steady formula that always has the same value as f, if the checker finds one.
+func Settled(g *Graph, f *Formula) (steady *Formula, err error) {
+	c := NewChecker(g, f, func(int) error { return nil })
+	// This goes through the graph.
+	if _, err := c.settle(goal{}); err != nil {
+		return nil, err
+	}
+	if id, ok := c.settled(c.of(f), map[int]int{}); ok {
+		return c.formula(id), nil
+	}
+	return nil, nil
 }

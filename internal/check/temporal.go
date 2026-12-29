@@ -482,19 +482,20 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 	}
 	// So the answer does not depend on the numbers.
 	slices.SortFunc(initial, func(a, b uint32) int { return graph.compare(order, a, b) })
-	for i, c := range s.o.Temporal {
+	for _, c := range s.o.Temporal {
 		answer, err := s.decide(ctx, graph, initial, stop, c)
 		if stopped := s.stopped(ctx); stopped != nil {
 			if err != nil {
 				return stopped
 			}
-			// It was about to look for more than the answer.
+			// It was about to look for more than the answer. The memory for that is free again, so this says nothing about the next property.
 			r.Temporal[c] = answer
-			if i < len(s.o.Temporal)-1 {
-				return stopped
+			s.rest()
+			if err := s.resume(ctx); err != nil {
+				return err
 			}
-			// So nothing is left without an answer.
-			return s.resume(ctx)
+			s.watch()
+			continue
 		}
 		if err != nil {
 			// The others have answers of their own.
@@ -554,10 +555,14 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 			parts = append(parts, write(f))
 		}
 		path, err := s.unfair(g, temporal.And(parts...), stop)
-		if errors.Is(err, temporal.ErrTooLarge) || err == exec.ErrStopped {
-			// This says nothing against the answer. A property can hold without a look at its assumptions.
+		// These say nothing against the answer. A property can hold without a look at its assumptions.
+		if errors.Is(err, temporal.ErrTooLarge) {
 			answer.Unclear = true
 			continue
+		}
+		if err == exec.ErrStopped {
+			answer.Unclear, answer.Limit = true, HeapLimit
+			break
 		}
 		if err != nil {
 			return nil, err

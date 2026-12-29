@@ -26,6 +26,8 @@ const (
 	Either
 	// Steady leaves a problem in which a steady formula is true, and one in which it is false.
 	Steady
+	// Settle leaves the problem with a steady formula in place of each one for which Either makes cases, if the graph has one that always has the same value.
+	Settle
 	// Paths is "order" for the nodes of a problem. It goes from a problem to the paths of nodes. It leaves each number of nodes for which the marks do not rule out the condition of the problem, from the lowest number up.
 	Paths
 	// Avoid is "avoid", and then "order" for the steps that are left. As Paths, it gives new numbers to the nodes, and leaves some of these.

@@ -218,12 +218,21 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	}
 	f.found = r
 	f.searched = fmt.Sprintf("%s, up to %s, %v", report.Count(r.States, "state"), report.Count(r.Depth, "step"), took)
-	v.states, v.stuck, v.full = r.States, r.Complete && !r.Stepped, r.Limit == check.HeapLimit
+	v.states, v.stuck, v.full = r.States, r.Complete && !r.Stepped, isFull(r)
 	code, err := f.report()
 	if err != nil {
 		return fail(err)
 	}
 	return code
+}
+
+// isFull reports whether the memory was not enough for all that goint wanted to find out.
+func isFull(r *check.Result) bool {
+	full := r.Limit == check.HeapLimit
+	for _, a := range r.Temporal {
+		full = full || a.Limit == check.HeapLimit
+	}
+	return full
 }
 
 // findings writes what a search found.
@@ -392,12 +401,12 @@ func (f *findings) warnings(all bool) {
 	}
 	f.q.warn(f.w)
 	paths := map[int]*check.Trace{}
-	var unclear []property
+	unclear := map[check.Limit][]property{}
 	for _, p := range f.q.temporal {
 		if a := r.Temporal[p.condition]; a != nil && a.Unfair != nil {
 			paths[p.condition] = a.Unfair
 		} else if a != nil && a.Unclear {
-			unclear = append(unclear, p)
+			unclear[a.Limit] = append(unclear[a.Limit], p)
 		}
 	}
 	for _, g := range byTrace(f.q.temporal, paths) {
@@ -405,9 +414,15 @@ func (f *findings) warnings(all bool) {
 		f.printf("[warning] "+unfair+"\n\n", texts(g.properties))
 		report.Trace(f.w, f.names, g.trace)
 	}
-	if len(unclear) > 0 {
-		f.v.unclear = append(f.v.unclear, texts(unclear))
-		f.printf("[warning] "+maybeUnfair+"\n", texts(unclear))
+	for _, l := range []check.Limit{check.NoLimit, check.HeapLimit} {
+		if ps := unclear[l]; len(ps) > 0 {
+			why := "this is too large"
+			if l != check.NoLimit {
+				why = "the search stopped at " + f.v.limitText(l)
+			}
+			f.v.unclear = append(f.v.unclear, fmt.Sprintf(maybeUnfair, texts(ps), why))
+			f.printf("[warning] %s\n", f.v.unclear[len(f.v.unclear)-1])
+		}
 	}
 	if f.v.stuck {
 		f.printf("[warning] " + neverSteps + "\n")
@@ -417,8 +432,8 @@ func (f *findings) warnings(all bool) {
 // unfair says that a temporal property holds, but does not say much.
 const unfair = "%s assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?"
 
-// maybeUnfair says that goint does not know whether it is as with unfair, since there was a limit on the memory or on something else.
-const maybeUnfair = "goint could not find out whether the fairness that %s assumes is always possible, since this is too large. If it is not, the property says less than it seems"
+// maybeUnfair says that goint does not know whether it is as with unfair, and why.
+const maybeUnfair = "goint could not find out whether the fairness that %s assumes is always possible, since %s. If it is not, the property says less than it seems"
 
 // neverSteps says that there is only little to check.
 const neverSteps = "The step is not possible in any state, so only the initial states were checked"
@@ -429,7 +444,7 @@ func (r *result) writeWarnings(w io.Writer) {
 		fmt.Fprintf(w, "    [warning] "+unfair+"\n", p)
 	}
 	for _, p := range r.unclear {
-		fmt.Fprintf(w, "    [warning] "+maybeUnfair+"\n", p)
+		fmt.Fprintf(w, "    [warning] %s\n", p)
 	}
 	if r.stuck {
 		fmt.Fprintln(w, "    [warning] "+neverSteps)

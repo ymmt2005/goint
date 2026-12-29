@@ -55,13 +55,8 @@ func Decide(g *Graph, f *Formula, stop Stop, search Search) (*Loop, error) {
 		}
 		return fmt.Errorf("goint has found an answer that is wrong. This is a bug of goint: %w", err)
 	}
-	// simpler has the same value as f for all behaviors. A loop is checked with f itself.
-	simpler, err := settled(g, f, ask)
-	if err != nil {
-		return nil, err
-	}
-	c := NewChecker(g, simpler, ask)
-	loop, err := search(g, simpler, ask, func(s Step) error { return wrong(c.Step(s)) })
+	c := NewChecker(g, f, ask)
+	loop, err := search(g, f, ask, func(s Step) error { return wrong(c.Step(s)) })
 	if err == nil {
 		// The checker cannot go on after this, so what it says does not count.
 		err = stopped

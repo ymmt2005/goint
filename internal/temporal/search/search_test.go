@@ -108,8 +108,13 @@ func shortest(l temporal.Loop) int {
 // small makes a small graph and a formula.
 func small(c judge.Choices) (*judge.Steps, *temporal.Formula) {
 	s := judge.RandomSteps(c, 1+c.IntN(4), 40)
-	if c.IntN(4) == 0 {
+	switch c.IntN(5) {
+	case 0:
 		return s, judge.RandomOften(c, 1+c.IntN(3))
+	case 1:
+		// Some conditions never come back, so the rule "settle" has something to do.
+		s.Settle(c)
+		return s, judge.RandomCases(c)
 	}
 	return s, judge.RandomFormula(c, 1+c.IntN(4), false, new([]*temporal.Formula))
 }
@@ -134,7 +139,7 @@ func TestSearch(t *testing.T) {
 		}
 	}
 	t.Log(count)
-	for _, c := range []string{"false", "true", "either", "steady", "paths", "avoid", "choose"} {
+	for _, c := range []string{"false", "true", "either", "steady", "settle", "paths", "avoid", "choose"} {
 		if count[c] < 50 {
 			t.Errorf("only %d of the formulas are %s", count[c], c)
 		}
@@ -145,7 +150,7 @@ func TestSearch(t *testing.T) {
 }
 
 // ruleNames has the name of each rule.
-var ruleNames = []string{temporal.Never: "never", temporal.Either: "either", temporal.Steady: "steady", temporal.Paths: "paths", temporal.Avoid: "avoid", temporal.Choose: "choose"}
+var ruleNames = []string{temporal.Never: "never", temporal.Either: "either", temporal.Steady: "steady", temporal.Settle: "settle", temporal.Paths: "paths", temporal.Avoid: "avoid", temporal.Choose: "choose"}
 
 // rules returns the names of the rules in a proof, each of them once.
 func rules(proof []temporal.Step) (names []string) {
@@ -1219,6 +1224,15 @@ func TestAsksOften(t *testing.T) {
 	}
 	still := manyInitial(temporal.Chunk)
 	still.True = []temporal.Set{temporal.NewSet(2000)}
+	// Beside the states of still, many conditions come and go in two others.
+	moving := manyInitial(temporal.Chunk)
+	moving.True = []temporal.Set{temporal.NewSet(2000), temporal.NewSet(2000)}
+	for i := range 1000 {
+		moving.True[1].Add(i + 2)
+	}
+	moving.Initial = append(moving.Initial, temporal.Chunk)
+	judge.Add(moving, 0, temporal.Chunk+1, 0)
+	judge.Add(moving, 1, temporal.Chunk, 1)
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
 	// Each of these is true from the start, and never changes.
 	crashes := forAll(3, func(i int) *temporal.Formula {
@@ -1250,13 +1264,13 @@ func TestAsksOften(t *testing.T) {
 		// Each problem has a condition for the first state, and it is false in all of them.
 		{"many initial states that are no starts", manyInitial(1 << 18), decide(forAll(judge.Conditions-1, func(i int) *temporal.Formula {
 			return temporal.Implies(temporal.Cond(0), temporal.Eventually(temporal.Cond(i+1)))
-		})), 675, nil},
+		})), 416, nil},
 		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20)))), 160, nil},
 		{"many kinds and bits", manyKinds(1 << 10), decide(temporal.Not(temporal.And(rules...))), 126, nil},
 		// goint looks at the graph first, for conditions that never come back.
-		{"many conditions", line, decide(temporal.Implies(crashes, never)), 276, nil},
-		{"many conditions and steps", manySteps(1000), decide(temporal.Implies(crashes, never)), 375, nil},
-		{"many conditions and kinds", manyKinds(1 << 18), decide(temporal.Implies(crashes, never)), 212, nil},
+		{"many conditions", line, decide(temporal.Implies(crashes, never)), 212, nil},
+		{"many conditions and steps", manySteps(1000), decide(temporal.Implies(crashes, never)), 264, nil},
+		{"many conditions and kinds", manyKinds(1 << 18), decide(temporal.Implies(crashes, never)), 84, nil},
 		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
 		{"large conditions", fewParts, decide(few), 799, nil},
 		// goint looks only at the strongFair of an action to see whether a component can have this action again and again.
@@ -1265,8 +1279,12 @@ func TestAsksOften(t *testing.T) {
 		// All demands contain the same large part, so there is no list for each mark.
 		{"demands with the same part", allPossible, decide(temporal.Implies(temporal.And(forAll(60, func(i int) *temporal.Formula {
 			return temporal.Implies(strong, temporal.Infinitely(temporal.Cond(4+2*i)))
-		}), strong, some), never)), 12969, nil},
-		{"an or with many parts", still, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 286, nil},
+		}), strong, some), never)), 181, nil},
+		// Only some of the demands are large. The others must not cost more because of them.
+		{"small demands and large ones", allPossible, decide(temporal.Implies(temporal.And(forAll(15, func(i int) *temporal.Formula {
+			return temporal.Or(temporal.Not(forAll(100, func(i int) *temporal.Formula { return temporal.StrongFair(temporal.Cond(3+2*i), temporal.Cond(4+2*i)) })), temporal.Infinitely(temporal.Cond(4+2*i)))
+		}), strong, some), never)), 157, nil},
+		{"an or with many parts", moving, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 310, nil},
 		{"components with the same condition", alike, decide(orders(14)), 287, nil},
 		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},
 		{"a loop and many formulas", &rings, decide(temporal.Implies(some, temporal.Or(long...))), 2389, nil},
@@ -1960,54 +1978,6 @@ func TestCrashes(t *testing.T) {
 		if steps > n<<n {
 			t.Errorf("%s: %d steps", c.name, steps)
 		}
-	}
-}
-
-// TestStay has two assumptions about the same always(c), and only one of them could be without cases. If it were, there would be a problem for each way to combine the cases of the other one.
-func TestStay(t *testing.T) {
-	t.Parallel()
-	not, or, implies, cond := temporal.Not, temporal.Or, temporal.Implies, temporal.Cond
-	stays := func(p int) *temporal.Formula { return temporal.Always(cond(each*p + up)) }
-	const n = 12
-	// A state says which process has crashed, and whether it is late. It can be late again and again.
-	g := &temporal.Graph{Initial: []uint32{0}}
-	state := func(down, late int) uint32 { return uint32(down*2 + late) }
-	for down := range n + 1 {
-		for late := range 2 {
-			set := temporal.NewSet(each * n)
-			for p := range n {
-				if p+1 != down {
-					set.Add(each*p + up)
-				} else if late == 1 {
-					set.Add(each*p + waits)
-				}
-			}
-			g.True = append(g.True, set)
-			kind := state(down, late)
-			var steps []uint32
-			if down > 0 {
-				steps = append(steps, state(down, 1-late), kind)
-			} else if late == 0 {
-				for p := range n {
-					steps = append(steps, state(p+1, 0), kind)
-				}
-			}
-			judge.Add(g, kind, steps...)
-		}
-	}
-	oneCrash := forAll(n, func(p int) *temporal.Formula {
-		return forAll(p, func(q int) *temporal.Formula { return or(stays(p), stays(q)) })
-	})
-	inTime := forAll(n, func(p int) *temporal.Formula { return implies(stays(p), temporal.Always(not(cond(each*p+waits)))) })
-	steps := 0
-	loop, err := temporal.Decide(g, implies(temporal.And(oneCrash, inTime), temporal.Infinitely(or(not(cond(waits)), not(cond(up))))), never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-		return search(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
-	})
-	if loop != nil || err != nil {
-		t.Errorf("%v, %v", loop, err)
-	}
-	if steps > 5*n*n {
-		t.Errorf("%d steps", steps)
 	}
 }
 
