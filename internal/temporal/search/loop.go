@@ -24,62 +24,71 @@ func (n *nodes) loop() (*temporal.Loop, error) {
 	const first = math.MaxUint32
 	from := n.at
 	clear(from)
-	var queue []uint32
+	var queue list[uint32]
 	if err := n.starts(func(v uint32) error {
 		if from[v] == 0 {
-			from[v], queue = first, append(queue, v)
+			from[v] = first
+			queue.add(v)
 		}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
-	path := func(v uint32) (states []uint32) {
+	path := func(v uint32) (states []uint32, err error) {
 		for ; ; v = from[v] - 1 {
-			states = append(states, v>>n.free)
+			if states, err = temporal.Append(n.stop, states, v>>n.free); err != nil {
+				return nil, err
+			}
 			if from[v] == first {
 				slices.Reverse(states)
-				return states
+				return states, nil
 			}
 		}
 	}
 	var best *temporal.Loop
-	depth, end := 1, len(queue)
-	for i := 0; i < len(queue); i++ {
+	depth, end := 1, queue.len()
+	for i := 0; i < queue.len(); i++ {
 		if i == end {
-			depth, end = depth+1, len(queue)
+			depth, end = depth+1, queue.len()
 		}
 		if best != nil && len(best.States) < depth {
 			break
 		}
-		v := queue[i]
+		v := *queue.at(i)
 		stays, err := n.staysGood(v)
 		if err != nil {
 			return nil, err
 		}
 		if stays {
-			states := path(v)
+			states, err := path(v)
+			if err != nil {
+				return nil, err
+			}
 			best = &temporal.Loop{States: states, Back: len(states) - 1}
 			break
 		}
 		if c := n.inside[v]; c != outside && best == nil {
-			before, around, err := n.around(v, c)
+			around, back, err := n.around(v, c)
 			if err != nil {
 				return nil, err
 			}
-			best = &temporal.Loop{States: path(v)}
-			best.States = best.States[:depth-1]
-			for _, w := range before {
-				best.States = append(best.States, w>>n.free)
+			for i := range around {
+				around[i] >>= n.free
 			}
-			best.Back = len(best.States)
-			for _, w := range around {
-				best.States = append(best.States, w>>n.free)
+			states, err := path(v)
+			if err != nil {
+				return nil, err
+			}
+			best = &temporal.Loop{Back: depth - 1 + back}
+			if best.States, err = temporal.Append(n.stop, states[:depth-1], around...); err != nil {
+				return nil, err
 			}
 			shorten(best)
 		}
 		if err := n.steps(v, &n.every, func(to, _ uint32) bool {
 			if from[to] == 0 {
-				from[to], queue = v+1, append(queue, to)
+				from[to] = v + 1
+				queue.add(to)
 			}
 			return true
 		}); err != nil {
@@ -113,8 +122,8 @@ func (n *nodes) staysGood(v uint32) (bool, error) {
 	return err == nil && p.value == isTrue, err
 }
 
-// around returns a loop in a component that meets the condition, and the nodes from a node to its start.
-func (n *nodes) around(entry, number uint32) (before, loop []uint32, err error) {
+// around returns the nodes from a node of a component to a loop that meets the condition, and then those of the loop, which begins at the place back.
+func (n *nodes) around(entry, number uint32) (path []uint32, back int, err error) {
 	c := n.good[number-1]
 	for _, v := range c.nodes {
 		n.inside[v] = number
@@ -122,65 +131,72 @@ func (n *nodes) around(entry, number uint32) (before, loop []uint32, err error) 
 	// The loop needs these marks, whatever other marks it has.
 	missing, err := n.needed(c.some)
 	if err != nil {
-		return nil, nil, err
+		return nil, 0, err
 	}
 	// The loop starts with the first step that has one of them.
-	walk, err := n.walk(entry, number, func(_ uint32, m temporal.Set) bool { return missing.IsEmpty() || m.Meets(missing) }, missing)
+	path, err = n.walk([]uint32{entry}, number, func(_ uint32, m temporal.Set) bool { return missing.IsEmpty() || m.Meets(missing) }, missing)
 	if err != nil {
-		return nil, nil, err
+		return nil, 0, err
 	}
-	walk = append([]uint32{entry}, walk...)
-	before, loop = walk[:len(walk)-2], walk[len(walk)-2:]
+	back = len(path) - 2
 	for !missing.IsEmpty() {
-		more, err := n.walk(loop[len(loop)-1], number, func(_ uint32, m temporal.Set) bool { return m.Meets(missing) }, missing)
-		if err != nil {
-			return nil, nil, err
+		if path, err = n.walk(path, number, func(_ uint32, m temporal.Set) bool { return m.Meets(missing) }, missing); err != nil {
+			return nil, 0, err
 		}
-		loop = append(loop, more...)
 	}
-	if loop[len(loop)-1] != loop[0] {
-		more, err := n.walk(loop[len(loop)-1], number, func(to uint32, _ temporal.Set) bool { return to == loop[0] }, missing)
-		if err != nil {
-			return nil, nil, err
+	if path[len(path)-1] != path[back] {
+		if path, err = n.walk(path, number, func(to uint32, _ temporal.Set) bool { return to == path[back] }, missing); err != nil {
+			return nil, 0, err
 		}
-		loop = append(loop, more...)
 	}
-	return before, loop[:len(loop)-1], nil
+	return path[:len(path)-1], back, nil
 }
 
-// walk returns the nodes after a node on a shortest path in a component, up to the first step that is wanted. It takes the marks of this step from missing. The steps before it have none of them.
-func (n *nodes) walk(start, number uint32, wanted func(to uint32, marks temporal.Set) bool, missing temporal.Set) ([]uint32, error) {
+// walk adds the nodes after the last one of a path, on a shortest way in a component, up to the first step that is wanted. It takes the marks of this step from missing. The steps before it have none of them.
+func (n *nodes) walk(path []uint32, number uint32, wanted func(to uint32, marks temporal.Set) bool, missing temporal.Set) ([]uint32, error) {
 	// before is the place of the node before it in the queue.
 	type place struct{ node, before uint32 }
 	in := n.filter(n.good[number-1].without)
+	if err := n.stop.Room(len(n.at) / 8); err != nil {
+		return nil, err
+	}
 	seen := temporal.NewSet(len(n.at))
-	seen.Add(int(start))
-	queue := []place{{node: start}}
-	for i := 0; i < len(queue); i++ {
-		var walk []uint32
-		if err := n.steps(queue[i].node, &in, func(to, rule uint32) bool {
+	var queue list[place]
+	add := func(v, before uint32) {
+		seen.Add(int(v))
+		queue.add(place{v, before})
+	}
+	add(path[len(path)-1], 0)
+	for i := 0; i < queue.len(); i++ {
+		found, end := false, uint32(0)
+		if err := n.steps(queue.at(i).node, &in, func(to, rule uint32) bool {
 			if n.inside[to] != number {
 				return true
 			}
 			if m := n.marksOf(rule); wanted(to, m) {
 				missing.RemoveAll(m)
-				walk = append(walk, to)
-				for at := queue[i]; at.node != start; at = queue[at.before] {
-					walk = append(walk, at.node)
-				}
+				found, end = true, to
 				return false
 			}
 			if !seen.Has(int(to)) {
-				seen.Add(int(to))
-				queue = append(queue, place{to, uint32(i)})
+				add(to, uint32(i))
 			}
 			return true
 		}); err != nil {
 			return nil, err
 		}
-		if walk != nil {
-			slices.Reverse(walk)
-			return walk, nil
+		if found {
+			// This goes back to the first node, which the path has already.
+			first, err := len(path), error(nil)
+			for i > 0 && err == nil {
+				path, err = temporal.Append(n.stop, path, queue.at(i).node)
+				i = int(queue.at(i).before)
+			}
+			if err != nil {
+				return nil, err
+			}
+			slices.Reverse(path[first:])
+			return temporal.Append(n.stop, path, end)
 		}
 	}
 	panic("goint: a component has no path between two of its nodes")

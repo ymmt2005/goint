@@ -8,7 +8,7 @@ The words in brackets, such as `[ok]`, and the exit codes stay the same in later
 
 ## goint check
 
-Checks all that a [`goint.yaml`](goint-yaml.md) lists. See [Checking a whole project](project.md).
+Checks all that a [`goint.yaml`](goint-yaml.md) lists. See [Checking a project](project.md).
 
 <!-- in . -->
 ```console

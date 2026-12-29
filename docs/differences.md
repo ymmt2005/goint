@@ -187,7 +187,7 @@ goint refuses these, and Quint and TLC do not:
 - `Set(x, y)` as the last argument of `weakFair`, `strongFair`, `orKeep` and `mustChange` (`p_set`, `p_keep_set`). The manual of Quint wants a variable or a tuple of variables. TLC compares the two sets, so a
   step that exchanges x and y does not count as a change ([68](quint-issues.md#68-orkeep-and-fairness-with-a-set-of-variables-miss-steps)). `Set(x)` is fine.
 - Another expression there, such as `x + 1` (`p_expression`).
-- `enabled` anywhere but in a `temporal` definition, `enabled` or a fairness of something that is no action, and `temporal` definitions in an action. See [below](#effects).
+- `enabled` and `temporal` definitions where the manual of Quint wants a value or an action. See [below](#effects).
 - An action in a fairness that leaves a variable of the last argument open (`p_mistake_open_variable`). TLC stops at the first state in which it is possible.
 - A property without a temporal operator (`p_first_state`, `p_first_state_false`, `p_enabled_though_never_taken`). It says something only about the first state, and is most likely meant as an invariant.
 - The properties of an instance with an `assume` that is false (`broken_ewd426`). TLC does not see it ([2](quint-issues.md#2-assume-is-ignored-in-an-instance)).
@@ -349,11 +349,16 @@ goint refuses these, since they are wrong, and Quint accepts them:
   `operator_from_parameter_in_pure`, `operator_from_parameter_in_val`, `operator_from_parameter_of_other`, `operator_from_parameter_other_variable`,
   `operator_from_parameter_reads`, `operator_from_parameter_twice`, `operator_from_reps`, `operator_in_if`, `operator_through_generic_only`,
   `result_operator`.
-- `enabled` in anything but a `temporal` definition (`enabled`, `enabled_in_action`, `enabled_in_def_of_action`, also in the calls `enabled 0 reads`, `enabled 0 updates`, `enabled_assign` and `enabled_assign 0 reads`). The manual of Quint says that
-  "`enabled(A)` is an expression in the Temporal mode", and that only a `temporal` definition has this mode ([69](quint-issues.md#69-enabled-and-temporal-definitions-are-accepted-in-actions)). Write `temporal can = enabled(up)`.
-- Something in the Temporal mode as the argument of `enabled` or of a fairness, which "must be in the Action mode": another `enabled` (`enabled_of_enabled`, `enabled_of_enabled_argument`, `enabled_of_enabled_element`, `strong_fairness_of_enabled`), or a `temporal` definition,
-  even if it only has an action in it (`enabled_of_temporal_definition`, `enabled_of_temporal_operator`, `enabled_of_local_temporal_definition`, `enabled_of_local_temporal_operator`, `enabled_of_temporal_argument`, `fairness_of_temporal_definition`).
-- A `temporal` definition in an action, for the same reason (`action_is_temporal_definition`, `all_with_temporal_definition`, `any_with_temporal_definition`).
+- **Something in the Temporal mode where the manual of Quint wants a value or an action.** For the manual, all temporal operators are in this mode, `enabled` too, and so is each `temporal` definition, even if it only has a value or an action in it.
+  Only another `temporal` definition can use these. Quint checks this only through the variables, so it accepts all of the following ([69](quint-issues.md#69-enabled-and-temporal-definitions-are-accepted-in-actions)).
+  Write `temporal can = enabled(up)`, and `val` or `action` in place of `temporal` for what is no temporal formula. goint refuses
+  - `enabled` in another definition (`enabled`, `enabled_in_action`, `enabled_in_def_of_action`, `enabled_as_argument_of_action`, `assume_enabled`), also as an argument that nothing uses (`enabled_in_ignored_argument`), and in the calls `enabled 0 reads`, `enabled 0 updates`, `enabled_assign` and `enabled_assign 0 reads`
+  - another temporal operator there, if there is no variable in it (`always_of_constant_in_val`, and the calls `always`, `eventually`, `next`, `orKeep`, `mustChange`, `weakFair`, `strongFair` and `leadsTo`), if it is in a `run` (`run_temporal`, `nondet_in_or_keep_of_run`), or if a `match` takes its value (`match_of_next_in_action`)
+  - a `temporal` definition in an action (`action_is_temporal_definition`, `all_with_temporal_definition`, `any_with_temporal_definition`, `temporal_name_for_action`), a value (`val_is_temporal_definition`, `invariant_is_temporal_definition`), a run (`run_expects_temporal_definition`), an assumption (`assume_temporal_definition`) or a constant (`constant_is_temporal_definition`, `constant_is_temporal_operator`), and on the command line, as in `--invariant` and `--step`
+  - any of these in the argument of `enabled` or in the action of a fairness, which "must be in the Action mode" (`enabled_of_enabled`, `enabled_of_enabled_argument`, `enabled_of_enabled_element`, `enabled_in_ignored_argument_of_enabled`, `fold_start_in_enabled`, `strong_fairness_of_enabled`, `match_of_next_in_enabled`, `enabled_of_temporal_definition`, `enabled_of_temporal_operator`, `enabled_of_local_temporal_definition`, `local_temporal_definition_twice`, `enabled_of_local_temporal_operator`, `enabled_of_temporal_argument`, `temporal_name_for_action_in_enabled`, `fairness_of_temporal_definition`, and the calls `enabled 0 temporal`, `enabled_assign 0 temporal`, `weakFair 0 temporal` and `strongFair 0 temporal`)
+  - any of these in the set of a `nondet`, or in what follows it, which must be an action (`nondet_from_temporal_definition`, `nondet_before_enabled`, `nondet_before_next`)
+
+  A local `temporal` definition that nothing uses does not count.
 - `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
 - A `nondet` in a value. The manual of Quint says that what follows a `nondet` is an action, and that an action cannot be a part of a value or a condition. But
   Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([10](quint-issues.md#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree)). So these are mistakes

@@ -181,6 +181,8 @@ type search struct {
 
 	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if a graph keeps them.
 	heavy atomic.Bool
+	// ask is there for tests. Whoever asks whether to stop calls it before.
+	ask func()
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
 	// unfair is temporalsearch.Unfair. A test has another one, since fairness that is too large needs GBs of memory.
@@ -276,24 +278,36 @@ func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *sea
 	}
 	s.makeTables()
 	defer s.stopWith(ctx)()
-	if o.MaxHeap > 0 {
-		defer WatchHeap(o.MaxHeap, &s.heavy)()
-	}
 	if err := s.assumptions(ctx); err != nil {
 		return nil, nil, err
 	}
-	r, err := s.run(ctx)
-	if err == nil && r.Complete && then != nil {
-		if err = then(s, r); err == errFull {
-			r.Limit, err = Limit(s.limit.Swap(int32(NoLimit))), nil
-			s.stop.Store(false)
+	r, err := s.watched(func() (*Result, error) {
+		r, err := s.run(ctx)
+		if err == nil && r.Complete && then != nil {
+			if err = then(s, r); err == errFull {
+				r.Limit, err = Limit(s.limit.Swap(int32(NoLimit))), nil
+				s.stop.Store(false)
+			}
 		}
-	}
+		return r, err
+	})
 	// This can take a while, so it happens only once, for all traces together.
 	if err := s.findTraces(ctx); err != nil {
 		return nil, nil, err
 	}
 	return s, r, err
+}
+
+// watched runs a function with the limit on the memory. What comes after it only shows what is already known. That needs little memory, and must not end at the limit.
+func (s *search) watched(f func() (*Result, error)) (*Result, error) {
+	if s.o.MaxHeap > 0 {
+		stop := WatchHeap(s.o.MaxHeap, &s.heavy)
+		defer func() {
+			stop()
+			s.heavy.Store(false)
+		}()
+	}
+	return f()
 }
 
 func (s *search) makeTables() {
@@ -689,6 +703,9 @@ func (s *search) stopWith(ctx context.Context) func() bool {
 
 // halted reports whether to stop now. Everything that can take long and does not evaluate the spec asks this again and again.
 func (s *search) halted() bool {
+	if s.ask != nil {
+		s.ask()
+	}
 	if s.heavy.Load() {
 		s.end(HeapLimit)
 	}

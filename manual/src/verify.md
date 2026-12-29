@@ -3,6 +3,9 @@
 `goint verify` visits every state that a spec can reach, and checks the invariants in each one.
 If it says `[ok]`, no order of steps breaks them.
 
+This command is for a new spec, for a single question, or for a file with the trace.
+For a spec that you keep, write a [goint.yaml](project.md), and use `goint check`. It does the same for each model, and is stricter.
+
 ## Which module, and which rules
 
 A file can have several modules.

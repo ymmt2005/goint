@@ -71,15 +71,8 @@ type builder struct {
 type key struct {
 	copy any
 	decl *syntax.Decl
-	role
-}
-
-// role is what an expression is there for. The same one has another translation in another role.
-type role struct {
-	// relation is true in a condition on a step. There, an action is a condition on two states.
+	// relation is that of context.
 	relation bool
-	// inFormula is true in the conditions of a temporal property, but not in the actions that it asks about.
-	inFormula bool
 }
 
 // use is an expression with a meaning for its names.
@@ -115,7 +108,8 @@ type context struct {
 	temporal bool
 	// byName is true where a name stands for its expression, and not for the value that this had. So a definition or an argument is translated again at each use.
 	byName bool
-	role
+	// relation is true in a condition on a step. There, an action is a condition on two states, so an expression has another translation.
+	relation bool
 	// asTemporal is the first call in the definition that makes something temporal of an action.
 	asTemporal *syntax.Expr
 	// depends are the parameters of which a check needs to know more, and assigns those that are assigned to.
@@ -283,10 +277,10 @@ type byName struct {
 	temporal bool
 	expr     *syntax.Expr
 	in       scope
-	// first is the translation at the place of the definition, in the role that this has. The first use in the same role can take it, and any other one needs locals of its own.
-	first *result
-	role  role
-	used  bool
+	// first is a translation at the place of the definition, and relation is that of context there. The first use where this is the same can take it, and any other one needs locals of its own.
+	first    *result
+	relation bool
+	used     bool
 	// moves is true if it goes on to another state.
 	moves bool
 	// untranslated is true for an argument in a temporal formula. It has no first translation.
@@ -424,14 +418,14 @@ func (b *builder) use(m *meaning, at syntax.Span) result {
 	case m.expr != nil:
 		x := m.expr
 		var r result
-		if x.first == nil || x.used || x.role != b.role || m.epoch != b.epoch {
+		if x.first == nil || x.used || x.relation != b.relation || m.epoch != b.epoch {
 			r = b.expr(x.expr, x.in)
 		} else if r, x.used = *x.first, true; x.moves {
 			b.next()
 		}
 		if x.name != "" {
 			r = named(r, core.Written{Name: x.name, Pos: at.Pos})
-			r.effect.formula = r.effect.formula || x.temporal
+			r.effect.addMode(x.temporal)
 		}
 		return r
 	}
@@ -501,6 +495,7 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 		b.fail(d.Expr.Span, "QNT501", "the operator %s is not supported: it is only for Apalache", d.Expr.Name)
 	}
 	of := b.expr(d.Expr.Args[0], in)
+	b.noMode(of.effect, d.Expr.Span, fmt.Sprintf("nondet %s needs a set of values", d.Name), "")
 	var usually effect
 	if usually = b.flows("oneOf", []effect{of.effect}, places{d.Expr.Span, []arg{{expr: d.Expr.Args[0]}}}); !b.checked[d] {
 		b.checked[d] = true
@@ -511,6 +506,7 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	}
 	m := &meaning{local: &core.Local{Name: d.Name}, effect: usually}
 	body := b.expr(e.Body, in.with(d, m))
+	b.noMode(body.effect, e.Body.Span, fmt.Sprintf("after nondet %s, there must be an action", d.Name), ". In a temporal formula, use exists or forall")
 	if body.effect.unknown {
 		return broken
 	}
@@ -561,10 +557,9 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 	if first {
 		b.checkResult(d, r)
 	}
-	r.effect.formula = r.effect.formula || d.Qualifier == "temporal"
 	m := &meaning{effect: r.effect, live: r.live, epoch: epoch}
 	if isAction(d) || !r.isValue() {
-		m.expr = &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in, first: &r, role: b.role, moves: b.epoch != epoch}
+		m.expr = &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in, first: &r, relation: b.relation, moves: b.epoch != epoch}
 		return m, nil
 	}
 	m.local = &core.Local{Name: d.Name}

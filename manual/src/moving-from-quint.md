@@ -13,6 +13,9 @@ It takes the flags of the commands of Quint that say what to check, so most call
 | `quint verify --backend=tlc --temporal p spec.qnt` | `goint verify --temporal p spec.qnt` |
 | `quint repl`, `quint compile`, `quint parse`, `quint docs` | Stay with Quint |
 
+**For the specs of a project, use [`goint check`](project.md)** in place of `goint verify`.
+You write the modules and the temporal properties into a `goint.yaml` once, and need no flags any more.
+
 ## What to change
 
 - **Leave out the flags about Java and servers**, such as `--server-endpoint` and `--tlc-config`, and those about output, such as `--verbosity`, `--out` and `--hide`.
@@ -37,7 +40,7 @@ goint is [compared with Quint and TLC](https://github.com/ymmt2005/goint#does-it
 
 `goint check` can replace it.
 It runs all models of a repository in one process, and also says what the list lacks.
-See [Checking a whole project](project.md).
+See [Checking a project](project.md).
 
 ## Both at the same time
 

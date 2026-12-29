@@ -79,6 +79,9 @@ func (b *builder) conditionOf(i int, c resolve.Condition, main resolve.Place) *c
 		evaluate = b.expr
 	}
 	r := evaluate(c.Expr, scope{at: main})
+	if c.Action {
+		b.noMode(r.effect, c.Expr.Span, "this must be an action", "")
+	}
 	if s := r.effect.sets[update]; !c.Action && len(s) > 0 {
 		b.fail(c.Expr.Span, "QNT200", "a property can only read the state, but this updates %v", s)
 	}

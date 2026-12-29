@@ -67,9 +67,14 @@ type marks struct{ some, all Set }
 type totals struct {
 	*nodes
 	of []total
-	// sums has two sets for each number whose steps have more than one rule: the marks that some of the steps have, and those that all of them have.
-	sums []uint64
+	// sums has two sets for each number whose steps have more than one rule: the marks that some of the steps have, and those that all of them have. They are in blocks, so that none is large.
+	sums [][]uint64
+	// count is how many of these numbers there are.
+	count int
 }
+
+// sumsInBlock is how many numbers have their sets in the same block.
+const sumsInBlock = 1 << 10
 
 // total is what is known of one number. rule is one more than the place of the first rule, or 0 if there is no step. sum is one more than the place in sums, or 0 if there is no other rule.
 type total struct{ rule, sum uint32 }
@@ -83,8 +88,13 @@ func (t *totals) add(number, rule uint32) {
 	default:
 		if b.sum == 0 {
 			first := t.marksOf(b.rule - 1)
-			t.sums = append(append(t.sums, first...), first...)
-			b.sum = uint32(len(t.sums) / (2 * t.words))
+			if t.count%sumsInBlock == 0 {
+				t.sums = append(t.sums, nil)
+			}
+			last := &t.sums[len(t.sums)-1]
+			*last = append(append(*last, first...), first...)
+			t.count++
+			b.sum = uint32(t.count)
 		}
 		m := t.sum(b.sum)
 		for i, w := range t.marksOf(rule) {
@@ -95,7 +105,7 @@ func (t *totals) add(number, rule uint32) {
 }
 
 func (t *totals) sum(n uint32) marks {
-	both := t.sums[int(n-1)*2*t.words:][:2*t.words]
+	both := t.sums[(n-1)/sumsInBlock][int((n-1)%sumsInBlock)*2*t.words:][:2*t.words]
 	return marks{both[:t.words], both[t.words:]}
 }
 
@@ -272,6 +282,10 @@ func (n *nodes) classify(of []int) (class, kinds []uint32, err error) {
 	all := n.below(of, nil)
 	numbers := map[string]uint32{}
 	key := make([]byte, (len(of)+7)/8)
+	if err := n.stop.Room(4 * len(n.graph.True)); err != nil {
+		return nil, nil, err
+	}
+	class = make([]uint32, 0, len(n.graph.True))
 	for kind := range uint32(len(n.graph.True)) {
 		if err := n.tick(1 + len(all)); err != nil {
 			return nil, nil, err
@@ -614,14 +628,17 @@ func (i *inside) order(numbers []uint32) (left []goal, err error) {
 		}
 		if !out {
 			next := &inside{nodes: i.nodes, condition: i.condition, notes: i.notes, without: i.without, marks: m}
-			open[uint32(number)], left = next, append(left, goal{inside: next})
+			open[uint32(number)] = next
+			if left, err = Append(i.stop, left, goal{inside: next}); err != nil {
+				return nil, err
+			}
 		}
 	}
-	return left, i.each(at, func(v uint32) error {
+	return left, i.each(at, func(v uint32) (err error) {
 		if o := open[at[v]]; o != nil {
-			o.set = append(o.set, v)
+			o.set, err = Append(i.stop, o.set, v)
 		}
-		return nil
+		return err
 	})
 }
 

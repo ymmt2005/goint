@@ -120,8 +120,12 @@ $ goint check
 The first line says that the spec holds.
 The second one says that `neverOversold` really catches the mistake.
 
+**From now on, use `goint check`.** It does all that `goint verify` does for each model on the list, and you need no flags.
+It also fails if no state reaches an observation, or if nothing checks an invariant.
+`goint verify` is for a new spec, and for a quick question in between.
+
 ## Where to go next
 
+- [Checking a project](project.md) explains `goint.yaml`.
 - [Checking every state](verify.md) has more about `goint verify`.
-- [Checking a whole project](project.md) explains `goint.yaml`.
 - [Testing Go code against a spec](go.md) finds the same mistake in the real code of the shop.

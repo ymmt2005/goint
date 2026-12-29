@@ -368,10 +368,10 @@ func (f *findings) report() (code int, err error) {
 	return code, nil
 }
 
-// warnings writes what the user should know although it is no violation. asked says whether to name those observations, too, that the user asked for.
-func (f *findings) warnings(asked bool) {
+// warnings writes what the user should know although it is no violation. all says whether to name those observations, too, that the user asked for.
+func (f *findings) warnings(all bool) {
 	r := f.found
-	if len(f.v.observations) == 0 || asked {
+	if len(f.v.observations) == 0 || all {
 		var reached, missing []property
 		for _, p := range f.q.observations {
 			if r.Reached[p.condition] != nil {

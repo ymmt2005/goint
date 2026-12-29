@@ -1100,9 +1100,9 @@ module mode {
 
 `quint typecheck` accepts all of it. The manual says that "`enabled(A)` is an expression in the Temporal mode" and that its argument "must be in the Action mode", as for `weakFair` and `strongFair`. A `temporal` definition has the Temporal mode, whatever is in it,
 and "action mode and temporal mode are incomparable". So `can`, `ifPossible`, `ifDone` and `goesOn` should be mistakes. The effect checker looks only at the effects of what is in a definition: that of `enabled` is only to read the state, and `done` and `back` have no temporal
-effect at all.
+effect at all. In the same way, `val v = always(true)` is accepted, and `next(x)` in an action, if it is in the value of a `match`. What follows a `nondet` can be `enabled(A)` or `next(x) == i`, though the manual says that it must be an action.
 
-With `enabled` in an action, `quint typecheck` finds nothing, but `quint run` stops with `Runtime error` (both evaluators). TLC can handle it. goint refuses these four.
+With `enabled` in an action, `quint typecheck` finds nothing, but `quint run` stops with `Runtime error` (both evaluators). goint refuses these four.
 
 ## Not bugs
 

@@ -32,7 +32,7 @@ type operator struct {
 	decl *syntax.Decl
 	// here is true for a lambda that is written where the operator is needed.
 	here bool
-	// temporal is true if the definition has this qualifier.
+	// temporal is true if the definition, or another name for it on the way here, has this qualifier.
 	temporal bool
 
 	// in is the scope of the name or the body.
@@ -50,12 +50,19 @@ type arg struct {
 
 // operator returns the operator that an expression gives, or the one that it calls if it is an application. call is true if the operator is called right away.
 func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
+	o, temporal := b.follow(e, in, call)
+	o.temporal = o.temporal || temporal
+	return o
+}
+
+// follow is operator, and also reports whether one of the names is that of a temporal definition of a module.
+func (b *builder) follow(e *syntax.Expr, in scope, call bool) (_ *operator, temporal bool) {
 	var bindings []*binding
 	here := true
 	for {
 		switch e.Kind {
 		case syntax.Lambda:
-			return &operator{params: e.Params, body: e.Body, in: in, bindings: bindings, here: here}
+			return &operator{params: e.Params, body: e.Body, in: in, bindings: bindings, here: here}, temporal
 		case syntax.Let:
 			m, more := b.define(e.Def, in)
 			bindings = append(bindings, more...)
@@ -68,12 +75,12 @@ func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
 		here = false
 		ref := b.p.Refs[e]
 		if ref == nil {
-			return &operator{builtin: e.Name, bindings: bindings}
+			return &operator{builtin: e.Name, bindings: bindings}, temporal
 		}
 		if ref.Local() || ref.Param != nil {
 			m := in.find(localOf(ref))
 			if m.operator == nil {
-				return &operator{element: m, bindings: bindings}
+				return &operator{element: m, bindings: bindings}, temporal
 			}
 			o := *m.operator
 			o.here = false
@@ -81,7 +88,7 @@ func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
 				o.name = ref.Decl.Name
 			}
 			o.bindings = slices.Concat(bindings, o.bindings)
-			return &o
+			return &o, temporal
 		}
 		at, d := b.p.Follow(in.at, ref), ref.Decl
 		b.reach(at)
@@ -92,23 +99,24 @@ func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
 				if b.program {
 					b.constant(at, d, e.Span)
 				}
-				return &operator{constant: true, bindings: bindings}
+				return &operator{constant: true, bindings: bindings}, temporal
 			}
 			d, next.at = &syntax.Decl{Expr: expr}, from
 		} else if d.Kind == syntax.Var {
 			b.fail(e.Span, "QNT000", "the variable %s cannot be an operator, since a state has only values", d.Name)
 		} else if b.summary(d).unknown {
-			return &operator{unknown: true}
+			return &operator{unknown: true}, temporal
 		}
+		temporal = temporal || d.Qualifier == "temporal"
 		if lets, lambda := split(d.Expr); lambda != nil {
 			o := &operator{lets: lets, params: lambda.Params, body: lambda.Body, in: next, bindings: bindings}
 			if d.Kind == syntax.OpDef {
-				o.decl, o.name, o.temporal = d, b.nameOf(at, d), d.Qualifier == "temporal"
+				o.decl, o.name = d, b.nameOf(at, d)
 			}
-			return o
+			return o, temporal
 		}
 		if !call && d.Expr.Kind == syntax.Let {
-			return &operator{named: e, in: in, bindings: bindings}
+			return &operator{named: e, in: in, bindings: bindings}, temporal
 		}
 		e, in = d.Expr, next
 	}
@@ -179,6 +187,7 @@ func (b *builder) alone(o *operator, t *types.Type) signature {
 		}
 		out.effect = b.apply(o, args, syntax.Span{}, nil).effect
 	}
+	out.addMode(o.temporal)
 	return out
 }
 
@@ -259,7 +268,7 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 		m.local = &core.Local{}
 		return passed{m, r, []*binding{{local: m.local, is: r.value, when: core.Now}}}
 	}
-	m.expr = &byName{expr: e, in: in, first: &r, role: b.role, moves: moves}
+	m.expr = &byName{expr: e, in: in, first: &r, relation: b.relation, moves: moves}
 	return passed{m, r, nil}
 }
 
@@ -272,26 +281,38 @@ func (b *builder) passOn(m *meaning, at syntax.Span) passed {
 		// A condition evaluates the arguments of its calls first, like anywhere else.
 		return b.pass(arg{expr: m.expr.expr, in: m.expr.in}, at)
 	case m.expr != nil:
-		return passed{is: m, result: b.again(m.expr)}
+		return passed{is: m, result: b.again(m)}
 	}
 	return passed{is: m, result: b.use(m, at)}
 }
 
 // again returns the translation of a name that goes on to another call. It counts as no use.
-func (b *builder) again(x *byName) result {
+func (b *builder) again(m *meaning) result {
+	x := m.expr
 	switch {
 	case x.first == nil:
 		return result{}
-	case x.role == b.role:
+	case x.relation == b.relation:
 		return *x.first
 	}
 	epoch := b.epoch
-	defer func() { b.epoch = epoch }()
-	return b.expr(x.expr, x.in)
+	r := b.expr(x.expr, x.in)
+	b.epoch = epoch
+	if m.epoch == epoch {
+		// The next one that asks can have it, too. Without this, each call in a chain of calls would double the work.
+		x.first, x.relation, x.used = &r, b.relation, false
+	}
+	return r
 }
 
 // apply returns the result of a call. from is the call in the source, if there is one.
 func (b *builder) apply(o *operator, args []arg, at syntax.Span, from *syntax.Expr) result {
+	r := b.applyTo(o, args, at, from)
+	r.effect.addMode(o.temporal)
+	return r
+}
+
+func (b *builder) applyTo(o *operator, args []arg, at syntax.Span, from *syntax.Expr) result {
 	switch {
 	case o.named != nil:
 		o := b.operator(o.named, o.in, true)
@@ -300,21 +321,26 @@ func (b *builder) apply(o *operator, args []arg, at syntax.Span, from *syntax.Ex
 		return b.builtin(o.builtin, args, at, from)
 	}
 	ps := make([]passed, len(args))
-	var bindings []*binding
 	var effects []effect
-	live := false
 	for i, a := range args {
 		ps[i] = b.pass(a, at)
-		live = live || ps[i].result.live
-		bindings = append(bindings, ps[i].bindings...)
 		effects = append(effects, ps[i].result.effect)
 	}
+	if o.constant {
+		// It can do what the usual built-in operators can.
+		live := slices.ContainsFunc(ps, func(p passed) bool { return p.result.live })
+		return result{value: never, effect: b.flows("constant", effects, places{at, args}), live: live}
+	}
+	r := b.enter(o, ps, effects, at, from)
+	r.effect.addMode(false, effects...)
+	return r
+}
+
+// enter returns the result of a call of something that is no built-in operator, with the effects of its arguments.
+func (b *builder) enter(o *operator, ps []passed, effects []effect, at syntax.Span, from *syntax.Expr) result {
 	switch {
 	case o.unknown:
 		return broken
-	case o.constant:
-		// It can do what the usual built-in operators can.
-		return result{value: never, effect: b.flows("constant", effects, places{at, args}), live: live}
 	case o.element != nil:
 		out := result{value: never, effect: o.element.effect}
 		for _, p := range ps {
@@ -332,10 +358,10 @@ func (b *builder) apply(o *operator, args []arg, at syntax.Span, from *syntax.Ex
 			return r
 		}
 	}
-	in := o.in
-	for i := range o.params {
-		m := ps[i].is
-		in = in.with(&o.params[i], m)
+	in, live := o.in, false
+	var bindings []*binding
+	for i, p := range ps {
+		in, live, bindings = in.with(&o.params[i], p.is), live || p.result.live, append(bindings, p.bindings...)
 	}
 	calls := b.calls
 	if !o.here {
@@ -352,7 +378,6 @@ func (b *builder) apply(o *operator, args []arg, at syntax.Span, from *syntax.Ex
 		r = named(r, core.Written{Name: name, Args: written(o.params, ps, r.effect), Pos: at.Pos})
 	}
 	r.live = r.live || live
-	r.effect.formula = r.effect.formula || o.temporal
 	return wrap(r, bindings)
 }
 
@@ -386,8 +411,8 @@ func (b *builder) call(at resolve.Place, d *syntax.Decl, ps []passed, span synta
 	if !ok {
 		// It has a temporal operator, and stands for its expression.
 		r = named(b.expr(d.Expr, scope{at: at}), core.Written{Name: d.Name, Pos: span.Pos})
-		r.effect.formula = r.effect.formula || d.Qualifier == "temporal"
 	}
+	r.effect.addMode(d.Qualifier == "temporal")
 	return r
 }
 
@@ -402,7 +427,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	}
 	values := true
 	for _, p := range ps {
-		if p.is.operator != nil || b.program && p.result.effect.formula {
+		if p.is.operator != nil {
 			return result{}, false
 		}
 		values = values && p.result.isValue()
@@ -432,7 +457,6 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	for _, p := range ps {
 		out.live = out.live || p.result.live
 		out.effect.unknown = out.effect.unknown || p.result.effect.unknown
-		out.effect.formula = out.effect.formula || p.result.effect.formula
 	}
 	if !b.program {
 		if s.value {
@@ -443,9 +467,9 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		}
 		return out, true
 	}
-	as := role{relation: b.relation && isAction(d), inFormula: b.inFormula}
-	f := b.function(key{at.Copy(), d, as}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
-		b.temporal, b.role = d.Qualifier == "temporal", as
+	relation := b.relation && isAction(d)
+	f := b.function(key{at.Copy(), d, relation}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
+		b.temporal, b.relation = d.Qualifier == "temporal", relation
 		e, in := d.Expr, scope{at: at}
 		lets, lambda := split(e)
 		if lambda != nil {
@@ -478,10 +502,11 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 
 // moved returns an atom of the check of a module as it is in the program.
 func (b *builder) moved(a atom, at resolve.Place) set {
-	if a.v == nil || a.v == chosen {
+	h, ok := b.home[a.v]
+	if !ok {
+		// This is no variable of a module.
 		return set{a}
 	}
-	h := b.home[a.v]
 	return set{{v: b.variable(b.p.Move(h.at, at), h.decl)}}
 }
 
@@ -531,7 +556,6 @@ func (b *builder) summary(d *syntax.Decl) *summary {
 		}
 	})
 	s.unknown = s.unknown || !ok
-	s.formula = s.formula || d.Qualifier == "temporal"
 	b.summaries[d] = s
 	return s
 }
@@ -562,9 +586,12 @@ func (b *builder) definition(d *syntax.Decl, s *summary, in scope) {
 	b.checkResult(d, r)
 }
 
-// condition checks an expression that must not do anything.
+// condition checks an expression that must not do anything. Only a property can be temporal.
 func (b *builder) condition(e *syntax.Expr, in scope) result {
 	r := b.expr(e, in)
+	if !b.temporal {
+		b.noMode(r.effect, e.Span, "this must be a condition on a state", "")
+	}
 	if len(r.effect.sets[choice].known()) > 0 {
 		b.fail(e.Span, "QNT200", "this value depends on a nondet, which only an action can do")
 	}
@@ -578,7 +605,7 @@ func (b *builder) override(o syntax.Override, in scope) {
 	} else {
 		s.effect = b.condition(o.Expr, in).effect
 	}
-	if m := s.mode("puredef"); !s.unknown && m != "pureval" && m != "puredef" {
+	if m := s.least("puredef"); !s.unknown && m != "pureval" && m != "puredef" {
 		b.fail(o.Expr.Span, "QNT201", "the constant %s must have a pure value, but this %s", o.Name, s)
 	}
 }

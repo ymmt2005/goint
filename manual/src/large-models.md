@@ -20,6 +20,7 @@ Observations not reached so far: soldOut
 
 **`[incomplete]` is not `[ok]`.**
 goint found nothing so far, but it has not seen every state.
+Or it has seen them all, and there was no memory left for a [temporal property](temporal.md#good-to-know). Then it says which invariants hold.
 The exit code is 3, and `goint check` counts it as a failure.
 
 At `--max-states` or `--max-memory`, goint stops in the middle of a step.

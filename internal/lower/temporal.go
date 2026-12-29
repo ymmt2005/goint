@@ -135,9 +135,6 @@ func (b *builder) formula(e *syntax.Expr, in scope, under string) core.Formula {
 	}
 	switch e.Kind {
 	case syntax.Let:
-		if e.Def.Qualifier == "nondet" {
-			b.fail(e.Def.Span, "QNT200", "a nondet around a temporal formula has no meaning. Use exists or forall")
-		}
 		m, _ := b.define(e.Def, in)
 		return b.formula(e.Body, in.with(e.Def, m), under)
 	case syntax.Name:
@@ -266,7 +263,6 @@ func (b *builder) fair(name string, c places) core.Formula {
 		b.fail(c.arg(0), "QNT200", "%s needs an action, but this is a temporal formula", name)
 	}
 	out.Action = b.part(a, func() result {
-		b.inFormula = false
 		r := b.expr(a.expr, a.in)
 		for _, v := range out.Vars {
 			if !slices.Contains(r.effect.sets[update], atom{v: v}) {
@@ -305,7 +301,7 @@ func (b *builder) part(a arg, translate func() result) *core.Func {
 	}
 	outer := b.context
 	b.context = newContext()
-	b.calls, b.temporal, b.inFormula = outer.calls, true, true
+	b.calls, b.temporal = outer.calls, true
 	// Each function has locals of its own.
 	var locals []*core.Local
 	for _, m := range b.rigid {

@@ -55,8 +55,8 @@ A script can rely on these:
 | `typecheck` | No mistake | A mistake in a spec | No answer | |
 | `generate` | All files are written, or up to date with `-check` | One is not | No answer | |
 
-"No answer" is for wrong arguments and missing files, and with `verify`, `run` and `test` also for mistakes in the spec.
-For `verify`, `run` and `test`, it is also for a mistake in the spec.
+"No answer" is for wrong arguments and missing files.
+For `verify`, `run` and `test`, it is also for a mistake in the spec, and for a temporal property that is too large.
 `check` gives 2 if it cannot read a spec, such as for a mistake in the syntax, and 1 for a wrong name or type.
 So a script that expects a violation does not take a typing mistake for one.
 

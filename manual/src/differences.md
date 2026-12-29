@@ -57,6 +57,8 @@ Quint says `[ok]` in these cases, and goint refuses them or warns:
 - A `nondet` must be in an action or a run, as the manual of Quint says.
   Quint accepts some in a `def` or a `val`.
 - An operator cannot give an operator as its result.
+- Only a `temporal` definition can use `enabled` or another `temporal` definition, as the manual of Quint says.
+  Quint accepts them in an action or a `val`, too.
 - Quint refuses some correct actions that goint accepts.
   So check a spec with `quint typecheck`, too, if you want to use it with both.
 

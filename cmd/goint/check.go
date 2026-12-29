@@ -379,7 +379,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			for _, name := range m.Temporal {
 				t, ok := main.Property(name)
 				if !ok || !t.Temporal {
-					wrong = fmt.Errorf("temporal has %q, which is no name of a temporal definition. Define one, so that breaks can name it, too", name)
+					wrong = errors.Join(wrong, fmt.Errorf("temporal has %q, which is no name of a temporal definition. Define one, so that breaks can name it, too", name))
 					continue
 				}
 				d.temporal = append(d.temporal, t)
@@ -548,6 +548,13 @@ func (d *directory) gaps() []string {
 		}
 	}
 	for _, p := range d.temporal {
+		// Several models can have it, also in other directories.
+		if at, err := d.all.declared(p.Pos); err == nil {
+			if d.all.gaps[at] {
+				continue
+			}
+			d.all.gaps[at] = true
+		}
 		missing(p.Pos, d.all.broken, "no variant and no mutant breaks the temporal property", p.Decl)
 	}
 	return out

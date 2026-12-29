@@ -21,9 +21,9 @@ So it finds the mistakes that tests miss, such as two people who buy the last ti
 
 | With Quint | With goint |
 |---|---|
-| `quint verify --backend=tlc`, which needs Java, Apalache and TLC | `goint verify` |
+| `quint verify --backend=tlc`, which needs Java, Apalache and TLC | `goint check` for the specs of a project, and `goint verify` for a single question |
 | `quint run`, `quint test`, `quint typecheck` | `goint run`, `goint test`, `goint typecheck` |
-| A script that checks many models | `goint check` |
+| A script that checks many models | `goint check`, too |
 | Quint Connect, for tests in Rust | The Go package `mbt`, and `goint generate` for other languages |
 
 If you use Quint already, start with [Moving from Quint](moving-from-quint.md).

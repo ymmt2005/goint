@@ -51,7 +51,8 @@ not have a value there.
 | `orKeep` anywhere but directly under `always`, and `mustChange` anywhere but directly under `eventually` | TLA+ has no such formulas. For `always(c implies A.orKeep(e))`, write `always((c implies A).orKeep(e))` |
 | `next` and actions, except inside `orKeep` and `mustChange`, and actions in `enabled` and fairness | As TLC. Such a formula could tell a step that changes nothing from no step |
 | `enabled` and fairness of something that is no action for the manual of Quint, such as `a or b`, `S.exists(x => a(x))`, one with `next` or `enabled` in it, or a `temporal` definition | Write `any`, `all`, `if` and `nondet`, which say the same, and `action` in place of `temporal` |
-| `enabled` or a `temporal` definition in anything but another `temporal` definition | The manual of Quint says that these are for temporal formulas only |
+| `enabled`, another temporal operator or a `temporal` definition in anything but a `temporal` definition | The manual of Quint says that these are for temporal formulas only |
+| One of these after a `nondet`, as in `{ nondet i = S.oneOf()  enabled(a(i)) }` | The manual says that an action must follow. Write `exists` or `forall` |
 | A set of several variables as e | The manual of Quint does not allow it. A step that swaps x and y does not change `Set(x, y)` |
 | `weakFair(A, e)` and `strongFair(A, e)` if A leaves a variable of e open | TLC fails here, and it is most likely a mistake |
 | A quantifier with a temporal formula, over a set that reads a variable | TLC fails here, and it is easy to misread: S would be the set at one place, and p about later ones |
@@ -60,7 +61,7 @@ not have a value there.
 | A temporal formula in any other place, such as in `==` or in `orKeep` | It is a formula, and not a value |
 
 If a condition or an action has a mistake in some state that can be reached, such as a read of a missing key, goint reports the mistake and gives no answer.
-There is one exception: `enabled` ends with the first way in which its action is possible, as in TLC, and so finds no mistake in a later one.
+There is one exception: `enabled`, `orKeep` and `mustChange` end with the first way in which their action is possible, as in TLC, and so find no mistake in a later one. The action of a fairness is not evaluated like this, since goint needs all of its ways.
 This counts for each **condition** alone. A condition is a part of the property without temporal operators that is as large as possible, and goint evaluates it in all states. So `m.keys().contains(0) leadsTo m.get(0) == 0` is a mistake if some state does not have the key, although the left side is false there.
 
 ## From a property to a search
@@ -288,7 +289,7 @@ Two parts of the limits are not as good as they could be:
 - goint takes a problem apart if it has too many free bits, but not if its table is too large. With a dozen assumed `leadsTo` and thousands of different steps, it can help to write several properties with one goal each.
 - The checker keeps two sets of marks for each number that nodes with different steps share. With many fair actions and about ten or more assumed `leadsTo`, this is most of the memory. `--max-memory` counts it as well.
 
-**Memory.** Some of the tables are one block for all nodes. Before goint asks the system for a large block, it checks that the block still fits into `--max-memory`, and stops at this limit otherwise.
+**Memory.** Some of the tables are one block for all nodes. Before goint asks the system for a large block, it checks that the block still fits into `--max-memory`, and stops at this limit otherwise. All answers up to then stay. If a property is already proved, and only the question is left whether the fairness can be kept, it holds, with a warning.
 
 The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes.
 What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 of them are the limit, or fewer if there are many states or many different steps.

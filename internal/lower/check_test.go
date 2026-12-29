@@ -105,7 +105,7 @@ func TestMessages(t *testing.T) {
 		{"a temporal formula that chooses", "action coin(k) = { nondet i = Set(1, 2).oneOf()\ni > k }\ntemporal t = not(coin(1))\naction s = all { t, x' = 1 }",
 			"a.qnt:7:1: [QNT200] action s is temporal and depends on a nondet, so its qualifier must be temporal"},
 		{"enabled in an action", "action s = if (enabled(x' = 1)) x' = 1 else x' = 2",
-			"a.qnt:4:1: [QNT200] action s uses enabled or a temporal definition, so its qualifier must be temporal"},
+			"a.qnt:4:1: [QNT200] action s uses enabled, another temporal operator or a temporal definition, so its qualifier must be temporal"},
 		{"a constant that chooses", "action coin(k) = { nondet i = Set(1, 2).oneOf()\ni > k }\n}\nmodule lib { const N: bool }\nmodule n {\nimport m.*\nimport lib(N = not(coin(1))) as l",
 			"a.qnt:10:20: [QNT200] not needs a value here, but this chooses one with nondet, which only an action can do"},
 		{"an unused argument that chooses", "action coin(k) = { nondet i = Set(1, 2).oneOf()\ni > k }\ndef ignore(a) = true\naction s = ignore(not(coin(1)))",

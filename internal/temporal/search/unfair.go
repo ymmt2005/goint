@@ -19,7 +19,7 @@ func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) (
 			return nil, fmt.Errorf("%v is no fairness", fairness)
 		}
 	}
-	if err := stop.Room(4 * g.Len()); err != nil {
+	if err := stop.Room(4*g.Len() + g.Len()/8); err != nil {
 		return nil, err
 	}
 	from := make([]uint32, g.Len())
@@ -44,12 +44,13 @@ func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) (
 
 	const first = math.MaxUint32
 	clear(from)
-	queue := slices.Clone(g.Initial)
-	for _, v := range queue {
+	var queue list[uint32]
+	for _, v := range g.Initial {
 		from[v] = first
+		queue.add(v)
 	}
-	for i := 0; i < len(queue); i++ {
-		v := queue[i]
+	for i := 0; i < queue.len(); i++ {
+		v := *queue.at(i)
 		if !fine.Has(int(v)) {
 			path := []uint32{v}
 			for ; from[v] != first; v = from[v] - 1 {
@@ -74,7 +75,8 @@ func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) (
 		}
 		for _, w := range to {
 			if from[w] == 0 {
-				from[w], queue = v+1, append(queue, w)
+				from[w] = v + 1
+				queue.add(w)
 			}
 		}
 	}
@@ -84,6 +86,9 @@ func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) (
 // spread adds to n.fair all states from which a step leads to one in it, and so on. number has the numbers of the components, and no step leads to a higher one. sorted has a place for each state.
 func (n *nodes) spread(number, sorted []uint32) error {
 	// The states of component c go to the places from start[c-1] on.
+	if err := n.stop.Room(4 * len(number)); err != nil {
+		return err
+	}
 	start := make([]uint32, len(number)+1)
 	for _, c := range number {
 		start[c]++

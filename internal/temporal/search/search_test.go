@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/bits"
 	"math/rand/v2"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -1087,23 +1088,7 @@ func TestStop(t *testing.T) {
 func TestAsksOften(t *testing.T) {
 	t.Parallel()
 	const states = 1 << 18
-	line, ring := &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(judge.Conditions)}, &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(judge.Conditions)}
-	for s := range uint32(states - 1) {
-		judge.Add(line, 0, s+1, 0)
-		judge.Add(ring, 0, s+1, 0)
-	}
-	judge.Add(line, 0)
-	// The last step of the ring has condition 1.
-	judge.Add(ring, 0, 0, 1<<1)
-
-	// Two states follow each other in each component, and one of the steps has conditions 1 and 2.
-	pairs := &temporal.Graph{True: judge.Kinds(judge.Conditions)}
-	for s := uint32(0); s < states; s += 2 {
-		pairs.Initial = append(pairs.Initial, s)
-		judge.Add(pairs, 0, s+1, 0)
-		judge.Add(pairs, 1<<1|1<<2, s, 0)
-	}
-
+	line, ring, pairs := longGraphs(states)
 	var served []*temporal.Formula
 	for i := range 8 {
 		served = append(served, temporal.LeadsTo(temporal.Cond(i%4), temporal.And(temporal.Cond(i/4), temporal.Cond((i+1)%4))))
@@ -1131,8 +1116,6 @@ func TestAsksOften(t *testing.T) {
 	still := manyInitial(temporal.Chunk)
 	still.True = []temporal.Set{temporal.NewSet(2000)}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
-	// rooms has the functions that asked for a large block of memory.
-	rooms := map[string]bool{}
 	for _, c := range []struct {
 		name string
 		g    *temporal.Graph
@@ -1169,45 +1152,196 @@ func TestAsksOften(t *testing.T) {
 		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},
 		{"a loop and many formulas", &rings, decide(temporal.Implies(some, temporal.Or(long...))), 2389, nil},
 	} {
-		asked, large := 0, 0
+		asked := 0
 		if err := c.run(c.g, func(bytes int) error {
 			if bytes == 0 {
 				asked++
-				return nil
 			}
-			large++
-			// Room is what calls this, maybe through a function of temporal.Decide.
-			at := make([]uintptr, 10)
-			for frames := runtime.CallersFrames(at[:runtime.Callers(2, at)]); ; {
-				f, more := frames.Next()
-				if name := f.Function[strings.LastIndexAny(f.Function, "/)")+1:]; !strings.HasSuffix(name, ".Room") && !strings.Contains(name, "Decide.func") {
-					rooms[name] = true
-					return nil
-				} else if !more {
-					t.Fatal("nobody asked")
-				}
-			}
+			return nil
 		}); !errors.Is(err, c.err) {
 			t.Errorf("%s: %v, want: %v", c.name, err, c.err)
-		}
-		if large > 0 {
-			refused := errors.New("there is no room")
-			if err := c.run(c.g, func(bytes int) error {
-				if bytes > 0 {
-					return refused
-				}
-				return nil
-			}); !errors.Is(err, refused) {
-				t.Errorf("%s: %v, want: %v", c.name, err, refused)
-			}
 		}
 		t.Log(c.name, asked)
 		if asked < c.want*19/20 || asked > c.want*21/20 {
 			t.Errorf("%s: %d questions, want %d. If there is another amount of work now, change this number", c.name, asked, c.want)
 		}
 	}
-	if got, want := slices.Sorted(maps.Keys(rooms)), []string{".byNode", ".classes", ".compile", ".loop", ".nodes", ".order", "search.Unfair", "temporal.Loop.Check"}; !slices.Equal(got, want) {
-		t.Errorf("%q asked for a large block, want %q", got, want)
+}
+
+// longGraphs returns three graphs with many states: a line, a ring, and pairs.
+func longGraphs(states uint32) (line, ring, pairs *temporal.Graph) {
+	line, ring = &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(judge.Conditions)}, &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(judge.Conditions)}
+	for s := range states - 1 {
+		judge.Add(line, 0, s+1, 0)
+		judge.Add(ring, 0, s+1, 0)
+	}
+	judge.Add(line, 0)
+	// The last step of the ring has condition 1.
+	judge.Add(ring, 0, 0, 1<<1)
+
+	// Two states follow each other in each component, and one of the steps has conditions 1 and 2.
+	pairs = &temporal.Graph{True: judge.Kinds(judge.Conditions)}
+	for s := uint32(0); s < states; s += 2 {
+		pairs.Initial = append(pairs.Initial, s)
+		judge.Add(pairs, 0, s+1, 0)
+		judge.Add(pairs, 1<<1|1<<2, s, 0)
+	}
+	return line, ring, pairs
+}
+
+// blocks are some blocks of memory of the same size, allocated in the same place.
+type blocks struct {
+	at   string
+	size int
+}
+
+// largeBlocks returns how many large blocks the program has allocated so far, if the runtime notes them. It needs a list, which is a large block by itself.
+func largeBlocks(t *testing.T, records []runtime.MemProfileRecord) map[blocks]int {
+	t.Helper()
+	// What is there belongs to the last collection but one.
+	for range 3 {
+		runtime.GC()
+	}
+	n, ok := runtime.MemProfile(records, true)
+	if !ok {
+		t.Fatalf("there are %d places that allocate memory", n)
+	}
+	out := map[blocks]int{}
+	for _, r := range records[:n] {
+		if r.AllocObjects == 0 {
+			continue
+		}
+		// All blocks in a record have the same size.
+		size := int(r.AllocBytes / r.AllocObjects)
+		if size < temporal.LargeBlock {
+			continue
+		}
+		var at []string
+		for frames := runtime.CallersFrames(r.Stack()); ; {
+			f, more := frames.Next()
+			if at = append(at, fmt.Sprintf("%s:%d", filepath.Base(f.File), f.Line)); !more || len(at) == 5 {
+				break
+			}
+		}
+		out[blocks{strings.Join(at, " "), size}] += int(r.AllocObjects)
+	}
+	return out
+}
+
+type roomCase struct {
+	name string
+	g    *temporal.Graph
+	run  func(g *temporal.Graph, stop temporal.Stop) error
+}
+
+// roomCases need large blocks of memory in all places that can.
+func roomCases() []roomCase {
+	line, ring, pairs := longGraphs(1 << 18)
+	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
+	soon := temporal.LeadsTo(temporal.Cond(1), temporal.Cond(2))
+	return []roomCase{
+		{"line", line, decide(temporal.Not(some))},
+		{"ring", ring, decide(temporal.Not(never))},
+		{"loop", ring, decide(temporal.Not(some))},
+		{"avoid", ring, decide(temporal.Implies(some, temporal.Infinitely(temporal.Or(temporal.Cond(1), temporal.Cond(2)))))},
+		{"bits", ring, decide(temporal.Implies(soon, temporal.LeadsTo(temporal.Cond(0), temporal.Cond(2))))},
+		{"nothing is unfair", ring, unfair(some)},
+		{"everything is unfair", ring, unfair(never)},
+		{"the end is unfair", line, unfair(some)},
+		{"components", pairs, decide(temporal.And(temporal.Implies(some, never), temporal.Implies(never, some)))},
+		{"loops in components", pairs, decide(temporal.Not(some))},
+		{"many initial states", manyInitial(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(3))))},
+		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20))))},
+	}
+}
+
+// TestRoom checks that somebody asks for each large block of memory before allocating it.
+func TestRoom(t *testing.T) {
+	cases, records := roomCases(), make([]runtime.MemProfileRecord, 10_000)
+	defer func(rate int) { runtime.MemProfileRate = rate }(runtime.MemProfileRate)
+	// With this rate, the runtime misses a large block once in ten million times.
+	runtime.MemProfileRate = temporal.LargeBlock / 16
+	for _, c := range cases {
+		questions, asked, before := 0, 0, largeBlocks(t, records)
+		if err := c.run(c.g, func(bytes int) error {
+			if bytes > 0 {
+				questions, asked = questions+1, asked+bytes
+			}
+			return nil
+		}); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		got := largeBlocks(t, records)
+		count, sum := 0, 0
+		for b := range got {
+			got[b] -= before[b]
+			count, sum = count+got[b], sum+got[b]*b.size
+		}
+		maps.DeleteFunc(got, func(_ blocks, count int) bool { return count == 0 })
+		// Go rounds up the sizes.
+		if count == 0 || count > questions || sum > asked+asked/10 {
+			t.Errorf("%s: goint asked for %d blocks and %d bytes, and not for all of these: %v", c.name, questions, asked, got)
+		}
+	}
+}
+
+// TestNoRoom checks that nothing goes on after somebody got no room for a large block.
+func TestNoRoom(t *testing.T) {
+	t.Parallel()
+	for _, c := range roomCases() {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			// run refuses the question with this number.
+			run := func(refuse int) (questions int, err error) {
+				err = c.run(c.g, func(bytes int) error {
+					if bytes > 0 {
+						if questions++; questions == refuse {
+							return errNoRoom
+						}
+					}
+					return nil
+				})
+				return questions, err
+			}
+			all, err := run(0)
+			if err != nil || all == 0 {
+				t.Errorf("%d questions, %v", all, err)
+			}
+			for n := 1; n <= all; n++ {
+				if asked, err := run(n); !errors.Is(err, errNoRoom) || asked != n {
+					t.Errorf("%v after question %d of %d, and %d questions, want: %v", err, n, all, asked, errNoRoom)
+				}
+			}
+		})
+	}
+}
+
+var errNoRoom = errors.New("there is no room")
+
+// TestList compares a list with a slice.
+func TestList(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	var l list[int]
+	var want []int
+	for i := range 20 {
+		for range r.IntN(3 * inBlock) {
+			// It gets longer in one half of the rounds, and shorter in the other one.
+			if more := r.IntN(4) > 0; more == (i%2 == 0) {
+				l.add(len(want) * i)
+				want = append(want, len(want)*i)
+			} else if len(want) > 0 {
+				l.drop()
+				want = want[:len(want)-1]
+			}
+			if n := len(want); l.len() != n || n > 0 && *l.at(n - 1) != want[n-1] {
+				t.Fatalf("%d elements, want %d", l.len(), n)
+			}
+		}
+		for j, x := range want {
+			if *l.at(j) != x {
+				t.Fatalf("element %d is %d, want %d", j, *l.at(j), x)
+			}
+		}
 	}
 }
 

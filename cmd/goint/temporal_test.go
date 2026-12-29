@@ -45,6 +45,21 @@ func TestTemporalGaps(t *testing.T) {
 			},
 			args: []string{"./..."}, want: "4 of 4",
 		},
+		"two lists, and two ways to write the path of one": {
+			files: map[string]string{
+				"a/design.qnt": design, "b/model.qnt": in("../a/design"), "b/goint.yaml": "models:\n  - {module: model, temporal: both}\n  - {module: named, init: 'D::init', step: 'D::step', temporal: 'D::both'}\n",
+				"c/other.qnt": strings.ReplaceAll(in("../a/design"), "model", "other"), "c/goint.yaml": "models:\n  - {module: other, temporal: both}\n",
+			},
+			args: []string{"b", "DIR/c"}, code: exitNo, want: "has 1 gap",
+		},
+		"two wrong names": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: [bot, both, onec]}\n"},
+			code:  exitNo, want: "temporal has \"onec\"",
+		},
+		"the first of two wrong names": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: [bot, both, onec]}\n"},
+			code:  exitNo, want: "temporal has \"bot\"",
+		},
 		"an expression": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: 'reach(1)'}\n"},
 			code:  exitNo, want: `design: holds: temporal has "reach(1)", which is no name of a temporal definition`,
@@ -84,7 +99,7 @@ func TestTemporalGaps(t *testing.T) {
 				args = []string{"goint.yaml"}
 			}
 			for i, a := range args {
-				args[i] = filepath.FromSlash(a)
+				args[i] = filepath.FromSlash(strings.Replace(a, "DIR", dir, 1))
 			}
 			code, stdout, stderr := goint(t, append([]string{"check"}, args...)...)
 			if out := stdout + stderr; code != c.code || !strings.Contains(out, c.want) {

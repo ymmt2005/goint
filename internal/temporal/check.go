@@ -37,7 +37,7 @@ func NewChecker(g *Graph, property *Formula, stop Stop) *Checker {
 	return c
 }
 
-// Step returns an error if a step of the proof is wrong. Then nothing changes.
+// Step returns an error if a step of the proof is wrong. Then nothing changes. After an error of stop, the checker cannot go on.
 func (c *Checker) Step(s Step) error {
 	if len(c.open) == 0 {
 		return errors.New("there is nothing left to show")
@@ -55,8 +55,8 @@ func (c *Checker) Step(s Step) error {
 	}
 	// The last goal can have a large condition, and nobody needs it any more.
 	c.open[last] = goal{}
-	c.open = append(c.open[:last], left...)
-	return nil
+	c.open, err = Append(c.stop, c.open[:last], left...)
+	return err
 }
 
 // Done returns an error if the proof is not complete. Otherwise, the property holds.

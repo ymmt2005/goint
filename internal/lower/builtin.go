@@ -43,7 +43,7 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 		// The argument of enabled is an action by itself, also in a condition on a step.
 		outer := b.context
 		if name == "enabled" {
-			b.role = role{}
+			b.relation = false
 		}
 		var r result
 		var locals []*core.Local
@@ -71,7 +71,7 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				r = b.expr(a.expr, a.in)
 			}
 		}
-		b.role = outer.role
+		b.relation = outer.relation
 		if name == "ite" && i == 0 || name == "matchVariant" && i == 0 {
 			start = b.epoch
 		}
@@ -102,8 +102,12 @@ func (b *builder) noteTemporal(from *syntax.Expr, out effect, args []effect) {
 
 // element returns the effect of what a built-in operator gives to the operator that is its argument i, for the parameter j.
 func element(name string, effects []effect, i, j int) (e effect) {
-	if name == "setBy" || name == "matchVariant" || name == "reps" {
+	switch name {
+	case "setBy", "matchVariant", "reps":
 		return effects[0]
+	case "fold", "foldl":
+		// The first parameter is what there is so far, and starts with the second argument. For foldr, it is the other way round.
+		j = 1 - j
 	}
 	e = effects[j]
 	// It is no action.
@@ -172,8 +176,6 @@ func (b *builder) translate(c *call, out *result) {
 	case "enabled":
 		if !b.program {
 			out.value = never
-		} else if !b.inFormula {
-			b.fail(c.at.call, "QNT200", "enabled is only possible in a condition of a temporal property, and not inside an action")
 		} else if a := actions[0]; a != nil {
 			out.value = &core.Enabled{Action: a, Pos: at}
 		}

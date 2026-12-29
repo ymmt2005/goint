@@ -261,14 +261,12 @@ func TestTypesCorpus(t *testing.T) {
 
 // TestBuiltInTypes checks that types.txt has a case for the type of every built-in operator.
 func TestBuiltInTypes(t *testing.T) {
-	var names []string
-	readJSON(t, "testdata/builtins.json", &names)
 	specs, err := Specs("types.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(specs, func(s Spec) bool { return s.Name == "built_in" })
-	for _, n := range names {
+	for _, n := range builtIns(t) {
 		if text := " b_" + strings.ReplaceAll(n, "::", "_"); !strings.Contains(specs[i].Text, text+"(") && !strings.Contains(specs[i].Text, text+" ") {
 			t.Errorf("there is no case for %s", n)
 		}

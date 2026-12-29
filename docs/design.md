@@ -73,7 +73,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 
 ## Principles
 
-- **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [four exceptions](differences.md#effects), since Quint's own examples use most of them.
+- **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [a few exceptions](differences.md#effects), since Quint's own examples use most of them.
 - **Strict where Quint is silent.** goint reports what would make a check pass without checking anything, such as an invariant that an import hides, or a step that is never possible. A search that stopped at a limit is "incomplete", and never "ok".
 - **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way. There is one exception, `hiddenIntTest` in [differences.md](differences.md#tests), and its result is still right.
 - **The same on Linux, Windows and macOS**, with the same defaults. So goint uses only what the standard library has on all three.

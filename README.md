@@ -32,9 +32,9 @@ go install github.com/ymmt2005/goint/cmd/goint@latest
 
 | Command | What it does |
 |---|---|
-| `goint verify` | Visits every state, and shows the shortest way to a violation. With `--temporal`, it looks at endless behaviors, too |
+| `goint check` | Checks everything that a [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists: models with their invariants and temporal properties, and mutants that must break them. **Use this for every spec that you keep** |
+| `goint verify` | Visits every state of one model, and shows the shortest way to a violation. For a quick question, or a new spec |
 | `goint run`, `goint test` | Random runs, and the tests in a spec |
-| `goint check` | All models and mutants of a project, as [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists them |
 | `goint generate` | Test data from a spec, for code in any language |
 | `goint typecheck` | Looks for mistakes in syntax, names, types and effects, for editors and hooks |
 

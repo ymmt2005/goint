@@ -50,7 +50,7 @@ func (n *nodes) order(set []uint32, without, avoid temporal.Set, c *condition) e
 	in := n.filter(without)
 	top := uint32(count) + firstIndex
 	index, number := uint32(firstIndex), top
-	var path []frame
+	var path list[frame]
 	// waiting are the nodes that belong to a component whose first node is still on the path.
 	var waiting []uint32
 	// more has the components with more to show, by their numbers.
@@ -59,21 +59,23 @@ func (n *nodes) order(set []uint32, without, avoid temporal.Set, c *condition) e
 	enter := func(v uint32) {
 		at[v] = index
 		index++
-		path = append(path, frame{node: v, step: -1, root: true})
+		path.add(frame{node: v, step: -1, root: true})
 	}
 	// leave ends with the last node of the path.
-	leave := func() error {
-		f := path[len(path)-1]
-		path = path[:len(path)-1]
+	leave := func() (err error) {
+		f := *path.at(path.len() - 1)
+		path.drop()
 		if !f.root {
-			waiting = append(waiting, f.node)
-			return nil
+			waiting, err = temporal.Append(n.stop, waiting, f.node)
+			return err
 		}
 		first := len(waiting)
 		for first > 0 && at[waiting[first-1]] >= at[f.node] {
 			first--
 		}
-		waiting = append(waiting, f.node)
+		if waiting, err = temporal.Append(n.stop, waiting, f.node); err != nil {
+			return err
+		}
 		nodes := waiting[first:]
 		for _, v := range nodes {
 			at[v] = number
@@ -110,10 +112,15 @@ func (n *nodes) order(set []uint32, without, avoid temporal.Set, c *condition) e
 			}
 			switch p.value {
 			case isTrue:
-				n.meet(&component{nodes, without, slices.Clone(some), slices.Clone(all)})
+				if err := n.meet(&component{nodes, without, slices.Clone(some), slices.Clone(all)}); err != nil {
+					return err
+				}
 			case unknown:
 				// The nodes come later.
-				more[number] = &component{nil, without, slices.Clone(some), slices.Clone(all)}
+				if err := n.stop.Room(4 * len(nodes)); err != nil {
+					return err
+				}
+				more[number] = &component{make([]uint32, 0, len(nodes)), without, slices.Clone(some), slices.Clone(all)}
 			}
 		}
 		number--
@@ -126,8 +133,8 @@ func (n *nodes) order(set []uint32, without, avoid temporal.Set, c *condition) e
 		}
 		enter(v)
 	next:
-		for len(path) > 0 {
-			f := &path[len(path)-1]
+		for path.len() > 0 {
+			f := path.at(path.len() - 1)
 			state, low := f.node>>n.free, f.node&(1<<n.free-1)
 			tos, kinds := n.graph.Steps(state)
 			for ; int(f.step) < len(tos); f.step++ {
@@ -210,10 +217,19 @@ func (n *nodes) order(set []uint32, without, avoid temporal.Set, c *condition) e
 			return err
 		}
 		if n.fair != nil {
+			if err := n.stop.Room(4 * len(at)); err != nil {
+				return err
+			}
 			n.first = slices.Clone(at)
 		}
 		clear(at)
 	} else {
+		if len(set) > cap(n.number) {
+			if err := n.stop.Room(4 * len(set)); err != nil {
+				return err
+			}
+			n.number = make([]uint32, 0, len(set))
+		}
 		n.number = n.number[:0]
 		for _, v := range set {
 			n.number = append(n.number, place(v))
@@ -248,15 +264,21 @@ func (n *nodes) showPaths() error {
 }
 
 // meet notes a component with a loop that meets the condition.
-func (n *nodes) meet(c *component) {
+func (n *nodes) meet(c *component) error {
 	n.found = true
 	if n.fair != nil {
 		// One node is enough, since each other one leads to it.
 		n.fair.Add(int(c.nodes[0]))
 	} else if len(c.nodes) > 1 {
+		if err := n.stop.Room(4 * len(c.nodes)); err != nil {
+			return err
+		}
 		c.nodes = slices.Clone(c.nodes)
-		n.good = append(n.good, c)
+		var err error
+		n.good, err = temporal.Append(n.stop, n.good, c)
+		return err
 	}
+	return nil
 }
 
 // settle looks for a loop that meets a condition in a component for which this is not clear.

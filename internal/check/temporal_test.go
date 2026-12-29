@@ -422,19 +422,94 @@ func TestFollowStops(t *testing.T) {
 	}
 }
 
-// TestTemporalHalf checks that a limit keeps the answers that are there already.
-func TestTemporalHalf(t *testing.T) {
-	p := temporalProgram(t, counters+"temporal p = always([4, 5, 6][x] > 0)\n temporal q = always(x <= 3)\n}", "p", "q")
-	_, r, err := runSearch(t.Context(), p, Options{Workers: 2}, func(s *search, r *Result) error {
-		s.o.Temporal = []int{2}
-		if err := s.temporal(t.Context(), r); err != nil {
-			return err
+// TestLimitAtAnyMoment has a limit that comes at each moment at which goint can notice it while it decides temporal properties. All answers so far must stay, with their traces.
+func TestLimitAtAnyMoment(t *testing.T) {
+	names := []string{"violated", "inState", "inStep", "inFairness", "unfair", "holds", "last"}
+	p := temporalProgram(t, counters+`
+  temporal violated = always(x <= 2)
+  temporal inState = always([4, 5, 6][x] > 0)
+  temporal inStep = always(([4, 5, 6][x] + next(x) > 0).orKeep(vars))
+  temporal inFairness = weakFair(all { [4, 5, 6][x] > 0, x' = 1 }, x) implies always(x <= 3)
+  temporal unfair = weakFair(all { x >= 0, x' = 9 }, x) implies always(x <= 3)
+  temporal holds = fair implies always(x <= 3)
+  temporal last = always(eventually(x == 3))
+}`, names...)
+	o := Options{Workers: 1, MaxHeap: 1 << 40}
+	for c := range names {
+		o.Temporal = append(o.Temporal, c+2)
+	}
+	// run sets the limit at the question with this number.
+	run := func(limit int) (r *Result, asked int) {
+		_, r, err := runSearch(t.Context(), p, o, func(s *search, r *Result) error {
+			s.ask = func() {
+				if asked++; asked == limit {
+					s.heavy.Store(true)
+				}
+			}
+			defer func() { s.ask = nil }()
+			unfair := s.unfair
+			s.unfair = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) ([]uint32, error) {
+				// A large graph asks more often.
+				if err := stop(0); err != nil {
+					return nil, err
+				}
+				return unfair(g, f, stop)
+			}
+			return s.temporal(t.Context(), r)
+		})
+		if err != nil {
+			t.Fatalf("a limit at question %d: %v", limit, err)
 		}
-		s.o.Temporal = []int{3}
-		s.heavy.Store(true)
-		return s.temporal(t.Context(), r)
+		return r, asked
+	}
+	full, questions := run(0)
+	want := make([]string, len(names))
+	for i, c := range o.Temporal {
+		want[i] = said(full.Temporal[c])
+	}
+	if !strings.HasPrefix(want[4], "holds, unfair") {
+		t.Error(want[4])
+	}
+	some, unclear := map[int]bool{}, map[string]int{}
+	for limit := 1; limit <= questions; limit++ {
+		r, _ := run(limit)
+		if !r.Complete || r.Limit != HeapLimit {
+			t.Errorf("question %d: %+v", limit, r)
+		}
+		n := len(r.Temporal)
+		some[n] = true
+		for i, c := range o.Temporal[:n] {
+			got := said(r.Temporal[c])
+			if got == "holds, unclear" && i == n-1 {
+				unclear[names[i]]++
+			} else if got != want[i] {
+				t.Errorf("question %d of %d: %s is %s, want %s", limit, questions, names[i], got, want[i])
+			}
+		}
+	}
+	// The limit can come after the proof: when goint begins to look at the fairness, or when it writes the trace that it finds then.
+	if want := map[string]int{"unfair": 2, "holds": 1}; !maps.Equal(unclear, want) {
+		t.Errorf("without an answer about the fairness: %v, want %v", unclear, want)
+	}
+	for n := range names {
+		if !some[n] {
+			t.Errorf("no limit came after %d answers", n)
+		}
+	}
+}
+
+// TestRoomForGraph checks that goint asks before it allocates the keys of the graph, which are one block.
+func TestRoomForGraph(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal p = always(x <= 3)\n}", "p")
+	_, r, err := runSearch(t.Context(), p, Options{Workers: 1}, func(s *search, _ *Result) error {
+		s.o.MaxHeap = 1
+		g, err := s.graph(t.Context())
+		if g != nil {
+			t.Error("there is a graph")
+		}
+		return err
 	})
-	if err != nil || !r.Complete || r.Limit != HeapLimit || r.Temporal[2] == nil || r.Temporal[2].Mistake == nil || r.Temporal[3] != nil {
+	if err != nil || !r.Complete || r.Limit != HeapLimit {
 		t.Errorf("%+v, %v", r, err)
 	}
 }

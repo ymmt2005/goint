@@ -480,6 +480,10 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 	for _, c := range s.o.Temporal {
 		answer, err := s.decide(ctx, graph, initial, stop, c)
 		if stopped := s.stopped(ctx); stopped != nil {
+			if err == nil {
+				// It was about to look for more than the answer.
+				r.Temporal[c] = answer
+			}
 			return stopped
 		}
 		if err != nil {
@@ -539,7 +543,7 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 			parts = append(parts, write(f))
 		}
 		path, err := s.unfair(g, temporal.And(parts...), stop)
-		if errors.Is(err, temporal.ErrTooLarge) {
+		if errors.Is(err, temporal.ErrTooLarge) || err == exec.ErrStopped {
 			// This says nothing against the answer. A property can hold without a look at its assumptions.
 			answer.Unclear = true
 			continue
@@ -548,9 +552,8 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 			return nil, err
 		}
 		if path != nil {
-			if answer.Unfair, err = s.follow(graph, path, nil); err != nil {
-				return nil, err
-			}
+			answer.Unfair, err = s.follow(graph, path, nil)
+			answer.Unclear = err != nil
 			break
 		}
 	}

@@ -350,6 +350,10 @@ func (n *nodes) compile() error {
 		}
 	}
 	words := slices.Sorted(maps.Keys(matter))
+	if err := n.stop.Room(4 * len(n.graph.True)); err != nil {
+		return err
+	}
+	n.class = make([]uint32, 0, len(n.graph.True))
 	var classes []uint32
 	numbers := map[string]uint32{}
 	var key []byte

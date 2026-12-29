@@ -1,7 +1,8 @@
-# Checking a whole project
+# Checking a project
 
-A real project has several specs, and each has its own flags.
-A `goint.yaml` beside the specs lists what must come out, and `goint check` checks all of it:
+**`goint check` is the command for every spec that you keep, even if it is only one.**
+A `goint.yaml` beside the specs lists what must come out, and `goint check` checks all of it.
+So nobody has to remember which module, which properties and which flags belong to a spec, and nothing on the list is forgotten:
 
 ```bash
 goint check            # the goint.yaml of this directory

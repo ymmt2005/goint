@@ -3,6 +3,7 @@ package temporal
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 )
 
 // ErrTooLarge is the error of a search for a property that needs too many problems, bits, nodes or different steps. docs/temporal.md has the limits.
@@ -18,6 +19,17 @@ func (stop Stop) Room(bytes int) error {
 		return nil
 	}
 	return stop(bytes)
+}
+
+// Append is append for a list that can get long. It asks for room before the list grows.
+func Append[T any](stop Stop, list []T, more ...T) ([]T, error) {
+	if n := len(list) + len(more); n > cap(list) {
+		// A long list grows by a quarter.
+		if err := stop.Room(max(n, cap(list)+cap(list)/4) * int(unsafe.Sizeof(*new(T)))); err != nil {
+			return nil, err
+		}
+	}
+	return append(list, more...), nil
 }
 
 // LargeBlock is the size from which on a block is large.
