@@ -22,10 +22,13 @@ const (
 	update
 	// choice is there for a nondet.
 	choice
+	// mode is there for what the manual of Quint calls the Temporal mode: a temporal operator, enabled too, or a use of a temporal definition. The other kinds do not always show it,
+	// since enabled only reads the state, and always(true) does nothing with it.
+	mode
 	kinds
 )
 
-// atom is a variable, or what a parameter does that is not known yet. For a choice, it is chosen.
+// atom is a variable, or what a parameter does that is not known yet. For a choice, it is chosen, and for the Temporal mode, it is inMode.
 type atom struct {
 	v     *core.Var
 	param *syntax.Param
@@ -33,8 +36,14 @@ type atom struct {
 	of kind
 }
 
-// chosen stands for a nondet.
-var chosen = &core.Var{Name: "nondet", Short: "a nondet"}
+// chosen stands for a nondet, and inMode for something in the Temporal mode.
+var (
+	chosen = &core.Var{Name: "nondet", Short: "a nondet"}
+	inMode = &core.Var{Name: "temporal", Short: "the Temporal mode"}
+)
+
+// usesMode says that there is something in the Temporal mode.
+const usesMode = "uses enabled, another temporal operator or a temporal definition"
 
 // set has no atom twice.
 type set []atom
@@ -78,6 +87,16 @@ type effect struct {
 	unknown bool
 }
 
+// addMode notes something in the Temporal mode, and what else can bring it: the arguments of a call do so even if nothing uses them.
+func (e *effect) addMode(is bool, args ...effect) {
+	for _, a := range args {
+		e.sets[mode] = union(e.sets[mode], a.sets[mode])
+	}
+	if is {
+		e.sets[mode] = union(e.sets[mode], set{{v: inMode}})
+	}
+}
+
 // change puts something else in the place of each atom.
 func (e effect) change(f func(atom) set) effect {
 	out := effect{unknown: e.unknown}
@@ -97,11 +116,11 @@ func anything(p *syntax.Param) (e effect) {
 	return e
 }
 
-// modes are the qualifiers in the order of Quint. A definition can do less than its qualifier allows, but not more.
-var modes = []string{"pureval", "val", "puredef", "def", "nondet", "action", "temporal", "run"}
+// qualifiers are in the order of Quint. A definition can do less than its qualifier allows, but not more.
+var qualifiers = []string{"pureval", "val", "puredef", "def", "nondet", "action", "temporal", "run"}
 
-func fits(mode, qualifier string) bool {
-	return slices.Index(modes, mode) <= slices.Index(modes, qualifier)
+func fits(least, qualifier string) bool {
+	return slices.Index(qualifiers, least) <= slices.Index(qualifiers, qualifier)
 }
 
 // signature is what a definition does, and what its parameters are.
@@ -112,11 +131,11 @@ type signature struct {
 	operator bool
 }
 
-// mode returns the strictest qualifier that a definition can have. If it has the qualifier val and parameters, this is def, which is closest.
-func (s signature) mode(qualifier string) string {
+// least returns the strictest qualifier that a definition can have. If it has the qualifier val and parameters, this is def, which is closest.
+func (s signature) least(qualifier string) string {
 	k := s.main()
 	switch {
-	case k == temporal:
+	case k == temporal || k == mode:
 		return "temporal"
 	case k == update || k == choice:
 		return "action"
@@ -132,7 +151,7 @@ func (s signature) mode(qualifier string) string {
 
 // main returns the kind that matters most, or kinds if there is none.
 func (s signature) main() kind {
-	for _, k := range []kind{temporal, update, choice, read} {
+	for _, k := range []kind{temporal, mode, update, choice, read} {
 		if len(s.own(k)) > 0 {
 			return k
 		}
@@ -162,6 +181,8 @@ func (s signature) String() string {
 		return s.parameters()
 	case choice:
 		return "chooses a value with nondet"
+	case mode:
+		return usesMode
 	}
 	verb := map[kind]string{read: "reads", temporal: "is temporal and depends on", update: "updates"}[k]
 	if v := s.own(k).known(); len(v) > 0 {
@@ -187,11 +208,12 @@ func (b *builder) check(d *syntax.Decl, s signature) {
 	if qualifier == "invariant" || qualifier == "observation" {
 		qualifier = "val"
 	}
-	mode := s.mode(qualifier)
-	if fits(mode, qualifier) {
+	least := s.least(qualifier)
+	// Quint lets a run make a temporal formula of an action, but the Temporal mode is only for temporal.
+	if fits(least, qualifier) && (qualifier != "run" || len(s.own(mode)) == 0) {
 		return
 	}
-	if at := b.asTemporal; mode == "temporal" && at != nil {
+	if at := b.asTemporal; least == "temporal" && at != nil {
 		b.fail(at.Span, "QNT200", "%s makes a temporal formula of an action, which only a temporal definition can do, and not %s %s%s",
 			syntax.Symbol(at.Name), resolve.Kind(d), d.Name, hints[at.Name])
 	}
@@ -199,10 +221,20 @@ func (b *builder) check(d *syntax.Decl, s signature) {
 		b.fail(d.Span, "QNT200", "%s %s can only read the state, but it %s", resolve.Kind(d), d.Name, s)
 	}
 	does := s.String()
-	if qualifier == "val" && mode == "def" {
+	if qualifier == "val" && least == "def" {
 		does = s.parameters()
 	}
-	b.fail(d.Span, "QNT200", "%s %s %s, so its qualifier must be %s", resolve.Kind(d), d.Name, does, resolve.Qualifier(mode))
+	b.fail(d.Span, "QNT200", "%s %s %s, so its qualifier must be %s", resolve.Kind(d), d.Name, does, resolve.Qualifier(least))
+}
+
+// noMode refuses something in the Temporal mode, also in what a call gives to a parameter. what says what must be there, and hint what to do.
+func (b *builder) noMode(e effect, at syntax.Span, what, hint string) {
+	for _, a := range e.sets[mode] {
+		if a.v != nil {
+			b.fail(at, "QNT200", "%s without enabled, other temporal operators and temporal definitions%s", what, hint)
+		}
+		b.without[a] = true
+	}
 }
 
 var hints = map[string]string{
@@ -215,7 +247,8 @@ var hints = map[string]string{
 // The rules of the built-in operators say for each argument what it can do with the state, and what this becomes in the result. The letters are r for reading, t for temporal, u
 // for updating and c for a choice: ut means that an update in the argument becomes temporal in the result, and u- that it is no part of it. With ct, the result is temporal, and
 // still a choice. An argument with > is an operator, and the rule is for its result. All arguments with uu have to update the same variables, and all with u+ different ones. A way
-// that is missing is a mistake, so an empty rule is for a pure argument. An operator that is not in the table has the rule usual for all its arguments.
+// that is missing is a mistake, so an empty rule is for a pure argument. An operator that is not in the table has the rule usual for all its arguments. The Temporal mode is not in the
+// rules: it always goes on to the result, and only flows refuses it.
 const (
 	usual  = "rr tt ut"
 	usualF = "> rr tt ut"
@@ -243,7 +276,7 @@ var rules = map[string][]string{
 	"q::test":  {"", "", "", "u- c-", "rr uu cc", "rr"}, "q::testOnce": {"", "", "u- c-", "rr uu cc", "rr"},
 }
 
-// explicit has the operators that are there to make temporal formulas of actions.
+// explicit has the operators in the Temporal mode. They are there to make temporal formulas of actions.
 var explicit = map[string]bool{
 	"always": true, "eventually": true, "next": true, "orKeep": true, "mustChange": true, "enabled": true,
 	"weakFair": true, "strongFair": true, "leadsTo": true,
@@ -288,11 +321,15 @@ func rule(op string, i int) flow {
 // flows returns what a call of a built-in operator does, and checks its arguments. The effect of an operator as an argument is that of its result.
 func (b *builder) flows(op string, args []effect, at places) (out effect) {
 	symbol := syntax.Symbol(op)
+	out.addMode(explicit[op], args...)
 	var branches, parts []set
 	for i, a := range args {
 		r := rule(op, i)
+		if op == "enabled" || i == 0 && (op == "weakFair" || op == "strongFair") {
+			b.noMode(a, at.arg(i), symbol+" needs an action", "")
+		}
 		out.unknown = out.unknown || a.unknown
-		for k, s := range a.sets {
+		for k, s := range a.sets[:mode] {
 			switch r.to[k] {
 			case 'r':
 				out.sets[read] = union(out.sets[read], s)

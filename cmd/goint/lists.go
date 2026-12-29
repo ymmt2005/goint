@@ -271,6 +271,18 @@ type directories struct {
 	numbers *paths.Numbers
 	known   map[int]*directory
 	order   []*directory
+	// checked are the invariants and the temporal properties that a model must hold or keep, and broken those that a variant or a mutant must break. A list can do so for the definitions of another directory.
+	checked, broken map[declared]bool
+	// asked are the temporal properties for which goint has looked whether something breaks them.
+	asked map[declared]bool
+}
+
+// declared is where a definition is: a file, and the offset in it.
+type declared struct{ file, offset int }
+
+func (ds *directories) declared(pos syntax.Pos) (declared, error) {
+	n, err := ds.numbers.Of(pos.File.Path)
+	return declared{n, pos.Offset}, err
 }
 
 // of returns the directory of a list.
@@ -282,9 +294,9 @@ func (ds *directories) of(list string) (*directory, error) {
 	}
 	d := ds.known[n]
 	if d == nil {
-		d = &directory{path: path}
+		d = &directory{path: path, all: ds}
 		if ds.known == nil {
-			ds.known = map[int]*directory{}
+			ds.known, ds.checked, ds.broken, ds.asked = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
 		}
 		ds.known[n] = d
 		ds.order = append(ds.order, d)

@@ -53,7 +53,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/resolve` | Files, modules, imports, instances, names |
 | `internal/types` | Type inference |
 | `internal/lower` | Checks which variables a definition reads and updates, and translates to `core` at the same time |
-| `internal/core` | The program that runs. It has values and actions, but no operators as values |
+| `internal/core` | The program that runs. It has values, actions and the formulas of temporal properties, but no operators as values |
 | `internal/compile` | From a module to its program, with all checks |
 | `internal/value`, `internal/builtin` | Immutable values, and the built-in operators for them |
 | `internal/exec` | Compiles `core` to Go closures, for a search and for a run |
@@ -64,13 +64,16 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/suite` | Reads `goint.yaml` |
 | `internal/paths` | Which file or directory a path stands for |
 | `internal/itf`, `internal/report` | Traces for other tools, and for people |
+| `internal/temporal` | [Temporal properties](temporal.md) as formulas on a graph, and the checkers of a loop and of a proof |
+| `internal/temporal/search` | Finds the loop or the proof, and also a state after which a fairness cannot be kept. Nobody has to trust it, unless it finds no such state |
+| `internal/temporal/judge` | Says what is right for small graphs, in the simplest ways. Only tests use it |
 | `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
 | `cmd/goint` | Command line |
 | `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
 
 ## Principles
 
-- **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [four exceptions](differences.md#effects), since Quint's own examples use most of them.
+- **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [a few exceptions](differences.md#effects), since Quint's own examples use most of them.
 - **Strict where Quint is silent.** goint reports what would make a check pass without checking anything, such as an invariant that an import hides, or a step that is never possible. A search that stopped at a limit is "incomplete", and never "ok".
 - **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way. There is one exception, `hiddenIntTest` in [differences.md](differences.md#tests), and its result is still right.
 - **The same on Linux, Windows and macOS**, with the same defaults. So goint uses only what the standard library has on all three.
@@ -99,9 +102,9 @@ next one. These decisions replaced that:
 - **The effects are checked while the program is translated**, by the same code. So the check and the program cannot disagree.
 - **`internal/reference` states when everything is computed**, and evaluates specs by these rules without any optimization. If it and `internal/exec` disagree, it is right. It reads the source and not the core, since a mistake of the
   translation would be in both otherwise.
-- **All commands share the compiled values.** Actions have two small compilers: a search needs all next states and has to go back, while a run takes one way and must not go back.
+- **All commands share the compiled values.** Actions have a small compiler for each of these: a search needs all next states and has to go back, while a run takes one way and must not go back.
 
-We considered two cheaper ways. More tests alone would find more bugs, but each fix would still change flags that all commands share. With the reference evaluator for `run` and `test`, two evaluators would have to agree for users, and not only in
+We considered cheaper ways. More tests alone would find more bugs, but each fix would still change flags that all commands share. With the reference evaluator for `run` and `test`, two evaluators would have to agree for users, and not only in
 tests.
 
 ## The search
@@ -141,6 +144,8 @@ that we found.
 - **The exit codes tell apart** a violation, a mistake in the spec or the arguments, and a search that stopped at a limit. Otherwise, a script that expects a violation would take a misspelled name for one.
 - **A search has limits by default**, because an endless spec would fill the memory. The one on the memory is for states that grow, as with a log without a bound.
 - **An invariant that no mutant and no variant breaks is an error in `goint check`**, since it could hold for no good reason. So is one that no model checks. Otherwise a design could get lost, and its mutants still break.
+- **goint checks only the temporal properties that somebody names**, on the command line or in `temporal`. Most `temporal` definitions are parts of others, such as a fairness, or false without one. So one that nobody names is no gap in the list.
+- **Each temporal property has its own answer.** So a mistake in one hides nothing about another, and the user knows which one to look at.
 - **The random numbers are part of goint**, so that a seed gives the same run on every system and with every version of Go.
 - **A random run shows the first sample that fails, by its number**, although the samples run side by side.
 - **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has better data for that.
@@ -169,12 +174,13 @@ A checker that misses a violation is worse than no checker. So:
 
 - **The conformance suite** says what "compatible with Quint" means. It has every operator, every way to combine actions, wrong specs on purpose, the examples of Quint, and the models in [examples/oauth](../examples/oauth). Its records of what Quint and TLC say are checked in, so
   the tests need only Go.
-  - **TLC decides** about states and properties of a model, and about `/` and `%` with negative numbers. **The evaluators of Quint decide** about the value of other expressions. If they do not agree, goint must agree with one of them.
+  - **TLC decides** about states and properties of a model, also temporal ones, and about `/` and `%` with negative numbers. **The evaluators of Quint decide** about the value of other expressions. If they do not agree, goint must agree with one of them.
   - Each difference is in [differences.md](differences.md) with its reason. A test fails if one is missing there.
   - `exists` and `forall` fail if the condition fails for some element, also if another element decides the result. TLC and the evaluator in Rust may stop earlier, so goint can report a mistake where they find none. That is the safe direction.
 - **Random specs**, always the same for a seed, are compared with Quint, too. They find combinations of which nobody thought.
 - **Two ways to one result.** The reference against the evaluator, with every optimization on and off (`exec.Optimization`). The states of `goint run` against those of `goint verify`. One worker against many. Tiny limits against none: a wrong shortcut for
   large sets once hid a violation.
+- **Each answer about a temporal property is checked** while goint runs, by code that is much simpler than the search. The tests give that code wrong proofs of each kind, and for small graphs thousands of others, one after another. It must refuse them.
 - **Private specs** can be checked in the same way, with `GOINT_CORPUS`. They stay out of this repository.
 
 A test for a bug covers its construct in all positions, and not only the form in the report. A safety check is removed only if a test shows that the new code catches what it caught.
@@ -199,7 +205,6 @@ A workflow records the conformance suite again every week with the newest Quint.
 
 ## What is open
 
-- **Temporal properties** are designed in [issue 1](https://github.com/ymmt2005/goint/issues/1), and not started.
 - **Long use beside TLC.** goint should give the same results as `quint verify --backend=tlc` in the CI of a real project for a while. `mbt` has not been used against a real code base yet.
 - **Gaps in the tests.** For models, the conformance suite compares the number of states with TLC, but not the states themselves. Some comparisons were done by hand, and their programs are not in this repository: the types of random programs against
   Quint, the choices in a trace against `quint run --mbt`, and a test of the tests, which changes each condition in `lower` and `exec`. It takes about an hour, so it is for larger changes. A change that no test notices means that a test is missing.

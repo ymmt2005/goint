@@ -1,0 +1,8 @@
+$ goint verify testdata/jobs.qnt --temporal=too_large
+[failure] testdata/jobs.qnt:24:24: [QNT501] A quantifier in a temporal property has more than 1000 elements, which is too much for goint
+    in the property too_large
+
+No answer (9 states, up to 6 steps, TIME)
+These hold: few
+Reached observations: failed
+exit code 2

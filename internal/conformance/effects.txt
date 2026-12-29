@@ -858,6 +858,162 @@ module main {
   val w = enabled(x' = 1)
 }
 
+--- enabled_in_temporal
+module main {
+  var x: int
+  temporal w = enabled(x' = 1)
+}
+
+--- enabled_in_action
+module main {
+  var x: int
+  action s = all { enabled(x' = 1), x' = 1 }
+}
+
+--- enabled_in_def_of_action
+module main {
+  var x: int
+  def can(a) = enabled(a)
+  temporal s = can(x' = 1)
+}
+
+--- enabled_of_enabled
+module main {
+  var x: int
+  temporal s = enabled(all { enabled(x' = 1), x' = 1 })
+}
+
+--- enabled_of_enabled_argument
+module main {
+  var x: int
+  temporal can(c) = enabled(if (c) x' = 1 else x' = 2)
+  temporal s = can(enabled(x' = 1))
+}
+
+--- enabled_of_enabled_element
+module main {
+  var x: int
+  temporal s = Set(enabled(x' = 1)).forall(c => enabled(if (c) x' = 1 else x' = 2))
+}
+
+--- enabled_of_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal s = enabled(t)
+}
+
+--- enabled_of_temporal_operator
+module main {
+  var x: int
+  temporal go(n) = x' = n
+  temporal s = enabled(go(1))
+}
+
+--- enabled_of_local_temporal_definition
+module main {
+  var x: int
+  temporal s = { temporal t = x' = 1  enabled(t) }
+}
+
+--- enabled_of_local_temporal_operator
+module main {
+  var x: int
+  temporal s = { temporal go(n) = x' = n  enabled(go(1)) }
+}
+
+--- enabled_of_action_argument
+module main {
+  var x: int
+  temporal can(a) = enabled(a)
+  temporal s = can(x' = 1)
+}
+
+--- enabled_of_temporal_argument
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal can(a) = enabled(a)
+  temporal s = can(t)
+}
+
+--- fairness_of_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal s = weakFair(t, x)
+}
+
+--- strong_fairness_of_enabled
+module main {
+  var x: int
+  temporal s = strongFair(if (enabled(x' = 1)) x' = 1 else x' = 2, x)
+}
+
+--- orkeep_of_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal s = always(t.orKeep(x))
+}
+
+--- action_is_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  action s = t
+}
+
+--- all_with_temporal_definition
+module main {
+  var x: int
+  temporal t = x > 0
+  action s = all { t, x' = 1 }
+}
+
+--- any_with_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  action s = any { t, x' = 2 }
+}
+
+--- all_of_temporal
+module main {
+  var x: int
+  temporal s = all { always(x > 0), always(x < 5) }
+}
+
+--- any_of_temporal
+module main {
+  var x: int
+  temporal s = any { always(x > 0), always(x < 5) }
+}
+
+--- all_of_next
+module main {
+  var x: int
+  temporal s = always(all { next(x) > 0, x > 0 }.orKeep(x))
+}
+
+--- and_of_temporal
+module main {
+  var x: int
+  temporal s = and { always(x > 0), always(x < 5) }
+}
+
+--- or_of_temporal
+module main {
+  var x: int
+  temporal s = or { always(x > 0), always(x < 5) }
+}
+
+--- all_of_states_in_temporal
+module main {
+  var x: int
+  temporal s = always(all { x > 0, x < 5 })
+}
+
 --- setby_temporal
 module main {
   var x: int
@@ -1876,4 +2032,186 @@ module main {
   var o: T
   var f: int => int
   val v = f(x)
+}
+
+--- always_of_constant_in_val
+module main {
+  var x: int
+  val v = always(true)
+}
+
+--- temporal_name_for_action
+module main {
+  var x: int
+  action act(n) = x' = n
+  temporal go = act
+  action s = go(1)
+}
+
+--- temporal_name_for_action_in_enabled
+module main {
+  var x: int
+  action act(n) = x' = n
+  temporal go = act
+  temporal p = always(enabled(go(1)))
+}
+
+--- val_is_temporal_definition
+module main {
+  var x: int
+  temporal t = x > 0
+  val v = t
+}
+
+--- invariant_is_temporal_definition
+module main {
+  var x: int
+  temporal t = x > 0
+  invariant v = t
+}
+
+--- run_expects_temporal_definition
+module main {
+  var x: int
+  temporal t = x > 0
+  run r = (x' = 1).expect(t)
+}
+
+--- assume_temporal_definition
+module main {
+  var x: int
+  temporal t = 1 < 2
+  assume a = t
+}
+
+--- assume_enabled
+module main {
+  var x: int
+  assume a = enabled(x' = 1)
+}
+
+--- constant_is_temporal_definition
+module lib { const N: bool }
+module main {
+  var x: int
+  temporal t = 1 < 2
+  import lib(N = t).*
+}
+
+--- constant_is_temporal_operator
+module lib { const F: int => bool }
+module main {
+  var x: int
+  temporal t(n) = n > 0
+  import lib(F = t).*
+}
+
+--- nondet_from_temporal_definition
+module main {
+  var x: int
+  temporal t = Set(1, 2)
+  temporal p = always({ nondet i = t.oneOf() x' = i }.orKeep(x))
+}
+
+--- nondet_before_enabled
+module main {
+  var x: int
+  temporal p = always({ nondet i = Set(1, 2).oneOf() enabled(x' = i) }.orKeep(x))
+}
+
+--- nondet_before_next
+module main {
+  var x: int
+  temporal p = always({ nondet i = Set(1, 2).oneOf() next(x) == i }.orKeep(x))
+}
+
+--- enabled_in_ignored_argument
+module main {
+  var x: int
+  pure def yes(b) = true
+  action s = all { yes(enabled(x' = 1)), x' = 2 }
+}
+
+--- enabled_in_ignored_argument_of_enabled
+module main {
+  var x: int
+  pure def yes(b) = true
+  temporal can(b) = enabled(all { yes(b), x' = 2 })
+  temporal p = always(can(enabled(x' = 1)))
+}
+
+--- enabled_as_argument_of_action
+module main {
+  var x: int
+  action either(c) = if (c) x' = 1 else x' = 2
+  action s = either(enabled(x' = 1))
+}
+
+--- match_of_next_in_action
+module main {
+  var x: int
+  type O = Some(int) | None
+  action s = match (if (next(x) == 3) Some(1) else None) { | Some(n) => x' = 1 | None => x' = 2 }
+}
+
+--- match_of_next_in_enabled
+module main {
+  var x: int
+  type O = Some(int) | None
+  temporal p = always(enabled(match (if (next(x) == 3) Some(1) else None) { | Some(n) => x' = 1 | None => x' = 2 }).orKeep(x))
+}
+
+--- local_temporal_definition_twice
+module main {
+  var x: int
+  temporal p = { temporal t = x' = 1 eventually(t.mustChange(x)) or always(enabled(t)) }
+}
+
+--- fold_starts_with_enabled
+module main {
+  var x: int
+  temporal p = always(Set(1, 2).fold(enabled(x' = 1), (a, i) => a or enabled(all { x < i, x' = 1 })))
+}
+
+--- fold_start_in_enabled
+module main {
+  var x: int
+  temporal p = always([1, 2].foldl(enabled(x' = 1), (a, i) => enabled(if (a) x' = 1 else x' = 2)))
+}
+
+--- nondet_in_action_with_next
+module main {
+  var x: int
+  var owner: int
+  action give(v) = { nondet i = Set(1, 2).oneOf() all { i > 0, owner' = v, x' = x } }
+  action guarded(b) = { nondet i = Set(1, 2).oneOf() all { b, x' = i, owner' = owner } }
+  temporal one = always(give(next(owner)).orKeep((x, owner)))
+  temporal two = always({ temporal nx = next(owner) give(nx) }.orKeep((x, owner)))
+  temporal three = always((guarded(next(x) > x) implies x > 0).orKeep(x))
+}
+
+--- fold_result_in_enabled
+module main {
+  var x: int
+  temporal t = always(Set(1, 2).fold(true, (acc, e) => enabled(all { acc, x' = 1 })))
+}
+
+--- enabled_in_ignored_operator
+module main {
+  var x: int
+  pure def ignore(f) = true
+  val v = ignore(n => enabled(x' = 1))
+}
+
+--- unused_local_temporal_formula
+module main {
+  var x: int
+  action s = { temporal t = always(x > 0) x' = 1 }
+  val v = { temporal t = next(x) x > 0 }
+}
+
+--- unused_local_temporal_definition
+module main {
+  var x: int
+  action s = { temporal t = enabled(x' = 1) x' = 1 }
 }

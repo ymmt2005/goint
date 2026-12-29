@@ -3,6 +3,9 @@
 `goint verify` visits every state that a spec can reach, and checks the invariants in each one.
 If it says `[ok]`, no order of steps breaks them.
 
+This command is for a new spec, for a single question, or for a file with the trace.
+For a spec that you keep, write a [goint.yaml](project.md), and use `goint check`. It does the same for each model, and is stricter.
+
 ## Which module, and which rules
 
 A file can have several modules.
@@ -26,6 +29,9 @@ Reached observations: soldOut
 ```
 
 `--init` and `--step` name other actions than `init` and `step`.
+
+`--temporal` checks what an invariant cannot say, such as that every request gets an answer.
+[What must happen at some time](temporal.md) explains it.
 
 ## Reading a counterexample
 
@@ -79,12 +85,12 @@ If no state is like that, goint says `[not observed]`, and the exit code is 1.
 
 | Word | Meaning | Exit code |
 |---|---|---|
-| `[ok]` | Every invariant is true in every state | 0 |
+| `[ok]` | Every invariant is true in every state, and each `--temporal` property holds | 0 |
 | `[observed]` | The `--observation` is reached | 0 |
 | `[not observed]` | No state reaches the `--observation` | 1 |
-| `[violation]` | An invariant is false in some state | 1 |
+| `[violation]` | An invariant is false in some state, or a `--temporal` property for some behavior | 1 |
 | `[incomplete]` | The search stopped at a limit, and found nothing before. See [Large models](large-models.md) | 3 |
-| `[failure]` | The spec has a mistake, such as a missing key of a map | 2 |
+| `[failure]` | There is no answer: the spec has a mistake, such as a missing key of a map, or a `--temporal` property is [too large](troubleshooting.md#the-temporal-property-is-too-large) | 2 |
 
 The exit codes and the words in brackets stay the same in later versions.
 The rest of the output can change, so scripts should not read it.

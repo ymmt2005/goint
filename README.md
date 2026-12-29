@@ -9,10 +9,11 @@
 Some mistakes only happen if two things come in just the wrong order. Tests rarely find them. goint tries **every** order: it visits each state that your
 spec can reach, and shows the shortest way to a mistake.
 
-- **Quick enough to run whenever you save.** A small model takes milliseconds, and 1.7 million states take 1.5 seconds and 175 MB. [See the benchmark](#benchmark).
+- **Quick enough to run whenever you save.** A small model takes milliseconds, and 1.7 million states take 1.6 seconds and 186 MB. [See the benchmark](#benchmark).
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
 - **It tests your code, too.** Run real code through the states of a spec, [in Go](https://ymmt2005.github.io/goint/go.html) or [in any other language](https://ymmt2005.github.io/goint/other-languages.html).
+- **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it.
 - **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/project.html#mutants) puts a mistake into a spec, to prove that an invariant notices it.
 
 goint would not exist without Quint. The Quint team made formal specs something that a programmer likes to read and write. The language, its
@@ -31,9 +32,9 @@ go install github.com/ymmt2005/goint/cmd/goint@latest
 
 | Command | What it does |
 |---|---|
-| `goint verify` | Visits every state, and shows the shortest way to a violation |
+| `goint check` | Checks everything that a [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists: models with their invariants and temporal properties, and mutants that must break them. **Use this for every spec that you keep** |
+| `goint verify` | Visits every state of one model, and shows the shortest way to a violation. For a quick question, or a new spec |
 | `goint run`, `goint test` | Random runs, and the tests in a spec |
-| `goint check` | All models and mutants of a project, as [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists them |
 | `goint generate` | Test data from a spec, for code in any language |
 | `goint typecheck` | Looks for mistakes in syntax, names, types and effects, for editors and hooks |
 
@@ -62,9 +63,9 @@ xychart-beta
     title "Time"
     x-axis "States of the model" ["5,208", "50,816", "296,448", "1,745,408"]
     y-axis "Seconds" 0 --> 20
-    line "goint" [0.02, 0.05, 0.2, 1.5]
-    line "Quint with TLC" [3.6, 3.7, 4.4, 8.1]
-    line "Quint with TLC, small heap" [3.6, 3.8, 5.6, 19]
+    line "goint" [0.02, 0.05, 0.2, 1.6]
+    line "Quint with TLC" [3.7, 3.7, 4.3, 8.6]
+    line "Quint with TLC, small heap" [3.6, 3.8, 5.5, 19]
 ```
 
 ```mermaid
@@ -82,17 +83,42 @@ xychart-beta
     title "Peak memory"
     x-axis "States of the model" ["5,208", "50,816", "296,448", "1,745,408"]
     y-axis "MB" 0 --> 4000
-    line "goint" [21, 42, 72, 175]
-    line "Quint with TLC" [868, 914, 2544, 3982]
-    line "Quint with TLC, small heap" [768, 870, 893, 952]
+    line "goint" [21, 41, 85, 186]
+    line "Quint with TLC" [792, 915, 2584, 3763]
+    line "Quint with TLC, small heap" [735, 857, 900, 967]
 ```
 
 The models of these charts are our choice, so here are some that are not: **of the 77 examples in Quint's own repository, both tools visit all states of 25, and find the same number each
 time. goint takes 7.7 s for all of them, and Quint with TLC 141 s, much of it to start Java.** Most of the others have no end, or are libraries.
 
+[Temporal properties](https://ymmt2005.github.io/goint/temporal.html) are harder than invariants: here, that each process that waits for a lock gets it at some time, if the lock is fair.
+🔵 goint, 🟠 Quint with TLC:
+
+```mermaid
+---
+config:
+  themeVariables:
+    xyChart:
+      backgroundColor: "transparent"
+      plotColorPalette: "#338ced, #e76624"
+  xyChart:
+    width: 700
+    height: 320
+---
+xychart-beta
+    title "Time for a temporal property"
+    x-axis "Processes that share a lock" ["6", "8", "10", "12"]
+    y-axis "Seconds" 0 --> 120
+    line "goint" [0.01, 0.04, 0.15, 0.9]
+    line "Quint with TLC" [3.7, 4.4, 21, 120]
+```
+
+With 12 processes, TLC had no answer after two minutes, and we stopped it. goint needs 0.9 s, and 5 s for 14 processes. This model, too, is our choice. The difference is in properties with many
+`strongFair` or `leadsTo`. With only `weakFair`, both are fast: with 64 fair actions and 65,536 states, the search takes each of them about a second.
+
 [benchmark](benchmark) has all numbers, how they were measured, and how to repeat them.
 
-The more models a project has, the more it matters: `goint check` runs all 62 checks of `examples/oauth` in 0.5 s on this machine, in one process. With Quint, each of them
+The more models a project has, the more it matters: `goint check` runs all checks of `examples/oauth` in 0.5 s on this machine, in one process. With Quint, each of them
 is a run of its own, and takes at least 3 to 4 s.
 
 ## Why goint is faster and smaller
@@ -129,28 +155,35 @@ that goint cannot. goint has a single job, which is to visit the states of a Qui
 
 Most of the memory in the charts is not for the states, but for the values and the work of 16 CPUs.
 
+**Temporal properties:**
+
+- **Strong fairness does not multiply.** `strongFair` leaves two cases for each action: it is possible only finitely often, or it is taken again and again. TLC writes out all combinations, so 20 such actions make a
+  million cases, and with 24, it ran out of memory. goint keeps them as conditions on a loop, and looks at all of them together: 1000 take 0.1 s.
+- **The property gets smaller before the search.** A temporal operator can double the number of states to look at. goint first takes the property apart and simplifies it, and many operators then double nothing.
+- **The answer is checked all the same.** For each `[ok]`, the search must deliver a proof, and a separate, simpler part of goint checks it. The time in the chart includes this. [How it works](docs/temporal.md).
+
 **What this costs:** all states must fit into memory, while TLC can use the disk. And goint is at its best if there are many states at each step from the start. It gains less if
-a model needs tens of thousands of steps in a row, with few states at each.
+a model needs tens of thousands of steps in a row, with few states at each. Many `p leadsTo q` as assumptions are still hard: goint can take 16 in our small model, and TLC 5.
 [The design](docs/design.md#states-in-little-memory) says what else was tried, and what it costs.
 
-## When to use Quint's own checkers
+## What if goint is not enough?
 
 | You need | Use |
 |---|---|
 | Symbolic checking, such as for integers without a bound | `quint verify --backend=apalache` |
 | A proof with an inductive invariant | `quint verify --backend=apalache` or `--backend=veil` |
-| Temporal properties, such as "every request gets an answer at some time" | `quint verify --backend=tlc` or `--backend=apalache` |
-| A model that is too large for the memory | `quint verify --backend=tlc` |
+| A model that reaches the limit of 4 GB | `goint verify --max-memory=16`, or whatever your machine has |
+| A model that does not fit even then, such as one with a long log in its state | `quint verify --backend=tlc`, which can use the disk |
 | TLA+ as output | `quint compile --target=tlaplus` |
 
 All of this works on the same files, so you need not choose.
 
 ## Does it give the same results as Quint?
 
-The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: 240 expressions in `quint repl` and in TLC, about 700 small specs
-for the parser, the type checker and the effect checker, 77 calls of `quint verify` with TLC, 103 calls of `quint run`, 499 tests
-with `quint test`, 308 of them from the examples of Quint, all 77 examples with `quint run`, and the 66 results of the OAuth example. A generator adds random specs for nearly every
-construct of the language: 5,000 texts for the parser, 4,000 specs with one small change, 12,000 expressions, 300 tests, and 46 state machines for TLC.
+The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: expressions in `quint repl` and in TLC, small specs
+for the parser, the type checker and the effect checker, calls of `quint verify` with TLC, of `quint run` and of `quint test`,
+all examples of Quint with `quint run` and `quint test`, and the OAuth example. A generator adds thousands of random specs for nearly every
+construct of the language: texts for the parser, specs with one small change, expressions, tests, and state machines for TLC.
 `go test ./...` runs goint on all of them and compares it with the recorded results. To record them again with your own Quint:
 
 ```

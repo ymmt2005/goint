@@ -1,0 +1,13 @@
+$ goint verify testdata/jobs.qnt --observation=failures==3 --temporal=may_stop
+State 0
+  job = "waiting"
+  failures = 0
+
+Then it stays in state 0 forever
+
+[violation] may_stop: false for this behavior
+
+Found a violation (9 states, up to 6 steps, TIME)
+These hold: few
+[warning] No state reaches these observations: failures==3
+exit code 1

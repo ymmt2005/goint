@@ -1,7 +1,6 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -60,14 +59,8 @@ const validText = "module m { type Box[a] = Set[a] def f = { def g(x: b): Box[b]
 
 // TestSyntax compares the trees of the specs here with those of Quint.
 func TestSyntax(t *testing.T) {
-	b, err := os.ReadFile("testdata/syntax.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var suite Syntax
-	if err := json.Unmarshal(b, &suite); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/syntax.want.json", &suite)
 	if len(suite.Trees) == 0 || len(suite.Refused) == 0 {
 		t.Fatal("the suite has no cases")
 	}

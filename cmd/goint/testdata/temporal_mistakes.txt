@@ -1,0 +1,43 @@
+$ goint verify testdata/jobs.qnt --temporal=too_large,mistaken,answered,says_little
+[failure] testdata/jobs.qnt:24:24: [QNT501] A quantifier in a temporal property has more than 1000 elements, which is too much for goint
+    in the property too_large
+
+State 0
+  job = "waiting"
+  failures = 0
+
+State 1
+  > start
+  job: "waiting" -> "running"
+
+State 2
+  > crash
+  job: "running" -> "waiting"
+  failures: 0 -> 1
+
+State 3
+  > start
+  job: "waiting" -> "running"
+
+State 4
+  > crash
+  job: "running" -> "waiting"
+  failures: 1 -> 2
+
+State 4 in full
+  job = "waiting"
+  failures = 2
+
+[failure] testdata/jobs.qnt:23:30: [QNT510] Out of bounds, nth(2)
+    in the property mistaken, after 4 steps
+
+No answer (9 states, up to 6 steps, TIME)
+These hold: few, answered, says_little
+Reached observations: failed
+[warning] says_little assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?
+
+State 0
+  job = "waiting"
+  failures = 0
+
+exit code 2

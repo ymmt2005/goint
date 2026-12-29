@@ -4,15 +4,18 @@ goint verify FILE [flags]
 Checks the invariants of a module in every state that it can reach. Without --invariant, these are
 the definitions of the module that start with "invariant", with those that it imports without a
 prefix. A module in between has to export them. goint also says which of its observations no state reaches.
+With --temporal, it also checks temporal properties, such as "every request gets an answer at some time".
 
 The flags have the meaning that they have for quint verify --backend=tlc, but for --max-steps,
 which TLC ignores.
 
 Exit codes:
-  0  every invariant holds in every state, or an --observation is reached. The search ends there,
-     so the invariants may still be false in a later state
-  1  an invariant is false, or no state reaches an --observation
-  2  there is no answer, since the arguments or the spec have a mistake, or since there is nothing to check
+  0  every invariant holds in every state, and every --temporal property for every behavior. Or an --observation is
+     reached. The search ends there, so an invariant may still be false in a later state, and goint does not check the
+     temporal properties
+  1  an invariant or a --temporal property is false, or no state reaches an --observation
+  2  there is no answer, since the arguments or the spec have a mistake, since a temporal property is too large, or
+     since there is nothing to check
   3  the search stopped at a limit, and found nothing before
 
 The exit code and the word in brackets, such as [ok], stay the same in later versions. The rest of the output
@@ -45,6 +48,6 @@ Flags:
     	goint always does this. The flag is there for Quint's sake (default true)
   -step action
     	the action of a step (default "step")
-  -temporal value
-    	not supported yet
+  -temporal expressions
+    	temporal properties that must hold, as expressions separated by commas. goint checks no others, since many definitions with this name are only assumptions
 exit code 0

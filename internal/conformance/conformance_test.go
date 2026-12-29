@@ -104,14 +104,8 @@ var tlcDeviations = map[string]string{
 // TestOperators compares every expression of operators.qnt with Quint. If the evaluators of
 // Quint differ, goint must agree with one of them. It must also agree with TLC.
 func TestOperators(t *testing.T) {
-	b, err := os.ReadFile("testdata/operators.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var suite Suite
-	if err := json.Unmarshal(b, &suite); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/operators.want.json", &suite)
 	p := load(t, "operators.qnt")
 	main, err := p.Main("")
 	if err != nil {
@@ -169,4 +163,15 @@ func load(t *testing.T, path string) *resolve.Program {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func readJSON(t *testing.T, path string, to any) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, to); err != nil {
+		t.Fatal(err)
+	}
 }

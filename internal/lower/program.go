@@ -68,11 +68,20 @@ func Program(p *resolve.Program, info *types.Info) (*core.Program, error) {
 
 // conditionOf translates an initial action, a step, a test or a property.
 func (b *builder) conditionOf(i int, c resolve.Condition, main resolve.Place) *core.Func {
+	if c.Temporal {
+		return b.property(i, c, main)
+	}
+	if !c.Action && !b.wrong && b.isFormal(c.Expr, scope{at: main}) {
+		b.fail(c.Expr.Span, "QNT200", "this is a temporal property, and no condition on a state")
+	}
 	evaluate := b.condition
 	if c.Action {
 		evaluate = b.expr
 	}
 	r := evaluate(c.Expr, scope{at: main})
+	if c.Action {
+		b.noMode(r.effect, c.Expr.Span, "this must be an action", "")
+	}
 	if s := r.effect.sets[update]; !c.Action && len(s) > 0 {
 		b.fail(c.Expr.Span, "QNT200", "a property can only read the state, but this updates %v", s)
 	}

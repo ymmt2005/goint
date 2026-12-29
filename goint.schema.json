@@ -37,24 +37,30 @@
           "description": "The action of a step. The default is step.",
           "$ref": "#/$defs/name"
         },
+        "temporal": {
+          "description": "One or more temporal properties that must hold, too. goint checks no others, since many definitions with this name are only assumptions.",
+          "$ref": "#/$defs/names"
+        },
         "breaks": {
-          "description": "One or more invariants that must each be false in some state. This is for a variant of a design, such as one without a defense, to show what the defense is for.",
+          "description": "One or more invariants that must each be false in some state, or temporal properties that must be false. This is for a variant of a design, such as one without a defense, to show what the defense is for.",
           "$ref": "#/$defs/names"
         },
         "keeps": {
-          "description": "One or more invariants that must be true in every state, although this is a variant of a design. The other invariants of the module do not matter.",
+          "description": "One or more invariants that must be true in every state, or temporal properties that must hold, although this is a variant of a design. The other invariants of the module do not matter.",
           "$ref": "#/$defs/names"
         },
         "mutants": {
-          "description": "Changes that each break a rule of the model. An invariant must notice that, or else the model does not check the rule at all.",
+          "description": "Changes that each break a rule of the model. An invariant or a temporal property must notice that, or else the model does not check the rule at all.",
           "type": "array",
           "items": { "$ref": "#/$defs/mutant" }
         }
       },
       "not": {
-        "$comment": "A mutant proves something only if everything holds without it.",
-        "required": ["mutants"],
-        "anyOf": [{ "required": ["breaks"] }, { "required": ["keeps"] }]
+        "$comment": "A mutant proves something only if everything holds without it. And breaks and keeps can name temporal properties themselves.",
+        "allOf": [
+          { "anyOf": [{ "required": ["mutants"] }, { "required": ["temporal"] }] },
+          { "anyOf": [{ "required": ["breaks"] }, { "required": ["keeps"] }] }
+        ]
       }
     },
     "mutant": {
@@ -69,7 +75,7 @@
           "minLength": 1
         },
         "breaks": {
-          "description": "One or more invariants that must each be false in some state.",
+          "description": "One or more invariants that must each be false in some state, or temporal properties that must be false.",
           "$ref": "#/$defs/names"
         },
         "in": { "$ref": "#/$defs/in" },

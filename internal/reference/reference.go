@@ -12,6 +12,7 @@
 //   - A run goes through several states. A definition inside an expression has the value of the state in which the run comes to its place, also if a later state uses it. An
 //     action, a run or an operator has the state of the use.
 //   - An action gives every way to take it. See outcomes.
+//   - A temporal property is true or false for a behavior. See Holds.
 package reference
 
 import (
@@ -29,10 +30,9 @@ import (
 
 // Spec is a program that With or WithTests of package resolve returned. A condition is one of its Conditions, by the number.
 type Spec struct {
-	p    *resolve.Program
-	info *types.Info
-	// silent has the expressions that surely do no action, whatever the names around them mean.
-	silent map[*syntax.Expr]bool
+	p             *resolve.Program
+	info          *types.Info
+	acting, timed uses
 	// tried counts the ways of the current call.
 	tried int
 	// Forgot says that the current call passed a variable without a value. If nothing assigns to the parameter, goint may read it at the call, as Quint does, or when something needs it.
@@ -41,7 +41,7 @@ type Spec struct {
 
 // New returns the meaning of a program.
 func New(p *resolve.Program, info *types.Info) *Spec {
-	return &Spec{p: p, info: info, silent: map[*syntax.Expr]bool{}}
+	return &Spec{p: p, info: info, acting: uses{actions, map[*syntax.Expr]bool{}}, timed: uses{temporal, map[*syntax.Expr]bool{}}}
 }
 
 // State has the values of the variables. The name of one has the places of the instances that lead to it.
@@ -56,7 +56,12 @@ func (s State) String() string {
 }
 
 // world is where a run is: the current state, and what the actions since then have assigned.
-type world struct{ cur, next State }
+type world struct {
+	cur, next State
+	// path is the behavior of a temporal formula, and at is the place in it. Otherwise, it is nil.
+	path *Path
+	at   int
+}
 
 func (w world) String() string { return fmt.Sprint(w.cur, "| ", w.next) }
 
@@ -103,7 +108,7 @@ type meaning struct {
 
 // define returns the meaning of a definition inside an expression.
 func define(d *syntax.Decl, in scope, w world) meaning {
-	if d.Qualifier == "action" || d.Qualifier == "run" {
+	if d.Qualifier == "action" || d.Qualifier == "run" || w.path != nil {
 		return meaning{expr: d.Expr, in: in}
 	}
 	return meaning{expr: d.Expr, in: in, place: &w}
@@ -210,13 +215,13 @@ func (s *Spec) pass(e *syntax.Expr, in scope, w world) meaning {
 		if ref := s.p.Refs[e]; ref != nil && ref.Param != nil {
 			return in.find(ref.Param)
 		}
-		if m := s.lookup(e, in); m.variable != "" {
+		if m := s.lookup(e, in); m.variable != "" && w.path == nil {
 			m.val, m.passed = w.cur[m.variable], true
 			s.Forgot = s.Forgot || m.val == nil
 			return m
 		}
 	}
-	if s.acts(e, in) {
+	if w.path != nil || s.acts(e, in) {
 		return meaning{expr: e, in: in}
 	}
 	return meaning{val: s.value(e, in, w)}
@@ -226,25 +231,35 @@ func (s *Spec) pass(e *syntax.Expr, in scope, w world) meaning {
 var actions = map[string]bool{"assign": true, "oneOf": true, "then": true, "expect": true, "reps": true, "fail": true}
 
 // acts reports whether an expression does something, and does not only have a value.
-func (s *Spec) acts(e *syntax.Expr, in scope) bool {
-	if s.silent[e] {
+func (s *Spec) acts(e *syntax.Expr, in scope) bool { return s.uses(s.acting, e, in) }
+
+// uses are some built-in operators that an expression can use.
+type uses struct {
+	of map[string]bool
+	// never has the expressions that surely use none of them, whatever the names around them mean.
+	never map[*syntax.Expr]bool
+}
+
+// uses reports whether an expression uses one of some built-in operators, also by the definitions and the arguments that it names.
+func (s *Spec) uses(some uses, e *syntax.Expr, in scope) bool {
+	if some.never[e] {
 		return false
 	}
-	acts, silent := false, true
+	found, never := false, true
 	add := func(e *syntax.Expr, in scope) {
-		acts = acts || s.acts(e, in)
-		silent = silent && s.silent[e]
+		found = found || s.uses(some, e, in)
+		never = never && some.never[e]
 	}
 	switch e.Kind {
 	case syntax.Name, syntax.App:
 		if ref := s.p.Refs[e]; ref == nil {
-			acts = actions[e.Name]
+			found = some.of[e.Name]
 		} else if ref.Decl == nil || ref.Local() || ref.Decl.Kind == syntax.Const {
-			silent = false
+			never = false
 			if m := s.lookup(e, in); m.expr != nil {
-				acts = s.acts(m.expr, m.in)
+				found = s.uses(some, m.expr, m.in)
 			} else {
-				acts = actions[m.builtin]
+				found = some.of[m.builtin]
 			}
 		} else if ref.Decl.Kind == syntax.OpDef {
 			m := s.lookup(e, in)
@@ -263,10 +278,10 @@ func (s *Spec) acts(e *syntax.Expr, in scope) bool {
 		add(e.Def.Expr, in)
 		add(e.Body, in.with(e.Def, meaning{expr: e.Def.Expr, in: in}))
 	}
-	if !acts && silent {
-		s.silent[e] = true
+	if !found && never {
+		some.never[e] = true
 	}
-	return acts
+	return found
 }
 
 // valueOf returns the value of what a name stands for.
@@ -311,7 +326,9 @@ func (s *Spec) value(e *syntax.Expr, in scope, w world) value.Value {
 	case syntax.Name:
 		return s.valueOf(s.lookup(e, in), w)
 	case syntax.Let:
-		if e.Def.Qualifier == "nondet" {
+		if e.Def.Qualifier == "nondet" && w.path != nil {
+			return s.chosen(e, in, w)
+		} else if e.Def.Qualifier == "nondet" {
 			value.Fail("QNT200", "Only an action can have a nondet")
 		}
 		return s.value(e.Body, in.with(e.Def, define(e.Def, in, w)), w)
@@ -327,6 +344,11 @@ func (s *Spec) value(e *syntax.Expr, in scope, w world) value.Value {
 func (s *Spec) call(o operator, args []meaning, w world) value.Value {
 	if o.builtin == "" {
 		return s.value(o.body, o.enter(args), w)
+	}
+	if w.path != nil {
+		if v, ok := s.temporal(o.builtin, args, w); ok {
+			return v
+		}
 	}
 	is := func(i int) bool { return truth(s.valueOf(args[i], w)) }
 	// until gives stop as soon as a part has that value.
@@ -353,6 +375,9 @@ func (s *Spec) call(o operator, args []meaning, w world) value.Value {
 	case "matchVariant":
 		body, in := s.match(args, w)
 		return s.value(body, in, w)
+	case "enabled":
+		// This is inside an action, where TLC has a value for it, too.
+		return value.Bool(s.can(args[0], nil, w))
 	case "field":
 		return s.valueOf(args[0], w).(*value.Record).Field(args[1].expr.Name)
 	case "with":

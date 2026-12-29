@@ -1,0 +1,6 @@
+$ goint verify testdata/jobs.qnt --max-states=2 --temporal=answered
+[incomplete] The search stopped at --max-states=2. No violation so far (4 states, up to 2 steps, TIME)
+Checked invariants: few
+No answer for these temporal properties, since the search stopped at --max-states=2: answered
+Observations not reached so far: failed
+exit code 3

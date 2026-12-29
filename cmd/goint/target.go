@@ -21,6 +21,8 @@ type target struct {
 	invariants             []string
 	noInvariant            bool
 	observations           []string
+	// temporal are the temporal properties. Only goint verify has a flag for them.
+	temporal []string
 
 	// The rest is for goint check.
 
@@ -28,6 +30,8 @@ type target struct {
 	read func(path string) ([]byte, error)
 	// noObservations leaves out those of the module.
 	noObservations bool
+	// properties are names of invariants and of temporal properties, for which the definition says what they are. They take the place of those above.
+	properties []string
 }
 
 // errNoInvariant is for an empty text, which can come from a variable of the shell that is not set. Quint checks nothing
@@ -126,8 +130,8 @@ func conditions(ps []property) []int {
 
 // question is a program with what to find out about it.
 type question struct {
-	program                  *core.Program
-	invariants, observations []property
+	program                            *core.Program
+	invariants, observations, temporal []property
 	// unchecked are the invariants that an import hides or gives a prefix.
 	unchecked []string
 }
@@ -147,14 +151,23 @@ func (t *target) load() (*question, error) {
 		return nil, err
 	}
 	known, hidden := p.Properties(m, "invariant")
-	invariants, unchecked := namesOf(known), namesOf(hidden)
-	if t.noInvariant {
+	invariants, unchecked, temporal := namesOf(known), namesOf(hidden), t.temporal
+	switch {
+	case len(t.properties) > 0:
+		invariants, unchecked, temporal = nil, nil, nil
+		for _, name := range t.properties {
+			if isTemporal(m, name) {
+				temporal = append(temporal, name)
+			} else {
+				invariants = append(invariants, name)
+			}
+		}
+	case t.noInvariant:
 		invariants, unchecked = nil, nil
-	}
-	if len(t.invariants) > 0 {
+	case len(t.invariants) > 0:
 		invariants, unchecked = slices.DeleteFunc(slices.Clone(t.invariants), func(s string) bool { return s == "true" }), nil
 	}
-	if len(invariants) == 0 && len(t.invariants) == 0 && len(t.observations) == 0 && !t.noInvariant {
+	if len(invariants)+len(temporal)+len(t.invariants)+len(t.observations) == 0 && !t.noInvariant {
 		msg := fmt.Sprintf("the module %s has no invariant to check. --no-invariant accepts that", m.Name)
 		if len(unchecked) > 0 {
 			msg += ". An import hides these or gives them a prefix: " + strings.Join(unchecked, ", ")
@@ -166,20 +179,27 @@ func (t *target) load() (*question, error) {
 		known, _ := p.Properties(m, "observation")
 		observations = namesOf(known)
 	}
-	program, err := compile.Module(p, m, []string{t.init, t.step}, slices.Concat(invariants, observations))
+	program, err := compile.Temporal(p, m, []string{t.init, t.step}, slices.Concat(invariants, observations), temporal)
 	if err != nil {
 		return nil, err
 	}
 	q := &question{program: program, unchecked: unchecked}
-	for i, text := range slices.Concat(invariants, observations) {
-		p := property{text, 2 + i}
-		if i < len(invariants) {
-			q.invariants = append(q.invariants, p)
-		} else {
-			q.observations = append(q.observations, p)
+	condition := 2
+	number := func(texts []string) (ps []property) {
+		for _, text := range texts {
+			ps = append(ps, property{text, condition})
+			condition++
 		}
+		return ps
 	}
+	q.invariants, q.observations, q.temporal = number(invariants), number(observations), number(temporal)
 	return q, nil
+}
+
+// isTemporal reports whether a name stands for a temporal property.
+func isTemporal(m *resolve.Module, name string) bool {
+	p, ok := m.Property(name)
+	return ok && p.Temporal
 }
 
 // warn says which invariants were not checked.

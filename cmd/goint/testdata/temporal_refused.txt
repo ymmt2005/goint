@@ -1,0 +1,3 @@
+$ goint verify testdata/jobs.qnt --temporal=job
+<expression "job">:1:1: [QNT000] this has the type str, but a condition must have the type bool
+exit code 2

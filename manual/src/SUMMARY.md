@@ -10,9 +10,10 @@
 # Guide
 
 - [Moving from Quint](moving-from-quint.md)
+- [Checking a project](project.md)
 - [Checking every state](verify.md)
+- [What must happen at some time](temporal.md)
 - [Random runs and spec tests](run-and-test.md)
-- [Checking a whole project](project.md)
 - [Testing Go code against a spec](go.md)
 - [Testing code in other languages](other-languages.md)
 - [Running in CI](ci.md)

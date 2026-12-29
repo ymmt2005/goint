@@ -73,6 +73,9 @@ func randomSpecs(quint, dir, kind string, first int) error {
 // randomAnswers asks Quint about a batch.
 func randomAnswers(quint string, kind conformance.RandomKind, name string, b *conformance.RandomBatch) ([]string, error) {
 	dir := filepath.Join(work, name)
+	if b.Temporal != nil {
+		return askTemporal(quint, dir, b.Temporal)
+	}
 	files := map[string]string{}
 	switch {
 	case b.Values != nil:

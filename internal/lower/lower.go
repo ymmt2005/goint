@@ -40,8 +40,9 @@ type builder struct {
 	roots     map[*resolve.Module]resolve.Place
 	modules   map[*syntax.Decl]*resolve.Module
 	summaries map[*syntax.Decl]*summary
-	// checked has the definitions and operators inside expressions that are checked.
-	checked map[any]bool
+	// checked has the definitions inside expressions that are checked, and modes what brings the operators that are arguments into the Temporal mode.
+	checked map[*syntax.Decl]bool
+	modes   map[*syntax.Expr]set
 	errs    syntax.Errors
 
 	vars  map[key]*core.Var
@@ -59,6 +60,11 @@ type builder struct {
 	lacks syntax.Errors
 
 	size int
+	// found has the expressions for which it is known whether they have a temporal operator or a next.
+	found map[search]bool
+	// rigid are the locals of the quantifiers around a part of a temporal property, and parts has the functions so far.
+	rigid []*meaning
+	parts map[part]*core.Func
 	context
 }
 
@@ -66,6 +72,22 @@ type builder struct {
 type key struct {
 	copy any
 	decl *syntax.Decl
+	// relation is that of context.
+	relation bool
+}
+
+// use is an expression with a meaning for its names.
+type use struct {
+	expr   *syntax.Expr
+	locals *local
+}
+
+// part is a use of an expression in a temporal property.
+type part struct {
+	use
+	at resolve.Place
+	// rigid is the last local of a quantifier around it.
+	rigid *meaning
 }
 
 // home is where a variable is.
@@ -85,6 +107,14 @@ type context struct {
 	calls []syntax.Span
 	// temporal is true inside a temporal definition.
 	temporal bool
+	// byName is true in a temporal formula, outside of its conditions. There, a name stands for its expression, and not for the value that this had. So a definition or an argument is translated again at each use.
+	byName bool
+	// relation is true in a condition on a step. There, an action is a condition on two states, so an expression has another translation.
+	relation bool
+	// ahead has the names that the current next has translated again, for the next state.
+	ahead *ahead
+	// shared is true in a function that calls give arguments to. If something used a next there, each call would be written out.
+	shared bool
 	// asTemporal is the first call in the definition that makes something temporal of an action.
 	asTemporal *syntax.Expr
 	// depends are the parameters of which a check needs to know more, and assigns those that are assigned to.
@@ -119,7 +149,7 @@ func (b *builder) next() {
 func newBuilder(p *resolve.Program, info *types.Info) *builder {
 	b := &builder{
 		p: p, info: info, roots: map[*resolve.Module]resolve.Place{}, modules: map[*syntax.Decl]*resolve.Module{}, summaries: map[*syntax.Decl]*summary{},
-		checked: map[any]bool{}, home: map[*core.Var]home{}, context: newContext(),
+		checked: map[*syntax.Decl]bool{}, modes: map[*syntax.Expr]set{}, found: map[search]bool{}, home: map[*core.Var]home{}, context: newContext(),
 	}
 	b.reset()
 	for _, m := range p.Modules {
@@ -190,6 +220,24 @@ func (s scope) find(name any) *meaning {
 	panic(fmt.Sprintf("a name has no meaning: %v", name))
 }
 
+// filled puts the arguments of the calls in the place of their parameters, as far as the scope knows them. They can be in the Temporal mode.
+func (s scope) filled(from set) (out set) {
+	for _, a := range from {
+		is := set{a}
+		for l := s.locals; l != nil && a.param != nil; l = l.up {
+			if l.name != a.param {
+				continue
+			}
+			if is = l.is.effect.sets[a.of]; l.is.operator != nil {
+				is = l.is.operator.mode
+			}
+			break
+		}
+		out = union(out, is)
+	}
+	return out
+}
+
 // result is a translated expression.
 type result struct {
 	// value is nil if the expression is an action or temporal.
@@ -237,6 +285,12 @@ type meaning struct {
 
 	// expr is evaluated where the name is used.
 	expr *byName
+	// source is what a value in a condition on a step came from. Inside next, it has another value.
+	source *byName
+	// argument is there for an argument of a call. It gets its value before the call.
+	argument *binding
+	// shared is true for a parameter of a function, which has no source.
+	shared bool
 
 	effect effect
 	// live is true for a definition whose value depends on the state.
@@ -248,13 +302,18 @@ type meaning struct {
 type byName struct {
 	// name is that of a definition. An argument has none.
 	name string
-	expr *syntax.Expr
-	in   scope
-	// first is the translation at the place of the definition. The first use can take it, and any other one needs locals of its own.
-	first result
-	used  bool
+	// temporal is true if the definition has this qualifier.
+	temporal bool
+	expr     *syntax.Expr
+	in       scope
+	// first is a translation at the place of the definition, and relation is that of context there. The first use where this is the same can take it, and any other one needs locals of its own.
+	first    *result
+	relation bool
+	used     bool
 	// moves is true if it goes on to another state.
 	moves bool
+	// untranslated is true for an argument in a temporal formula. It has no first translation.
+	untranslated bool
 }
 
 // binding is a local around an expression. It is only needed if local is there.
@@ -282,7 +341,7 @@ func wrap(r result, bindings []*binding) result {
 
 // variable returns the variable of a declaration.
 func (b *builder) variable(at resolve.Place, d *syntax.Decl) *core.Var {
-	k := key{at.Copy(), d}
+	k := key{copy: at.Copy(), decl: d}
 	if v := b.vars[k]; v != nil {
 		return v
 	}
@@ -303,10 +362,15 @@ func (b *builder) variable(at resolve.Place, d *syntax.Decl) *core.Var {
 
 func isOperator(t *types.Type) bool { return t != nil && t.Value().Kind == syntax.OperType }
 
-func (b *builder) expr(e *syntax.Expr, in scope) result {
+// grow counts an expression.
+func (b *builder) grow(e *syntax.Expr) {
 	if b.size++; b.size > maxSize {
 		b.fail(e.Span, "QNT501", "with all calls written out, this has more than %d expressions, which is too large for goint", maxSize)
 	}
+}
+
+func (b *builder) expr(e *syntax.Expr, in scope) result {
+	b.grow(e)
 	switch e.Kind {
 	case syntax.Bool:
 		return result{value: &core.Lit{Is: value.Bool(e.Bool)}}
@@ -337,10 +401,8 @@ func (b *builder) name(e *syntax.Expr, in scope) result {
 			return result{value: &core.Lit{Is: value.Naturals}}
 		}
 		return result{value: &core.Lit{Is: booleans}}
-	case ref.Param != nil:
-		return b.use(in.find(ref.Param), e.Span)
-	case ref.Local():
-		return b.use(in.find(ref.Decl), e.Span)
+	case ref.Param != nil || ref.Local():
+		return b.use(in.find(localOf(ref)), e.Span)
 	}
 	at, d := b.p.Follow(in.at, ref), ref.Decl
 	b.reach(at)
@@ -360,8 +422,55 @@ func (b *builder) read(v *core.Var, at syntax.Span) result {
 	return out
 }
 
+// ahead has the values of names in a next. Each is a local around the argument of this next, and those that it needs come before it.
+type ahead struct {
+	// epoch is the first one in this next. All names from outside of it have an earlier one.
+	epoch    int
+	values   map[*meaning]result
+	bindings []*binding
+}
+
+// inNext returns the value that a name from outside of a next has there. It translates the expression only once for each next. Otherwise, a chain of definitions could double the work with each of them.
+func (b *builder) inNext(m *meaning, at syntax.Span) result {
+	r, ok := b.ahead.values[m]
+	if !ok {
+		if m.argument != nil {
+			// Perhaps it only has a value in the next state.
+			m.argument.when = core.Needed
+		}
+		x := m.source
+		r = b.expr(x.expr, x.in)
+		r = x.named(r, at)
+		if r.value != nil && (r.variable == nil || x.name != "") {
+			// An action can also assign to an argument that is a variable, so this stays one. A definition is no variable, also if its value is one.
+			l := &core.Local{Name: x.name}
+			b.ahead.bindings = append(b.ahead.bindings, &binding{local: l, is: r.value})
+			r = result{value: &core.Get{Local: l}, effect: r.effect, live: r.live}
+		}
+		b.ahead.values[m] = r
+	}
+	return r
+}
+
+// named returns a use of a definition, if this is one, and not an argument.
+func (x *byName) named(r result, at syntax.Span) result {
+	if x.name != "" {
+		r = named(r, core.Written{Name: x.name, Pos: at.Pos})
+		r.effect.addMode(x.temporal)
+	}
+	return r
+}
+
 // use returns what a local name stands for.
 func (b *builder) use(m *meaning, at syntax.Span) result {
+	if b.ahead != nil && m.epoch < b.ahead.epoch {
+		switch {
+		case m.shared:
+			b.fail(at, "QNT000", "goint has overlooked that next needs this parameter. This is a bug of goint")
+		case m.source != nil:
+			return b.inNext(m, at)
+		}
+	}
 	switch {
 	case m.operator != nil:
 		b.fail(at, "QNT000", "an operator is no value")
@@ -379,15 +488,13 @@ func (b *builder) use(m *meaning, at syntax.Span) result {
 		return result{value: &core.Get{Local: m.local}, effect: m.effect}
 	case m.expr != nil:
 		x := m.expr
-		r := x.first
-		if x.used || m.epoch != b.epoch {
+		var r result
+		if x.first == nil || x.used || x.relation != b.relation || m.epoch != b.epoch {
 			r = b.expr(x.expr, x.in)
-		} else if x.used = true; x.moves {
+		} else if r, x.used = *x.first, true; x.moves {
 			b.next()
 		}
-		if x.name != "" {
-			r = named(r, core.Written{Name: x.name, Pos: at.Pos})
-		}
+		r = x.named(r, at)
 		return r
 	}
 	return result{value: &core.Get{Local: m.local}, effect: m.effect, live: m.live, param: m.param}
@@ -397,7 +504,7 @@ func (b *builder) constant(at resolve.Place, d *syntax.Decl, span syntax.Span) r
 	if !b.program {
 		return result{value: never}
 	}
-	k := key{at.Copy(), d}
+	k := key{copy: at.Copy(), decl: d}
 	expr, in := at.Constant(d)
 	if expr == nil {
 		b.need(syntax.Errors{{Span: span, Code: "QNT500", Msg: fmt.Sprintf("Uninitialized const %s. Use: import %s(%s=<value>).*", d.Name, at.Module().Name, d.Name)}})
@@ -410,7 +517,7 @@ func (b *builder) constant(at resolve.Place, d *syntax.Decl, span syntax.Span) r
 // nameOf notes that the program has a definition of a module, and returns its name.
 func (b *builder) nameOf(at resolve.Place, d *syntax.Decl) string {
 	name := at.Name(d.Name)
-	if k := (key{at.Copy(), d}); b.program && !b.defined[k] {
+	if k := (key{copy: at.Copy(), decl: d}); b.program && !b.defined[k] {
 		b.defined[k] = true
 		b.named = append(b.named, name)
 	}
@@ -455,10 +562,17 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	if d.Expr.Name != "oneOf" && b.program {
 		b.fail(d.Expr.Span, "QNT501", "the operator %s is not supported: it is only for Apalache", d.Expr.Name)
 	}
+	first := !b.checked[d]
+	b.checked[d] = true
 	of := b.expr(d.Expr.Args[0], in)
-	var usually effect
-	if usually = b.flows("oneOf", []effect{of.effect}, places{d.Expr.Span, []arg{{expr: d.Expr.Args[0]}}}); !b.checked[d] {
-		b.checked[d] = true
+	usually := b.flows("oneOf", []effect{of.effect}, places{d.Expr.Span, []arg{{expr: d.Expr.Args[0]}}})
+	// An action can get a value in the Temporal mode from its caller, such as next(x). So only what is written here counts. The first translation is that of the definition by itself, without a caller.
+	written := func(e effect) effect {
+		e.sets[mode] = e.sets[mode].known()
+		return e
+	}
+	if first {
+		b.noMode(written(of.effect), d.Expr.Span, fmt.Sprintf("nondet %s needs a set of values", d.Name), "")
 		b.check(d, signature{effect: usually})
 	}
 	if t := b.info.Exprs[e.Body]; t != nil && t.Value().Kind != syntax.BoolType {
@@ -466,6 +580,9 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	}
 	m := &meaning{local: &core.Local{Name: d.Name}, effect: usually}
 	body := b.expr(e.Body, in.with(d, m))
+	if first {
+		b.noMode(written(body.effect), e.Body.Span, fmt.Sprintf("after nondet %s, there must be an action", d.Name), ". In a temporal formula, use exists or forall")
+	}
 	if body.effect.unknown {
 		return broken
 	}
@@ -473,6 +590,9 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	out.effect.sets[choice] = union(out.effect.sets[choice], set{{v: chosen}})
 	if a := body.asAction(); a != nil && of.value != nil {
 		out.action = &core.Pick{Local: m.local, Of: of.value, In: a, Pos: d.Pos}
+	}
+	if b.relation && body.value != nil && of.value != nil {
+		out.value = &core.Over{Name: "exists", Args: []core.Value{of.value}, Func: core.Lambda{Params: []*core.Local{m.local}, Body: body.value}, Pos: d.Pos}
 	}
 	return out
 }
@@ -482,7 +602,7 @@ func (b *builder) isPick(e *syntax.Expr) bool {
 	return e.Kind == syntax.App && b.p.Refs[e] == nil && (e.Name == "oneOf" || e.Name == "apalache::generate")
 }
 
-// isAction reports whether each use of a definition does what it says, and is not only its value.
+// isAction reports whether a definition can do something, and need not be only a value.
 func isAction(d *syntax.Decl) bool {
 	return d.Qualifier == "action" || d.Qualifier == "run" || d.Qualifier == "temporal"
 }
@@ -503,20 +623,33 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 			b.check(d, b.alone(o, t))
 		}
 		bindings := o.bindings
-		o.bindings = nil
+		o.bindings, o.temporal = nil, o.temporal || d.Qualifier == "temporal"
 		return &meaning{operator: o}, bindings
+	}
+	is := byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}
+	if b.byName || b.noValueYet(d.Expr, in) || b.program && b.parts == nil && d.Qualifier == "temporal" {
+		// A temporal formula has no value, so this must not matter if nothing uses the definition. Outside of a property, nothing can use a temporal definition.
+		return &meaning{expr: &is}, nil
 	}
 	r := b.expr(d.Expr, in)
 	if first {
 		b.checkResult(d, r)
 	}
 	m := &meaning{effect: r.effect, live: r.live, epoch: epoch}
-	if isAction(d) || !r.isValue() {
-		m.expr = &byName{name: d.Name, expr: d.Expr, in: in, first: r, moves: b.epoch != epoch}
+	if d.Qualifier == "temporal" {
+		// Its value is enough, but each use is in the Temporal mode.
+		m.effect.addMode(true)
+	}
+	if d.Qualifier == "action" || d.Qualifier == "run" || !r.isValue() {
+		is.first, is.relation, is.moves = &r, b.relation, b.epoch != epoch
+		m.expr = &is
 		return m, nil
 	}
 	m.local = &core.Local{Name: d.Name}
 	m.definition = &binding{local: m.local, is: r.value}
+	if b.relation {
+		m.source = &is
+	}
 	return m, []*binding{m.definition}
 }
 

@@ -21,9 +21,9 @@ So it finds the mistakes that tests miss, such as two people who buy the last ti
 
 | With Quint | With goint |
 |---|---|
-| `quint verify --backend=tlc`, which needs Java, Apalache and TLC | `goint verify` |
+| `quint verify --backend=tlc`, which needs Java, Apalache and TLC | `goint check` for the specs of a project, and `goint verify` for a single question |
 | `quint run`, `quint test`, `quint typecheck` | `goint run`, `goint test`, `goint typecheck` |
-| A script that checks many models | `goint check` |
+| A script that checks many models | `goint check`, too |
 | Quint Connect, for tests in Rust | The Go package `mbt`, and `goint generate` for other languages |
 
 If you use Quint already, start with [Moving from Quint](moving-from-quint.md).
@@ -31,8 +31,7 @@ If you use Quint already, start with [Moving from Quint](moving-from-quint.md).
 ## What it does not do
 
 - **Symbolic checking and proofs.** `quint verify --backend=apalache` works on the same files.
-- **Temporal properties**, such as "every request gets an answer at some time", and inductive invariants.
-  [Temporal properties are planned](https://github.com/ymmt2005/goint/issues/1).
+- **Inductive invariants.** goint looks at all states that can be reached, and has no `--inductive-invariant`.
 - **TLA+**, as input or output.
 
 ## Learning the language

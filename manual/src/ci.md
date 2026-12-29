@@ -40,7 +40,7 @@ Leave out the last line if no `goint.yaml` has `testdata`.
 - **`verify-asset`** checks with [GitHub's signature](installation.md#check-the-download) that the file is really from that release, and fails the job otherwise.
 - **There is nothing to cache.** The program is a few megabytes, and needs nothing else.
 
-In any other CI, the same two commands do it.
+In any other CI, the same commands do it.
 
 ## Exit codes
 
@@ -56,8 +56,9 @@ A script can rely on these:
 | `generate` | All files are written, or up to date with `-check` | One is not | No answer | |
 
 "No answer" is for wrong arguments and missing files.
-For `verify`, `run` and `test`, it is also for a mistake in the spec.
-`check` gives 2 if it cannot read a spec, such as for a mistake in the syntax, and 1 for a wrong name or type.
+For `verify` and `run`, it is also for a mistake in the spec, and for `verify` also for a temporal property that is too large.
+For `test`, it is for a mistake that goint finds before it runs a test, such as a wrong name or type. A test that cannot run since a constant has no value, or that runs into a mistake, such as a division by zero, fails.
+`check` gives 2 for a mistake in a `goint.yaml` or in the syntax of a spec next to it. It gives 1 for the others: one in a file that a spec imports from another directory, a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
 So a script that expects a violation does not take a typing mistake for one.
 
 ## Before each commit

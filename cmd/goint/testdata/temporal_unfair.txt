@@ -1,0 +1,12 @@
+$ goint verify testdata/jobs.qnt --temporal=says_little
+[ok] No violation found (9 states, up to 6 steps, TIME)
+Checked invariants: few
+Checked temporal properties: says_little
+Reached observations: failed
+[warning] says_little assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?
+
+State 0
+  job = "waiting"
+  failures = 0
+
+exit code 0

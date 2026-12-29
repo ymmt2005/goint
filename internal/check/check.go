@@ -9,6 +9,8 @@
 // All that the search remembers is in tables of sorted rows: the states, and for branches of
 // the step that read only some variables, the values that they ran on. It does not note how it
 // found a state. If it needs the way to one, it goes back level by level, see trace.go.
+//
+// An [ok] for a temporal property counts on graph.go to have every state and every step, and on temporal.go to evaluate the conditions. Package temporal checks the rest.
 package check
 
 import (
@@ -26,6 +28,8 @@ import (
 
 	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/temporal"
+	temporalsearch "github.com/ymmt2005/goint/internal/temporal/search"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -35,6 +39,8 @@ type Options struct {
 	Invariants []int
 	// Observations are what some state should reach.
 	Observations []int
+	// Temporal are the conditions that are temporal properties. Run decides them when the search has found all states, and no invariant is false. Visit does not look at them.
+	Temporal []int
 	// StopWhenReached ends the search after the level in which a state reaches one of them.
 	StopWhenReached bool
 	// Workers is how many goroutines search. 0 stands for one for each core.
@@ -69,19 +75,35 @@ type Result struct {
 	// Complete reports whether the search visited every state. Otherwise, an invariant
 	// that is not in Violated may still be false somewhere.
 	Complete bool
-	// Limit is what ended the search before it was complete, if it was not a violation or an observation.
+	// Limit is what ended the search, if it was not a violation or an observation. If Complete is true, all that it left open are temporal properties.
 	Limit Limit
 	// Stepped reports whether the step was possible after any state at all. Otherwise, only
 	// the initial states were checked.
 	Stepped bool
 	// Violated has a shortest trace for each invariant that is false.
 	Violated map[int]*Trace
+	// Temporal has the answers for the temporal properties. Those that the search did not get to have none.
+	Temporal map[int]*Answer
 	// Reached has a trace for each observation that a state reached. It is a shortest one if StopWhenReached is set, and
 	// empty otherwise.
 	Reached map[int]*Trace
-	// Mistake is nil, or a mistake that evaluating a property ran into in the same level as
+	// Mistake is nil, or a mistake that evaluating another invariant or an observation ran into, in the same level as
 	// the violation.
 	Mistake *SpecError
+}
+
+// Answer is what goint finds out about a temporal property. It holds if there is neither a violation nor a mistake.
+type Answer struct {
+	// Violated is a behavior that breaks it, with a Loop. It is not always a shortest one.
+	Violated *Trace
+	// Mistake is why there is no answer. This can be a mistake in the spec, or that the property is too large.
+	Mistake *SpecError
+	// Unfair is there if the property holds, but assumes a fairness that no behavior meets after some state. So it says nothing of what leads there. The trace goes to a nearest state of these.
+	Unfair *Trace
+	// Unclear is true if the property holds, but a limit came before goint could find out whether it is Unfair.
+	Unclear bool
+	// Limit is HeapLimit if this was the limit. With NoLimit, the question is too large, and no option can change that.
+	Limit Limit
 }
 
 // Limit is what can end a search early: one of the limits in Options, or StoreLimit.
@@ -104,21 +126,31 @@ type Trace struct {
 	// Steps has what led to each state: the actions with their arguments, and what nondet
 	// chose. If a step can do so in more than one way, this is the first of them, unless a limit
 	// on states or memory ended the search in the last level. It is nil for
-	// a state if the context ended before goint found out.
+	// a state if the context ended before goint found out. In a trace with a Loop, it is also nil if nothing happens.
 	Steps [][]exec.Event
+	// Loop is there if the trace goes on forever.
+	Loop *Loop
 	// Messages are those of q::debug. A search has none.
 	Messages []exec.Message
 }
 
+// Loop is how a trace goes on after its last state.
+type Loop struct {
+	// Back is the place of the state to which it goes, and so on.
+	Back int
+	// Step is what leads there, or nil if nothing happens.
+	Step []exec.Event
+}
+
 // SpecError is a mistake that shows only in a certain state, such as a read of a key that
 // a map does not have. Run returns it for one of the first states with a mistake. If an invariant is false
-// after the same number of steps, it is in the Result instead.
+// after the same number of steps, or if it is in a temporal property, it is in the Result instead.
 type SpecError struct {
 	// Property is the condition that the mistake is in, or 0 if it is in the initial action or the step.
 	Property int
 	// Err has an *exec.Mistake inside, for errors.As, if goint could tell where the mistake is.
 	Err error
-	// Trace leads to the state. It is empty if the mistake is in the initial action.
+	// Trace leads to the state. It is empty if the mistake is in the initial action, or in a part of a temporal property that belongs to no state.
 	Trace *Trace
 }
 
@@ -151,8 +183,17 @@ type search struct {
 
 	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if a graph keeps them.
 	heavy atomic.Bool
+	// unwatch ends what sets heavy.
+	unwatch func()
+	// heap is for the large blocks of memory. Only one goroutine asks for them.
+	heap heap
+	// ask is there for tests. Whoever asks whether to stop calls it before.
+	ask func(bytes int)
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
+	// broken and unfair are Decide and Unfair of temporalsearch. A test can have others, since fairness that is too large needs GBs of memory.
+	broken func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error)
+	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) ([]uint32, error)
 	// stop makes the workers stop.
 	stop atomic.Bool
 	// failed becomes true at the first mistake in a step that a worker runs into.
@@ -216,13 +257,13 @@ var errFull = errors.New("too many states, or too large ones")
 
 // Run searches all states of a program. Its conditions are the initial action, the step, and then the properties. If the spec assumes something that is false, it returns an error.
 func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
-	_, r, err := runSearch(ctx, p, o, nil)
+	_, r, err := runSearch(ctx, p, o, func(s *search, r *Result) error { return s.temporal(ctx, r) })
 	return r, err
 }
 
 // runSearch searches all states. If the search is complete, it calls then, which can still end at a limit.
-func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search) error) (*search, *Result, error) {
-	s := &search{explaining: explaining{program: p, off: o.off}, o: o}
+func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search, r *Result) error) (*search, *Result, error) {
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o, broken: temporalsearch.Decide, unfair: temporalsearch.Unfair}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
 		return nil, nil, err
@@ -244,24 +285,46 @@ func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *sea
 	}
 	s.makeTables()
 	defer s.stopWith(ctx)()
-	if o.MaxHeap > 0 {
-		defer WatchHeap(o.MaxHeap, &s.heavy)()
-	}
 	if err := s.assumptions(ctx); err != nil {
 		return nil, nil, err
 	}
-	r, err := s.run(ctx)
-	if err == nil && r.Complete && then != nil {
-		if err = then(s); err == errFull {
-			r.Limit, r.Complete, err = Limit(s.limit.Swap(int32(NoLimit))), false, nil
-			s.stop.Store(false)
+	r, err := s.watched(func() (*Result, error) {
+		r, err := s.run(ctx)
+		if err == nil && r.Complete && then != nil {
+			if err = then(s, r); err == errFull {
+				r.Limit = Limit(s.limit.Load())
+				err = s.resume(ctx)
+			}
 		}
-	}
+		return r, err
+	})
 	// This can take a while, so it happens only once, for all traces together.
 	if err := s.findTraces(ctx); err != nil {
 		return nil, nil, err
 	}
 	return s, r, err
+}
+
+// watched runs a function with the limit on the memory. What comes after it only shows what is already known. That needs little memory, and must not end at the limit.
+func (s *search) watched(f func() (*Result, error)) (*Result, error) {
+	s.watch()
+	defer s.rest()
+	return f()
+}
+
+func (s *search) watch() {
+	if s.o.MaxHeap > 0 {
+		s.unwatch = WatchHeap(s.o.MaxHeap, &s.heavy)
+	}
+}
+
+// rest is the opposite of watch.
+func (s *search) rest() {
+	if s.unwatch != nil {
+		s.unwatch()
+		s.unwatch = nil
+	}
+	s.heavy.Store(false)
 }
 
 func (s *search) makeTables() {
@@ -354,7 +417,7 @@ func (s *search) assumptions(ctx context.Context) error {
 }
 
 func (s *search) run(ctx context.Context) (*Result, error) {
-	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}}
+	r := &Result{Violated: map[int]*Trace{}, Reached: map[int]*Trace{}, Temporal: map[int]*Answer{}}
 	w := s.workers[0]
 	for i, b := range s.init {
 		err := w.Next(b, nil, w.add)
@@ -416,11 +479,9 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 func (s *search) last(ctx context.Context, r *Result) (*Result, error) {
 	s.unfinished = r.Depth
 	s.states.flush(uint32(r.Depth))
-	r.Limit = Limit(s.limit.Swap(int32(NoLimit)))
-	s.stop.Store(false)
-	if ctx.Err() != nil {
-		// The context may have set stop just before.
-		return nil, ctx.Err()
+	r.Limit = Limit(s.limit.Load())
+	if err := s.resume(ctx); err != nil {
+		return nil, err
 	}
 	level := s.states.rest()
 	if len(level) == 0 {
@@ -507,11 +568,8 @@ func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistake
 func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistakes []*table) error {
 	// If there was a limit, such as the one that afterMistake sets, it does not matter any more.
 	s.states.flush(depth + 1)
-	s.limit.Store(int32(NoLimit))
-	s.stop.Store(false)
-	if ctx.Err() != nil {
-		// The context may have set stop just before.
-		return ctx.Err()
+	if err := s.resume(ctx); err != nil {
+		return err
 	}
 	keys := make([][]uint64, len(s.groups))
 	for i, g := range s.groups {
@@ -598,18 +656,9 @@ func (s *search) end(l Limit) {
 // WatchHeap sets heavy when the heap has more than so many bytes. The result ends that, and waits for it: heavy can be part of something large, which would stay in
 // memory until then.
 func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
-	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-	over := func() bool {
-		metrics.Read(live)
-		return live[0].Value.Uint64() > most
-	}
+	h := heap{most: most}
 	look := func() bool {
-		if !over() {
-			return false
-		}
-		// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
-		// A second look is wrong less often, but still can be, since the program goes on.
-		if runtime.GC(); !over() {
+		if !h.tooMuch(0) {
 			return false
 		}
 		heavy.Store(true)
@@ -640,6 +689,46 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	}
 }
 
+// heap is for questions about its size. new counts the large blocks that somebody has asked for since the collection with the number last, which has not seen them. block is the latest of them.
+type heap struct {
+	most             uint64
+	new, block, last uint64
+}
+
+// tooMuch reports whether the heap would have more than most bytes with a block of some more. If not, the caller allocates it.
+func (h *heap) tooMuch(more uint64) bool {
+	now := []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/gc/cycles/total:gc-cycles"}}
+	over := func() bool {
+		metrics.Read(now)
+		if n := now[1].Value.Uint64(); n != h.last {
+			// A collection can end after the answer and before the caller has its block. So it may not have seen this one.
+			h.new, h.last = h.block, n
+		}
+		return now[0].Value.Uint64()+h.new+more > h.most
+	}
+	if !over() {
+		h.add(more)
+		return false
+	}
+	// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
+	// A second look is wrong less often, but still can be, since the program goes on.
+	runtime.GC()
+	// This has seen all blocks.
+	h.block = 0
+	if over() {
+		return true
+	}
+	h.add(more)
+	return false
+}
+
+// add notes that the caller allocates a block now.
+func (h *heap) add(block uint64) {
+	if h.new += block; block > 0 {
+		h.block = block
+	}
+}
+
 // stopWith makes the search stop when the context ends, and what follows it as well. The result
 // ends that.
 func (s *search) stopWith(ctx context.Context) func() bool {
@@ -647,6 +736,37 @@ func (s *search) stopWith(ctx context.Context) func() bool {
 		s.stop.Store(true)
 		s.late.Store(true)
 	})
+}
+
+// halted reports whether to stop now. Everything that can take long and does not evaluate the spec asks this again and again.
+func (s *search) halted() bool {
+	if s.ask != nil {
+		s.ask(0)
+	}
+	if s.heavy.Load() {
+		s.end(HeapLimit)
+	}
+	return s.stop.Load()
+}
+
+// noRoom ends the search if a large block of memory would be too much. Its size is 0 if there is none.
+func (s *search) noRoom(bytes int) {
+	if s.ask != nil {
+		s.ask(bytes)
+	}
+	if s.heap.most = s.o.MaxHeap; bytes > 0 && s.o.MaxHeap > 0 && s.heap.tooMuch(uint64(bytes)) {
+		s.end(HeapLimit)
+	}
+}
+
+// resume lets the search go on after a limit, for what does not end there. The error is that of the context, which may have set stop just before.
+func (s *search) resume(ctx context.Context) error {
+	s.limit.Store(int32(NoLimit))
+	s.stop.Store(false)
+	if ctx.Err() != nil {
+		s.stop.Store(true)
+	}
+	return ctx.Err()
 }
 
 // stopped returns why the workers had to stop, if they had to.
@@ -747,9 +867,7 @@ func (s *search) each(ctx context.Context, t *table, c *cursor, pause *atomic.Bo
 					return
 				}
 				t.shape.unpack(w.row, keys[rows.from*k:(rows.from+1)*k])
-				for _, v := range t.shape.columns {
-					w.state[v] = s.vars[v].value(w.row[v])
-				}
+				s.vars.values(w.state, w.row, t.shape.columns)
 				if err := f(w); err != nil {
 					failed.Store(true)
 					mu.Lock()

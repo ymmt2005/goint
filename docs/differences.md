@@ -24,6 +24,8 @@ These are calls of `goint verify` and `quint verify --backend=tlc` with `interna
 | `--main=member`, with an instance in an instance | TLC stops, since a copy of a variable has no value | Finds the violation |
 | `--main=mistaken_observation --no-invariant` | Says `[ok]` | Always looks for the observations, so it finds the mistake |
 | `--main=mistaken_observation --no-invariant --search-observations` | Says `[ok]`, and then finds the mistake | Finds the mistake |
+| `--temporal=p,q` | Joins them into one formula. The answer does not say which one is false | Has an answer for each |
+| `--temporal=p --temporal=q` | Refuses it | Checks both |
 
 The exit code of `goint verify` is 1 only for a violation, or if no state reaches an `--observation`. For the observations of the module itself, there is only a
 warning. A mistake in the arguments or the spec gives 2, and a search that stopped at a limit gives 3. Quint gives 1 for all that it does not call
@@ -36,12 +38,12 @@ goint does not have these flags:
 - About output: `--verbosity`, `--out`.
 - For the backend Veil: `--proofs`, `--trust-smt`, `--synthesize-invariant`, `--symbolic`, `--mbt`, `--state-constraints`.
 
-It refuses `--temporal`, since it does not check temporal properties.
+The section about temporal properties has the differences of `--temporal`.
 
 goint stops at 100 million states or 4 GB of memory, unless `--max-states` and `--max-memory` say something else. TLC goes on, and keeps what
 does not fit into the memory on the disk.
 
-goint does not have these operators, and says so if a spec uses one: `allLists`, `apalache::generate`, and the temporal ones.
+goint does not have these operators, and says so if a spec uses one: `allLists` and `apalache::generate`.
 `chooseSome` can give another element than TLC for a set of anything but integers. So a result should not depend on which one it is.
 `then`, `expect`, `reps` and `fail` are only for `goint test`. A definition that nothing uses may have any of them.
 
@@ -144,7 +146,7 @@ The files of `--out-itf` have the same states as those of `quint test` (`interna
 
 ## The examples of Quint
 
-All 77 examples of Quint are in `internal/conformance/testdata/quint-examples`, with the flags of Quint's own script. Their types are correct for goint, too. `goint test` gives the results of
+All examples of Quint are in `internal/conformance/testdata/quint-examples`, with the flags of Quint's own script. Their types are correct for goint, too. `goint test` gives the results of
 `quint test`, except for the differences above. `goint run` and the TypeScript evaluator of `quint run` agree on all but these:
 
 | Example | Quint | goint |
@@ -153,7 +155,7 @@ All 77 examples of Quint are in `internal/conformance/testdata/quint-examples`, 
 | `tutorials/coin.qnt` | TypeScript works. Rust stops with an error | An error, since the numbers of a range do not fit in 64 bits |
 | `language-features/generate.qnt` | TypeScript works. Rust did not end within two minutes | Refuses `apalache::generate` |
 
-Some examples are only libraries, without an `init` and a `step`. Three have a mistake that both find: `ReadersWriters.qnt`, `denomTrace.qnt` and `integers.qnt`. `Lightclient.qnt` does not end in any of them.
+Some examples are only libraries, without an `init` and a `step`. Some have a mistake that both find: `ReadersWriters.qnt`, `denomTrace.qnt` and `integers.qnt`. `Lightclient.qnt` does not end in any of them.
 
 Quint's table says that `quint verify`, with Apalache and three steps, works for nearly all of them. Apalache does not visit each state, and goint does. The test of goint does the same three steps, but stops at 20,000 states, to be fast.
 It does not come to the end for these. With its usual limits, goint searches `ewd426.qnt` and `ics23.qnt` [completely](../benchmark/README.md#the-examples-of-quint), and `teaching.qnt` for the three steps:
@@ -167,7 +169,61 @@ It does not come to the end for these. With its usual limits, goint searches `ew
 | `solidity/GradualPonzi/gradualPonzi.qnt` | Too many values for a `nondet` that lead nowhere |
 | `tutorials/coin.qnt`, `language-features/generate.qnt` | As above |
 
-The table also has checks of `--temporal` and `--inductive-invariant`, which goint does not have. goint checks the other properties of these examples.
+The table also has checks of `--inductive-invariant`, which goint does not have. The next section has those of `--temporal`.
+
+## Temporal properties
+
+goint is compared with `quint verify --backend=tlc --temporal` for the questions in `internal/conformance/temporal.qnt`, the temporal properties of Quint's own examples, and random ones.
+[temporal.md](temporal.md) says what a property means, which is the same as for TLC, and what goint refuses.
+
+goint accepts these, and Quint or TLC does not:
+
+- A name for a temporal formula, and one as an argument, wherever the formula itself could stand (`p_temporal_arguments`).
+- `iff` between temporal formulas (`p_iff`).
+- `eventually(A.mustChange(e))` by itself (`p_change_once`), and `orKeep` in more places inside other formulas. TLC accepts only a few forms with an action in them.
+
+goint refuses these, and Quint and TLC do not:
+
+- `Set(x, y)` as the last argument of `weakFair`, `strongFair`, `orKeep` and `mustChange` (`p_set`, `p_keep_set`). The manual of Quint wants a variable or a tuple of variables. TLC compares the two sets, so a
+  step that exchanges x and y does not count as a change ([68](quint-issues.md#68-orkeep-and-fairness-with-a-set-of-variables-miss-steps)). `Set(x)` is fine.
+- Another expression there, such as `x + 1` (`p_expression`).
+- `enabled` and `temporal` definitions where the manual of Quint wants a value or an action. See [below](#effects).
+- An action in a fairness that leaves a variable of the last argument open (`p_mistake_open_variable`). TLC stops at the first state in which it is possible.
+- A property without a temporal operator (`p_first_state`, `p_first_state_false`, `p_enabled_though_never_taken`). It says something only about the first state, and is most likely meant as an invariant.
+- The properties of an instance with an `assume` that is false (`broken_ewd426`). TLC does not see it ([2](quint-issues.md#2-assume-is-ignored-in-an-instance)).
+
+A mistake, such as a missing key, counts in every state that can be reached, for each part of a property without temporal operators. TLC stops as soon as it knows the answer, so it finds some of them only by chance.
+On the other hand, goint does not evaluate `A` in `A.orKeep(e)` for a step that does not change e. TLC does, so it can report a mistake where goint has none.
+`enabled` ends with the first way in which its action is possible, as in TLC, so neither of them finds a mistake in a later one (`p_one_way_is_enough`).
+A condition evaluates the arguments of a call first, as in an invariant, but for an argument that a `next` in the definition uses. TLC evaluates them where the definition needs them. The manual of Quint says that a call puts the expression of each argument in the place of its parameter, so an argument that nothing uses could not be a mistake. `quint run` evaluates the arguments first, too.
+
+### What each checker can do
+
+| | goint | Quint with TLC | Quint with Apalache |
+|---|---|---|---|
+| Temporal operators | All that Quint has | All but `iff` | Experimental: Quint warns that it "might give incorrect results", and asks before it goes on |
+| `weakFair`, `strongFair` | Yes | Yes | No: "Handling fairness is not supported yet!" |
+| `[ok]` means | True for every behavior | True for every behavior | No violation that goes back to an earlier state within `--max-steps` |
+| Is the answer checked a second time? | Yes: a violation against the property, and an `[ok]` by a proof | We know of no such check | We know of no such check |
+| Several properties | An answer for each | One answer for all of them together | One answer for all of them together |
+| An assumption that no behavior can meet | A warning, for fairness | `[ok]` | |
+| All steps must fit into memory | Yes | No, TLC can use the disk | It does not visit the states one by one |
+
+Quint's third checker, Veil, takes a temporal property only with a proof in Lean that you write yourself. Such a proof is then for every value of the constants, which no other checker here can say.
+
+Both goint and TLC refuse a property that is too large, and never give a wrong answer for that reason. These are the largest that worked in [a small model](../benchmark/README.md#temporal-properties):
+
+| Many of these as assumptions | goint | Quint with TLC |
+|---|--:|--:|
+| `weakFair` | 1000 or more | 1000 or more |
+| `strongFair` | **1000 or more** | 22. With 24, it ran out of memory |
+| `p leadsTo q` | **16** | 5. With 6, there was no answer after two minutes |
+| "A process that never crashes is fair" | **300 or more** | 8. With 12, there was no answer after two minutes |
+
+- Each action counts with each of its arguments: 8 processes with 8 messages are 64 actions that are fair.
+- As something to show, and not to assume, `weakFair`, `strongFair` and `leadsTo` can be there 300 times without any effort, for both tools.
+
+[temporal.md](temporal.md#limits) has all limits of goint, and where they come from.
 
 ## Modules and names
 
@@ -293,6 +349,17 @@ goint refuses these, since they are wrong, and Quint accepts them:
   `operator_from_parameter_in_pure`, `operator_from_parameter_in_val`, `operator_from_parameter_of_other`, `operator_from_parameter_other_variable`,
   `operator_from_parameter_reads`, `operator_from_parameter_twice`, `operator_from_reps`, `operator_in_if`, `operator_through_generic_only`,
   `result_operator`.
+- **Something in the Temporal mode where the manual of Quint wants a value or an action.** For the manual, all temporal operators are in this mode, `enabled` too, and so is each `temporal` definition, even if it only has a value or an action in it.
+  Only another `temporal` definition can use these. Quint checks this only through the variables, so it accepts all of the following ([69](quint-issues.md#69-enabled-and-temporal-definitions-are-accepted-in-actions)).
+  Write `temporal can = enabled(up)`, and `val` or `action` in place of `temporal` for what is no temporal formula. goint refuses
+  - `enabled` in another definition (`enabled`, `enabled_in_action`, `enabled_in_def_of_action`, `enabled_as_argument_of_action`, `assume_enabled`), also as an argument that nothing uses (`enabled_in_ignored_argument`, `enabled_in_ignored_operator`), and in the calls `enabled 0 reads`, `enabled 0 updates`, `enabled_assign` and `enabled_assign 0 reads`
+  - another temporal operator there, if there is no variable in it (`always_of_constant_in_val`, and the calls `always`, `eventually`, `next`, `orKeep`, `mustChange`, `weakFair`, `strongFair` and `leadsTo`), if it is in a `run` (`run_temporal`, `nondet_in_or_keep_of_run`), or if a `match` takes its value (`match_of_next_in_action`). For the manual, `orKeep` has the mode Run, too, but no command of Quint can execute such a run: `quint test` ends with an error, such as `Variable x not set` for `init.orKeep(x)`
+  - a `temporal` definition in an action (`action_is_temporal_definition`, `all_with_temporal_definition`, `any_with_temporal_definition`, `temporal_name_for_action`), a value (`val_is_temporal_definition`, `invariant_is_temporal_definition`), a run (`run_expects_temporal_definition`), an assumption (`assume_temporal_definition`) or a constant (`constant_is_temporal_definition`, `constant_is_temporal_operator`), and on the command line, as in `--invariant` and `--step`
+  - any of these in the argument of `enabled` or in the action of a fairness, which "must be in the Action mode" (`enabled_of_enabled`, `enabled_of_enabled_argument`, `enabled_of_enabled_element`, `enabled_in_ignored_argument_of_enabled`, `fold_start_in_enabled`, `fold_result_in_enabled`, `strong_fairness_of_enabled`, `match_of_next_in_enabled`, `enabled_of_temporal_definition`, `enabled_of_temporal_operator`, `enabled_of_local_temporal_definition`, `local_temporal_definition_twice`, `enabled_of_local_temporal_operator`, `enabled_of_temporal_argument`, `temporal_name_for_action_in_enabled`, `fairness_of_temporal_definition`, and the calls `enabled 0 temporal`, `enabled_assign 0 temporal`, `weakFair 0 temporal` and `strongFair 0 temporal`)
+  - any of these in the set of a `nondet`, or in what follows it, which must be an action (`nondet_from_temporal_definition`, `nondet_before_enabled`, `nondet_before_next`)
+
+  Only what is written in the action counts for a `nondet`. A caller can give something in the Temporal mode to an action, such as `next(x)`, and the manual has an example of this (`nondet_in_action_with_next`).
+  A local `temporal` definition that nothing uses does not count, and neither does an argument that only a definition of this kind has. Nor does a local definition of any kind that gets something in the Temporal mode through a parameter, and that nothing uses. This changes no answer. Here goint accepts more than the manual, which says that the mode of an inner definition should not be more general than that of the outer one.
 - `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
 - A `nondet` in a value. The manual of Quint says that what follows a `nondet` is an action, and that an action cannot be a part of a value or a condition. But
   Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([10](quint-issues.md#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree)). So these are mistakes
@@ -322,10 +389,10 @@ goint refuses these, since they are wrong, and Quint accepts them:
 
   In place of `x > 0 and { nondet ... }`, write `all { x > 0, { nondet ... } }`, and put the `nondet` before an `if` or a `match`. An `action` or a `run` can have a `nondet` without an assignment: `all { { nondet x = S.oneOf() x > 1 }, n' = 1 }`.
 
-The manual of Quint does not allow these four, but Quint accepts them, and its own examples use most of them. So goint accepts them too: `all` in a `val`, `assert` in a `pure val`,
-an `action` with a `then`, and a `nondet` in front of a `then`.
+The manual of Quint does not allow these, but Quint accepts them, and its own examples use most of them. So goint accepts them too: `all` in a `val`, `assert` in a `pure val`,
+an `action` with a `then`, a `nondet` in front of a `then`, and `all` or `any` in a temporal formula, as in a `temporal` definition that calls an action with `next(x)`.
 
-Both refuse these, but for another reason: `option_none_reads`, `chain_of_calls_wrong`, `operator_through_two_twice`, `nondet_in_assume`. In `then`, `reps` and
+Both refuse these, but for another reason: `option_none_reads`, `chain_of_calls_wrong`, `operator_through_two_twice`, `nondet_in_assume`, `built_ins_for_operator_wrong`. In `then`, `reps` and
 `reps_uses`, Quint finds more mistakes: it says that every `then` and `reps` reads the state. For `oneOf` and `apalache_generate`, goint finds more (also for
 `oneOf 0 reads` and `apalache_generate 0 reads`), since a `nondet` stands in a `def` there.
 

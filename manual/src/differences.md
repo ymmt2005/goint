@@ -9,8 +9,7 @@ If you find a difference that is in neither list, please [report it](https://git
 
 ## What goint does not have
 
-- Temporal properties, and so `--temporal` and operators such as `always`, `eventually` and `weakFair`.
-  A spec may define them, as long as you check something else.
+- [Some forms](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md#what-goint-refuses) of temporal properties that TLC or the manual of Quint refuses, too, or that are easy to misread.
 - Inductive invariants, `--inductive-invariant`.
 - `allLists` and `apalache::generate`.
 - Flags about Java, servers, proofs and the amount of output.
@@ -39,6 +38,13 @@ Quint says `[ok]` in these cases, and goint refuses them or warns:
 - **Mistakes count, also where they do not change the result.**
   goint reports a missing key of a map in cases in which TLC does not look at it.
 
+## Temporal properties
+
+- **Each property has its own answer.** Quint joins them, and does not say which one is false.
+- goint warns if a property assumes a fairness that nothing can meet.
+- `weakFair(A, Set(x, y))` is an error. Write a tuple, `(x, y)`, as the manual of Quint says: a set does not change if x and y exchange their values.
+- A property without a temporal operator, such as `x == 0`, is an error. TLC checks it only in the first state.
+
 ## Random runs and tests
 
 - The same `--seed` gives other choices.
@@ -51,6 +57,8 @@ Quint says `[ok]` in these cases, and goint refuses them or warns:
 - A `nondet` must be in an action or a run, as the manual of Quint says.
   Quint accepts some in a `def` or a `val`.
 - An operator cannot give an operator as its result.
+- Only a `temporal` definition can use `enabled` or another `temporal` definition, as the manual of Quint says.
+  Quint accepts them in an action or a `val`, too.
 - Quint refuses some correct actions that goint accepts.
   So check a spec with `quint typecheck`, too, if you want to use it with both.
 

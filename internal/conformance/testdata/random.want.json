@@ -22437,6 +22437,788 @@
     ]
    }
   },
+  "temporal": {
+   "0": {
+    "specs": "8005028f",
+    "answers": [
+     "violated",
+     "holds",
+     "holds",
+     "holds",
+     "violated",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "1": {
+    "specs": "a95e9c50",
+    "answers": [
+     "violated",
+     "holds",
+     "holds",
+     "-",
+     "-",
+     "violated",
+     "-",
+     "-"
+    ]
+   },
+   "10": {
+    "specs": "614139fe",
+    "answers": [
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "holds",
+     "holds"
+    ]
+   },
+   "11": {
+    "specs": "a4906065",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "-",
+     "holds",
+     "-",
+     "violated",
+     "violated"
+    ]
+   },
+   "12": {
+    "specs": "e4aecd01",
+    "answers": [
+     "holds",
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "-",
+     "violated",
+     "violated"
+    ]
+   },
+   "13": {
+    "specs": "1fe51ced",
+    "answers": [
+     "holds",
+     "violated",
+     "-",
+     "violated",
+     "-",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "14": {
+    "specs": "b2a815eb",
+    "answers": [
+     "violated",
+     "holds",
+     "-",
+     "holds",
+     "-",
+     "holds",
+     "-",
+     "violated"
+    ]
+   },
+   "15": {
+    "specs": "56680802",
+    "answers": [
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "-",
+     "holds",
+     "-",
+     "holds"
+    ]
+   },
+   "16": {
+    "specs": "538232ea",
+    "answers": [
+     "violated",
+     "violated",
+     "-",
+     "holds",
+     "-",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "17": {
+    "specs": "e01f040b",
+    "answers": [
+     "-",
+     "violated",
+     "violated",
+     "-",
+     "-",
+     "-",
+     "holds",
+     "violated"
+    ]
+   },
+   "18": {
+    "specs": "6dde5a13",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated"
+    ]
+   },
+   "19": {
+    "specs": "dfd2f3ab",
+    "answers": [
+     "holds",
+     "holds",
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "2": {
+    "specs": "c7c1a831",
+    "answers": [
+     "holds",
+     "-",
+     "-",
+     "-",
+     "violated",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "20": {
+    "specs": "cd24a4e6",
+    "answers": [
+     "-",
+     "holds",
+     "holds",
+     "-",
+     "holds",
+     "violated",
+     "-",
+     "violated"
+    ]
+   },
+   "21": {
+    "specs": "7afa9079",
+    "answers": [
+     "violated",
+     "violated",
+     "-",
+     "holds",
+     "-",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "22": {
+    "specs": "b31d9cc1",
+    "answers": [
+     "holds",
+     "holds",
+     "-",
+     "violated",
+     "violated",
+     "holds",
+     "-",
+     "violated"
+    ]
+   },
+   "23": {
+    "specs": "912d57e3",
+    "answers": [
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "-",
+     "holds",
+     "holds",
+     "-"
+    ]
+   },
+   "24": {
+    "specs": "bc3a391e",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "-",
+     "violated"
+    ]
+   },
+   "25": {
+    "specs": "a67ebc63",
+    "answers": [
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "holds",
+     "violated"
+    ]
+   },
+   "26": {
+    "specs": "9c9f6202",
+    "answers": [
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "-"
+    ]
+   },
+   "27": {
+    "specs": "5b476f34",
+    "answers": [
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "holds",
+     "holds"
+    ]
+   },
+   "28": {
+    "specs": "739e9a5a",
+    "answers": [
+     "-",
+     "holds",
+     "violated",
+     "-",
+     "violated",
+     "violated",
+     "violated",
+     "-"
+    ]
+   },
+   "29": {
+    "specs": "6b91a774",
+    "answers": [
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "-",
+     "violated",
+     "holds",
+     "violated"
+    ]
+   },
+   "3": {
+    "specs": "43fb4c81",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "-",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "30": {
+    "specs": "98b3ae5b",
+    "answers": [
+     "holds",
+     "holds",
+     "holds",
+     "violated",
+     "holds",
+     "holds",
+     "-",
+     "holds"
+    ]
+   },
+   "31": {
+    "specs": "48952e23",
+    "answers": [
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "holds",
+     "violated"
+    ]
+   },
+   "32": {
+    "specs": "694735d9",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "-"
+    ]
+   },
+   "33": {
+    "specs": "1bd3ae14",
+    "answers": [
+     "holds",
+     "violated",
+     "holds",
+     "holds",
+     "holds",
+     "holds",
+     "violated",
+     "holds"
+    ]
+   },
+   "34": {
+    "specs": "dbf219a1",
+    "answers": [
+     "-",
+     "violated",
+     "-",
+     "-",
+     "violated",
+     "holds",
+     "holds",
+     "violated"
+    ]
+   },
+   "35": {
+    "specs": "e71180c7",
+    "answers": [
+     "holds",
+     "-",
+     "-",
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "holds"
+    ]
+   },
+   "36": {
+    "specs": "c837be92",
+    "answers": [
+     "violated",
+     "holds",
+     "holds",
+     "-",
+     "violated",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "37": {
+    "specs": "023351bf",
+    "answers": [
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated"
+    ]
+   },
+   "38": {
+    "specs": "e0ba7123",
+    "answers": [
+     "-",
+     "-",
+     "holds",
+     "-",
+     "-",
+     "-",
+     "violated",
+     "violated"
+    ]
+   },
+   "39": {
+    "specs": "4866e05f",
+    "answers": [
+     "holds",
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "violated"
+    ]
+   },
+   "4": {
+    "specs": "091c7d90",
+    "answers": [
+     "-",
+     "violated",
+     "holds",
+     "-",
+     "violated",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "40": {
+    "specs": "317b2410",
+    "answers": [
+     "-",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "holds",
+     "holds"
+    ]
+   },
+   "41": {
+    "specs": "75e85538",
+    "answers": [
+     "-",
+     "holds",
+     "-",
+     "-",
+     "-",
+     "violated",
+     "holds",
+     "-"
+    ]
+   },
+   "42": {
+    "specs": "7dbde4a2",
+    "answers": [
+     "holds",
+     "holds",
+     "violated",
+     "holds",
+     "holds",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "43": {
+    "specs": "c3c1d49c",
+    "answers": [
+     "holds",
+     "-",
+     "holds",
+     "violated",
+     "holds",
+     "violated",
+     "-",
+     "holds"
+    ]
+   },
+   "44": {
+    "specs": "4e591dfd",
+    "answers": [
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "-",
+     "-",
+     "violated",
+     "violated"
+    ]
+   },
+   "45": {
+    "specs": "1dffa639",
+    "answers": [
+     "holds",
+     "violated",
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "holds",
+     "holds"
+    ]
+   },
+   "46": {
+    "specs": "d8db6d83",
+    "answers": [
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "-",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "47": {
+    "specs": "7cd34bfb",
+    "answers": [
+     "holds",
+     "violated",
+     "holds",
+     "holds",
+     "holds",
+     "holds",
+     "violated",
+     "-"
+    ]
+   },
+   "48": {
+    "specs": "8197e611",
+    "answers": [
+     "holds",
+     "violated",
+     "holds",
+     "-",
+     "holds",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "49": {
+    "specs": "ca053286",
+    "answers": [
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "-"
+    ]
+   },
+   "5": {
+    "specs": "42826973",
+    "answers": [
+     "-",
+     "-",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "-",
+     "-"
+    ]
+   },
+   "50": {
+    "specs": "83ec16fe",
+    "answers": [
+     "violated",
+     "-",
+     "-",
+     "-",
+     "violated",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "51": {
+    "specs": "4bc597d2",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "-",
+     "violated",
+     "holds",
+     "violated"
+    ]
+   },
+   "52": {
+    "specs": "27ddd55c",
+    "answers": [
+     "holds",
+     "holds",
+     "holds",
+     "holds",
+     "holds",
+     "holds",
+     "-",
+     "-"
+    ]
+   },
+   "53": {
+    "specs": "0dfec4b6",
+    "answers": [
+     "-",
+     "holds",
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "holds",
+     "violated"
+    ]
+   },
+   "54": {
+    "specs": "e9a5333b",
+    "answers": [
+     "violated",
+     "violated",
+     "-",
+     "violated",
+     "violated",
+     "holds",
+     "holds",
+     "violated"
+    ]
+   },
+   "55": {
+    "specs": "39f008f2",
+    "answers": [
+     "holds",
+     "-",
+     "violated",
+     "holds",
+     "violated",
+     "-",
+     "holds",
+     "violated"
+    ]
+   },
+   "56": {
+    "specs": "c532723b",
+    "answers": [
+     "violated",
+     "holds",
+     "-",
+     "violated",
+     "-",
+     "violated",
+     "-",
+     "holds"
+    ]
+   },
+   "57": {
+    "specs": "868a25f1",
+    "answers": [
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "violated",
+     "holds",
+     "violated",
+     "violated"
+    ]
+   },
+   "58": {
+    "specs": "cee96974",
+    "answers": [
+     "holds",
+     "holds",
+     "holds",
+     "holds",
+     "violated",
+     "holds",
+     "violated",
+     "holds"
+    ]
+   },
+   "59": {
+    "specs": "c76f2722",
+    "answers": [
+     "violated",
+     "-",
+     "-",
+     "violated",
+     "-",
+     "violated",
+     "violated",
+     "violated"
+    ]
+   },
+   "6": {
+    "specs": "5a68cc48",
+    "answers": [
+     "violated",
+     "violated",
+     "holds",
+     "holds",
+     "violated",
+     "violated",
+     "violated",
+     "holds"
+    ]
+   },
+   "7": {
+    "specs": "1cef84ff",
+    "answers": [
+     "violated",
+     "holds",
+     "violated",
+     "holds",
+     "violated",
+     "-",
+     "violated",
+     "-"
+    ]
+   },
+   "8": {
+    "specs": "fb1c7e2f",
+    "answers": [
+     "-",
+     "-",
+     "-",
+     "holds",
+     "violated",
+     "-",
+     "violated",
+     "holds"
+    ]
+   },
+   "9": {
+    "specs": "5f8cd420",
+    "answers": [
+     "violated",
+     "holds",
+     "holds",
+     "violated",
+     "violated",
+     "holds",
+     "holds",
+     "violated"
+    ]
+   }
+  },
   "tests": {
    "0": {
     "specs": "011e8974",

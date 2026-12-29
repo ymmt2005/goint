@@ -1,7 +1,6 @@
 package conformance
 
 import (
-	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,14 +16,8 @@ const examples = "../../examples/oauth"
 
 // TestExamples compares the search with TLC on the checks and the mutants of the examples.
 func TestExamples(t *testing.T) {
-	b, err := os.ReadFile(examples + "/testdata/want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var want Examples
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, examples+"/testdata/want.json", &want)
 	if len(want.Checks) == 0 {
 		t.Fatal("there are no checks")
 	}

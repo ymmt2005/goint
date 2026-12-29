@@ -128,7 +128,7 @@ func Messages(w io.Writer, t *check.Trace) {
 }
 
 // Trace writes the first state, and what each step did and changed. If there was more than one step, the last state
-// follows in full.
+// follows in full. If the trace goes on forever, the end says how.
 func Trace(w io.Writer, names Names, t *check.Trace) {
 	var vars []string
 	for _, v := range t.Vars {
@@ -143,24 +143,23 @@ func Trace(w io.Writer, names Names, t *check.Trace) {
 			state(w, vars, s)
 			continue
 		}
-		for j, v := range s {
-			// A test does not set all variables, and goint run allows that, too.
-			if v == nil {
-				continue
-			}
-			if t.States[i-1][j] == nil {
-				fmt.Fprintf(w, "  %s = %s\n", vars[j], pretty(v, 2, len(vars[j])+5))
-				continue
-			}
-			for _, c := range changes(vars[j], t.States[i-1][j], v) {
-				fmt.Fprintf(w, "  %s\n", c)
-			}
-		}
+		changed(w, vars, t.States[i-1], s)
 		fmt.Fprintln(w)
 	}
 	if n := len(t.States) - 1; n > 1 {
 		fmt.Fprintf(w, "State %d in full\n", n)
 		state(w, vars, t.States[n])
+	}
+	if l := t.Loop; l != nil {
+		last := len(t.States) - 1
+		if l.Back == last {
+			fmt.Fprintf(w, "Then it stays in state %d forever\n\n", last)
+		} else {
+			fmt.Fprintf(w, "Then it goes back to state %d, and so on forever\n", l.Back)
+			names.Events(w, l.Step)
+			changed(w, vars, t.States[last], t.States[l.Back])
+			fmt.Fprintln(w)
+		}
 	}
 	ms.rest(w, len(t.States))
 	if n := len(t.Messages); n > 0 && t.Messages[n-1].State >= len(t.States) {
@@ -168,8 +167,28 @@ func Trace(w io.Writer, names Names, t *check.Trace) {
 	}
 }
 
-// Same reports whether two traces have the same states.
+// changed writes how a state differs from the one before it.
+func changed(w io.Writer, vars []string, before, s []value.Value) {
+	for j, v := range s {
+		// A test does not set all variables, and goint run allows that, too.
+		if v == nil {
+			continue
+		}
+		if before[j] == nil {
+			fmt.Fprintf(w, "  %s = %s\n", vars[j], pretty(v, 2, len(vars[j])+5))
+			continue
+		}
+		for _, c := range changes(vars[j], before[j], v) {
+			fmt.Fprintf(w, "  %s\n", c)
+		}
+	}
+}
+
+// Same reports whether two traces have the same states, and go on in the same way.
 func Same(a, b *check.Trace) bool {
+	if (a.Loop == nil) != (b.Loop == nil) || a.Loop != nil && a.Loop.Back != b.Loop.Back {
+		return false
+	}
 	return slices.EqualFunc(a.States, b.States, func(x, y []value.Value) bool { return slices.EqualFunc(x, y, value.Equal) })
 }
 
@@ -363,6 +382,11 @@ func Mistake(w io.Writer, names Names, e *check.SpecError, property func(conditi
 		what = "the initial action"
 	}
 	Failure(w, names, e.Err, what)
+	if e.Property != 0 && len(e.Trace.States) == 0 {
+		// It has nothing to do with a state.
+		fmt.Fprintf(w, "    in %s\n\n", in)
+		return
+	}
 	fmt.Fprintf(w, "    in %s, after %s\n\n", in, Count(max(0, len(e.Trace.States)-1), "step"))
 }
 

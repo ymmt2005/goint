@@ -1,7 +1,8 @@
-# Checking a whole project
+# Checking a project
 
-A real project has several specs, and each has its own flags.
-A `goint.yaml` beside the specs lists what must come out, and `goint check` checks all of it:
+**`goint check` is the command for every spec that you keep, even if it is only one.**
+A `goint.yaml` beside the specs lists what must come out, and `goint check` checks all of it.
+So nobody has to remember which module, which properties and which flags belong to a spec, and nothing on the list is forgotten:
 
 ```bash
 goint check            # the goint.yaml of this directory
@@ -32,11 +33,12 @@ A model is a module that must hold:
 
 - every invariant is true in every state
 - some state reaches each observation. This is stricter than `goint verify`, which only warns
+- each [temporal property](temporal.md#in-a-project) that `temporal` names holds
 
 ## Mutants
 
 **A mutant is a small, deliberate mistake.**
-goint puts it into a copy of the spec, and an invariant must notice.
+goint puts it into a copy of the spec, and an invariant or a temporal property must notice.
 `old` is a piece of the spec, and `new` takes its place.
 
 Why is that worth it?
@@ -53,7 +55,7 @@ So a mutant cannot go stale without notice.
 ## Variants
 
 Sometimes you want to keep a worse design, to show why you did not choose it.
-Such a variant is a module of its own, and `breaks` says which invariants it must break:
+Such a variant is a module of its own, and `breaks` says which invariants or temporal properties it must break:
 
 ```yaml
 models:
@@ -69,8 +71,8 @@ models:
 
 `goint check` fails if something is not checked, although each check on the list is fine:
 
-- a module with an `init`, a `step` and something to check is not on the list
-- no mutant and no variant breaks an invariant
+- a module with an `init`, a `step` and something to check is not on the list. A temporal property alone does not count, since only the list says which ones must hold
+- no mutant and no variant breaks an invariant, or a temporal property that must hold
 - with `./...`, a `.qnt` file is used by nothing
 
 So with `./...`, nobody can add a spec and forget to check it.

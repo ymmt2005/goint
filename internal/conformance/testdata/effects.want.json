@@ -1,6 +1,7 @@
 {
  "quint": "0.35.1",
  "specs": {
+  "action_is_temporal_definition": [],
   "action_then": [],
   "alias_of_operator": [
    {
@@ -26,6 +27,9 @@
     "end": 26
    }
   ],
+  "all_of_next": [],
+  "all_of_states_in_temporal": [],
+  "all_of_temporal": [],
   "all_param_twice": [],
   "all_param_twice_called": [
    {
@@ -44,6 +48,8 @@
     "end": 26
    }
   ],
+  "all_with_temporal_definition": [],
+  "always_of_constant_in_val": [],
   "and_action": [
    {
     "code": "QNT200",
@@ -52,6 +58,7 @@
     "end": 56
    }
   ],
+  "and_of_temporal": [],
   "any_differs": [
    {
     "code": "QNT000",
@@ -68,6 +75,7 @@
     "end": 61
    }
   ],
+  "any_of_temporal": [],
   "any_of_values": [],
   "any_param_known": [
    {
@@ -85,6 +93,7 @@
     "end": 26
    }
   ],
+  "any_with_temporal_definition": [],
   "assign_next_to_value": [],
   "assign_reads_action": [],
   "assign_to_parameter": [],
@@ -112,6 +121,7 @@
     "end": 75
    }
   ],
+  "assume_enabled": [],
   "assume_oneof": [
    {
     "code": "QNT203",
@@ -121,6 +131,7 @@
    }
   ],
   "assume_reads": [],
+  "assume_temporal_definition": [],
   "assume_updates": [],
   "branch_assigns_parameter": [],
   "branches_with_parameters_nested": [
@@ -214,6 +225,8 @@
    }
   ],
   "const_operator_of_state": [],
+  "constant_is_temporal_definition": [],
+  "constant_is_temporal_operator": [],
   "constant_operator_in_pure": [],
   "constant_operator_of_action": [
    {
@@ -282,6 +295,22 @@
    }
   ],
   "enabled": [],
+  "enabled_as_argument_of_action": [],
+  "enabled_in_action": [],
+  "enabled_in_def_of_action": [],
+  "enabled_in_ignored_argument": [],
+  "enabled_in_ignored_argument_of_enabled": [],
+  "enabled_in_ignored_operator": [],
+  "enabled_in_temporal": [],
+  "enabled_of_action_argument": [],
+  "enabled_of_enabled": [],
+  "enabled_of_enabled_argument": [],
+  "enabled_of_enabled_element": [],
+  "enabled_of_local_temporal_definition": [],
+  "enabled_of_local_temporal_operator": [],
+  "enabled_of_temporal_argument": [],
+  "enabled_of_temporal_definition": [],
+  "enabled_of_temporal_operator": [],
   "eq_action": [
    {
     "code": "QNT200",
@@ -299,6 +328,7 @@
    }
   ],
   "fail": [],
+  "fairness_of_temporal_definition": [],
   "field_param": [
    {
     "code": "QNT000",
@@ -315,6 +345,9 @@
     "end": 75
    }
   ],
+  "fold_result_in_enabled": [],
+  "fold_start_in_enabled": [],
+  "fold_starts_with_enabled": [],
   "fold_two_updates": [],
   "guarded": [
    {
@@ -394,6 +427,7 @@
     "end": 68
    }
   ],
+  "invariant_is_temporal_definition": [],
   "invariant_reads": [],
   "invariant_updates": [
    {
@@ -508,6 +542,7 @@
     "end": 40
    }
   ],
+  "local_temporal_definition_twice": [],
   "local_val_is_run": [
    {
     "code": "QNT200",
@@ -525,6 +560,8 @@
     "end": 120
    }
   ],
+  "match_of_next_in_action": [],
+  "match_of_next_in_enabled": [],
   "match_reads": [],
   "match_reads_used": [
    {
@@ -551,11 +588,15 @@
     "end": 34
    }
   ],
+  "nondet_before_enabled": [],
+  "nondet_before_next": [],
   "nondet_condition": [],
   "nondet_condition_as_argument": [],
   "nondet_condition_in_any": [],
   "nondet_condition_in_match": [],
   "nondet_condition_of_run": [],
+  "nondet_from_temporal_definition": [],
+  "nondet_in_action_with_next": [],
   "nondet_in_and": [],
   "nondet_in_argument_of_operator": [],
   "nondet_in_assert": [],
@@ -775,7 +816,9 @@
    }
   ],
   "option_unused": [],
+  "or_of_temporal": [],
   "order_of_sets": [],
+  "orkeep_of_temporal_definition": [],
   "override_assigns_parameter": [],
   "override_next_of_parameter": [],
   "override_reads": [
@@ -920,6 +963,7 @@
    }
   ],
   "reps": [],
+  "run_expects_temporal_definition": [],
   "run_in_action": [],
   "run_temporal": [],
   "same_parameters_in_all_and_any": [
@@ -954,6 +998,7 @@
     "end": 76
    }
   ],
+  "strong_fairness_of_enabled": [],
   "temporal_action": [],
   "temporal_any": [
    {
@@ -979,6 +1024,8 @@
     "end": 34
    }
   ],
+  "temporal_name_for_action": [],
+  "temporal_name_for_action_in_enabled": [],
   "temporal_updates": [],
   "then_differs": [
    {
@@ -1110,6 +1157,8 @@
     "end": 34
    }
   ],
+  "unused_local_temporal_definition": [],
+  "unused_local_temporal_formula": [],
   "unused_wrong_lambda": [
    {
     "code": "QNT000",
@@ -1135,6 +1184,7 @@
     "end": 98
    }
   ],
+  "val_is_temporal_definition": [],
   "val_of_operator": [],
   "val_operator_name_of_action": [
    {

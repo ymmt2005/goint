@@ -40,6 +40,15 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 			moved = moved || b.epoch != start
 			b.epoch = start
 		}
+		// The argument of enabled is an action by itself, also in a condition on a step.
+		outer := b.context
+		if name == "enabled" {
+			b.relation = false
+		}
+		if name == "next" && b.relation {
+			b.next()
+			b.ahead = &ahead{epoch: b.epoch, values: map[*meaning]result{}}
+		}
 		var r result
 		var locals []*core.Local
 		if rule(name, i).operator {
@@ -55,6 +64,10 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				locals = append(locals, l)
 				given[j].is = &meaning{local: l, effect: element(name, effects, i, j)}
 			}
+			if j := soFar(name); j >= 0 {
+				// From the second element on, it gets its own result.
+				given[j].is.effect.addMode(false, p.result.effect)
+			}
 			r = b.apply(p.is.operator, given, c.at.arg(i), nil)
 		} else {
 			if a.is != nil && a.is.operator != nil || a.expr != nil && isOperator(b.info.Exprs[a.expr]) {
@@ -66,6 +79,11 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				r = b.expr(a.expr, a.in)
 			}
 		}
+		if name == "next" && b.relation {
+			r = wrap(r, b.ahead.bindings)
+			b.epoch, b.ahead = outer.epoch, outer.ahead
+		}
+		b.relation = outer.relation
 		if name == "ite" && i == 0 || name == "matchVariant" && i == 0 {
 			start = b.epoch
 		}
@@ -94,12 +112,30 @@ func (b *builder) noteTemporal(from *syntax.Expr, out effect, args []effect) {
 	}
 }
 
+// soFar returns which parameter of the operator of a fold has the result for the elements before, or -1 for something else.
+func soFar(name string) int {
+	switch name {
+	case "fold", "foldl":
+		return 0
+	case "foldr":
+		return 1
+	}
+	return -1
+}
+
 // element returns the effect of what a built-in operator gives to the operator that is its argument i, for the parameter j.
 func element(name string, effects []effect, i, j int) (e effect) {
-	if name == "setBy" || name == "matchVariant" || name == "reps" {
+	switch at := soFar(name); {
+	case name == "setBy" || name == "matchVariant" || name == "reps":
 		return effects[0]
+	case at == j:
+		// This starts with the second argument.
+		e = effects[1]
+	case at >= 0:
+		e = effects[0]
+	default:
+		e = effects[j]
 	}
-	e = effects[j]
 	// It is no action.
 	e.sets[update], e.sets[choice] = nil, nil
 	return e
@@ -163,6 +199,27 @@ func (b *builder) translate(c *call, out *result) {
 		if isAction && all {
 			out.action = a
 		}
+	case "enabled":
+		if !b.program {
+			out.value = never
+		} else if a := actions[0]; a != nil {
+			out.value = &core.Enabled{Action: a, Pos: at}
+		}
+	case "next":
+		if !b.program {
+			out.value = never
+		} else if !b.relation {
+			b.fail(c.at.call, "QNT200", "next is only possible inside orKeep or mustChange, as in always((next(x) >= x).orKeep(x)), and not in another next or in an action")
+		} else if values[0] == nil {
+			b.noValue(c)
+		} else {
+			out.value = &core.Next{In: values[0]}
+		}
+	case "always", "eventually", "leadsTo", "weakFair", "strongFair", "orKeep", "mustChange":
+		if b.program {
+			b.fail(c.at.call, "QNT200", "%s is a temporal formula, which has no value here", c.name)
+		}
+		out.value = never
 	case "assign":
 		to := c.of[0]
 		if to.param != nil {
@@ -176,6 +233,9 @@ func (b *builder) translate(c *call, out *result) {
 		}
 		if values[1] != nil && (to.variable != nil || !b.program) {
 			out.action = &core.Assign{Var: to.variable, Is: values[1], Pos: at}
+			if b.relation && to.variable != nil {
+				out.value = &core.Op{Name: "eq", Args: []core.Value{&core.Next{In: &core.Read{Var: to.variable, Pos: at}}, values[1]}, Pos: at}
+			}
 		}
 	case "then":
 		if hasAction {
@@ -213,7 +273,7 @@ func (b *builder) translate(c *call, out *result) {
 			b.noValue(c)
 		}
 	default:
-		if !hasValue && !explicit[c.name] {
+		if !hasValue {
 			b.noValue(c)
 			break
 		}

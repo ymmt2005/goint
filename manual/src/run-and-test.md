@@ -1,7 +1,7 @@
 # Random runs and spec tests
 
 `goint verify` is the strongest check, since it sees every state.
-Two other commands help where it cannot go, or while you write a spec.
+Other commands help where it cannot go, or while you write a spec.
 
 | Command | What it does | Use it |
 |---|---|---|

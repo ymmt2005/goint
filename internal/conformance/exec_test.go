@@ -1,11 +1,9 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -231,14 +229,8 @@ func TestExecOfStates(t *testing.T) {
 
 // TestExecOfModels does it for the smaller models of models.qnt.
 func TestExecOfModels(t *testing.T) {
-	b, err := os.ReadFile("testdata/models.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var models Models
-	if err := json.Unmarshal(b, &models); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/models.want.json", &models)
 	for name, want := range models.Models {
 		if want.States > 10000 {
 			continue
@@ -333,14 +325,8 @@ func TestExecOfTests(t *testing.T) {
 		}
 		t.Run(module, func(t *testing.T) { compare(t, "tests.qnt", module, min(n, 20)) })
 	}
-	b, err := os.ReadFile("testdata/upstream.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var want Upstream
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/upstream.want.json", &want)
 	for file, modules := range want.Files {
 		for module := range modules {
 			t.Run(file+"/"+module, func(t *testing.T) { compare(t, UpstreamDir+"/"+file, module, 20) })
@@ -350,14 +336,8 @@ func TestExecOfTests(t *testing.T) {
 
 // TestExecOfRandom compares the answers about the recorded random specs with those of Quint and TLC, or with the reference.
 func TestExecOfRandom(t *testing.T) {
-	b, err := os.ReadFile("testdata/random.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var want Random
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/random.want.json", &want)
 	for kind, batches := range want.Batches {
 		for _, number := range slices.Sorted(maps.Keys(batches)) {
 			b := NewRandomBatch(kind, number)
@@ -374,7 +354,13 @@ func TestExecOfRandom(t *testing.T) {
 					compareValues(t, p, main, b.Values.Names)
 					return
 				}
-				p, main, err := specgen.Load(b.Model.Files)
+				files := map[string]string{}
+				if b.Temporal != nil {
+					files["main.qnt"] = b.Temporal.Text(b.Temporal.Names...)
+				} else {
+					files = b.Model.Files
+				}
+				p, main, err := specgen.Load(files)
 				if err != nil {
 					t.Fatal(err)
 				}

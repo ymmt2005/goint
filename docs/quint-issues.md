@@ -45,6 +45,7 @@ Once a memo is reported, the column "Issue" has the link.
 | B | [22](#22-a-constant-can-get-two-values) | A constant can get two values | Both evaluators | |
 | B | [23](#23-isfinite-is-true-for-infinite-sets) | `isFinite` is true for infinite sets | Both evaluators | |
 | B | [24](#24-range-loses-precision-in-typescript) | `range` loses precision in TypeScript | TypeScript | |
+| B | [68](#68-orkeep-and-fairness-with-a-set-of-variables-miss-steps) | `orKeep` and fairness with a set of variables miss steps | `quint verify --backend=tlc` | |
 | C | [25](#25-correct-actions-are-refused) | Correct actions are refused | Effect checker | |
 | C | [26](#26-a-built-in-operator-cannot-be-passed-by-its-name) | A built-in operator cannot be passed by its name | Both evaluators | |
 | C | [27](#27-a-constructor-gets-the-type-of-another-module) | A constructor gets the type of another module | Type checker | |
@@ -88,6 +89,7 @@ Once a memo is reported, the column "Issue" has the link.
 | F | [65](#65-an-operator-can-give-an-operator-if-that-comes-from-a-parameter) | An operator can give an operator if that comes from a parameter | Effect checker | |
 | F | [66](#66-tlc-accepts-alllists) | TLC accepts `allLists` | `quint verify --backend=tlc` | |
 | F | [67](#67-the-two-evaluators-disagree) | The two evaluators disagree | Both evaluators | |
+| F | [69](#69-enabled-and-temporal-definitions-are-accepted-in-actions) | `enabled` and temporal definitions are accepted in actions | Effect checker | |
 
 Some have a cause in common, so one repair could solve both:
 
@@ -624,6 +626,28 @@ Above 2^63, TypeScript gives an empty list: `range(9223372036854775806, 92233720
 
 Cause: `case 'range'` in `runtime/impl/builtins.js` converts both limits with `Number(...)`.
 
+### 68. `orKeep` and fairness with a set of variables miss steps
+
+0.35.1, wrong result.
+
+```quint
+module swap {
+  var x: int
+  var y: int
+  action init = all { x' = 1, y' = 2 }
+  action step = all { x' = y, y' = x }
+  temporal kept = always((x > 5).orKeep(Set(x, y)))
+  temporal keptTuple = always((x > 5).orKeep((x, y)))
+  temporal swaps = weakFair(step, Set(x, y)) implies eventually(x == 2)
+  temporal swapsTuple = weakFair(step, (x, y)) implies eventually(x == 2)
+}
+```
+
+Each step changes both variables, and x is never above 5. But `quint verify --backend=tlc --temporal=kept` says `[ok]`. With `keptTuple`, it finds the violation. In the same way, `swaps` is
+violated and `swapsTuple` holds. `Set(x, y)` stays the same value if x and y exchange theirs, so TLC takes the step for one that changes nothing.
+
+The manual says that the last argument is "a variable or a tuple of variables". The checks should refuse a set. The examples of Quint use one, as in `step.weakFair(Set(system))`. That is right only since it has a single variable.
+
 ## C. A correct spec does not work
 
 Quint refuses it, crashes or does not end, or a correct test fails.
@@ -1054,6 +1078,31 @@ Probably worth one issue together, as a question of what is intended.
 
 On the first one: TypeScript evaluates the condition for every element, and Rust stops at the first hit. `forall` is the same.
 With `x == 1` in place of `x == 2`, Rust gives the error too, so its answer depends on the order in which it visits the set.
+
+### 69. `enabled` and temporal definitions are accepted in actions
+
+0.35.1.
+
+```quint
+module mode {
+  var x: int
+  temporal done = x == 3
+  temporal back = x' = 0
+  action init = x' = 0
+  action up = all { x < 3, x' = x + 1 }
+  val can = enabled(up)
+  action ifPossible = all { enabled(up), up }
+  action ifDone = all { done, x' = 0 }
+  action step = any { ifPossible, ifDone }
+  temporal goesOn = weakFair(ifPossible, x) and always(enabled(back))
+}
+```
+
+`quint typecheck` accepts all of it. The manual says that "`enabled(A)` is an expression in the Temporal mode" and that its argument "must be in the Action mode", as for `weakFair` and `strongFair`. A `temporal` definition has the Temporal mode, whatever is in it,
+and "action mode and temporal mode are incomparable". So `can`, `ifPossible`, `ifDone` and `goesOn` should be mistakes. The effect checker looks only at the effects of what is in a definition: that of `enabled` is only to read the state, and `done` and `back` have no temporal
+effect at all. In the same way, `val v = always(true)` is accepted, and `next(t)` in an action, if it is in the value of a `match`, as in `match next(t) { ... }`, and no case uses what the variant holds. What follows a `nondet` can be `enabled(A)` or `next(x) == i`, though the manual says that it must be an action.
+
+With `enabled` in an action, `quint typecheck` finds nothing, but `quint run` stops with `Runtime error` (both evaluators). goint refuses all of these.
 
 ## Not bugs
 

@@ -21,6 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # Together, the first two would come close to the limit of 10 minutes that Go has for each package.
+        packages: [conformance, temporal, others]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -30,12 +32,19 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: go vet ./...
-      - run: go test ./...
+      - if: matrix.packages == 'conformance'
+        run: go test ./internal/conformance
+      - if: matrix.packages == 'temporal'
+        run: go test ./internal/temporal/...
+      - if: matrix.packages == 'others'
+        run: go vet ./...
+      - if: matrix.packages == 'others'
+        shell: bash
+        run: go test $(go list ./... | grep -v 'internal/\(conformance\|temporal.*\)$')
 
-  race:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,5 +58,25 @@ jobs:
       - run: go vet ./...
         env:
           GOOS: darwin
+
+  race:
+    strategy:
+      fail-fast: false
+      matrix:
+        # internal/check takes about as long as all others together.
+        packages: [check, others]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - if: matrix.packages == 'check'
+        run: go test -race ./internal/check
       # The conformance suite would take most of the time, and the tests of the other packages use every goroutine of goint, too.
-      - run: go test -race $(go list ./... | grep -v 'internal/conformance$')
+      # internal/temporal has no goroutines, so there can be no race. The tests of internal/check run it as goint does.
+      - if: matrix.packages == 'others'
+        run: go test -race $(go list ./... | grep -v 'internal/\(check\|conformance\|temporal.*\)$')

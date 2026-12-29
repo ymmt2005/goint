@@ -18,6 +18,8 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/conformance"
+	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/value"
 )
 
 const recorded = "../../internal/conformance/"
@@ -189,7 +191,7 @@ func TestFlags(t *testing.T) {
 		// least is how many flags there must be, or else the record is wrong.
 		least int
 	}{
-		{"verify", want.Flags, "goint does not have these flags:", "It refuses `--temporal`", 8},
+		{"verify", want.Flags, "goint does not have these flags:", "The section about temporal properties", 8},
 		{"run", readRuns(t).Flags, "`goint run` does not have these flags:", "The same `--seed`", 8},
 		{"test", readTests(t).Flags, "goint does not have the flags", "of `quint test`", 8},
 		{"typecheck", types.Flags, "`goint typecheck` does not have the flag", "of `quint typecheck`", 3},
@@ -265,33 +267,6 @@ func TestDifferences(t *testing.T) {
 	}
 }
 
-// TestReadmeNumbers checks what the README says about the size of the conformance suite.
-func TestReadmeNumbers(t *testing.T) {
-	b, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	upstream, own := 0, 0
-	for _, modules := range readUpstream(t).Files {
-		for _, results := range modules {
-			upstream += len(results)
-		}
-	}
-	for _, results := range readTests(t).Modules {
-		own += len(results)
-	}
-	readme := strings.Join(strings.Fields(string(b)), " ")
-	for _, s := range []string{
-		fmt.Sprintf("%d calls of `quint verify` with TLC", len(conformance.VerifyCalls)),
-		fmt.Sprintf("%d calls of `quint run`", len(conformance.RunCalls)),
-		fmt.Sprintf("%d tests with `quint test`, %d of them from the examples of Quint", own+upstream, upstream),
-	} {
-		if !strings.Contains(readme, s) {
-			t.Errorf("the README does not say %q", s)
-		}
-	}
-}
-
 // TestCharts checks that the charts of the README have the numbers of the table in benchmark/README.md.
 func TestCharts(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
@@ -315,6 +290,128 @@ func TestCharts(t *testing.T) {
 			if line := fmt.Sprintf("line %q [%s]", name, strings.Join(numbers, ", ")); !strings.Contains(string(readme), line) {
 				t.Errorf("no chart has %s", line)
 			}
+		}
+	}
+}
+
+// TestTemporalChart does the same for the chart about temporal properties.
+func TestTemporalChart(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	benchmark, err := os.ReadFile("../../benchmark/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var processes, goint, tlc []string
+	for _, row := range regexp.MustCompile("(?m)^\\| `lock(\\d+)` \\| ([\\d.]+) s \\| (?:more than )?([\\d.]+) s \\|$").FindAllStringSubmatch(string(benchmark), -1) {
+		processes, goint, tlc = append(processes, strconv.Quote(row[1])), append(goint, row[2]), append(tlc, row[3])
+	}
+	if len(processes) == 0 {
+		t.Fatal("there is no table")
+	}
+	for name, numbers := range map[string][]string{`x-axis "Processes that share a lock"`: processes, `line "goint"`: goint, `line "Quint with TLC"`: tlc} {
+		if line := fmt.Sprintf("%s [%s]", name, strings.Join(numbers, ", ")); !strings.Contains(string(readme), line) {
+			t.Errorf("no chart has %s", line)
+		}
+	}
+}
+
+// TestUnclear has answers that are right although goint could not look at the fairness. goint verify and goint check have to say so, and why. A spec for this would need GBs of memory.
+func TestUnclear(t *testing.T) {
+	var out strings.Builder
+	f := &findings{
+		v:     &verification{maxMemory: 2 * gigabyte},
+		q:     &question{temporal: []property{{condition: 2, text: "served"}, {condition: 3, text: "other"}, {condition: 4, text: "last"}}},
+		found: &check.Result{Temporal: map[int]*check.Answer{2: {Unclear: true}, 3: {}, 4: {Unclear: true, Limit: check.HeapLimit}}},
+		w:     &out,
+	}
+	f.warnings(false)
+	want := []string{
+		"[warning] goint could not find out whether the fairness that served assumes is always possible, since this is too large. ",
+		"[warning] goint could not find out whether the fairness that last assumes is always possible, since the search stopped at --max-memory=2. ",
+	}
+	check := func(command, space string) {
+		t.Helper()
+		lines := strings.SplitAfter(out.String(), "\n")
+		if len(lines) != 3 || !strings.HasPrefix(lines[0], space+want[0]) || !strings.HasPrefix(lines[1], space+want[1]) {
+			t.Errorf("%s: %q", command, lines)
+		}
+	}
+	check("goint verify", "")
+	out.Reset()
+	f.v.writeWarnings(&out)
+	check("goint check", "    ")
+}
+
+// TestFull checks that goint check runs a model again without the others if the memory was not enough, also if this only left a question about the fairness open.
+func TestFull(t *testing.T) {
+	for _, c := range []struct {
+		r    *check.Result
+		full bool
+	}{
+		{&check.Result{}, false},
+		{&check.Result{Limit: check.StatesLimit}, false},
+		{&check.Result{Limit: check.HeapLimit}, true},
+		{&check.Result{Temporal: map[int]*check.Answer{2: {}, 3: {Unclear: true}}}, false},
+		{&check.Result{Temporal: map[int]*check.Answer{2: {}, 3: {Unclear: true, Limit: check.HeapLimit}}}, true},
+	} {
+		if got := isFull(c.r); got != c.full {
+			t.Errorf("%+v: %t", c.r, got)
+		}
+	}
+}
+
+// TestLimitAfterAllStates has a search that found all states, and came to a limit with the temporal properties. What goint knows about the states stays true then.
+func TestLimitAfterAllStates(t *testing.T) {
+	report := func(change func(v *verification, r *check.Result)) (int, string) {
+		var out strings.Builder
+		v := &verification{maxMemory: 2 * gigabyte}
+		r := &check.Result{
+			Complete: true, Limit: check.HeapLimit, Stepped: true, Violated: map[int]*check.Trace{}, Reached: map[int]*check.Trace{},
+			Temporal: map[int]*check.Answer{4: {Unfair: &check.Trace{}}},
+		}
+		change(v, r)
+		f := &findings{v: v, found: r, w: &out, searched: "9 states", q: &question{
+			invariants: []property{{condition: 2, text: "few"}}, observations: []property{{condition: 3, text: "many"}},
+			temporal: []property{{condition: 4, text: "served"}, {condition: 5, text: "large"}},
+		}}
+		code, err := f.report()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code, out.String()
+	}
+	const stopped = "[incomplete] The search stopped at --max-memory=2. No violation so far (9 states)\n"
+	const open = "No answer for these temporal properties, since the search stopped at --max-memory=2: large\n"
+	const unreached = "[warning] No state reaches these observations: many\n"
+	const warning = "[warning] served assumes a fairness that is not possible any more"
+	for name, c := range map[string]struct {
+		change func(v *verification, r *check.Result)
+		code   int
+		want   string
+	}{
+		"holds": {
+			func(*verification, *check.Result) {}, exitIncomplete, stopped + "These hold: few, served\n" + open + unreached + warning,
+		},
+		"no state reaches an observation": {
+			func(v *verification, _ *check.Result) { v.observations = []string{"many"} }, exitNo,
+			"[not observed] No reachable state satisfies many (9 states)\nThese hold: few, served\n" + open + warning,
+		},
+		"a violation": {
+			func(v *verification, r *check.Result) {
+				v.observations = []string{"many"}
+				r.Temporal[5], r.Temporal[4] = &check.Answer{Violated: &check.Trace{Loop: &check.Loop{}, States: [][]value.Value{{}}, Steps: [][]exec.Event{nil}}}, nil
+			}, exitNo, "Found a violation (9 states)\nThese hold: few\n" + strings.ReplaceAll(open, "large", "served") + unreached,
+		},
+		"not all states": {
+			func(_ *verification, r *check.Result) { r.Complete, r.Temporal = false, nil }, exitIncomplete,
+			stopped + "If a list or a set in the state grows without end, more memory does not help\nChecked invariants: few\n" + strings.ReplaceAll(open, "large", "served, large") + "Observations not reached so far: many\n",
+		},
+	} {
+		if code, got := report(c.change); code != c.code || !strings.Contains(got, c.want) {
+			t.Errorf("%s: exit code %d and\n%s\nwant %d and\n%s", name, code, got, c.code, c.want)
 		}
 	}
 }

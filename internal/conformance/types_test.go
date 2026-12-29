@@ -1,7 +1,6 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -150,14 +149,8 @@ func foundBy(want []Mistake, got syntax.Errors) bool {
 
 // TestTypes compares the types of the specs here with those that Quint finds.
 func TestTypes(t *testing.T) {
-	b, err := os.ReadFile("testdata/types.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var suite Types
-	if err := json.Unmarshal(b, &suite); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/types.want.json", &suite)
 	files, err := TypedFiles(".", "../../examples/oauth")
 	if err != nil {
 		t.Fatal(err)
@@ -268,20 +261,12 @@ func TestTypesCorpus(t *testing.T) {
 
 // TestBuiltInTypes checks that types.txt has a case for the type of every built-in operator.
 func TestBuiltInTypes(t *testing.T) {
-	b, err := os.ReadFile("testdata/builtins.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	if err := json.Unmarshal(b, &names); err != nil {
-		t.Fatal(err)
-	}
 	specs, err := Specs("types.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(specs, func(s Spec) bool { return s.Name == "built_in" })
-	for _, n := range names {
+	for _, n := range builtIns(t) {
 		if text := " b_" + strings.ReplaceAll(n, "::", "_"); !strings.Contains(specs[i].Text, text+"(") && !strings.Contains(specs[i].Text, text+" ") {
 			t.Errorf("there is no case for %s", n)
 		}

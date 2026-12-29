@@ -1,4 +1,4 @@
-These specs are from the directory [examples](https://github.com/quint-co/quint/tree/main/examples) of Quint, version 0.35.1: all 77 files.
+These specs are from the directory [examples](https://github.com/quint-co/quint/tree/main/examples) of Quint, version 0.35.1: all files.
 They are unchanged. `results.md` has the table from the README of that directory. Copyright belongs to their authors, and the license is the
 [Apache License 2.0](../../../../LICENSE), as for goint.
 

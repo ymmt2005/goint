@@ -68,6 +68,7 @@ TLC and `quint run` do not find every mistake like this, so a spec that worked w
 ## The search stopped at a limit
 
 `[incomplete]` means that there are more states than `--max-states`, `--max-memory` or `--max-steps` allow.
+With `--temporal`, a property can also need more memory than all states together. Then goint still says what it knows about the states.
 See [Large models](large-models.md).
 
 ## A set has too many elements
@@ -75,6 +76,21 @@ See [Large models](large-models.md).
 `[QNT501] 1.to(100000000) has too many elements` means that goint would have to list a huge set.
 Take fewer values, such as one of each kind.
 In a `nondet` of `goint run`, sets such as `Int` and `1.to(2^40)` are fine.
+
+## The temporal property is too large
+
+<!-- in problems, exit code 2 -->
+```console
+$ goint verify problems.qnt --main=large --temporal=steady
+[failure] problems.qnt:49:21: [QNT501] A quantifier in a temporal property has more than 1000 elements, which is too much for goint
+    in the property steady
+
+No answer (2 states, up to 1 step, 1.4ms)
+These hold: small
+```
+
+This is no mistake in the spec. There are limits for the number of elements in a `forall`, and for what a property can assume.
+Take smaller sets, or name each goal alone: [Good to know](temporal.md#good-to-know) says more.
 
 ## No variant and no mutant breaks the invariant
 

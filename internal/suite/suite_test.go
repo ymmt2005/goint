@@ -33,6 +33,7 @@ models:
         old: f
         new: g
   - module: second_design
+    temporal: ends
     mutants:
       - name: one change
         breaks: live
@@ -64,7 +65,7 @@ func TestParse(t *testing.T) {
 			{Name: "two changes", Breaks: Names{"safe", "live"}, Changes: []Change{{"", "a b", &c}, {"other.qnt", "d\n  e", &empty}, {"", "f", &h}}},
 			{Name: "one change", Breaks: Names{"safe"}, Changes: []Change{{"other.qnt", "f", &g}}},
 		}},
-		{Module: "second_design", Init: "init", Step: "step", Mutants: []Mutant{{Name: "one change", Breaks: Names{"live"}, Changes: []Change{{"", "x", &y}}}}},
+		{Module: "second_design", Init: "init", Step: "step", Temporal: Names{"ends"}, Mutants: []Mutant{{Name: "one change", Breaks: Names{"live"}, Changes: []Change{{"", "x", &y}}}}},
 		{Module: "variant", Init: "init", Step: "step", Breaks: Names{"safe"}, Keeps: Names{"live"}},
 		{Module: "variant", Init: "start", Step: "another", Keeps: Names{"live"}},
 	}
@@ -227,10 +228,15 @@ var mistakes = []struct {
 	{"keeps:", "keep:", `unknown field "keep"`, true},
 	{"keeps: [live]", "keeps: {live: 1}", "sequence is expected", true},
 	{"keeps:", "breaks:", "already defined", false},
-	{"breaks: safe\n    keeps", "breaks: ''\n    keeps", "the model variant: breaks or keeps has no name in it", true},
-	{"keeps: [live]", "keeps: ['']", "the model variant: breaks or keeps has no name in it", true},
-	{"keeps: [live]", "keeps: []", "the model variant: breaks or keeps has no name in it", true},
+	{"breaks: safe\n    keeps", "breaks: ''\n    keeps", "the model variant: breaks, keeps or temporal has no name in it", true},
+	{"keeps: [live]", "keeps: ['']", "the model variant: breaks, keeps or temporal has no name in it", true},
+	{"keeps: [live]", "keeps: []", "the model variant: breaks, keeps or temporal has no name in it", true},
 	{"keeps: [live]", "keeps:", "models[2].keeps has no value", true},
+	{"temporal: ends", "temporal: []", "the model second_design: breaks, keeps or temporal has no name in it", true},
+	{"temporal: ends", "temporal: ['']", "the model second_design: breaks, keeps or temporal has no name in it", true},
+	{"temporal: ends", "temporal: true", "models[1].temporal is no text", true},
+	{"keeps: [live]", "temporal: live", "the model variant has temporal, but also breaks or keeps", true},
+	{"breaks: safe\n    keeps", "temporal: safe\n    keeps", "the model variant has temporal, but also breaks or keeps", true},
 	{"module: second_design", "module: design", "the model design is there twice with the same init and step", false},
 	{"module: variant", "module:", "models[2].module has no value", true},
 	{"    mutants:", "    breaks: [safe]\n    mutants:", "the model design has mutants, but also breaks", true},
