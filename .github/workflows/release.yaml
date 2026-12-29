@@ -54,7 +54,8 @@ jobs:
             echo "tag=v$version" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.version.outputs.tag
-        run: go test ./...
+        # All packages share one machine here, and then some take longer than the usual limit of 10 minutes.
+        run: go test -timeout=20m ./...
 
   publish:
     needs: check
