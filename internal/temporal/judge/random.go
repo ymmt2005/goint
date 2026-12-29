@@ -177,3 +177,105 @@ func RandomOften(c Choices, depth int) *temporal.Formula {
 	}
 	return temporal.Infinitely(cond())
 }
+
+// Settle makes some of the conditions about the state, and lets some of them never come back or never go away. Sometimes, a single step or state is an exception.
+func (s *Steps) Settle(c Choices) {
+	for i := range Conditions {
+		one := 1 << i
+		// last is the value that stays, if there is one.
+		last := -1
+		switch c.IntN(5) {
+		case 0:
+			continue
+		case 1, 2:
+			last = 0
+		case 3:
+			last = one
+		}
+		value := make([]int, len(s.Kinds))
+		for state := range value {
+			value[state] = c.IntN(2) << i
+		}
+		for changed := last >= 0; changed; {
+			changed = false
+			for from, row := range s.Kinds {
+				for to, kind := range row {
+					if kind >= 0 && value[from] == last && value[to] != last {
+						value[to], changed = last, true
+					}
+				}
+			}
+		}
+		for from, row := range s.Kinds {
+			for to, kind := range row {
+				if kind >= 0 {
+					row[to] = kind&^one | value[from]
+				}
+			}
+		}
+	}
+	switch from, to := c.IntN(len(s.Kinds)), c.IntN(len(s.Kinds)); c.IntN(4) {
+	case 0:
+		if s.Kinds[from][to] >= 0 {
+			// Condition 0 stays about the state.
+			s.Kinds[from][to] ^= 2 << c.IntN(Conditions-1)
+		}
+	case 1:
+		one := 1 << c.IntN(Conditions)
+		for to, kind := range s.Kinds[from] {
+			if kind >= 0 {
+				s.Kinds[from][to] ^= one
+			}
+		}
+	}
+}
+
+// RandomCases returns a formula with several assumptions that have cases, such as that a process is fair if it never crashes.
+func RandomCases(c Choices) *temporal.Formula {
+	cond := func(n int) *temporal.Formula {
+		f := temporal.Cond(c.IntN(n))
+		switch c.IntN(6) {
+		case 0:
+			return temporal.Not(f)
+		case 1:
+			return temporal.Or(f, temporal.Cond(c.IntN(n)))
+		case 2:
+			return temporal.Iff(f, temporal.Cond(c.IntN(n)))
+		}
+		return f
+	}
+	any := func() *temporal.Formula { return cond(Conditions) }
+	var part func(depth int) *temporal.Formula
+	part = func(depth int) *temporal.Formula {
+		switch c.IntN(9) {
+		case 0, 1:
+			return temporal.Always(any())
+		case 2, 3:
+			return temporal.Eventually(any())
+		case 4:
+			return cond(1)
+		case 5:
+			return temporal.StrongFair(any(), any())
+		case 6:
+			return temporal.WeakFair(any(), any())
+		case 7:
+			if depth == 0 {
+				return temporal.LeadsTo(any(), any())
+			}
+			return temporal.Iff(part(depth-1), part(depth-1))
+		}
+		if depth == 0 {
+			return temporal.Not(temporal.Always(any()))
+		}
+		return temporal.And(part(depth-1), part(depth-1))
+	}
+	var all []*temporal.Formula
+	for range 2 + c.IntN(2) {
+		all = append(all, temporal.Or(part(1), part(0)))
+	}
+	f := temporal.Implies(temporal.And(all...), part(1))
+	if c.IntN(3) == 0 {
+		f = temporal.And(f, temporal.Implies(all[0], part(0)))
+	}
+	return f
+}

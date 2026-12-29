@@ -134,3 +134,48 @@ module stops {
   temporal p_fair_pick = weakFair(pick, x) implies always(eventually(x == 0))
   temporal p_no_step_at_end = always(enabled(step))
 }
+
+/// Two processes can crash, and are fair only while they are up.
+module crashes {
+  const COME_BACK: bool
+  var up: int -> bool
+  var turns: int -> int
+  val vars = (up, turns)
+  pure val P = Set(0, 1)
+  action init = all { up' = P.mapBy(p => true), turns' = P.mapBy(p => 0) }
+  action work(p) = all { up.get(p), turns' = turns.set(p, 1 - turns.get(p)), up' = up }
+  action crash(p) = all { up.get(p), up' = up.set(p, false), turns' = turns }
+  action back(p) = all { COME_BACK, not(up.get(p)), up' = up.set(p, true), turns' = turns }
+  action step = { nondet p = P.oneOf()  any { work(p), crash(p), back(p) } }
+  def worked(p) = turns.get(p) == 1
+  temporal fair = P.forall(p => always(up.get(p)) implies strongFair(work(p), vars))
+  temporal fairInTheEnd = P.forall(p => eventually(always(up.get(p))) implies strongFair(work(p), vars))
+  temporal works = fair implies P.forall(p => always(up.get(p)) implies always(eventually(worked(p))))
+  temporal worksOrDown = P.forall(p => eventually(not(up.get(p))) or strongFair(work(p), vars)) implies P.forall(p => always(eventually(worked(p))) or eventually(not(up.get(p))))
+  temporal worksAnyway = fair implies P.forall(p => always(eventually(worked(p))))
+  temporal upInTheEnd = fair implies P.forall(p => eventually(always(up.get(p))) implies always(eventually(worked(p))))
+  temporal fairUpInTheEnd = fairInTheEnd implies P.forall(p => eventually(always(up.get(p))) implies always(eventually(worked(p))))
+  temporal oneStays = fair and (always(up.get(0)) or always(up.get(1))) implies P.exists(p => always(eventually(worked(p))))
+}
+
+/// goint can say eventually(always(up)) in place of always(up) here.
+module stay_down {
+  import crashes(COME_BACK = false).*
+  temporal p_works = works
+  temporal p_works_or_down = worksOrDown
+  temporal p_works_anyway = worksAnyway
+  temporal p_up_in_the_end = upInTheEnd
+  temporal p_fair_up_in_the_end = fairUpInTheEnd
+  temporal p_one_stays = oneStays
+}
+
+/// Here, these are not the same.
+module come_back {
+  import crashes(COME_BACK = true).*
+  temporal p_works = works
+  temporal p_works_or_down = worksOrDown
+  temporal p_works_anyway = worksAnyway
+  temporal p_up_in_the_end = upInTheEnd
+  temporal p_fair_up_in_the_end = fairUpInTheEnd
+  temporal p_one_stays = oneStays
+}

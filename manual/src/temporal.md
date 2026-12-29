@@ -201,8 +201,8 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
   `enabled(A)`, `A.orKeep(vars)` and `A.mustChange(vars)` end with the first way in which A is possible, and find no mistake in a later one.
 - **A property can be too large.** The set of a `forall` or an `exists` can have 1000 elements, and with all of them written out, a property can have 10,000 parts.
   Many assumptions in one property can be too much as well, such as more than 14 `leadsTo`. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes.
-  Hundreds of `weakFair` or `strongFair` are no problem if they stand alone, but a dozen can be one under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.
-  If a process that has crashed never comes back, write `eventually(always(up(p)))` there. It says the same then, and is no problem either.
+  Hundreds of `weakFair` or `strongFair` are no problem, also under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.
+  Only if a process that has crashed can come back, a dozen of these can be too many.
   Assumptions with many choices can take longer than anybody wants to wait, without being too large: for example, that each of 30 processes uses only one of its two doors in the end.
   [TLC has such limits, too](https://github.com/ymmt2005/goint/blob/main/docs/differences.md#what-each-checker-can-do), but others.
 - **Name each goal alone.** In place of one property `fair implies (p and q)`, write `fair implies p` and `fair implies q`. Then one that is too large does not take the answer of the other one with it.

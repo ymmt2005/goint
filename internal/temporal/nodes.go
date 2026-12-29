@@ -300,7 +300,10 @@ func (n *nodes) classify(of []int) (class, kinds []uint32, err error) {
 		number, ok := numbers[string(key)]
 		if !ok {
 			number = uint32(len(kinds))
-			numbers[string(key)], kinds = number, append(kinds, kind)
+			numbers[string(key)] = number
+			if kinds, err = Append(n.stop, kinds, kind); err != nil {
+				return nil, nil, err
+			}
 		}
 		class = append(class, number)
 	}
@@ -381,10 +384,13 @@ func (n *nodes) classes() (err error) {
 		return errors.New("there are too many different steps")
 	}
 	rules := len(n.kind) << len(n.parts)
-	if err := n.stop.Room(rules * (int(unsafe.Sizeof(rule{})) + 8*n.words)); err != nil {
+	if err := n.stop.Room(rules * int(unsafe.Sizeof(rule{}))); err != nil {
 		return err
 	}
 	n.rules = make([]rule, rules)
+	if err := n.stop.Room(8 * rules * n.words); err != nil {
+		return err
+	}
 	n.sets = make([]uint64, rules*n.words)
 	return nil
 }

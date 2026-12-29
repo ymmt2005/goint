@@ -167,6 +167,34 @@ A demand `a and b` is the same as the two demands a and b, `not(a and b)` is the
 
 *Proof.* From left to right with Lemma 2, from right to left with Lemma 3.
 
+### Conditions that never come back
+
+Two assumptions are usual for a system in which some of the processes can crash:
+
+- `P.forall(p => always(up(p)) implies strongFair(act(p), vars))`: one that never crashes is fair.
+- `P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))`: at most one crashes.
+
+Each `or` in them has a part that is not steady, so the rule "either" makes cases, and in the first example there would be 2^n problems. With `eventually(always(up(p)))` in place of `always(up(p))`, each `or` would be steady, and there would be one problem. This is another property, unless a process that has crashed stays so.
+
+Here, a condition c is about the state: for each state, it has the same value for all steps from there. c **never comes back** if no step leads from a state in which c is false to one in which it is true.
+
+**Theorem 5.** At each place of each behavior:
+
+1. If c never comes back, `always(c)` is true if and only if `eventually(always(c))` is.
+2. If `not(c)` never comes back, `eventually(c)` is true if and only if `always(eventually(c))` is.
+3. If neither of them ever comes back, c is true if and only if `always(eventually(c))` is.
+
+*Proof.* If c never comes back and is false at a place, it is false at the next one, since a step leads there, and so at all later places.
+
+1. From left to right, this is so for every c. From right to left, say that `always(c)` is true at some place from here on. If c were false somewhere from here on, it would be false at all places after that, also at some where `always(c)` is true. So c is true everywhere from here on.
+2. This is 1 for `not(c)`, with `not` around both sides.
+3. If c is true here, it is true at all later places, since `not(c)` never comes back. If c is false here, it is false at all later places. In both cases, both sides have the same value.
+
+The two sides have the same value at each place of each behavior. So one can take the place of the other anywhere in the property, and the value stays the same for each behavior.
+
+goint does this before the search. It looks at each `or` that should be true and each `and` that should be false, for which "either" would make cases. If each part of it is steady or becomes so with Theorem 5, it replaces these parts. If one of the parts cannot become steady, it stays as it is, but goint also looks at the `or` and `and` inside of it.
+All other formulas stay, too: an `always(c)` that should be true has a fixed bit, which is better than a mark. If there is only one formula with cases, goint changes nothing. Otherwise it looks at each step of the graph once for every 64 conditions, to see which of them never come back.
+
 ## The proof that there is no such path
 
 Let E be a set of steps between nodes, and φ a condition. At first, E has all allowed steps between the nodes to which a path from a start leads, and φ is the condition of the problem. A path is a **witness** for φ in E if it is infinite, uses only steps in E, and φ is true for the marks that occur infinitely often on it.
@@ -237,7 +265,7 @@ A path from a start leads to each node of E, and what comes before a loop does n
 
 ## The checks
 
-**The checker of a proof** gets the steps between states, the values of the conditions, the property and the proof. It does not get anything else from the search. It accepts a proof only if
+**The checker of a proof** gets the steps between states, the values of the conditions, the property and the proof. If Theorem 5 has changed the property, it gets the new one. It does not get anything else from the search. It accepts a proof only if
 
 1. the cases are those of the two rules above, and none is missing. A problem is done without nodes only if a formula in it cannot have its value, or should have both, or if all formulas of a note are in it. The notes are those of the rules above,
 2. each formula of a problem has no temporal operator, or is steady, or is a part. Each `always` and `eventually` that occurs somewhere in the problem is a part, too, unless this place is one of the two operators of an `always(eventually(a))` or `eventually(always(a))` that is outside of all other temporal operators. A part is fixed only if it is itself a formula of the problem,
@@ -255,10 +283,10 @@ It works out the bits, the marks and the conditions by itself. A condition outsi
 
 **Theorem 4.** If the checker accepts, the property holds for all behaviors with these steps.
 
-*Proof.* Assume that there is a bad behavior. It solves the first problem, which has no notes. So by 1, it also solves some case of each rule and matters for it. A problem that is done without nodes has no solution that matters, so in the end there is one with nodes. Its notes are not used any more. By 2, start and condition are defined for it. By Theorem 1, there is an infinite path of nodes from a start that meets the condition, and the bits of the fixed parts have their values
+*Proof.* Assume that there is a bad behavior. With Theorem 5, the property that the checker gets is false for it, too. So it solves the first problem, which has no notes. So by 1, it also solves some case of each rule and matters for it. A problem that is done without nodes has no solution that matters, so in the end there is one with nodes. Its notes are not used any more. By 2, start and condition are defined for it. By Theorem 1, there is an infinite path of nodes from a start that meets the condition, and the bits of the fixed parts have their values
 everywhere. By 3 and 4, all nodes of the path have numbers. So let E be the allowed steps between nodes with a number. Points 4 and 5 are what "order" needs for E, and point 5 follows from the five rules. So by Theorem 2, there is no such path.
 
-**The checker of a loop** gets a path of states and the place to which it goes back. The first state must be an initial one, and each state and the next one must be a step, also from the last state back. Then it works out for each place whether each formula is true there, from the table at the top and without bits or marks. goint reports a violation only if the property is false at the first place.
+**The checker of a loop** gets a path of states, the place to which it goes back, and always the property as it was. The first state must be an initial one, and each state and the next one must be a step, also from the last state back. Then it works out for each place whether each formula is true there, from the table at the top and without bits or marks. goint reports a violation only if the property is false at the first place.
 
 **That no step is missing** follows from how the steps are found: goint runs `step` again in every state, and each state that it leads to must be one of the known ones. It runs `init` again, too, and each state from there must be a known initial one. So the known states are all that can be reached.
 
@@ -266,7 +294,7 @@ What has to be trusted is therefore:
 
 - that `step`, the conditions and the actions of fairness are evaluated correctly,
 - that a property in Quint becomes the right formula, and
-- the two checkers, and the few lines that give each answer to one of them. They are the package `temporal` of goint. The search is not in it.
+- the two checkers, the use of Theorem 5, and the few lines that give each answer to one of the checkers. They are the package `temporal` of goint. The search is not in it.
 
 The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these.
 
@@ -294,8 +322,7 @@ Two parts of the limits are not as good as they could be:
 The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes.
 What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 of them are the limit, or fewer if there are many states or many different steps.
 
-**A fairness under a condition** needs a free bit as well, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`: only those that never crash are fair. With 12 or 13 processes, this is too large. If a process that has crashed never comes back,
-`eventually(always(up(p))) implies weakFair(act(p), vars)` says the same. It is steady, needs only marks, and takes milliseconds for 40 processes. If a process can come back, it says more: this one is fair, too.
+**A fairness under a condition**, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`, needs only marks if [the condition never comes back](#conditions-that-never-come-back). If a process that has crashed can come back, each process doubles the number of problems, and 12 or 13 of them are too many.
 
 ### Many marks
 

@@ -368,7 +368,11 @@ func (n *nodes) compile() error {
 		class, ok := numbers[string(key)]
 		if !ok {
 			class = uint32(len(classes))
-			numbers[string(key)], classes = class, append(classes, uint32(kind))
+			numbers[string(key)] = class
+			var err error
+			if classes, err = temporal.Append(n.stop, classes, uint32(kind)); err != nil {
+				return err
+			}
 		}
 		n.class = append(n.class, class)
 	}
@@ -377,10 +381,13 @@ func (n *nodes) compile() error {
 		return fmt.Errorf("%w: it has %d different steps and needs %d bits and %d marks", temporal.ErrTooLarge, len(classes), n.free, n.free+len(n.often))
 	}
 
-	if err := n.stop.Room(8 * rules * (ruleWords + n.words)); err != nil {
+	if err := n.stop.Room(8 * rules * ruleWords); err != nil {
 		return err
 	}
 	n.rules = make([]rule, rules)
+	if err := n.stop.Room(8 * rules * n.words); err != nil {
+		return err
+	}
 	n.sets = make([]uint64, rules*n.words)
 	marks := make([]block, n.words)
 	for first := uint32(0); int(first) < len(classes); first += lanes {

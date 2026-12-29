@@ -1051,6 +1051,9 @@ func orders(processes int) *temporal.Formula {
 func TestStop(t *testing.T) {
 	t.Parallel()
 	large, kinds := largeGraph(5000), manyKinds(1<<15)
+	neverComeBack := forAll(2, func(i int) *temporal.Formula {
+		return temporal.Or(temporal.Always(temporal.Cond(i)), temporal.Infinitely(temporal.Cond(2)))
+	})
 	enough := errors.New("enough")
 	for _, c := range []struct {
 		g *temporal.Graph
@@ -1058,6 +1061,7 @@ func TestStop(t *testing.T) {
 	}{
 		{large, temporal.Implies(temporal.StrongFair(temporal.Cond(1), temporal.Cond(2)), temporal.LeadsTo(temporal.Cond(3), temporal.Cond(2)))},
 		{large, temporal.Implies(temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Or(temporal.Cond(1), temporal.Cond(2))))},
+		{large, temporal.Implies(neverComeBack, temporal.Infinitely(temporal.Cond(3)))},
 		// Most of the work is about the kinds of steps, before there are any nodes.
 		{kinds, temporal.Always(temporal.Not(temporal.Cond(20)))},
 	} {
@@ -1116,6 +1120,10 @@ func TestAsksOften(t *testing.T) {
 	still := manyInitial(temporal.Chunk)
 	still.True = []temporal.Set{temporal.NewSet(2000)}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
+	// Each of these is true from the start, and never changes.
+	crashes := forAll(3, func(i int) *temporal.Formula {
+		return temporal.Or(temporal.Always(temporal.Not(temporal.Cond(i+1))), never)
+	})
 	for _, c := range []struct {
 		name string
 		g    *temporal.Graph
@@ -1145,6 +1153,10 @@ func TestAsksOften(t *testing.T) {
 		})), 675, nil},
 		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20)))), 160, nil},
 		{"many kinds and bits", manyKinds(1 << 10), decide(temporal.Not(temporal.And(rules...))), 126, nil},
+		// goint looks at the graph first, for conditions that never come back.
+		{"many conditions", line, decide(temporal.Implies(crashes, never)), 276, nil},
+		{"many conditions and steps", manySteps(1000), decide(temporal.Implies(crashes, never)), 375, nil},
+		{"many conditions and kinds", manyKinds(1 << 18), decide(temporal.Implies(crashes, never)), 212, nil},
 		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
 		{"large conditions", fewParts, decide(few), 1446, nil},
 		{"an or with many parts", still, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 286, nil},
@@ -1252,6 +1264,10 @@ func roomCases() []roomCase {
 		{"loops in components", pairs, decide(temporal.Not(some))},
 		{"many initial states", manyInitial(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(3))))},
 		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20))))},
+		{"many kinds that differ", manyKinds(1 << 18), decide(temporal.Implies(forAll(18, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) }), temporal.Infinitely(temporal.Cond(20))))},
+		{"conditions that never change", manyKinds(1 << 18), decide(temporal.Implies(forAll(18, func(i int) *temporal.Formula {
+			return temporal.Or(temporal.Always(temporal.Cond(i)), temporal.Infinitely(temporal.Cond(20)))
+		}), temporal.Always(temporal.Not(temporal.Cond(20)))))},
 	}
 }
 
@@ -1610,11 +1626,12 @@ const (
 	canEnter
 	takesEnter
 	takesLeave
+	up
 	each
 )
 
-// mutex is a model of n processes that wait for a single place, as many specs are: 0 is somewhere else, 1 waits, and 2 is there.
-func mutex(n int) *temporal.Graph {
+// mutex is a model of n processes that wait for a single place, as many specs are: 0 is somewhere else, 1 waits, and 2 is there. If they can crash, 3 is one that has, and stays so.
+func mutex(n int, crash bool) *temporal.Graph {
 	g := &temporal.Graph{Initial: []uint32{0}}
 	numbers, kinds := map[string]uint32{}, map[string]uint32{}
 	var states [][]byte
@@ -1638,6 +1655,9 @@ func mutex(n int) *temporal.Graph {
 			} else if at == 2 {
 				set.Add(each*p + enters)
 			}
+			if at != 3 {
+				set.Add(each*p + up)
+			}
 		}
 		if takes >= 0 {
 			set.Add(takes)
@@ -1654,6 +1674,14 @@ func mutex(n int) *temporal.Graph {
 		s := states[i]
 		var steps []uint32
 		for p, at := range s {
+			if at == 3 {
+				continue
+			}
+			if crash {
+				next := slices.Clone(s)
+				next[p] = 3
+				steps = append(steps, number(next), kind(s, -1))
+			}
 			takes := []int{-1, each*p + takesEnter, each*p + takesLeave}[at]
 			if at == 1 && slices.Contains(s, 2) {
 				continue
@@ -1671,7 +1699,7 @@ func mutex(n int) *temporal.Graph {
 func TestShapes(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{8, 9} {
-		g := mutex(n)
+		g := mutex(n, false)
 		all := func(f func(p int) *temporal.Formula) *temporal.Formula {
 			var fs []*temporal.Formula
 			for p := range n {
@@ -1764,6 +1792,53 @@ func TestShapes(t *testing.T) {
 					t.Errorf("%s: %v", c.name, err)
 				}
 			}
+		}
+	}
+}
+
+// TestCrashes has processes that are fair only as long as they do not crash. The graph has a part for each set of processes that have crashed. In each of them, the work must not grow with the number of ways to combine the assumptions.
+func TestCrashes(t *testing.T) {
+	t.Parallel()
+	not, and, or, implies, cond := temporal.Not, temporal.And, temporal.Or, temporal.Implies, temporal.Cond
+	const n = 7
+	g := mutex(n, true)
+	stays := func(p int) *temporal.Formula { return temporal.Always(cond(each*p + up)) }
+	fair := func(p int) *temporal.Formula {
+		return and(temporal.StrongFair(cond(each*p+canEnter), cond(each*p+takesEnter)), temporal.WeakFair(cond(each*p+enters), cond(each*p+takesLeave)))
+	}
+	served := func(p int) *temporal.Formula { return temporal.LeadsTo(cond(each*p+waits), cond(each*p+enters)) }
+	fairIfUp := forAll(n, func(p int) *temporal.Formula { return implies(stays(p), fair(p)) })
+	oneCrash := forAll(n, func(p int) *temporal.Formula {
+		return forAll(p, func(q int) *temporal.Formula { return or(stays(p), stays(q)) })
+	})
+	for _, c := range []struct {
+		name  string
+		f     *temporal.Formula
+		holds bool
+	}{
+		{"one gets in", implies(fairIfUp, implies(stays(0), served(0))), true},
+		{"one gets in, or crashes", implies(fairIfUp, served(0)), false},
+		{"one gets out", implies(fairIfUp, implies(stays(0), temporal.Infinitely(not(cond(enters))))), true},
+		{"all get out", implies(fairIfUp, forAll(n, func(p int) *temporal.Formula {
+			return implies(stays(p), temporal.Infinitely(not(cond(each*p+enters))))
+		})), true},
+		{"the same with eventually", implies(forAll(n, func(p int) *temporal.Formula {
+			return or(temporal.Eventually(not(cond(each*p+up))), fair(p))
+		}), temporal.LeadsTo(cond(enters), not(and(cond(enters), cond(up))))), true},
+		{"one gets out, or has crashed", implies(fairIfUp, temporal.LeadsTo(cond(enters), or(not(cond(enters)), not(cond(up))))), true},
+		{"at most one crashes, and one gets in", implies(and(oneCrash, forAll(n, fair)), served(0)), false},
+		{"at most one crashes, and one of two gets out", implies(and(oneCrash, fairIfUp), temporal.Infinitely(not(and(cond(enters), cond(each+enters))))), true},
+	} {
+		steps := 0
+		loop, err := temporal.Decide(g, c.f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+			return search(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
+		})
+		if err != nil || (loop == nil) != c.holds {
+			t.Errorf("%s: %v, %v", c.name, loop, err)
+		}
+		t.Logf("%s: %d steps", c.name, steps)
+		if steps > n<<n {
+			t.Errorf("%s: %d steps", c.name, steps)
 		}
 	}
 }
