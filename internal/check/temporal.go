@@ -615,6 +615,9 @@ func (s *search) temporalMistake(g *Graph, p *property, wrong []uint32) error {
 	level := noNumber
 	var nearest []uint32
 	for _, state := range wrong {
+		if err := s.canceled(0); err != nil {
+			return err
+		}
 		tag, _ := w.a.tag(s.states.shape, s.states.runs, g.key(state))
 		if tag < level {
 			level, nearest = tag, nil
@@ -625,6 +628,9 @@ func (s *search) temporalMistake(g *Graph, p *property, wrong []uint32) error {
 	}
 	t := s.states.like()
 	for _, state := range nearest {
+		if err := s.canceled(0); err != nil {
+			return err
+		}
 		g.shape.unpack(row, g.key(state))
 		t.add(0, row)
 	}

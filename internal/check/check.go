@@ -689,10 +689,10 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	}
 }
 
-// heap is for questions about its size. new counts the large blocks that somebody has asked for since the collection with the number last, which has not seen them.
+// heap is for questions about its size. new counts the large blocks that somebody has asked for since the collection with the number last, which has not seen them. block is the latest of them.
 type heap struct {
-	most      uint64
-	new, last uint64
+	most             uint64
+	new, block, last uint64
 }
 
 // tooMuch reports whether the heap would have more than most bytes with a block of some more. If not, the caller allocates it.
@@ -701,22 +701,32 @@ func (h *heap) tooMuch(more uint64) bool {
 	over := func() bool {
 		metrics.Read(now)
 		if n := now[1].Value.Uint64(); n != h.last {
-			h.new, h.last = 0, n
+			// A collection can end after the answer and before the caller has its block. So it may not have seen this one.
+			h.new, h.last = h.block, n
 		}
 		return now[0].Value.Uint64()+h.new+more > h.most
 	}
 	if !over() {
-		h.new += more
+		h.add(more)
 		return false
 	}
 	// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
 	// A second look is wrong less often, but still can be, since the program goes on.
 	runtime.GC()
+	// This has seen all blocks.
+	h.block = 0
 	if over() {
 		return true
 	}
-	h.new += more
+	h.add(more)
 	return false
+}
+
+// add notes that the caller allocates a block now.
+func (h *heap) add(block uint64) {
+	if h.new += block; block > 0 {
+		h.block = block
+	}
 }
 
 // stopWith makes the search stop when the context ends, and what follows it as well. The result

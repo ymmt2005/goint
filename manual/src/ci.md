@@ -56,8 +56,9 @@ A script can rely on these:
 | `generate` | All files are written, or up to date with `-check` | One is not | No answer | |
 
 "No answer" is for wrong arguments and missing files.
-For `verify`, `run` and `test`, it is also for a mistake in the spec, and for `verify` also for a temporal property that is too large.
-`check` gives 2 if it cannot read a spec, such as for a mistake in the syntax, and 1 for the others: a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
+For `verify` and `run`, it is also for a mistake in the spec, and for `verify` also for a temporal property that is too large.
+For `test`, it is for a mistake that keeps the tests from running, such as one in the syntax or a wrong name. A test that runs into a mistake, such as a division by zero, fails.
+`check` gives 2 for a mistake in a `goint.yaml` or in the syntax of a spec next to it. It gives 1 for the others: one in a file that a spec imports from another directory, a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
 So a script that expects a violation does not take a typing mistake for one.
 
 ## Before each commit

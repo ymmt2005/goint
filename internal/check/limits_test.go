@@ -199,6 +199,32 @@ func TestRoomForTwoBlocks(t *testing.T) {
 	runtime.KeepAlive(second)
 }
 
+// TestRoomAfterCollection has several blocks, also with a collection that ends between the answer and the allocation. This can happen at any time, and also in the allocation itself.
+func TestRoomAfterCollection(t *testing.T) {
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	for _, collect := range []bool{false, true} {
+		runtime.GC()
+		h := heap{most: 250_000_000}
+		var blocks [][]byte
+		for i := range 2 {
+			if h.tooMuch(100_000_000) {
+				t.Fatalf("there is no room for block %d", i)
+			}
+			if collect {
+				runtime.GC()
+			}
+			blocks = append(blocks, make([]byte, 100_000_000))
+		}
+		if !h.tooMuch(100_000_000) {
+			t.Errorf("there is room for the third block, with collections: %t", collect)
+		}
+		runtime.KeepAlive(blocks)
+		if blocks = nil; h.tooMuch(200_000_000) {
+			t.Errorf("there is no room after the blocks are gone, with collections: %t", collect)
+		}
+	}
+}
+
 // TestGarbageIsNotHeavy checks that a search does not end because of memory that nobody uses anymore.
 func TestGarbageIsNotHeavy(t *testing.T) {
 	large := make([]byte, 100_000_000)
