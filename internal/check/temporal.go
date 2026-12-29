@@ -221,11 +221,18 @@ func (o *observer) observe(state uint32) (at int, err error) {
 		}
 	}
 	next := o.g.Next(state)
+	// A state can have very many next states, so both loops can take long, and the first one much memory.
 	for len(o.rows) < len(next) {
+		if o.s.halted() {
+			return -1, exec.ErrStopped
+		}
 		o.rows, o.states = append(o.rows, make([]uint32, len(o.row))), append(o.states, make(exec.State, len(o.row)))
 		o.steps = append(o.steps, temporal.NewSet(o.p.conditions))
 	}
 	for i, to := range next {
+		if o.s.halted() {
+			return -1, exec.ErrStopped
+		}
 		load(to, o.rows[i], o.states[i])
 		copy(o.steps[i], o.stay)
 	}

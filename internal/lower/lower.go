@@ -442,7 +442,7 @@ func (b *builder) inNext(m *meaning, at syntax.Span) result {
 		r = b.expr(x.expr, x.in)
 		r = x.named(r, at)
 		if r.value != nil && (r.variable == nil || x.name != "") {
-			// An action can also assign to an argument that is a variable, so this stays one.
+			// An action can also assign to an argument that is a variable, so this stays one. A definition is no variable, also if its value is one.
 			l := &core.Local{Name: x.name}
 			b.ahead.bindings = append(b.ahead.bindings, &binding{local: l, is: r.value})
 			r = result{value: &core.Get{Local: l}, effect: r.effect, live: r.live}

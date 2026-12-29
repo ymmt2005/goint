@@ -43,6 +43,9 @@ func (s *searcher) look() error {
 	if s.lasting != nil {
 		return nil
 	}
+	// The search needs all of this, and only once. So it is not a part of the budget of an attempt.
+	defer func(budget *int) { s.budget = budget }(s.budget)
+	s.budget = nil
 	var conditions []id
 	for _, n := range s.list[:s.property] {
 		for _, a := range n.args {
@@ -57,10 +60,10 @@ func (s *searcher) look() error {
 		return err
 	}
 	s.lasting = make([]lasting, s.property)
-	e := (&nodes{searcher: s, layout: &layout{}}).evaluator(conditions)
 	// is has the conditions that are true for each kind of step, as bits.
 	is := make([]uint64, len(s.graph.True))
 	for some := range slices.Chunk(conditions, lanes) {
+		e := (&nodes{searcher: s, layout: &layout{}}).evaluator(some)
 		for first := 0; first < len(is); first += lanes {
 			kinds := make([]uint32, min(lanes, len(is)-first))
 			for i := range kinds {

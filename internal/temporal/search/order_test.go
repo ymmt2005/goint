@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/temporal"
+	"github.com/ymmt2005/goint/internal/temporal/judge"
 )
 
 // steered returns the assumptions that want different orders of the cases, and goals. Some goals are false.
@@ -190,5 +191,34 @@ func TestSettledCostsNothing(t *testing.T) {
 	}
 	if a, work := decideIn(g, f, undecided, math.MaxInt); a != want || work > most+most/10 {
 		t.Errorf("%s after %d questions, want %s after %d", a, work, want, most)
+	}
+}
+
+// TestLookIsLinear checks that the look at the conditions takes 16 times the work for 16 times the conditions. It goes through the kinds of steps once for each word of conditions, and must evaluate only those of the word.
+func TestLookIsLinear(t *testing.T) {
+	t.Parallel()
+	const states = 1 << 14
+	asks := func(conditions int) (n int) {
+		g := &temporal.Graph{Initial: []uint32{0}}
+		for i := range uint32(states) {
+			set := temporal.NewSet(conditions)
+			set.Add(int(i) % conditions)
+			g.True = append(g.True, set)
+			judge.Add(g, i, (i+1)%states, i)
+		}
+		s := &searcher{terms: newTerms(), graph: g, stop: func(int) error { n++; return nil }}
+		s.of(forAll(conditions, func(c int) *temporal.Formula { return temporal.Always(temporal.Cond(c)) }))
+		s.property = len(s.list)
+		if err := s.look(); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	few, many := asks(lanes), asks(16*lanes)
+	if few < 5 {
+		t.Fatalf("this asks only %d times", few)
+	}
+	if many > 20*few {
+		t.Errorf("%d questions for %d conditions, but %d for %d", many, 16*lanes, few, lanes)
 	}
 }

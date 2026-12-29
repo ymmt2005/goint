@@ -1,0 +1,2054 @@
+-- open.qnt --
+module open {
+  // Each of 1000 links has four properties, and each of these is so in one of two ways, forever.
+  var x: int
+  pure val S = 1.to(1000)
+  action init = x' = 0
+  action step = x' = (x + 1) % 2000
+  temporal pick = S.forall(s => and {
+    always(x != s) or always(x != s + 1),
+    always(x != s + 2) or always(x != s + 3),
+    always(x != s + 4) or always(x != s + 5),
+    always(x != s + 6) or always(x != s + 7),
+  })
+  temporal goal = always(eventually(x == 1))
+  temporal pickGoal = pick implies goal
+}
+-- open2.qnt --
+module open {
+  // Each of 1000 links has four properties, and each of these is so in one of two ways, forever.
+  var x: int
+  pure val S = 1.to(1000)
+  action init = x' = 0
+  action step = x' = (x + 1) % 9000
+  temporal pick = S.forall(s => and {
+    always(x != s) or always(x != s + 1000),
+    always(x != s + 2000) or always(x != s + 3000),
+    always(x != s + 4000) or always(x != s + 5000),
+    always(x != s + 6000) or always(x != s + 7000),
+  })
+  temporal goal = always(eventually(x == 1))
+  temporal pickGoal = pick implies goal
+}
+-- s4.qnt --
+module s4 {
+  pure val P = 1.to(12)
+  var faulty: int
+  var done: Set[int]
+  val vars = (faulty, done)
+  action init = all { nondet p = P.oneOf() faulty' = p, done' = Set() }
+  action go(p) = all { p != faulty, not(done.contains(p)), done' = done.union(Set(p)), faulty' = faulty }
+  action step = any { nondet p = P.oneOf() go(p), all { done' = Set(), faulty' = faulty } }
+  temporal fair = P.forall(p => p != faulty implies weakFair(go(p), vars))
+  temporal natural = fair implies P.forall(p => (p != faulty) leadsTo done.contains(p))
+  temporal bad = always(eventually(done.contains(1)))
+  temporal first = bad and natural
+  temporal last = natural and bad
+}
+-- s4b.qnt --
+module s4b {
+  pure val P = 1.to(12)
+  var faulty: int
+  var done: Set[int]
+  val vars = (faulty, done)
+  action init = all { nondet p = P.oneOf() faulty' = p, done' = Set() }
+  action go(p) = all { p != faulty, not(done.contains(p)), done' = Set(p), faulty' = faulty }
+  action step = { nondet p = P.oneOf() go(p) }
+  temporal natural = P.forall(p => p != faulty implies weakFair(go(p), vars)) implies P.forall(p => (p != faulty) leadsTo done.contains(p))
+  temporal bad = always(eventually(done.contains(1)))
+  temporal first = bad and natural
+  temporal last = natural and bad
+}
+-- s4c.qnt --
+module s4c {
+  pure val P = 1.to(12)
+  var faulty: int
+  var done: Set[int]
+  val vars = (faulty, done)
+  action init = all { nondet p = P.oneOf() faulty' = p, done' = Set() }
+  action go(p) = all { p != faulty, not(done.contains(p)), done' = done.union(Set(p)), faulty' = faulty }
+  action step = { nondet p = P.oneOf() go(p) }
+  temporal natural = P.forall(p => p != faulty implies weakFair(go(p), vars)) implies P.forall(p => (p != faulty) leadsTo done.contains(p))
+  temporal bad = always(eventually(done.contains(1)))
+  temporal first = bad and natural
+  temporal last = natural and bad
+}
+-- w.qnt --
+module lock {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var waits: Set[int]
+  var holder: int
+  action init = all { waits' = Set(), holder' = -1 }
+  action ask(p) = all { not(waits.contains(p)), holder != p, waits' = waits.union(Set(p)), holder' = holder }
+  action enter(p) = all { holder == -1, waits.contains(p), waits' = waits.exclude(Set(p)), holder' = p }
+  action leave(p) = all { holder == p, waits' = waits, holder' = -1 }
+  action step = { nondet p = P.oneOf() any { ask(p), enter(p), leave(p) } }
+  temporal fair = P.forall(p => strongFair(enter(p), (waits, holder)) and weakFair(leave(p), (waits, holder)) and weakFair(ask(p), (waits, holder)))
+  temporal wrong = fair implies always(eventually(waits == P))
+}
+// N processes at M places, all steps fair; meeting at 0 is false
+module grid {
+  const N: int
+  const M: int
+  val Processes = 0.to(N - 1)
+  val Places = 0.to(M - 1)
+  var at: int -> int
+  action init = at' = Processes.mapBy(p => 0)
+  action move(p, m) = all { at.get(p) == m, at' = at.set(p, (m + 1) % M) }
+  action step = { nondet p = Processes.oneOf() nondet m = Places.oneOf() move(p, m) }
+  temporal fair = Processes.forall(p => Places.forall(m => strongFair(move(p, m), at)))
+  temporal meet = fair implies always(eventually(Processes.forall(p => at.get(p) == M/2)))
+}
+// a rare action: job j runs only if all bits show the number j
+module jobs {
+  const N: int
+  const J: int
+  val B = 0.to(N - 1)
+  var on: Set[int]
+  var last: int
+  action init = all { on' = Set(), last' = 0 }
+  action flip(b) = all { on' = if (on.contains(b)) on.exclude(Set(b)) else on.union(Set(b)), last' = last }
+  def num = on.fold(0, (s, b) => s + 2^b)
+  action job(j) = all { num == j * 37 % 2^N, last' = 1 - last, on' = on }
+  action step = any { { nondet b = B.oneOf() flip(b) }, { nondet j = 1.to(J).oneOf() job(j) } }
+  temporal fair = 1.to(J).forall(j => always(eventually(job(j).mustChange((on, last)))))
+  temporal wrong = fair implies eventually(always(last == 0))
+}
+module lock14 { import lock(N = 14).* }
+module lock16 { import lock(N = 16).* }
+module grid1 { import grid(N = 6, M = 10).* }
+module grid2 { import grid(N = 3, M = 100).* }
+module jobs1 { import jobs(N = 17, J = 10).* }
+module jobs2 { import jobs(N = 17, J = 100).* }
+-- r4.qnt --
+module r4 {
+  var x: int
+  action init = x' = 0
+  action step = { nondet i = 0.to(9).oneOf()  x' = (x * 10 + i) % 3000000 }
+  temporal p = always(eventually(1 / (x - x) > 0))
+}
+-- a.qnt --
+module a {
+  pure val N = 10
+  pure val P = 1.to(N)
+  var down: int
+  var asked: Set[int]
+  val vars = (down, asked)
+  def up(p) = down != p
+  action init = all { down' = 0, asked' = Set() }
+  action ask(p) = all { up(p), asked == Set(), asked' = Set(p), down' = down }
+  action serve(p) = all { up(p), asked.contains(p), asked' = Set(), down' = down }
+  action crash = all { down == 0, nondet p = P.oneOf() down' = p, asked' = asked }
+  action back = all { down != 0, down' = 0, asked' = asked }
+  action step = any { nondet p = P.oneOf() any { ask(p), serve(p) }, crash, back }
+  temporal fair = P.forall(p => always(up(p)) implies weakFair(serve(p), vars)) and weakFair(back, vars) and P.forall(p => strongFair(serve(p), vars))
+  temporal served = fair implies P.forall(p => eventually(always(asked.contains(p) implies eventually(not(asked.contains(p))))))
+  temporal served1 = fair implies eventually(always(asked.contains(1) implies eventually(not(asked.contains(1)))))
+}
+-- nd3.qnt --
+module nd3 {
+  var x: int
+  action init = x' = 0
+  action step = x' = 1 - x
+  action a(i) = x' = i
+  temporal p = always(({ nondet i = oneOf(Set(0, 1))  enabled(a(i)) }).orKeep(x))
+  temporal q = always(({ nondet i = oneOf(Set(0, 1))  all { enabled(a(i)), a(i) } }).orKeep(x))
+  temporal r = always((x' = if (enabled(a(1))) 1 - x else 5).orKeep(x))
+}
+-- a2.qnt --
+module a {
+  type O = Some(int) | None
+  var x: int
+  action init = x' = 0
+  action up = all { x < 3, x' = x + 1 }
+  action back = all { x == 3, x' = 0 }
+  action step = any { up, back }
+  temporal done = x == 3
+  temporal can = enabled(up)
+  temporal t = up
+  temporal tw(n) = x' = n
+  temporal en = enabled
+  temporal w(o) = enabled(match o { | Some(n) => up | None => back })
+  temporal viaMatch = always(w(if (enabled(up)) Some(1) else None))
+  pure def yes(b) = true
+  temporal w2(b) = enabled(all { yes(b), up })
+  temporal viaYes = always(w2(enabled(up)) or enabled(back))
+  temporal w3(b) = enabled(all { b, up })
+}
+-- big.qnt --
+module big {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any { all { x < 1400, x' = x + 1, y' = y }, all { y < 1400, y' = y + 1, x' = x } }
+  invariant small = x <= 1400
+  temporal p = weakFair(step, x) implies always(x + y >= 0)
+  temporal q = weakFair(step, (x, y)) implies eventually(x == 1400)
+  temporal bad = always(y <= 1)
+}
+-- big2.qnt --
+module big2 {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any { all { x < 1400, x' = x + 1, y' = y }, all { y < 1400, y' = y + 1, x' = x } }
+  temporal bad = always(y <= 1)
+  temporal wrong = always(([4, 5, 6][x] + next(x) > 0).orKeep((x,y)))
+  temporal wrongf = weakFair(all { [4, 5, 6][x] > 0, x' = 1, y' = 1 }, (x,y)) implies always(x <= 3)
+  temporal bad2 = weakFair(step, (x,y)) implies always(eventually(x + y == 5))
+}
+-- e4.qnt --
+module e4 {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 100000
+  temporal wrong = always(Map(0 -> 1).get(x) == 1)
+  temporal p = 0.to(9).exists(i => 0.to(399).forall(j => always((x + i) % (j + 2) != 0)))
+}
+-- e5b.qnt --
+module m {
+  var x: int
+  action init = x' = 0
+  action step = { nondet i = 0.to(1999).oneOf()  x' = i }
+  temporal plain = always(x >= 0)
+  temporal fair = weakFair(step, x) implies always(x >= 0)
+}
+-- e5c.qnt --
+module m {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = { nondet i = 0.to(299).oneOf() nondet j = 0.to(1).oneOf() all { x' = i, y' = (y + j) % 20 } }
+  temporal plain = always(x >= 0)
+  temporal fair = weakFair(step, (x, y)) implies always(x >= 0)
+}
+-- leads.qnt --
+module ring {
+  const N: int
+  const Size: int
+  var x: int
+  action init = x' = 0
+  action step = any { x' = (x + 1) % Size, x' = x }
+  temporal goal = always(eventually(x == 0))
+  temporal leads = 0.to(N - 1).forall(i => x == i leadsTo x == i + 1) implies goal
+}
+module a { import ring(N = 12, Size = 5000).* }
+module b { import ring(N = 14, Size = 1000).* }
+-- leads2.qnt --
+module ring {
+  const N: int
+  const Size: int
+  var x: int
+  action init = x' = 0
+  action step = any { x' = (x + 1) % Size, x' = x }
+  temporal leads = 0.to(N - 1).forall(i => x == i leadsTo x == i + 1) implies (x == 0 leadsTo x == N)
+}
+module a { import ring(N = 10, Size = 5000).* }
+module b { import ring(N = 12, Size = 1000).* }
+-- small.qnt --
+module small {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any { all { x' = (x + 1) % 400, y' = y }, all { x' = x, y' = (y + 1) % 400 } }
+  val inv = x < 400
+  temporal many = and { 0.to(399).forall(i => strongFair(all { x == i, x' = (x + 1) % 400, y' = y }, (x, y))), 0.to(399).forall(i => strongFair(all { y == i, y' = (y + 1) % 400, x' = x }, (x, y))), weakFair(all { x >= 0, x' = 900, y' = y }, x) }
+  temporal p = many implies always(x >= 0)
+}
+-- init.qnt --
+module i {
+  var x: int
+  var y: int
+  action init = { nondet a = 1.to(3000).oneOf() nondet b = 1.to(1000).oneOf() all { x' = a, y' = b } }
+  action step = all { x' = x, y' = y }
+  temporal p = always(eventually(x > 0))
+  temporal wrong = always(eventually(1 / (x - x) > 0))
+}
+-- two.qnt --
+module two {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any {
+    all { x < 1400, x' = x + 1, y' = y },
+    all { y < 1400, y' = y + 1, x' = x },
+  }
+  invariant small = x <= 1400
+  temporal p = weakFair(step, x) implies always(x + y >= 0)
+  temporal q = always(x + y >= 0)
+  temporal bad = eventually(x == 1400 and y == 3)
+}
+-- h.qnt --
+module h {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any {
+    all { x < 1400, x' = x + 1, y' = y },
+    all { y < 1400, y' = y + 1, x' = x },
+  }
+  invariant small = x <= 1400
+  temporal bad = always(x <= 1)
+  temporal p = (weakFair(step, x) and strongFair(step, y)) implies (eventually(x == 1400) and always(eventually(y >= 5)))
+}
+-- v8.qnt --
+module h {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any {
+    all { x < 700, x' = x + 1, y' = y },
+    all { y < 700, y' = y + 1, x' = x },
+  }
+  invariant small = x <= 1400
+  temporal bad = always(x <= 1)
+  temporal p = and { (x == 1) leadsTo (y == 1), (x == 2) leadsTo (y == 2), (x == 3) leadsTo (y == 3), (x == 4) leadsTo (y == 4), (x == 5) leadsTo (y == 5), (x == 6) leadsTo (y == 6)} implies always(x < 800)
+}
+-- w2.qnt --
+module h {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action step = any {
+    all { x < 500, x' = x + 1, y' = y },
+    all { y < 500, y' = y + 1, x' = x },
+  }
+  invariant small = x <= 1400
+  temporal bad = always(x <= 1)
+  temporal p = 1.to(9).forall(i => (x == i) leadsTo (y == i)) implies 1.to(9).exists(i => always(eventually(y > i and x < 600)) or eventually(always(x > i)))
+}
+-- chain.qnt --
+module chain {
+  var x: int
+  action init = x' = 0
+  action tick(by) = x' = if (x < 2000000) x + by else 0
+  action step = { nondet by = Set(1).oneOf()  tick(by) }
+  temporal small = always(x < 2000000)
+  val inv = x >= 0
+}
+-- unfair.qnt --
+module unfair {
+  var x: int
+  action init = x' = 0
+  action step = { nondet by = Set(1).oneOf()  x' = if (x < 600000) x + by else x }
+  action missing = all { x >= 600000, x' = 0 }
+  temporal p = weakFair(missing, x) implies always(x < 600000)
+  temporal q = weakFair(missing, x) implies always(x <= 600000)
+}
+-- big3.qnt --
+module big {
+  var x: int
+  var y: int
+  var z: int
+  val vs = (x, y, z)
+  invariant ok = x >= 0
+  observation far = x == 1000
+  action init = all { x' = 0, y' = 0, z' = 0 }
+  action step = any {
+    all { x' = (x + 1) % 80, y' = y, z' = z }, all { x' = x, y' = (y + 1) % 80, z' = z }, all { x' = x, y' = y, z' = (z + 1) % 80 },
+    nondet a = 0.to(9).oneOf() all { x' = a, y' = y, z' = z } }
+  temporal bad = eventually(x == 200)
+  temporal good = weakFair(step, vs) implies always(eventually(x == y or x != y))
+  temporal g2 = always((next(x) >= 0 ).orKeep(x))
+}
+-- ring.qnt --
+module ring {
+  const X: int
+  const Y: int
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action start = { nondet i = 0.to(X - 1).oneOf() all { x' = i, y' = 0 } }
+  action step = all { y' = (y + 1) % Y, x' = if (y == Y - 1) (x + 1) % X else x }
+  temporal t0 = always(eventually(x == 5))
+  temporal t1 = eventually(x == X)
+  temporal t2 = weakFair(step, (x, y)) implies (x == 0 leadsTo x == 1)
+  temporal t3 = weakFair(step, (x, y)) and (x == 1 leadsTo x == 2) implies eventually(x == 3)
+}
+module big { import ring(X = 3000, Y = 1000).* }
+module mid { import ring(X = 3000, Y = 300).* }
+-- i.qnt --
+module i {
+  var x: int
+  var y: int
+  action init = { nondet a = 0.to(999).oneOf() nondet b = 0.to(999).oneOf() nondet c = 0.to(2).oneOf() all { x' = a, y' = b } }
+  action step = all { x' = x, y' = y }
+  invariant a = x < 1000
+  invariant bad = x + y < 1998
+  observation o = x == 5000
+  temporal t = always(eventually(x >= 0))
+  temporal f = eventually(x == 5000)
+}
+-- mm.qnt --
+module mm {
+  var x: int
+  var y: int
+  var w: int
+  action init = { nondet i = 0.to(2999).oneOf() all { x' = i, y' = 0, w' = 0 } }
+  action step = all { y' = (y + 1) % 1000, x' = if (y == 999) (x + 1) % 3000 else x, w' = w }
+  invariant fine = x < 3000
+  temporal oops = always(List(1,2,3).nth(if (y == 900 and x == 7) 5 else 1) > 0)
+  temporal u3 = eventually(x == 2999 and y == 999) implies false
+}
+-- lim.qnt --
+module grid {
+  const N: int
+  const M: int
+  val Processes = 0.to(N - 1)
+  val Places = 0.to(M - 1)
+  var at: int -> int
+  action init = at' = Processes.mapBy(p => 0)
+  action move(p, m) = all { at.get(p) == m, at' = at.set(p, (m + 1) % M) }
+  action step = { nondet p = Processes.oneOf() nondet m = Places.oneOf() move(p, m) }
+  temporal fair = Processes.forall(p => Places.forall(m => strongFair(move(p, m), at)))
+  temporal safe = fair implies always(Processes.forall(p => at.get(p) < M))
+}
+module g710 { import grid(N = 2, M = 710).* }
+module g100 { import grid(N = 2, M = 100).* }
+-- ph.qnt --
+module ph {
+  const Z: int
+  const M: int
+  var z: int
+  var x: int
+  action init = all { z' = 0, x' = 0 }
+  action turn = all { x' = (x + 1) % M, z' = z }
+  action up(i) = all { x == i, z < Z, z' = z + 1, x' = x }
+  action step = any { turn, { nondet i = 0.to(M - 1).oneOf() up(i) } }
+  temporal fair = 0.to(M - 1).forall(i => strongFair(up(i), (z, x))) and weakFair(turn, (z, x))
+  temporal top = fair implies eventually(z == Z)
+  temporal wrong = fair implies always(eventually(z == Z and x == 0 and z < 0))
+}
+module p { import ph(Z = 50, M = 300).* }
+-- b.qnt --
+module b {
+  var x: int
+  action init = x' = 0
+  action up = all { x < 3, x' = x + 1 }
+  action step = any { up, all { x == 3, x' = 0 } }
+  def callIgnore(f, b) = b
+  // unrolled forms
+  temporal acc1 = always(Set(1, 2).fold(true, (acc, e) => enabled(all { acc, up })))
+  temporal acc1n = always(not(Set(1, 2).fold(true, (acc, e) => enabled(all { acc, up }))))
+  temporal acc4 = always((Set(1, 2).fold(x, (acc, e) => next(acc)) == next(x)).orKeep(x))
+  temporal acc6 = always((Set(1, 2).fold(x, (acc, e) => next(acc + x)) == 0).orKeep(x))
+  temporal ign = always(enabled(all { callIgnore(n => enabled(up), true), up }))
+  action ignA = all { callIgnore(n => enabled(up), true), up }
+}
+-- starts2.qnt --
+module starts2 {
+  const N: int
+  const P: int
+  var x: int
+  var y: int
+  action init = { nondet i = 0.to(N - 1).oneOf() all { x' = i, y' = 0 } }
+  action step = all { x' = x, y' = 1 - y }
+  temporal stays = 0.to(P - 1).forall(p => x % P == p implies always(x % P == p))
+}
+module a { import starts2(N = 300000, P = 5).* }
+module b { import starts2(N = 300000, P = 30).* }
+module c { import starts2(N = 10000, P = 30).* }
+module d { import starts2(N = 1000, P = 100).* }
+-- m.qnt --
+module main {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action a = all { x < 1400, x' = x + 1, y' = y }
+  action b = all { y < 1400, y' = y + 1, x' = x }
+  action step = any { a, b }
+  temporal p1 = weakFair(step, (x, y)) implies always(x >= 0)
+  temporal p2 = weakFair(a, x) implies always(y >= 0)
+  temporal p3 = weakFair(b, y) implies always(x + y >= 0)
+  temporal p4 = weakFair(step, (x, y)) implies eventually(x + y == 2800)
+}
+-- lost.qnt --
+module lost {
+  val G = 1.to(8)
+  val K = 0.to(16)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass = all { down != token, token' = (token + 1) % 20, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = 0.to(8).oneOf() down' = p, token' = token, late' = false }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down }
+  action step = any { pass, crash, lag }
+  temporal stays(p) = always(down != p)
+  temporal served(p) = always(eventually(token == p))
+  temporal inTime(p) = always(not(down == p and late))
+  temporal fault = not(stays(0)) or not(inTime(0))
+  temporal together = G.forall(p => stays(p)) or G.forall(p => not(stays(p)))
+  temporal contract = (inTime(0) and K.forall(k => (token == k) leadsTo (token == k + 1))) or not(stays(0))
+  temporal assumed = fault and together and G.forall(p => stays(p) implies served(p)) and G.forall(p => inTime(p) or served(p)) and contract
+  temporal ok = assumed implies G.forall(p => stays(p) implies inTime(p))
+}
+-- lim2.qnt --
+module lim {
+  var x: int
+  action init = x' = 0
+  action step = all { x < 299, x' = x + 1 }
+  def waits(c) = x != c
+  def safe(s) = x != s + 200
+  def back(s) = x != s + 220
+  temporal assumed(C, S) = C.forall(c => always(waits(c) implies S.forall(s => always(eventually(back(s))) implies safe(s))))
+  temporal goal = eventually(x == 250) or always(x < 250)
+  temporal a8_400 = assumed(0.to(399), 0.to(7)) implies goal
+  temporal a8_1000 = assumed(0.to(999), 0.to(7)) implies goal
+  temporal a10_300 = assumed(0.to(299), 0.to(9)) implies goal
+  temporal a12_300 = assumed(0.to(299), 0.to(11)) implies goal
+  temporal a13_100 = assumed(0.to(99), 0.to(12)) implies goal
+}
+-- r.qnt --
+module ring {
+  const N: int
+  val P = 0.to(N - 1)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass = all { token != down, token' = (token + 1) % N, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = late }
+  action slow = all { down != -1, late' = not(late), down' = down, token' = token }
+  action step = any { pass, crash, slow }
+  temporal inTime(p) = always(not(down == p and late))
+  temporal served(p) = always(eventually(token == p))
+  temporal fair1 = P.forall(p => P.forall(q => p != q implies always(down != p) or always(down != q)))
+  temporal ok2 = (fair1 and P.forall(p => inTime(p) or served(p)))
+    implies P.forall(p => (token == p implies eventually(token != p)) or eventually(down == p))
+  temporal simple = P.forall(p => inTime(p) or served(p)) implies P.forall(p => always(down != p) implies served(p))
+}
+module r10 { import ring(N = 10).* }
+module r20 { import ring(N = 20).* }
+module r30 { import ring(N = 30).* }
+module r60 { import ring(N = 60).* }
+-- s.qnt --
+module s {
+  var x: int
+  action init = x' = 0
+  action move(i) = all { x == i, x' = (x + 1) % 400 }
+  action step = x' = (x + 1) % 400
+  temporal f = weakFair(step, x)
+  temporal leads = f implies 0.to(299).forall(i => x == i leadsTo x == i + 1)
+  temporal wk = f implies 0.to(299).forall(i => weakFair(move(i), x))
+  temporal st = f implies 0.to(299).forall(i => strongFair(move(i), x))
+  temporal lt = (weakFair(step, x) leadsTo x == 3)
+  temporal lt2 = (weakFair(all { x > 1000, x' = 3 }, x) leadsTo x == 3)
+  action nv = all { x < 1000, x' = -1 }
+  temporal lt3 = (strongFair(nv, x) leadsTo x == 3) or always(eventually(x == 0)) or eventually(always(x == x))
+  temporal im3 = (strongFair(nv, x) implies eventually(x == 3)) or always(eventually(x == 0)) or eventually(always(x == x))
+}
+-- u.qnt --
+module crash {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  action init = all { up' = P, token' = 0 }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token } }
+  action pass(p) = all { token == p, up.contains(p), up' = up, token' = (p + 1) % N }
+  action step = any { crash, { nondet p = P.oneOf() pass(p) } }
+  action missing = all { token < 99, up' = up, token' = 99 }
+  temporal hollow = strongFair(missing, token) implies eventually(token == 99)
+  temporal wrong = eventually(token == 77)
+  temporal fair = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token))
+  temporal goesOn = fair implies (always(eventually(token == 0)) or eventually(up != P))
+  invariant inv = token < 99
+}
+module main { import crash(N = 12).* }
+-- max.qnt --
+module ring {
+  const A: int
+  const B: int
+  val Size = A * B
+  var x: int
+  action init = x' = 0
+  action move(i) = all { x == i, x' = (x + 1) % Size }
+  action step = any { x' = (x + 1) % Size, x' = x }
+  temporal goal = always(eventually(x == 0))
+  temporal strong = 0.to(A - 1).forall(a => 0.to(B - 1).forall(i => strongFair(move(a * B + i), x))) implies goal
+}
+module r48 { import ring(A = 6, B = 800).* }
+module r5 { import ring(A = 5, B = 1000).* }
+-- grid.qnt --
+module grid {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action right = all { x < 1400, x' = x + 1, y' = y }
+  action up = all { y < 1400, x' = x, y' = y + 1 }
+  action step = any { right, up }
+  temporal p = weakFair(step, (x, y)) implies always(x + y >= 0)
+}
+-- long.qnt --
+module long {
+  var x: int
+  action init = x' = 0
+  action step = x' = if (x < 1999999) x + 1 else 0
+  temporal p = always(eventually(x == 2000001))
+}
+-- long2.qnt --
+module long {
+  var x: int
+  var log: { a: int, b: List[int] }
+  action init = all { x' = 0, log' = { a: 0, b: [0, 0] } }
+  action step = all { x' = if (x < 599999) x + 1 else 0, log' = { a: x, b: [x, x] } }
+  temporal p = weakFair(step, x) implies always(x != 599998)
+}
+-- back.qnt --
+module back {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  action init = all { up' = P, token' = 0 }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token } }
+  action again = all { up != P, up' = P, token' = token }
+  action pass(p) = all { token == p, up.contains(p), up' = up, token' = (p + 1) % N }
+  action step = any { crash, again, { nondet p = P.oneOf() pass(p) } }
+  temporal fair = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token))
+  temporal goesOn = fair implies (always(eventually(token == 0)) or eventually(up != P))
+}
+module b11 { import back(N = 11).* }
+module b12 { import back(N = 12).* }
+module b13 { import back(N = 13).* }
+-- many.qnt --
+module many {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action right = all { x < 700, x' = x + 1, y' = y }
+  action up = all { y < 700, x' = x, y' = y + 1 }
+  action step = any { right, up }
+  temporal p = weakFair(step, (x, y)) implies 0.to(39).forall(i => eventually(x + y > i * 7))
+}
+-- small2.qnt --
+module small {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action right = all { x < 480, x' = x + 1, y' = y }
+  action up = all { y < 480, x' = x, y' = y + 1 }
+  action step = any { right, up }
+  action never = all { x' = x + 1000, y' = y }
+  val inv = x + y >= 0
+  temporal p = (0.to(480).forall(i => 0.to(1).forall(j => weakFair(all { x == i, y % 2 == j, step }, (x, y)))) implies always(inv)) and (weakFair(never, (x, y)) implies always(inv))
+}
+-- big4.qnt --
+module m {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 120000
+  temporal t = 1.to(13).forall(i => (x % 30 == i) leadsTo (x % 30 == i + 1)) implies always(eventually(x % 30 == 20))
+}
+-- big22.qnt --
+module m {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 120000
+  temporal t = 1.to(8).forall(i => (x % 30 == i) leadsTo (x % 30 == i + 1)) implies always(eventually(x % 30 == 20))
+}
+-- w3.qnt --
+module w {
+  val P = 0.to(9)
+  // down: -1 none, 0..9 that server crashed
+  var down: int
+  var token: int
+  // who is late now: 0..9 a server that is down, 10..19 a client, 20..29 a disk
+  var late: int
+  action init = all { down' = -1, token' = 0, late' = -1 }
+  action pass = all { token != down, token' = (token + 1) % 10, down' = down, late' = -1 }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = -1 }
+  action turn = all { nondet l = 10.to(29).union(Set(down)).oneOf() late' = l, down' = down, token' = token }
+  action step = any { pass, crash, turn }
+  temporal stays(p) = always(down != p)
+  temporal served(p) = always(eventually(token == p))
+  temporal inTime(p) = always(late != p)
+  temporal oneLate(a) = P.forall(p => P.forall(q => p < q implies inTime(a + p) or inTime(a + q)))
+  temporal assumed = and {
+    P.forall(p => stays(p)) or P.forall(p => served(p)),
+    P.forall(p => stays(p) implies served(p)),
+    P.forall(p => inTime(p) or served(p)),
+    oneLate(10), oneLate(20),
+  }
+  temporal goal(k) = assumed implies always(eventually(late != 10 + k))  and always(eventually(token == k))
+  temporal one = goal(1)
+  temporal g3 = 0.to(2).forall(k => goal(k))
+  temporal g4 = 0.to(3).forall(k => goal(k))
+  temporal each1 = assumed implies always(eventually(token == 1))
+  temporal two = and { assumed implies always(eventually(token == 1)), assumed implies always(eventually(token == 2)) }
+  temporal four = 0.to(3).forall(k => assumed implies always(eventually(token == k)))
+  temporal three = 0.to(2).forall(k => assumed implies always(eventually(token == k)))
+  temporal cl3 = 0.to(2).forall(k => assumed implies (always(eventually(token != k)) or always(eventually(late == k))))
+  temporal cl4 = 0.to(3).forall(k => assumed implies (always(eventually(token != k)) or always(eventually(late == k))))
+}
+-- lemma.qnt --
+// Parts that are down stay down. Each process asks for a turn and the "lemma" says that it is served if all are fair.
+module lemma {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var down: Set[int]
+  var at: int
+  action init = all { down' = Set(), at' = 0 }
+  // At most 2 of them crash, so there are many small components
+  action crash = { nondet p = P.oneOf() all { not(down.contains(p)), down.size() < 2, down' = down.union(Set(p)), at' = at } }
+  action pass(p) = all { at == p, not(down.contains(p)), down' = down, at' = (at + 1) % N }
+  action skip(p) = all { at == p, down' = down, at' = (at + 1) % N }
+  action step = any { crash, { nondet p = P.oneOf() any { pass(p), skip(p) } } }
+  temporal fair = P.forall(p => strongFair(pass(p), (down, at)))
+  temporal lemmas = P.forall(p => fair implies always(eventually(at == p)))
+  temporal after = lemmas and fair implies always(eventually(at == 1))
+  temporal before = fair and lemmas implies always(eventually(at == 1))
+}
+module l30 { import lemma(N = 30).* }
+module l50 { import lemma(N = 50).* }
+-- room.qnt --
+module room {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 2048
+  temporal fair = and {
+    weakFair(step, x),
+    0.to(10).forall(i => always((x / 2^i) % 2 == 1 implies eventually(x == i))),
+    0.to(229).forall(i => always(eventually(x != i))),
+  }
+  temporal done = fair implies always(eventually(x == 5))
+}
+-- f.qnt --
+module f {
+  var x: int
+  action init = x' = 0
+  action up = all { x < 3, x' = x + 1 }
+  action down = all { x == 3, x' = 0 }
+  action step = any { up, down }
+  def const1(g) = true
+  temporal v = always(Set(1,2).fold(true, (acc, e) => enabled(all { acc, up })) or x == 3)
+  temporal w = always(Set(1,2).fold(enabled(up), (acc, e) => enabled(all { acc, up })) or x == 3)
+  temporal u = always(enabled(all { const1(n => enabled(up)), up }) or x == 3)
+  val inv = const1(n => enabled(up))
+}
+-- chain2.qnt --
+module chain {
+  pure val N = 100
+  pure val L = 50000
+  pure val P = 0.to(N - 1)
+  var level: int
+  var up: bool
+
+  action init = all { level' = 0, up' = false }
+  action toggle = all { level' = level, up' = not(up) }
+  action work(p) = all { up, level < L, level % N == p, level' = level + 1, up' = false }
+  action step = any { toggle, nondet p = P.oneOf() work(p) }
+
+  temporal fair = and { weakFair(toggle, (level, up)), P.forall(p => strongFair(work(p), (level, up))) }
+  temporal done = fair implies eventually(level == L)
+}
+-- n1.qnt --
+module n1 {
+  // At most one of N processes ever crashes. The pairs come by their distance: (0, 1), (1, 2), ... and then (0, 2), (1, 3), ...
+  pure val N = 24
+  pure val P = 0.to(N - 1)
+  var token: int
+  var up: int -> bool
+  action init = all { token' = 0, up' = P.mapBy(_ => true) }
+  action move(p) = all { token == p, token' = (token + 1) % N, up' = up }
+  action crashes = { nondet p = P.oneOf() all { P.forall(q => up.get(q)), up' = up.set(p, false), token' = token } }
+  action step = any { nondet p = P.oneOf() move(p), crashes }
+  temporal by_pair = P.forall(p => P.forall(q => p != q implies (always(up.get(p)) or always(up.get(q)))))
+  temporal by_distance = 1.to(N - 1).forall(d => P.forall(p => always(up.get(p)) or always(up.get((p + d) % N))))
+  temporal goal = always(token >= 0)
+  temporal pair = by_pair implies goal
+  temporal distance = by_distance implies goal
+}
+-- d.qnt --
+module main {
+  var a: int
+  var b: int
+  action init = all { a' = 0, b' = 0 }
+  action upa = all { a' = (a + 1) % 200, b' = b }
+  action upb = all { b' = (b + 1) % 200, a' = a }
+  action step = any { upa, upb }
+  temporal fair = weakFair(upa, (a, b)) and weakFair(upb, (a, b))
+}
+-- a3.qnt --
+module a {
+  val R = 0.to(14)
+  val G = 1.to(14)
+  val K = 0.to(14)
+  var token: int
+  var down: int
+  var late: bool
+  var gone: int
+  action init = all { token' = 0, down' = -1, late' = false, gone' = -1 }
+  action pass = all { down != token, token' = (token + 1) % 15, down' = down, late' = late, gone' = gone }
+  action crash = all { down == -1, nondet p = R.oneOf() down' = p, token' = token, late' = false, gone' = gone }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down, gone' = gone }
+  action leave = all { gone == -1, nondet k = K.oneOf() gone' = k, token' = token, down' = down, late' = late }
+  action step = any { pass, crash, lag, leave }
+  temporal stays(p) = always(down != p)
+  temporal served(p) = always(eventually(token == p))
+  temporal inTime(p) = always(not(down == p and late))
+  temporal upc(k) = always(gone != k)
+  temporal together = G.forall(p => stays(p)) or G.forall(p => not(stays(p)))
+  temporal clients = K.forall(k => upc(k) or always(eventually(token == k)))
+  temporal assumed = together and G.forall(p => stays(p) implies served(p)) and G.forall(p => inTime(p) or served(p)) and clients
+  temporal goalP = K.forall(k => upc(k)) implies G.forall(p => stays(p) implies inTime(p))
+  temporal goalQ = G.forall(p => inTime(p)) implies (always(eventually(token != 0)) or not(stays(0)) or not(stays(1)) or not(stays(2)))
+  temporal okP = assumed implies goalP
+  temporal okQ = assumed implies goalQ
+  temporal okPQ = assumed implies (goalP and goalQ)
+  temporal okQP = assumed implies (goalQ and goalP)
+  temporal okApart = okP and okQ
+}
+-- ok2.qnt --
+module ok2 {
+  val P = 0.to(19)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass = all { down != token, token' = (token + 1) % 20, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = false }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down }
+  action step = any { pass, crash, lag }
+  temporal inTime(p) = always(not(down == p and late))
+  temporal served(p) = always(eventually(token == p))
+  temporal fair1 = P.forall(p => P.forall(q => p != q implies always(down != p) or always(down != q)))
+  temporal ok2 = (fair1 and P.forall(p => inTime(p) or served(p))) implies P.forall(p => (token == p implies eventually(token != p)) or eventually(down == p))
+}
+-- s1.qnt --
+module faulty {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var token: int
+  var faulty: int
+  action init = { nondet f = P.oneOf() all { token' = 0, faulty' = f } }
+  action pass(p) = all { token == p, token' = (p + 1) % N, faulty' = faulty }
+  action step = { nondet p = P.oneOf() pass(p) }
+  temporal goal = always(eventually(token == 0)) or eventually(always(token == faulty))
+  temporal plain = P.forall(p => p != faulty implies weakFair(pass(p), token)) implies goal
+  temporal steady = P.forall(p => eventually(always(p != faulty)) implies weakFair(pass(p), token)) implies goal
+  temporal ae = P.forall(p => always(eventually(p != faulty)) implies weakFair(pass(p), token)) implies goal
+  temporal inside = P.forall(p => weakFair(all { p != faulty, pass(p) }, token)) implies goal
+}
+module crash {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  action init = all { up' = P, token' = 0 }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token } }
+  action pass(p) = all { token == p, up.contains(p), up' = up, token' = (p + 1) % N }
+  action step = any { crash, { nondet p = P.oneOf() pass(p) } }
+  temporal goal = always(eventually(token == 0)) or eventually(up != P)
+  temporal plain = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token)) implies goal
+  temporal steady = P.forall(p => eventually(always(up.contains(p))) implies weakFair(pass(p), token)) implies goal
+  temporal direct = P.forall(p => weakFair(pass(p), token)) implies goal
+}
+module anyset {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var correct: Set[int]
+  var done: Set[int]
+  action init = { nondet c = P.powerset().oneOf() all { correct' = c, done' = Set() } }
+  action go(p) = all { not(done.contains(p)), done' = done.union(Set(p)), correct' = correct }
+  action step = { nondet p = P.oneOf() go(p) }
+  temporal goal = P.forall(p => correct.contains(p) implies eventually(done.contains(p)))
+  temporal plain = P.forall(p => correct.contains(p) implies weakFair(go(p), done)) implies goal
+  temporal steady = P.forall(p => eventually(always(correct.contains(p))) implies weakFair(go(p), done)) implies goal
+}
+// A process can crash and come back.
+module recover {
+  pure val P = 0.to(1)
+  var up: Set[int]
+  var done: bool
+  action init = all { up' = P, done' = false }
+  action crash = all { up == P, up' = Set(1), done' = done }
+  action back = all { up != P, up' = P, done' = done }
+  action go = all { up.contains(0), done' = true, up' = up }
+  action step = any { crash, back, go }
+  temporal plain = (always(up.contains(0)) implies weakFair(go, done)) implies eventually(done)
+  temporal steady = (eventually(always(up.contains(0))) implies weakFair(go, done)) implies eventually(done or not(up.contains(0)))
+  temporal plain2 = (always(up.contains(0)) implies weakFair(go, done)) implies eventually(always(not(up.contains(0))) or done or always(eventually(not(up.contains(0)))))
+  temporal steady2 = (eventually(always(up.contains(0))) implies weakFair(go, done)) implies eventually(always(not(up.contains(0))) or done or always(eventually(not(up.contains(0)))))
+}
+module f8 { import faulty(N = 8).* }
+module f10 { import faulty(N = 10).* }
+module f11 { import faulty(N = 11).* }
+module f12 { import faulty(N = 12).* }
+module f20 { import faulty(N = 20).* }
+module c8 { import crash(N = 8).* }
+module c12 { import crash(N = 12).* }
+module c13 { import crash(N = 13).* }
+module c20 { import crash(N = 20).* }
+module a5 { import anyset(N = 5).* }
+module a6 { import anyset(N = 6).* }
+module a7 { import anyset(N = 7).* }
+module a8 { import anyset(N = 8).* }
+-- s2.qnt --
+module s2 {
+  const N: int
+  const L: int
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % N
+  temporal p = 0.to(L - 1).forall(i => x == i leadsTo x == i + 1) implies always(eventually(x == 0))
+}
+module m120k13 { import s2(N = 120000, L = 13).* }
+module m120k16 { import s2(N = 30000, L = 16).* }
+module m1m11 { import s2(N = 1000000, L = 11).* }
+-- s22.qnt --
+module v2 {
+  const N: int
+  const L: int
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % N
+  temporal p = 0.to(L - 1).forall(i => x == N - i - 1 leadsTo x == N - i) implies always(eventually(x == 5))
+}
+module v120 { import v2(N = 120000, L = 13).* }
+-- cost.qnt --
+module main {
+  const N: int
+  val P = 0.to(N - 1)
+  var pc: int -> int
+  action init = pc' = P.mapBy(p => 0)
+  action go(p) = all { pc.get(p) < 2, pc' = pc.set(p, pc.get(p) + 1) }
+  action back(p) = all { pc.get(p) == 2, pc' = pc.set(p, 0) }
+  action one(p) = any { go(p), back(p) }
+  action step = { nondet p = P.oneOf() one(p) }
+  temporal separate = P.forall(p => weakFair(one(p), pc) implies always(eventually(pc.get(p) == 1)))
+  temporal together = P.forall(p => weakFair(one(p), pc)) implies P.forall(p => always(eventually(pc.get(p) == 1)))
+  temporal pairs = tuples(P, P).forall(((p, q)) => weakFair(one(p), pc) and weakFair(one(q), pc) implies always(eventually(pc.get(p) == 1)))
+}
+module n8 { import main(N = 8).* }
+module n10 { import main(N = 10).* }
+-- doors.qnt --
+module doors {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var last: int
+  var door: int
+  action init = all { last' = 0, door' = 0 }
+  action use(p, d) = all { last' = p, door' = d }
+  action step = { nondet p = P.oneOf() nondet d = Set(1, 2).oneOf() use(p, d) }
+  temporal one = P.forall(p => eventually(always(not(last == p and door == 1))) or eventually(always(not(last == p and door == 2))))
+  temporal goal = one implies always(eventually(last == 0))
+  temporal goal2 = one and always(eventually(last == 0)) implies eventually(always(last == 0))
+  temporal hold = one and always(eventually(last == 0 and door == 1)) implies always(not(last == 0 and door == 2)) or eventually(always(last != 0 or door != 2))
+  temporal hold2 = one and always(eventually(last == 0 and door == 1)) implies eventually(always(not(last == 0 and door == 2)))
+  temporal two = one implies not(P.exists(p => always(eventually(last == p and door == 1)) and always(eventually(last == p and door == 2))))
+  temporal three = one implies not(P.exists(p => always(eventually(last == p and door == 2)) and always(eventually(last == p and door == 1))))
+}
+module d8 { import doors(N = 8).* }
+module d12 { import doors(N = 12).* }
+module d16 { import doors(N = 16).* }
+module d20 { import doors(N = 20).* }
+module d30 { import doors(N = 30).* }
+-- pairs.qnt --
+module pairs {
+  // Rounds: in each one, all processes ask, and then all are served.
+  var round: int
+  var turn: int
+  pure val P = 1.to(10)
+  action init = all { round' = 0, turn' = 0 }
+  action flip = all { turn' = 1 - turn, round' = round }
+  action next_ = all { turn == 1, round < 20000, round' = round + 1, turn' = 0 }
+  action step = any { flip, next_ }
+  def asks(p) = turn == 0 and p > 0
+  def served(p) = turn == 1 and p > 0
+  temporal fair = weakFair(flip, turn)
+  temporal one = fair implies P.forall(p => always(eventually(asks(p))) implies always(eventually(served(p))))
+  temporal two = fair implies P.forall(p => P.forall(q => p != q implies ((always(eventually(asks(p))) and always(eventually(asks(q)))) implies (always(eventually(served(p))) or always(eventually(served(q)))))))
+}
+module lost {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 400
+  temporal b = always(eventually(x == 500))
+  temporal a = 0.to(39).forall(i => strongFair(all { x == i, x' = x + 1 }, x)) implies always(eventually(x == 1))
+  temporal ab = a and b
+}
+-- g.qnt --
+module g {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action right = all { x < 1400, x' = x + 1, y' = y }
+  action up = all { y < 1400, x' = x, y' = y + 1 }
+  action step = any { right, up }
+  temporal p = weakFair(step, (x, y)) implies always(x + y >= 0)
+  temporal q = always(x >= 0)
+}
+-- g2.qnt --
+module g {
+  const N: int
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action right = all { x < N, x' = x + 1, y' = y }
+  action up = all { y < N, x' = x, y' = y + 1 }
+  action step = any { right, up }
+  action other = all { x' = x + 5000, y' = y }
+  temporal p = (weakFair(step, (x, y)) implies always(x >= 0)) and (weakFair(other, (x, y)) implies always(y >= 0))
+}
+module g400 { import g(N = 400).* }
+module g500 { import g(N = 500).* }
+-- c.qnt --
+module crash {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  action init = all { up' = P, token' = 0 }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token } }
+  action pass(p) = all { token == p, up.contains(p), up' = up, token' = (p + 1) % N }
+  action step = any { crash, { nondet p = P.oneOf() pass(p) } }
+  temporal fair  = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token))
+  temporal each1 = fair implies P.forall(p => always(up.contains(p)) implies (token == p leadsTo token != p))
+  temporal each2 = fair implies P.forall(p => up.contains(p) and token == p leadsTo token != p or not(up.contains(p)))
+}
+module crash4 { import crash(N = 4).* }
+module crash8 { import crash(N = 8).* }
+module crash10 { import crash(N = 10).* }
+module crash12 { import crash(N = 12).* }
+module crash13 { import crash(N = 13).* }
+module crash14 { import crash(N = 14).* }
+module crash20 { import crash(N = 20).* }
+module crash40 { import crash(N = 40).* }
+-- big5.qnt --
+module big {
+  var x: int
+  var y: int
+  var z: int
+  action init = all { x' = 0, y' = 0, z' = 0 }
+  action up = all { x < 119, x' = x + 1, y' = y, z' = z }
+  action vp = all { y < 119, x' = x, y' = y + 1, z' = z }
+  action wp = all { z < 119, x' = x, y' = y, z' = z + 1 }
+  action rs = all { x == 119, x' = 0, y' = y, z' = z }
+  action step = any { up, vp, wp, rs }
+  temporal p = (weakFair(vp, (x,y,z)) and strongFair(wp, z)) implies eventually(y + z == 238)
+  temporal q = always(x == 3 implies eventually(always(y > 5))) or eventually(always(x + y == 7)) or always(eventually(z > 118))
+  temporal bad = weakFair(up, x) implies eventually(z == 119)
+}
+-- m2.qnt --
+module main {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 32000, n' = n + 1 }
+  invariant ok = n <= 32000
+  temporal small = always(n <= 32000)
+  temporal badstep = always((next(n) == 5 implies [1, 2].nth(next(n)) > 0).orKeep(n))
+  temporal badstate = always(n == 5 implies [1, 2].nth(n) > 0)
+  temporal bad = always(n < 7)
+  temporal large = 0.to(990).forall(i => always(n > i or n <= i + 1) and always(n % (i + 2) != 1 or n < 32000))
+}
+-- m3.qnt --
+module main {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 60000, n' = n + 1 }
+  action go(i) = all { n % (i + 2) == 0, n' = n + 1 }
+  invariant ok = n <= 60000
+  temporal small = 0.to(990).forall(i => strongFair(go(i), n)) implies always(n <= 60000)
+}
+-- m4.qnt --
+module main {
+  var n: int
+  action init = n' = 0
+  action step = any { all { n < 1000000, n' = 2 * n + 1 }, all { n < 1000000, n' = 2 * n + 2 }, all { n >= 1000000, n' = 0 } }
+  invariant ok = n <= 2000002
+  temporal small = weakFair(step, n) implies always(n <= 2000002)
+  temporal lives = weakFair(step, n) implies always(eventually(n == 0))
+}
+-- init2.qnt --
+module main {
+  var n: int
+  var m: int
+  action init = { nondet x = 0.to(2000).oneOf() { nondet y = 0.to(2000).oneOf() { nondet z = 0.to(5).oneOf() all { x + y > 300, n' = x + y, m' = x }}}}
+  action step = all { n' = n, m' = m }
+  temporal ok = always(n >= 0)
+  temporal lives = always(eventually(n >= 0))
+}
+-- jump.qnt --
+module jump {
+  const N: int
+  var x: int
+  action goto(i) = all { x != i, x' = i }
+  action init = x' = 0
+  action step = { nondet i = 0.to(N - 1).oneOf() goto(i) }
+  val bound = x >= 0
+  temporal fair = and {
+    0.to(999).forall(i => weakFair(goto(i), x)),
+    1000.to(N - 1).forall(i => weakFair(goto(i), x)),
+  }
+  temporal safe = fair implies always(x >= 0)
+  temporal back = fair implies always(eventually(x == 0))
+}
+module j1100 { import jump(N = 1100).* }
+module j1700 { import jump(N = 1700).* }
+-- starts.qnt --
+module starts {
+  var x: int
+  var y: int
+  action init = { nondet i = 0.to(299999).oneOf() all { x' = i, y' = 0 } }
+  action step = all { x' = x, y' = 1 - y }
+  temporal kept = 0.to(199).forall(p => x % 200 == p implies always(eventually(x % 200 == p and y == 0)))
+  temporal stays = 0.to(199).forall(p => x % 200 == p implies always(x % 200 == p))
+}
+-- h2.qnt --
+module h {
+  var a: int
+  var b: int
+  var c: int
+  val N = 60
+  action init = all { a' = 0, b' = 0, c' = 0 }
+  action ia = all { a' = (a + 1) % N, b' = b, c' = c }
+  action ib = all { a' = a, b' = (b + 1) % N, c' = c }
+  action ic = all { a' = a, b' = b, c' = (c + 1) % N }
+  action step = any { ia, ib, ic }
+  temporal fair = and { strongFair(ia, a), strongFair(ib, b), strongFair(ic, c), weakFair(ia, a), strongFair(all { a > 3, ia }, a), strongFair(all { b > 3, ib }, b), strongFair(all { c > 3, ic }, c) }
+  temporal p1 = fair implies always(a >= 0)
+  temporal p2 = always(b >= 0)
+  temporal p3 = fair implies always(b >= 0)
+  temporal p4 = (weakFair(ia, a) implies always(c >= 0)) and (fair implies always(c >= 0))
+}
+-- b1.qnt --
+module main {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 32000, n' = n + 1 }
+  action go = all { [1, 2, 3].nth(n) > 0, n' = n + 1 }
+  invariant ok = n <= 32000
+  temporal badfair = weakFair(go, n) implies always(n >= 0)
+  temporal bad = always(n < 7)
+  temporal large = 0.to(990).forall(i => always(n % (i + 2) != 1 or n < 32001) and always(n % (i+3) != 0 or eventually(n % (i+2) == 0 or n > 31000)) and always(n % (i+5) != 0 or eventually(n % (i+7) == 0 or n > 31000)))
+}
+-- b2.qnt --
+module main {
+  var n: int
+  action init = n' = 0
+  action step = any { all { n < 1000000, n' = 2 * n + 1 }, all { n < 1000000, n' = 2 * n + 2 }, all { n >= 1000000, n' = 0 } }
+  invariant ok = n <= 2000002
+  temporal small = weakFair(step, n) implies always(n <= 2000002)
+}
+-- r2.qnt --
+module r {
+  var x: int
+  action init = x' = 0
+  action step = all { x < 100000, x' = x + 1 }
+  temporal out = { val a = x % 7  val b = if (a > 3) a - 1 else a  val c = if (b > 2) b - 1 else b * 2  val d = if (c > 2) c - 1 else c + a  val e = if (d > 2) d - 1 else d + b  always(e >= 0 and e < 100) }
+  temporal ins = always({ val a = x % 7  val b = if (a > 3) a - 1 else a  val c = if (b > 2) b - 1 else b * 2  val d = if (c > 2) c - 1 else c + a  val e = if (d > 2) d - 1 else d + b  e >= 0 and e < 100 })
+}
+-- e.qnt --
+module lib { const B: bool const F: int => bool  val v = B and F(1) }
+module m {
+  import lib(B = { temporal k = next(1) == 1  true }, F = { temporal k = always(1 < 2)  n => n > 0 }) as l
+  var x: int
+  assume a = { temporal k = always(1 < 2)  1 < 2 }
+  action init = x' = 0
+  action up = x' = (x + 1) % 3
+  action step = { temporal k = enabled(up) temporal h(n) = k and n > 0  up }
+  val usesInDead = { temporal k = enabled(up) def g(n) = { temporal z = k n } g(x) >= 0 }
+  run r = init.then({ temporal k = always(x > 0) up }).then({ temporal k = enabled(up) up }).expect({ temporal k = next(x) > x  x == 2 })
+  temporal p = always(l::v) and always({ temporal k = always(x < 9) val c = x >= 0 { temporal j = next(x) c } })
+  temporal q = always({ temporal k = next(x)  k >= 0 }.orKeep(x))
+  temporal q2 = always({ temporal k = next(x) val d = 3  { temporal z = k + d  z >= 0 and { temporal dead = always(z > 0) up } } }.orKeep(x))
+}
+-- g3.qnt --
+module m {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 3
+  temporal t1 = always((Set(1,2).fold(x, (acc, e) => next(acc)) == next(x)).orKeep(x))
+  temporal t2 = always((Set(x).exists(v => next(v) == v)).orKeep(x))
+  temporal t3 = always((Set(1,2).fold(0, (acc, e) => next(acc + x)) == 2 * next(x)).orKeep(x))
+  run r = init.orKeep(x)
+}
+-- settle.qnt --
+module settle {
+  const N: int
+  val Places = 0.to(N - 1)
+  // The token is at a place, and goes through one of its two doors. The last place uses both, one after the other.
+  var at: int
+  var door: int
+  action init = all { at' = -1, door' = 0 }
+  action move = if (at == N - 1 and door == 1) all { at' = at, door' = 2 }
+    else if (at == N - 1) all { at' = -1, door' = 0 }
+    else if (at == N - 2) all { at' = at + 1, door' = 1 }
+    else { nondet d = Set(1, 2).oneOf() all { at' = at + 1, door' = d } }
+  action step = move
+  temporal settled = Places.forall(p => eventually(always(not(at == p and door == 1))) or eventually(always(not(at == p and door == 2))))
+  temporal ends = weakFair(move, (at, door)) and settled implies eventually(always(at != -1))
+}
+module s16 { import settle(N = 16).* }
+module s40 { import settle(N = 40).* }
+-- long3.qnt --
+module long {
+  const N: int
+  const L: int
+  val Jobs = 0.to(N - 1)
+  // A round has L steps, and at its end one job gets its turn.
+  var at: int
+  var job: int
+  action init = all { at' = 0, job' = -1 }
+  action go = all { at < L, at' = at + 1, job' = -1 }
+  action serve(j) = all { at == L, at' = 0, job' = j }
+  action step = any { go, nondet j = Jobs.oneOf() serve(j) }
+  temporal fair = weakFair(go, (at, job)) and Jobs.forall(j => strongFair(serve(j), (at, job)))
+  temporal stops = fair implies eventually(always(at != 0))
+}
+module s60 { import long(N = 30, L = 1000).* }
+module s1000 { import long(N = 1000, L = 1000).* }
+module s3000 { import long(N = 1000, L = 3000).* }
+-- mem.qnt --
+module chain {
+  const Z: int
+  const K: int
+  const M: int
+  var z: int
+  var y: int
+  action init = all { z' = 0, y' = 0 }
+  action flip = all { y' = 1 - y, z' = z }
+  action go = all { z < Z, y == 1, z' = z + 1, y' = 0 }
+  action step = any { flip, go }
+  action part(i) = all { y == 0, z % M == i, flip }
+  temporal fair = and {
+    0.to(M - 1).forall(i => weakFair(part(i), (z, y))),
+    0.to(K - 1).forall(i => (z == i and y == 0) leadsTo (z == i and y == 1)),
+    strongFair(go, (z, y)),
+  }
+  temporal goal = fair implies eventually(z == Z)
+}
+module a { import chain(Z = 500, K = 12, M = 50).* }
+module b { import chain(Z = 500, K = 12, M = 130).* }
+module c { import chain(Z = 500, K = 12, M = 300).* }
+module d { import chain(Z = 2000, K = 12, M = 130).* }
+module e { import chain(Z = 2000, K = 12, M = 50).* }
+-- unfair2.qnt --
+module main {
+  var x: int
+  var y: int
+  action init = all { x' = 0, y' = 0 }
+  action move(i) = all { x == i, x' = (x + 1) % 70, y' = y }
+  action other(i) = all { y == i, y' = (y + 1) % 70, x' = x }
+  action step = any { move(x), other(y) }
+  temporal fair = 0.to(69).forall(i => weakFair(move(i), (x, y)) and weakFair(other(i), (x, y)))
+  temporal safe = fair implies always(x < 70)
+  temporal other_one = always(x >= 0)
+}
+-- grid2.qnt --
+module grid {
+  const N: int
+  const M: int
+  val Processes = 0.to(N - 1)
+  val Places = 0.to(M - 1)
+  var at: int -> int
+  action init = at' = Processes.mapBy(p => 0)
+  action move(p, m) = all { at.get(p) == m, at' = at.set(p, (m + 1) % M) }
+  action step = { nondet p = Processes.oneOf() nondet m = Places.oneOf() move(p, m) }
+  temporal fair = Processes.forall(p => Places.forall(m => weakFair(move(p, m), at)))
+  temporal safe = fair implies always(Processes.forall(p => at.get(p) < M))
+}
+module g1000 { import grid(N = 2, M = 1000).* }
+module g300 { import grid(N = 2, M = 300).* }
+-- strong.qnt --
+module grid {
+  const N: int
+  const M: int
+  val Processes = 0.to(N - 1)
+  val Places = 0.to(M - 1)
+  var at: int -> int
+  action init = at' = Processes.mapBy(p => 0)
+  action move(p, m) = all { at.get(p) == m, at' = at.set(p, (m + 1) % M) }
+  action step = { nondet p = Processes.oneOf() nondet m = Places.oneOf() move(p, m) }
+  temporal fair = Processes.forall(p => Places.forall(m => strongFair(move(p, m), at)))
+  temporal goes = fair implies Processes.forall(p => always(eventually(at.get(p) == 0)))
+  temporal bad = fair implies Processes.forall(p => eventually(always(at.get(p) == 0)))
+  temporal both = fair implies always(eventually(Processes.forall(p => at.get(p) == 0)))
+}
+module s100 { import grid(N = 2, M = 100).* }
+module s16 { import grid(N = 3, M = 16).* }
+-- big6.qnt --
+module ring {
+  const A: int
+  const B: int
+  val Size = A * B
+  var x: int
+  action init = x' = 0
+  action move(i) = all { x == i, x' = (x + 1) % Size }
+  action step = any { x' = (x + 1) % Size, x' = x }
+  temporal goal = always(eventually(x == 0))
+  temporal weak = 0.to(A - 1).forall(a => 0.to(B - 1).forall(i => weakFair(move(a * B + i), x))) implies goal
+  temporal strong = 0.to(A - 1).forall(a => 0.to(B - 1).forall(i => strongFair(move(a * B + i), x))) implies goal
+  temporal broken = 0.to(A - 1).forall(a => 0.to(B - 1).forall(i => (a != 1 or i != 1) implies strongFair(move(a * B + i), x))) implies goal
+}
+module r2 { import ring(A = 2, B = 1000).* }
+module r4 { import ring(A = 4, B = 1000).* }
+-- chain3.qnt --
+module chain {
+  var x: int
+  action init = x' = 0
+  action step = x' = if (x < 300000) x + 1 else 0
+  temporal never = eventually(always(x > 5))
+  temporal small = always(x <= 299999)
+  val inv = x >= 0
+}
+-- unfair3.qnt --
+module unfair {
+  var x: int
+  action init = x' = 0
+  action step = { nondet by = Set(1).oneOf()  x' = if (x < 600000) x + by else x }
+  action missing = all { x >= 600000, x' = 0 }
+  temporal p = weakFair(missing, x) implies always(x < 600000)
+}
+-- groups.qnt --
+module groups {
+  pure val S = 1.to(55)
+  pure val C = 1.to(55)
+  pure val A = 1.to(1000)
+  pure val N = 200
+  var round: int
+  var busy: bool
+  action init = all { round' = 0, busy' = false }
+  action step = any {
+    all { round' = round, busy' = not(busy) },
+    all { round < N, round' = round + 1, busy' = false },
+  }
+  action act(a) = all { a > 2000, round' = round, busy' = not(busy) }
+  temporal asks(s, c) = always(eventually(busy and s + c > 0 and round >= 0))
+  temporal prop = and {
+      A.forall(a => strongFair(act(a), (round, busy))),
+      S.forall(s => C.exists(c => always(eventually(busy and s * 100 + c > round - 100000))) implies always(eventually(busy and round == N + s))),
+    } implies eventually(always(not(busy)))
+}
+-- iffs.qnt --
+module iffs {
+  pure val P = 1.to(5)
+  pure val S = 1.to(32)
+  pure val T = 0.to(47)
+  var down: int
+  var x: int
+  var turn: int
+  action init = all { down' = 0, x' = 0, turn' = 0 }
+  action crash = all { down == 0, nondet p = P.oneOf() down' = p, x' = x, turn' = turn }
+  action act(p) = all { down != p, turn' = p, x' = x, down' = down }
+  action move = all { x' = (x + 1) % 11, down' = down, turn' = turn }
+  action step = any { crash, move, nondet p = P.oneOf() act(p) }
+  def bad(k) = (k / 2^x) % 2 == 1
+  temporal fair = P.forall(p => always(down != p) implies weakFair(act(p), (down, x, turn)))
+  temporal goals = S.forall(i => T.forall(j => always(not(bad(i * 48 + j))) iff not(eventually(bad(i * 48 + j)))))
+  temporal goalsB = S.forall(i => T.forall(j => always((((i * 48 + j) / 2^x) % 2) != 1) iff not(eventually(bad(i * 48 + j)))))
+  temporal prop = fair implies goals
+  temporal propB = fair implies goalsB
+}
+-- kinds.qnt --
+module main {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 200000
+  temporal p = 0.to(9).forall(i => 0.to(990).forall(j => always((x + i) % (j + 2) != 0 or x >= 0)))
+}
+-- kinds2.qnt --
+module main {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 60000
+  temporal p = 0.to(9).exists(i => 0.to(989).forall(j => always((x + i) % (j + 2) != 0)))
+}
+-- fan.qnt --
+module main {
+  var x: int
+  action init = x' = 0
+  action step = all { x == 0, nondet i = 1.to(20000).oneOf()  x' = i }
+  temporal p = 0.to(999).forall(i => always((next(x) != 0 - i - 1).orKeep(x)))
+}
+-- count.qnt --
+module count {
+  var x: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 1000000
+  temporal one = weakFair(step, x) implies (x == 0 leadsTo x < 0)
+  temporal p = weakFair(step, x) implies 0.to(999).forall(i => x == i leadsTo (if (i == 0) x < 0 else x == i + 1))
+}
+-- a4.qnt --
+module a {
+  var x: int
+  const N: int
+  action init = x' = 0
+  action step = x' = (x + 1) % 3
+  temporal t1 = x >= 0 or { nondet i = Set(1).oneOf()  always(x > i) }
+  temporal t2 = Set(1).forall(j => { nondet i = Set(1).oneOf()  always(x > i) })
+  temporal t3 = not({ nondet i = Set(1).oneOf()  always(x > i) })
+  temporal t4 = { temporal q = { nondet i = Set(1).oneOf()  always(x > i) } always(x >= 0) and q }
+  temporal t5 = always(eventually({ nondet i = Set(1).oneOf()  always(x > i) }))
+  temporal t6 = Set(true,false).forall(always)
+  temporal t7 = Set(true,false).forall(b => always(b) or eventually(not(b)))
+  temporal t8 = Set(true,false).forall(b => b leadsTo (b or x > 0))
+  temporal t9 = Set(true,false).forall(b => always((b).orKeep(x)))
+  temporal w1 = weakFair(step, N) implies always(x>=0)
+}
+module b { import a(N=1).* }
+-- u1.qnt --
+module lock {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var waits: Set[int]
+  var holder: int
+  action init = all { waits' = Set(), holder' = -1 }
+  action ask(p) = all { not(waits.contains(p)), holder != p, waits' = waits.union(Set(p)), holder' = holder }
+  action enter(p) = all { holder == -1, waits.contains(p), waits' = waits.exclude(Set(p)), holder' = p }
+  action leave(p) = all { holder == p, waits' = waits, holder' = -1 }
+  action step = { nondet p = P.oneOf() any { ask(p), enter(p), leave(p) } }
+  action missing(p) = all { holder == p, waits' = waits, holder' = 77 }
+  temporal fair = P.forall(p => strongFair(enter(p), (waits, holder)) and weakFair(leave(p), (waits, holder)))
+  temporal served = fair implies P.forall(p => waits.contains(p) leadsTo holder == p)
+  temporal hollow = strongFair(missing(0), holder) implies always(eventually(holder != 0))
+  temporal wrong = eventually(holder == 77)
+  invariant inv = holder < N
+  observation never = holder == 99
+}
+module m { import lock(N = 13).* }
+-- crash.qnt --
+module m {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  var late: bool
+  action init = all { up' = P, token' = 0, late' = false }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token, late' = late } }
+  action pass(p) = all { token == p, up.contains(p), up' = up, token' = (p + 1) % N, late' = false }
+  action idle = all { up' = up, token' = token, late' = not(late) }
+  action step = any { crash, idle, { nondet p = P.oneOf() pass(p) } }
+
+  temporal cf = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token))
+  // crashed-style forms
+  temporal cf2 = P.forall(p => eventually(not(up.contains(p))) or weakFair(pass(p), token))
+  temporal cf3 = P.forall(p => not(always(up.contains(p))) or weakFair(pass(p), token))
+  // nested in eventually: not up or infinitely
+  temporal cf4 = P.forall(p => eventually(not(up.contains(p)) or always(eventually(token != p))))
+  // several conditions together
+  temporal cf5 = P.forall(p => always(up.contains(p) and up.size() > 0) implies weakFair(pass(p), token))
+  temporal cf6 = P.forall(p => (always(up.contains(p)) and always(up.size() > 0)) implies weakFair(pass(p), token))
+  // condition at the start
+  temporal cf7 = P.forall(p => (up.contains(p) and always(up.contains(p))) implies weakFair(pass(p), token))
+  temporal cf8 = P.forall(p => always(not(up.contains(p)) or always(eventually(token != p))))
+  temporal cf9 = P.forall(p => up.contains(p) leadsTo (not(up.contains(p)) or token != p))
+  temporal goal = always(eventually(token == 0)) or eventually(up != P)
+  temporal a1 = cf implies goal
+  temporal a2 = cf2 implies goal
+  temporal a3 = cf3 implies goal
+  temporal a4 = cf4 implies goal
+  temporal a5 = cf5 implies goal
+  temporal a6 = cf6 implies goal
+  temporal a7 = cf7 implies goal
+  temporal a8 = cf8 implies goal
+}
+module m6 { import m(N = 6).* }
+module m10 { import m(N = 10).* }
+module m14 { import m(N = 14).* }
+module m30 { import m(N = 30).* }
+-- forms.qnt --
+module m {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var crashed: Set[int]
+  var ready: Set[int]
+  var token: int
+  action init = all { crashed' = Set(), ready' = Set(), token' = 0 }
+  action crash = { nondet p = P.oneOf() all { crashed == Set(), crashed' = Set(p), ready' = ready, token' = token } }
+  action pass = all { ready' = if (ready == Set()) Set(token) else Set(), token' = (token + 1) % N, crashed' = crashed }
+  action step = any { crash, pass }
+  temporal goal = always(eventually(token == 0)) or crashed == Set()
+  temporal goal2 = always(eventually(token == 0 or ready == Set()))
+  temporal f1 = P.forall(p => eventually(crashed.contains(p)) or eventually(always(ready.contains(p))))
+  temporal f2 = P.forall(p => eventually(crashed.contains(p) or always(ready.contains(p))))
+  temporal f3 = P.forall(p => eventually(not(crashed.contains(p)) implies always(ready.contains(p))))
+  temporal f4 = P.forall(p => always(not(crashed.contains(p))) implies eventually(always(ready.contains(p))))
+  temporal b1 = f1 implies goal2
+  temporal b2 = f2 implies goal2
+  temporal b3 = f3 implies goal2
+  temporal b4 = f4 implies goal2
+}
+module m8 { import m(N = 8).* }
+module m14 { import m(N = 14).* }
+module m30 { import m(N = 30).* }
+-- back2.qnt --
+module m {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var down: int
+  var token: int
+  action init = all { down' = -1, token' = 0 }
+  action crash = { nondet p = P.oneOf() all { down == -1, down' = p, token' = token } }
+  action back = all { down != -1, down' = -1, token' = token }
+  action pass(p) = all { token == p, down != p, down' = down, token' = (p + 1) % N }
+  action step = any { crash, back, { nondet p = P.oneOf() pass(p) } }
+  temporal cf = P.forall(p => always(down != p) implies weakFair(pass(p), token))
+  temporal one = P.forall(p => P.forall(q => p != q implies always(down != p) or always(down != q)))
+  temporal goal = always(eventually(token == 0)) or eventually(down != -1)
+  temporal t1 = cf implies goal
+  temporal t2 = (cf and one) implies goal
+}
+module m11 { import m(N = 11).* }
+module m12 { import m(N = 12).* }
+module m13 { import m(N = 13).* }
+-- many2.qnt --
+module m {
+  const N: int
+  const G: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  var c: int
+  action init = all { up' = P, token' = 0, c' = 0 }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token, c' = c } }
+  action pass(p) = all { token == p, up.contains(p), up' = up, token' = (p + 1) % N, c' = (c + 1) % 500 }
+  action step = any { crash, { nondet p = P.oneOf() pass(p) } }
+  temporal fair = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token))
+  temporal t = fair implies 0.to(G - 1).forall(g => c == g implies always(c >= 0 - g))
+}
+module m1 { import m(N = 8, G = 900).* }
+-- t.qnt --
+module m {
+  var x: int
+  action init = x' = 0
+  action step = x' = x + 1
+  action coin = { nondet i = Set(1, 2).oneOf() i > 1 }
+  temporal tails = not(coin)
+  temporal up = always(x > 0)
+  temporal plain = x > 0
+}
+-- m5.qnt --
+module mutex {
+  const N: int
+  val P = 0.to(N - 1)
+  var at: int -> int
+  action init = at' = P.mapBy(_ => 0)
+  action ask(p) = all { at.get(p) == 0, at' = at.set(p, 1) }
+  action enter(p) = all { at.get(p) == 1, P.forall(q => at.get(q) != 2), at' = at.set(p, 2) }
+  action leave(p) = all { at.get(p) == 2, at' = at.set(p, 0) }
+  action step = { nondet p = P.oneOf() any { ask(p), enter(p), leave(p) } }
+  temporal fair = P.forall(p => strongFair(enter(p), at) and weakFair(leave(p), at))
+  temporal flat = fair implies P.forall(p => always(eventually(at.get(p) == 1)) implies always(eventually(at.get(p) == 2)))
+  temporal nested = fair implies P.forall(p => (always(eventually(at.get(p) == 1)) implies always(eventually(at.get(p) == 2))) and (always(eventually(at.get(p) == 2)) implies always(eventually(at.get(p) != 2))))
+  temporal iffs = fair implies (P.forall(p => always(eventually(at.get(p) == 1)) iff always(eventually(at.get(p) == 2))))
+  temporal served = fair implies P.forall(p => at.get(p) == 1 leadsTo at.get(p) == 2)
+}
+module m9 { import mutex(N = 9).* }
+module m10 { import mutex(N = 10).* }
+-- grid3.qnt --
+// Senders and receivers with one weak fairness for each pair.
+module grid {
+  const N: int
+  const M: int
+  var at: int -> int
+  val P = 0.to(N - 1)
+  action init = at' = P.mapBy(p => 0)
+  action go(p, m) = all { at.get(p) == m, at' = at.set(p, (m + 1) % M) }
+  action step = { nondet p = P.oneOf() nondet m = 0.to(M - 1).oneOf() go(p, m) }
+  temporal goes = P.forall(p => 0.to(M - 1).forall(m => weakFair(go(p, m), at))) implies P.forall(p => always(eventually(at.get(p) == 0)))
+}
+module g4x8 { import grid(N = 4, M = 8).* }
+module g3x20 { import grid(N = 3, M = 20).* }
+module g5x8 { import grid(N = 5, M = 8).* }
+module g8x4 { import grid(N = 8, M = 4).* }
+module g8x8 { import grid(N = 8, M = 8).* }
+module g3x40 { import grid(N = 3, M = 40).* }
+module g5x16 { import grid(N = 5, M = 16).* }
+-- big7.qnt --
+module ring {
+  const N: int
+  const S: int
+  var x: int
+  action init = x' = 0
+  action move(i) = all { x == i, x' = (x + 1) % S }
+  action step = any { x' = (x + 1) % S, x' = x }
+  temporal goal = always(eventually(x == 0))
+  temporal weak = 0.to(N - 1).forall(i => weakFair(move(i), x)) implies goal
+  temporal strong = 0.to(N - 1).forall(i => strongFair(move(i), x)) implies goal
+  temporal leads = 0.to(N - 1).forall(i => x == i leadsTo x == i + 1) implies goal
+}
+module r100 { import ring(N = 100, S = 100).* }
+module r300 { import ring(N = 300, S = 300).* }
+module r999 { import ring(N = 999, S = 1000).* }
+module r1000 { import ring(N = 1000, S = 1000).* }
+-- crash2.qnt --
+module crash {
+  const N: int
+  const LAST: bool
+  pure val P = 1.to(N)
+  var up: Set[int]
+  var turn: int
+  val vars = (up, turn)
+  action init = all { up' = P, turn' = 1 }
+  action work(p) = all { up.contains(p), turn == p, turn' = p % N + 1, up' = up }
+  action skip(p) = all { not(up.contains(p)), turn == p, turn' = p % N + 1, up' = up }
+  action crash(p) = all { up.contains(p), up' = up.exclude(Set(p)), turn' = turn }
+  action step = { nondet p = P.oneOf() any { work(p), skip(p), crash(p) } }
+  temporal fair = P.forall(p => (always(up.contains(p)) implies weakFair(work(p), vars)) and weakFair(skip(p), vars))
+  temporal live = fair implies P.forall(p => always(up.contains(p)) implies always(eventually(turn == p)))
+}
+module c8 { import crash(N = 8, LAST = true).* }
+module c10 { import crash(N = 10, LAST = true).* }
+module c12 { import crash(N = 12, LAST = true).* }
+module c14 { import crash(N = 14, LAST = true).* }
+module c16 { import crash(N = 16, LAST = true).* }
+-- back3.qnt --
+module back {
+  const N: int
+  pure val P = 1.to(N)
+  var up: int
+  var turn: int
+  val vars = (up, turn)
+  // At most one is down, and it can come back.
+  action init = all { up' = 0, turn' = 1 }
+  action work(p) = all { up != p, turn == p, turn' = p % N + 1, up' = up }
+  action skip(p) = all { up == p, turn == p, turn' = p % N + 1, up' = up }
+  action crash(p) = all { up == 0, up' = p, turn' = turn }
+  action back(p) = all { up == p, up' = 0, turn' = turn }
+  action step = { nondet p = P.oneOf() any { work(p), skip(p), crash(p), back(p) } }
+  temporal fair = P.forall(p => (always(up != p) implies weakFair(work(p), vars)) and weakFair(skip(p), vars))
+  temporal live = fair implies P.forall(p => always(up == 0) implies (turn == 1 leadsTo turn == p))
+}
+module b10 { import back(N = 10).* }
+module b12 { import back(N = 12).* }
+-- w4.qnt --
+module w {
+  var x: int
+  var owner: int
+  action init = all { x' = 0, owner' = 0 }
+  action give(v) = { nondet i = Set(v).oneOf()  all { owner' = i, x' = x } }
+  action up = all { x < 3, x' = x + 1, owner' = owner }
+  action s1 = { temporal k = always(x < 3)  up }
+  action s1p(n) = { temporal k = always(x < n)  up }
+  action s2 = s1p(3)
+  action step = any { up, give(1) }
+  action toOne = any { s1, give(1) }
+  val v1 = { temporal k = always(x < 3)  x < 9 }
+  run aTest = init.then(s1).then(s2).expect(x == 2)
+  temporal onlyGiven = always((give(next(owner)) or next(x) == x + 1).orKeep((x, owner)))
+  temporal wrong = always(give(next(owner)).orKeep((x, owner)))
+  temporal t4 = always(enabled(s1) or x == 3)
+}
+-- lead.qnt --
+module lead {
+  const N: int
+  pure val P = 1.to(N)
+  var down: int
+  var turn: int
+  val vars = (down, turn)
+  def up(p) = down != p
+  action init = all { down' = 0, turn' = 1 }
+  action work(p) = all { turn == p, turn' = p % N + 1, down' = down }
+  action crash(p) = all { down == 0, down' = p, turn' = turn }
+  action back(p) = all { down == p, down' = 0, turn' = turn }
+  action step = { nondet p = P.oneOf() any { work(p), crash(p), back(p) } }
+  temporal fair = P.forall(p => weakFair(work(p), vars))
+  temporal oneCrash = P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))
+  temporal live = oneCrash and fair implies P.forall(p => up(p) leadsTo turn == p)
+}
+module l20 { import lead(N = 20).* }
+module l26 { import lead(N = 26).* }
+module l36 { import lead(N = 36).* }
+-- late.qnt --
+module late {
+  const N: int
+  pure val P = 1.to(N)
+  var down: int
+  var token: int
+  var lateIs: int
+  val vars = (down, token, lateIs)
+  def up(p) = down != p
+  // A process that has crashed stays so.
+  action init = all { down' = 0, token' = 0, lateIs' = 0 }
+  action pass(p) = all { token == p or (token == 0 and p == 1), token' = if (token == 0) 1 else p % N, lateIs' = 0, down' = down }
+  action be(p) = all { lateIs == 0, not(up(p)), lateIs' = p, token' = token, down' = down }
+  action crash(p) = all { down == 0, down' = p, token' = token, lateIs' = lateIs }
+  action step = { nondet p = P.oneOf() any { pass(p), crash(p), be(p) } }
+  temporal fair = P.forall(p => always(up(p)) implies weakFair(pass(p), vars))
+  temporal oneCrash = P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))
+  temporal inTime = P.forall(p => always(up(p)) implies always(lateIs != p))
+  temporal answers = P.forall(p => always(up(p)) implies (token == p leadsTo token != p))
+  temporal t = oneCrash and inTime and fair implies (always(eventually(token == 1)) or eventually(token > 1 and not(up(token))))
+  temporal u = oneCrash and answers and fair implies (always(eventually(token == 1)) or eventually(token > 1 and not(up(token))))
+}
+module n8 { import late(N = 8).* }
+module n12 { import late(N = 12).* }
+module n30 { import late(N = 30).* }
+-- chain4.qnt --
+module chain {
+  const N: int
+  pure val L = 20000
+  pure val P = 0.to(N - 1)
+  var level: int
+  var up: bool
+  action init = all { level' = 0, up' = false }
+  action toggle = all { level' = level, up' = not(up) }
+  action work(p) = all { up, level < L, level % N == p, level' = level + 1, up' = false }
+  action step = any { toggle, nondet p = P.oneOf() work(p) }
+  temporal fair = and { weakFair(toggle, (level, up)), P.forall(p => strongFair(work(p), (level, up))) }
+  temporal done = fair implies eventually(level == L)
+}
+module ch100 { import chain(N = 100).* }
+module ch300 { import chain(N = 300).* }
+-- token.qnt --
+module token {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var at: int
+  action init = at' = 0
+  action pass(p) = all { at == p, at' = (at + 1) % N }
+  action step = { nondet p = P.oneOf() pass(p) }
+  temporal fair = P.forall(p => strongFair(pass(p), at))
+  temporal t = P.forall(p => fair implies always(eventually(at == p))) and fair implies always(eventually(at == 0))
+}
+module t50 { import token(N = 50).* }
+-- each.qnt --
+module each {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  var late: int
+  action init = all { up' = P, token' = 0, late' = -1 }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token, late' = late } }
+  action pass(p) = all { token == p, up.contains(p), token' = (p + 1) % N, up' = up, late' = -1 }
+  action be(p) = all { late == -1, not(up.contains(p)), late' = p, up' = up, token' = token }
+  action step = any { crash, nondet p = P.oneOf() any { pass(p), be(p) } }
+  temporal fair = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), (token, late)))
+  temporal inTime = P.forall(p => always(up.contains(p)) implies always(late != p))
+  temporal oneCrash = P.forall(p => P.forall(q => p < q implies always(up.contains(p)) or always(up.contains(q))))
+  temporal some = P.exists(p => always(up.contains(p)))
+  temporal each1 = fair implies P.forall(p => always(up.contains(p)) implies (token == p leadsTo token != p))
+  temporal each2 = fair implies P.forall(p => always(up.contains(p)) implies (token != p leadsTo token == p))
+  temporal lateFair = (fair and inTime) implies P.forall(p => always(up.contains(p)) implies (token == p leadsTo token != p))
+  temporal lateOne = (fair and inTime and oneCrash) implies (always(eventually(token == 1)) or P.exists(p => eventually(not(up.contains(p)))))
+  temporal someLate = (some and inTime) implies always(eventually(not(up.contains(token)) or token == 0))
+}
+module n10 { import each(N = 10).* }
+module n12 { import each(N = 12).* }
+module n30 { import each(N = 30).* }
+-- ha_spec.qnt --
+module ring {
+  const N: int
+  val P = 0.to(N - 1)
+  var token: int
+  var up: Set[int]
+  var late: Set[int]
+  action init = all { token' = 0, up' = P, late' = Set() }
+  action pass = all { up.contains(token), token' = (token + 1) % N, up' = up, late' = late }
+  action crash = all { up == P, nondet p = P.oneOf() all { up' = up.exclude(Set(p)), token' = token, late' = late } }
+  action slow = { nondet p = P.exclude(up).oneOf() all { late' = if (late.contains(p)) late.exclude(Set(p)) else late.union(Set(p)), up' = up, token' = token } }
+  action step = any { pass, crash, slow }
+  temporal stays(p: int): bool = always(up.contains(p))
+  temporal served(p: int): bool = always(eventually(token == p))
+  temporal inTime(p: int): bool = always(not(late.contains(p)))
+  temporal oneCrash = P.forall(p => P.forall(q => p < q implies (stays(p) or stays(q))))
+  temporal servedIfUp = P.forall(p => stays(p) implies served(p))
+  temporal servedIffUp = P.forall(p => stays(p) iff served(p))
+  temporal inTimeIf = P.forall(p => (stays(p) and served(p)) implies inTime(p))
+  temporal someServed = servedIfUp implies P.exists(p => served(p))
+  temporal allInTime = (oneCrash and inTimeIf and servedIffUp) implies P.forall(p => stays(p) implies inTime(p))
+  temporal allOrNone = P.forall(p => stays(p)) or P.forall(p => not(stays(p)))
+  temporal inTimeOrServed = P.forall(p => inTime(p) or served(p))
+  temporal wave = (allOrNone and servedIfUp and inTimeOrServed) implies P.forall(p => stays(p) implies inTime(p))
+}
+module r8 { import ring(N = 8).* }
+module r12 { import ring(N = 12).* }
+module r16 { import ring(N = 16).* }
+module r20 { import ring(N = 20).* }
+-- iffs2.qnt --
+module iffs {
+  pure val P = 1.to(5)
+  pure val S = 1.to(32)
+  pure val T = 0.to(47)
+  var down: int
+  var x: int
+  var turn: int
+  action init = all { down' = 0, x' = 0, turn' = 0 }
+  action crash = all { down == 0, nondet p = P.oneOf() down' = p, x' = x, turn' = turn }
+  action act(p) = all { down != p, turn' = p, x' = x, down' = down }
+  action move = all { x' = (x + 1) % 11, down' = down, turn' = turn }
+  action step = any { crash, move, nondet p = P.oneOf() act(p) }
+  def bad(k) = (k / 2^x) % 2 == 1
+  temporal fair = P.forall(p => always(down != p) implies weakFair(act(p), (down, x, turn)))
+  temporal goals = S.forall(i => T.forall(j => always(not(bad(i * 48 + j))) iff not(eventually(bad(i * 48 + j)))))
+  temporal prop = fair implies goals
+}
+-- groups2.qnt --
+module groups {
+  pure val S = 1.to(55)
+  pure val C = 1.to(55)
+  pure val A = 1.to(1000)
+  pure val N = 200
+  var round: int
+  var busy: bool
+  action init = all { round' = 0, busy' = false }
+  action step = any {
+    all { round' = round, busy' = not(busy) },
+    all { round < N, round' = round + 1, busy' = false },
+  }
+  action act(a) = all { (a * (round + 1)) % 1009 < 500, round' = round, busy' = not(busy) }
+  temporal prop = and {
+      A.forall(a => strongFair(act(a), (round, busy))),
+      S.forall(s => C.exists(c => always(eventually(busy and ((s * 100 + c) * (round + 1)) % 10007 < 9000))) implies always(eventually(round == s))),
+    } implies eventually(always(not(busy)))
+}
+-- d2.qnt --
+module doors {
+  const N: int
+  val P = 1.to(N)
+  var at: int
+  var left: bool
+  action init = all { at' = 1, left' = true }
+  action step = { nondet l = Set(true, false).oneOf() all { at' = at % N + 1, left' = l } }
+  def L(p) = at == p and left
+  def R(p) = at == p and not(left)
+  temporal never(p: bool): bool = eventually(always(not(p)))
+  temporal inf(p: bool): bool = always(eventually(p))
+  temporal choice = P.forall(p => never(L(p)) or never(R(p)))
+  temporal rest = P.forall(p => p > 1 implies (never(L(p)) or never(R(p))))
+  temporal moves = weakFair(step, (at, left))
+  temporal g1 = choice implies (never(L(1)) or never(R(1)))
+  temporal h1 = (rest and moves and (never(R(1)) or (never(L(1)) and inf(R(1))))) implies (never(L(1)) or never(R(1)))
+  temporal h2 = (rest and moves and inf(L(1)) and inf(R(1))) implies never(at == 1)
+  temporal h3 = (rest and moves and (never(R(1)) or (never(L(1)) and inf(R(1))))) implies inf(L(1))
+  temporal pairs = P.forall(p => p < N implies ((never(L(p)) or never(L(p + 1))) and (never(R(p)) or never(R(p + 1)))))
+  temporal h4 = (choice and moves and pairs and inf(L(1)) and (if (N % 2 == 0) inf(L(N)) else inf(R(N)))) implies false
+  temporal cover = P.forall(p => P.forall(q => p < q implies (never(L(p)) or never(L(q)))))
+  temporal h5 = (choice and moves and cover) implies P.exists(p => inf(L(p)))
+  temporal h6 = (choice and moves and (P.forall(p => p % 3 == 1 implies (never(L(p)) or never(R(p % N + 1)) or never(L((p + 1) % N + 1)))))) implies inf(at == 1)
+}
+module r12 { import doors(N = 12).* }
+module r30 { import doors(N = 30).* }
+-- rec.qnt --
+module ring {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  var late: Set[int]
+  action init = all { up' = P, token' = 0, late' = Set() }
+  action pass(p) = all { up.contains(p), token == p, token' = (p + 1) % N, up' = up, late' = late }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token, late' = late } }
+  action recover = all { up != P, up' = P, token' = token, late' = late }
+  action step = any { crash, recover, { nondet p = P.oneOf() pass(p) } }
+  temporal fair = P.forall(p => always(up.contains(p)) implies weakFair(pass(p), token))
+  // False: two processes can crash and come back in turn.
+  temporal goesOn = fair implies always(eventually(token == 0))
+  temporal each = fair implies P.forall(p => always(eventually(token == p)))
+  temporal holds = fair implies (always(eventually(token == 0)) or eventually(up != P))
+}
+module r8 { import ring(N = 8).* }
+module r10 { import ring(N = 10).* }
+module r12 { import ring(N = 12).* }
+-- few.qnt --
+module ring {
+  const N: int
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  action init = all { up' = P, token' = 0 }
+  action pass(p) = all { up.contains(p), token == p, token' = (p + 1) % N, up' = up }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token } }
+  action step = any { crash, { nondet p = P.oneOf() pass(p) } }
+  temporal stays(p) = always(up.contains(p))
+  temporal fair = P.forall(p => stays(p) implies weakFair(pass(p), token))
+  temporal oneCrash = P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))
+  temporal goesOn = P.forall(p => token == p leadsTo token == (p + 1) % N) or not(stays(0))
+  temporal assumed = fair and oneCrash and goesOn
+  // Each of these is false, but the first one: another process can crash with the token.
+  temporal passes = assumed implies P.forall(p => stays(p) implies (token == p leadsTo token != p))
+  temporal again = assumed implies P.forall(p => stays(p) implies always(eventually(token == p)))
+  temporal three = assumed implies and {
+    P.forall(p => stays(p) implies (token == p leadsTo token != p)),
+    P.forall(p => stays(p) implies always(eventually(token != p))),
+    P.forall(p => stays(p) implies always(eventually(token == p))),
+  }
+}
+module r10 { import ring(N = 10).* }
+module r14 { import ring(N = 14).* }
+module r12 { import ring(N = 12).* }
+module r16 { import ring(N = 16).* }
+module r18 { import ring(N = 18).* }
+module r24 { import ring(N = 24).* }
+-- combos.qnt --
+module ring {
+  const N: int
+  const BACK: bool
+  pure val P = 0.to(N - 1)
+  var up: Set[int]
+  var token: int
+  var late: Set[int]
+  action init = all { up' = P, token' = 0, late' = Set() }
+  action pass(p) = all { up.contains(p), token == p, token' = (p + 1) % N, up' = up, late' = late }
+  action crash = { nondet p = P.oneOf() all { up == P, up' = P.exclude(Set(p)), token' = token, late' = late } }
+  action delay = all { up != P, late' = (if (late == Set()) P.exclude(up) else Set()), up' = up, token' = token }
+  action recover = all { BACK, up != P, up' = P, late' = Set(), token' = token }
+  action step = any { crash, delay, recover, { nondet p = P.oneOf() pass(p) } }
+  temporal stays(p) = always(up.contains(p))
+  temporal served(p) = always(eventually(token == p))
+  temporal inTime(p) = always(not(late.contains(p)))
+  temporal goesOn = P.forall(p => token == p leadsTo token == (p + 1) % N)
+  temporal allOrNone_fairAll_inTimeOrServed__firstGets = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => weakFair(pass(p), token)) and P.forall(p => inTime(p) or served(p))) implies ((token != 0 leadsTo token == 0))
+  temporal someStays__again_gets_passesOrCrash = (P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal allOrNone__firstGets_passesOrCrash = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p))))) implies ((token != 0 leadsTo token == 0) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal servedIff__firstGets_gets = (P.forall(p => stays(p) iff served(p))) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies served(p)))
+  temporal inTimeOrServed_lateEnds__again_gets_someStaysG = (P.forall(p => inTime(p) or served(p)) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies served(p)) and P.exists(p => stays(p)))
+  temporal fairUp_servedIff__inTimeG = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal fairAll_servedIff_strongUp__gets_inTimeG_passesOn = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal someStays_strongUp__firstGets_gets_inTimeG = (P.exists(p => stays(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies inTime(p)))
+  temporal inTimeOrServed_servedUp__passesOrCrash_someServed_someStaysG = (P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => served(p)) and P.exists(p => stays(p)))
+  temporal fairAll_firstStays_oneCrash_someStays__firstGets = (P.forall(p => weakFair(pass(p), token)) and stays(0) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.exists(p => stays(p))) implies ((token != 0 leadsTo token == 0))
+  temporal servedIff_servedUp__invariant = (P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies served(p))) implies (always(token != 1))
+  temporal inTimeUp_strongUp__again = (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal fairAll_goesOn_someStays__invariant = (P.forall(p => weakFair(pass(p), token)) and goesOn and P.exists(p => stays(p))) implies (always(token != 1))
+  temporal fairUp_inTimeOrServed_strongUp__again_invariant_someServed = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and always(token != 1) and P.exists(p => served(p)))
+  temporal inTimeUp_lateEnds_servedUp__again_firstGets = (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and (token != 0 leadsTo token == 0))
+  temporal goesOnOr_servedUp__gets = ((goesOn or not(stays(0))) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal inTimeOrServed_inTimeUp__inTimeG_someStaysG = (P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) implies inTime(p))) implies (P.forall(p => stays(p) implies inTime(p)) and P.exists(p => stays(p)))
+  temporal fairUp_servedUp_someStays__firstGets = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) implies served(p)) and P.exists(p => stays(p))) implies ((token != 0 leadsTo token == 0))
+  temporal fairAll_fairUp_firstStays_oneCrash__someStaysG = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and stays(0) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.exists(p => stays(p)))
+  temporal lateEnds_servedUp_strongUp__invariant = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (always(token != 1))
+  temporal fairAll_firstStays_servedIff__again_inTimeG = (P.forall(p => weakFair(pass(p), token)) and stays(0) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies inTime(p)))
+  temporal allOrNone_inTimeOrServed_someStays__passesOn = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => inTime(p) or served(p)) and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal fairAll__passesOrCrash = (P.forall(p => weakFair(pass(p), token))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal fairUp_servedUp__again_inTimeG_passesOn = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal fairAll__again_someServed = (P.forall(p => weakFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.exists(p => served(p)))
+  temporal fairAll_goesOnOr_servedIff__gets_invariant_someStaysG = (P.forall(p => weakFair(pass(p), token)) and (goesOn or not(stays(0))) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies served(p)) and always(token != 1) and P.exists(p => stays(p)))
+  temporal allOrNone_goesOn_lateEnds__invariant = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and goesOn and P.forall(p => always(eventually(not(late.contains(p)))))) implies (always(token != 1))
+  temporal fairUp_oneCrash_strongUp__invariant = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (always(token != 1))
+  temporal someStays_strongUp__again_firstGets_gets = (P.exists(p => stays(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and (token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies served(p)))
+  temporal servedIff_strongUp__gets = (P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal lateEnds__someStaysG = (P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.exists(p => stays(p)))
+  temporal firstStays_inTimeOrServed__someServed = (stays(0) and P.forall(p => inTime(p) or served(p))) implies (P.exists(p => served(p)))
+  temporal goesOnOr_lateEnds_servedUp_strongUp__inTimeG_invariant = ((goesOn or not(stays(0))) and P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies inTime(p)) and always(token != 1))
+  temporal fairAll__someServed = (P.forall(p => weakFair(pass(p), token))) implies (P.exists(p => served(p)))
+  temporal goesOnOr_servedUp__again = ((goesOn or not(stays(0))) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal oneCrash__again_passesOn_someServed = (P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.exists(p => served(p)))
+  temporal goesOn__firstGets_inTimeG_someServed = (goesOn) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies inTime(p)) and P.exists(p => served(p)))
+  temporal servedIff_someStays__someServed = (P.forall(p => stays(p) iff served(p)) and P.exists(p => stays(p))) implies (P.exists(p => served(p)))
+  temporal lateEnds_servedIff__inTimeG_passesOrCrash_someServed = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => served(p)))
+  temporal goesOn_oneCrash__again_passesOrCrash = (goesOn and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal fairUp_goesOn_goesOnOr_someStays__invariant = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and goesOn and (goesOn or not(stays(0))) and P.exists(p => stays(p))) implies (always(token != 1))
+  temporal goesOnOr_oneCrash__invariant_someServed_someStaysG = ((goesOn or not(stays(0))) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (always(token != 1) and P.exists(p => served(p)) and P.exists(p => stays(p)))
+  temporal oneCrash_someStays_strongUp__passesOrCrash = (P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.exists(p => stays(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal lateEnds_oneCrash_servedUp_someStays__gets_invariant_someServed = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) implies served(p)) and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies served(p)) and always(token != 1) and P.exists(p => served(p)))
+  temporal goesOn_inTimeOrServed_strongUp__someStaysG = (goesOn and P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.exists(p => stays(p)))
+  temporal fairAll_servedUp__firstGets_someServed = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies served(p))) implies ((token != 0 leadsTo token == 0) and P.exists(p => served(p)))
+  temporal allOrNone_goesOnOr_servedUp__passesOn = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and (goesOn or not(stays(0))) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal fairAll_fairUp__invariant = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies weakFair(pass(p), token))) implies (always(token != 1))
+  temporal inTimeUp_lateEnds__passesOn_someServed = (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.exists(p => served(p)))
+  temporal fairUp_lateEnds__again = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal allOrNone_oneCrash__gets = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal firstStays_oneCrash__passesOn_passesOrCrash_someServed = (stays(0) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => served(p)))
+  temporal fairAll_fairUp_lateEnds__invariant = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (always(token != 1))
+  temporal fairAll_lateEnds_servedIff__gets_passesOn_someStaysG = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.exists(p => stays(p)))
+  temporal fairAll_fairUp_goesOn_inTimeUp__passesOn = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and goesOn and P.forall(p => stays(p) implies inTime(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal inTimeUp_servedUp__again = (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal someStays__again_invariant_someStaysG = (P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and always(token != 1) and P.exists(p => stays(p)))
+  temporal servedIff__passesOrCrash = (P.forall(p => stays(p) iff served(p))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal fairUp_firstStays__again = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and stays(0)) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal fairUp_servedIff_servedUp_strongUp__again = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal firstStays_goesOnOr__again_invariant = (stays(0) and (goesOn or not(stays(0)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and always(token != 1))
+  temporal goesOnOr_servedIff__again = ((goesOn or not(stays(0))) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal lateEnds_servedUp__someStaysG = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies served(p))) implies (P.exists(p => stays(p)))
+  temporal allOrNone__firstGets_someServed = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p))))) implies ((token != 0 leadsTo token == 0) and P.exists(p => served(p)))
+  temporal allOrNone_strongUp__inTimeG = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal goesOn__someServed = (goesOn) implies (P.exists(p => served(p)))
+  temporal fairAll_firstStays__firstGets_passesOrCrash = (P.forall(p => weakFair(pass(p), token)) and stays(0)) implies ((token != 0 leadsTo token == 0) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal fairAll_inTimeOrServed_servedUp__passesOn = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal allOrNone_servedIff_someStays__passesOrCrash_someServed = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => stays(p) iff served(p)) and P.exists(p => stays(p))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => served(p)))
+  temporal goesOnOr_someStays_strongUp__someServed = ((goesOn or not(stays(0))) and P.exists(p => stays(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.exists(p => served(p)))
+  temporal allOrNone_fairUp_goesOnOr_servedUp__again = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and (goesOn or not(stays(0))) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal servedIff_strongUp__passesOrCrash = (P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal strongUp__inTimeG = (P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal goesOn__inTimeG = (goesOn) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal allOrNone_lateEnds__someStaysG = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.exists(p => stays(p)))
+  temporal lateEnds_servedIff__gets_invariant_someServed = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies served(p)) and always(token != 1) and P.exists(p => served(p)))
+  temporal fairUp_goesOn__someStaysG = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and goesOn) implies (P.exists(p => stays(p)))
+  temporal firstStays__firstGets = (stays(0)) implies ((token != 0 leadsTo token == 0))
+  temporal inTimeUp_strongUp__firstGets = (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies ((token != 0 leadsTo token == 0))
+  temporal lateEnds_strongUp__gets_someServed = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies served(p)) and P.exists(p => served(p)))
+  temporal fairAll_firstStays_inTimeUp__again = (P.forall(p => weakFair(pass(p), token)) and stays(0) and P.forall(p => stays(p) implies inTime(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal fairAll_strongUp__gets = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal firstStays_oneCrash__again = (stays(0) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal firstStays_servedUp__again_inTimeG_passesOn = (stays(0) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal firstStays__gets = (stays(0)) implies (P.forall(p => stays(p) implies served(p)))
+  temporal goesOnOr__again_inTimeG_passesOrCrash = ((goesOn or not(stays(0)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies inTime(p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal inTimeOrServed_oneCrash_servedUp_strongUp__invariant_someStaysG = (P.forall(p => inTime(p) or served(p)) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (always(token != 1) and P.exists(p => stays(p)))
+  temporal goesOnOr_oneCrash__someServed = ((goesOn or not(stays(0))) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.exists(p => served(p)))
+  temporal goesOnOr_lateEnds__someStaysG = ((goesOn or not(stays(0))) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.exists(p => stays(p)))
+  temporal fairAll_fairUp_lateEnds__inTimeG = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal fairAll_fairUp_strongUp__again_inTimeG = (P.forall(p => weakFair(pass(p), token)) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies inTime(p)))
+  temporal firstStays_goesOnOr__invariant = (stays(0) and (goesOn or not(stays(0)))) implies (always(token != 1))
+  temporal fairAll_firstStays__gets_inTimeG = (P.forall(p => weakFair(pass(p), token)) and stays(0)) implies (P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies inTime(p)))
+  temporal lateEnds_servedIff_someStays__gets = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) iff served(p)) and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal oneCrash_someStays__gets = (P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal allOrNone_servedUp_strongUp__again = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal oneCrash_servedIff__firstGets = (P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) iff served(p))) implies ((token != 0 leadsTo token == 0))
+  temporal lateEnds_strongUp__someStaysG = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.exists(p => stays(p)))
+  temporal allOrNone__inTimeG = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p))))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal inTimeOrServed_oneCrash__again = (P.forall(p => inTime(p) or served(p)) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal goesOnOr_inTimeOrServed__invariant_someServed_someStaysG = ((goesOn or not(stays(0))) and P.forall(p => inTime(p) or served(p))) implies (always(token != 1) and P.exists(p => served(p)) and P.exists(p => stays(p)))
+  temporal fairAll_firstStays_goesOnOr_inTimeUp__gets = (P.forall(p => weakFair(pass(p), token)) and stays(0) and (goesOn or not(stays(0))) and P.forall(p => stays(p) implies inTime(p))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal goesOnOr_lateEnds_servedIff__again = ((goesOn or not(stays(0))) and P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal lateEnds__firstGets_gets_passesOrCrash = (P.forall(p => always(eventually(not(late.contains(p)))))) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies served(p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal fairAll__firstGets = (P.forall(p => weakFair(pass(p), token))) implies ((token != 0 leadsTo token == 0))
+  temporal lateEnds_servedIff_servedUp__gets = (P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal firstStays_servedUp__invariant = (stays(0) and P.forall(p => stays(p) implies served(p))) implies (always(token != 1))
+  temporal goesOnOr__again_firstGets_someServed = ((goesOn or not(stays(0)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and (token != 0 leadsTo token == 0) and P.exists(p => served(p)))
+  temporal goesOnOr__firstGets_inTimeG = ((goesOn or not(stays(0)))) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies inTime(p)))
+  temporal goesOnOr_oneCrash__passesOrCrash = ((goesOn or not(stays(0))) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal allOrNone_lateEnds_servedUp_strongUp__gets = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal inTimeUp_strongUp__someServed = (P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.exists(p => served(p)))
+  temporal goesOnOr_inTimeOrServed__passesOn = ((goesOn or not(stays(0))) and P.forall(p => inTime(p) or served(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal servedUp__invariant = (P.forall(p => stays(p) implies served(p))) implies (always(token != 1))
+  temporal inTimeOrServed_strongUp__invariant = (P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (always(token != 1))
+  temporal goesOnOr_servedIff__invariant = ((goesOn or not(stays(0))) and P.forall(p => stays(p) iff served(p))) implies (always(token != 1))
+  temporal goesOn_servedIff_servedUp_strongUp__inTimeG = (goesOn and P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal servedUp__inTimeG = (P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal firstStays_servedIff_servedUp_strongUp__again_passesOrCrash = (stays(0) and P.forall(p => stays(p) iff served(p)) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal inTimeUp__passesOn = (P.forall(p => stays(p) implies inTime(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal fairAll_someStays__again_gets_inTimeG = (P.forall(p => weakFair(pass(p), token)) and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies inTime(p)))
+  temporal goesOn_oneCrash_servedUp__gets_passesOn = (goesOn and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal servedUp__inTimeG_someStaysG = (P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies inTime(p)) and P.exists(p => stays(p)))
+  temporal allOrNone_someStays__firstGets_someServed = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.exists(p => stays(p))) implies ((token != 0 leadsTo token == 0) and P.exists(p => served(p)))
+  temporal fairUp_goesOn_someStays__firstGets_passesOrCrash = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and goesOn and P.exists(p => stays(p))) implies ((token != 0 leadsTo token == 0) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal goesOnOr__inTimeG = ((goesOn or not(stays(0)))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal allOrNone_goesOn_strongUp__firstGets_passesOrCrash_someServed = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and goesOn and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies ((token != 0 leadsTo token == 0) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => served(p)))
+  temporal fairUp_lateEnds__firstGets = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => always(eventually(not(late.contains(p)))))) implies ((token != 0 leadsTo token == 0))
+  temporal lateEnds__passesOn = (P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal allOrNone_firstStays__passesOrCrash_someServed_someStaysG = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and stays(0)) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => served(p)) and P.exists(p => stays(p)))
+  temporal allOrNone_fairUp_goesOn__again_passesOrCrash = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => stays(p) implies weakFair(pass(p), token)) and goesOn) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal fairUp__invariant_passesOn = (P.forall(p => stays(p) implies weakFair(pass(p), token))) implies (always(token != 1) and P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal fairUp_servedUp__again_passesOn_passesOrCrash = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) implies served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal firstStays_goesOn_someStays__inTimeG = (stays(0) and goesOn and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies inTime(p)))
+  temporal firstStays_inTimeOrServed_oneCrash__again_someStaysG = (stays(0) and P.forall(p => inTime(p) or served(p)) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q)))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.exists(p => stays(p)))
+  temporal goesOn_servedIff__again_passesOrCrash = (goesOn and P.forall(p => stays(p) iff served(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal allOrNone_goesOn_servedUp_someStays__again = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and goesOn and P.forall(p => stays(p) implies served(p)) and P.exists(p => stays(p))) implies (P.forall(p => stays(p) implies always(eventually(token != p))))
+  temporal oneCrash_strongUp__someServed = (P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.exists(p => served(p)))
+  temporal someStays__someServed = (P.exists(p => stays(p))) implies (P.exists(p => served(p)))
+  temporal goesOn_inTimeUp__gets = (goesOn and P.forall(p => stays(p) implies inTime(p))) implies (P.forall(p => stays(p) implies served(p)))
+  temporal allOrNone_goesOnOr_lateEnds__passesOn_passesOrCrash_someStaysG = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and (goesOn or not(stays(0))) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))) and P.exists(p => stays(p)))
+  temporal fairUp_goesOn_servedUp__someServed = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and goesOn and P.forall(p => stays(p) implies served(p))) implies (P.exists(p => served(p)))
+  temporal inTimeOrServed_servedIff__firstGets_passesOn_passesOrCrash = (P.forall(p => inTime(p) or served(p)) and P.forall(p => stays(p) iff served(p))) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies (token == p leadsTo token != p)) and P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal allOrNone_lateEnds__inTimeG_someStaysG = ((P.forall(p => stays(p)) or P.forall(p => not(stays(p)))) and P.forall(p => always(eventually(not(late.contains(p)))))) implies (P.forall(p => stays(p) implies inTime(p)) and P.exists(p => stays(p)))
+  temporal fairAll__someStaysG = (P.forall(p => weakFair(pass(p), token))) implies (P.exists(p => stays(p)))
+  temporal fairUp_inTimeUp_servedUp_strongUp__again_invariant = (P.forall(p => stays(p) implies weakFair(pass(p), token)) and P.forall(p => stays(p) implies inTime(p)) and P.forall(p => stays(p) implies served(p)) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies always(eventually(token != p))) and always(token != 1))
+  temporal goesOn_lateEnds_oneCrash_strongUp__passesOn = (goesOn and P.forall(p => always(eventually(not(late.contains(p))))) and P.forall(p => 0.to(p - 1).forall(q => stays(p) or stays(q))) and P.forall(p => stays(p) implies strongFair(pass(p), token))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+  temporal lateEnds__firstGets_gets = (P.forall(p => always(eventually(not(late.contains(p)))))) implies ((token != 0 leadsTo token == 0) and P.forall(p => stays(p) implies served(p)))
+  temporal goesOn__passesOrCrash = (goesOn) implies (P.forall(p => (token == p leadsTo token != p) or eventually(not(up.contains(p)))))
+  temporal inTimeOrServed__passesOn = (P.forall(p => inTime(p) or served(p))) implies (P.forall(p => stays(p) implies (token == p leadsTo token != p)))
+}
+module r5 { import ring(N = 5, BACK = false).* }
+module r5b { import ring(N = 5, BACK = true).* }
+module r10 { import ring(N = 10, BACK = false).* }
+module r10b { import ring(N = 10, BACK = true).* }
+module r14 { import ring(N = 14, BACK = false).* }
+module r14b { import ring(N = 14, BACK = true).* }
+module r20 { import ring(N = 20, BACK = false).* }
+module r20b { import ring(N = 20, BACK = true).* }

@@ -4,8 +4,9 @@
 //
 //	go run ./benchmark [-quint path/to/quint] [-runs 3]
 //	go run ./benchmark -examples [-quint path/to/quint]
+//	go run ./benchmark -against path/to/another/goint
 //
-// The first call measures models of growing size, and the second one runs the examples of Quint.
+// The first call measures models of growing size, and the second one runs the examples of Quint. The third one compares two versions of goint, with a suite of temporal properties. It needs no Quint.
 //
 // It runs on Linux and macOS, and needs Quint, Java, and the Apalache that Quint downloads at its first quint verify. The time, the
 // CPU time and the memory are those of all processes that a command starts. It fails if the two do not find the known number
@@ -57,9 +58,18 @@ func main() {
 	quint := flag.String("quint", "quint", "the quint program")
 	runs := flag.Int("runs", 3, "how often to run each command. The table has the medians")
 	examples := flag.Bool("examples", false, "run the examples of Quint, each of them once")
+	other := flag.String("against", "", "another goint program to compare with")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *other != "" {
+		err := build(ctx, func(dir, goint string) error { return against(ctx, os.Stdout, dir, goint, *other) })
+		if err != nil {
+			stop()
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := compare(ctx, os.Stdout, *quint, func(ctx context.Context, w io.Writer, dir, goint, quint string) error {
 		if *examples {
 			return compareExamples(ctx, w, run, dir, goint, quint)
@@ -71,8 +81,8 @@ func main() {
 	}
 }
 
-// compare builds goint and looks for Quint before it calls do with both and a directory for files.
-func compare(ctx context.Context, w io.Writer, quint string, do func(ctx context.Context, w io.Writer, dir, goint, quint string) error) error {
+// build builds goint, and calls do with it and a directory for files.
+func build(ctx context.Context, do func(dir, goint string) error) error {
 	dir, err := os.MkdirTemp("", "benchmark")
 	if err != nil {
 		return err
@@ -82,7 +92,13 @@ func compare(ctx context.Context, w io.Writer, quint string, do func(ctx context
 	if out, err := exec.CommandContext(ctx, "go", "build", "-o", goint, "./cmd/goint").CombinedOutput(); err != nil {
 		return fmt.Errorf("%w\n%s\nRun this in the root directory of the repository", err, out)
 	}
-	if quint, err = exec.LookPath(quint); err != nil {
+	return do(dir, goint)
+}
+
+// compare builds goint and looks for Quint before it calls do with both and a directory for files.
+func compare(ctx context.Context, w io.Writer, quint string, do func(ctx context.Context, w io.Writer, dir, goint, quint string) error) error {
+	quint, err := exec.LookPath(quint)
+	if err != nil {
 		return err
 	}
 	if quint, err = filepath.Abs(quint); err != nil {
@@ -93,7 +109,7 @@ func compare(ctx context.Context, w io.Writer, quint string, do func(ctx context
 		return fmt.Errorf("%s --version: %w", quint, err)
 	}
 	fmt.Fprintf(w, "Quint %s, %s/%s, %d CPUs\n\n", bytes.TrimSpace(version), runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
-	return do(ctx, w, dir, goint, quint)
+	return build(ctx, func(dir, goint string) error { return do(ctx, w, dir, goint, quint) })
 }
 
 func compareModels(ctx context.Context, w io.Writer, dir, goint, quint string, runs int) error {

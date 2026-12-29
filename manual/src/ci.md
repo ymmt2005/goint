@@ -57,7 +57,7 @@ A script can rely on these:
 
 "No answer" is for wrong arguments and missing files.
 For `verify` and `run`, it is also for a mistake in the spec, and for `verify` also for a temporal property that is too large.
-For `test`, it is for a mistake that goint finds before it runs a test, such as a wrong name or type. A test that runs into a mistake, such as a division by zero, fails.
+For `test`, it is for a mistake that goint finds before it runs a test, such as a wrong name or type. A test that cannot run since a constant has no value, or that runs into a mistake, such as a division by zero, fails.
 `check` gives 2 for a mistake in a `goint.yaml` or in the syntax of a spec next to it. It gives 1 for the others: one in a file that a spec imports from another directory, a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
 So a script that expects a violation does not take a typing mistake for one.
 

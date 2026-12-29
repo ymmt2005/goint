@@ -746,3 +746,49 @@ func TestSimplifyConditions(t *testing.T) {
 		t.Errorf("%+v, %v", r, err)
 	}
 }
+
+// TestStopAtManyNext stops at each question about one state with many next states. goint must not ask again or allocate more for the others after it.
+func TestStopAtManyNext(t *testing.T) {
+	const next = 50
+	p := temporalProgram(t, fmt.Sprintf(`module main {
+  var x: int
+  action init = x' = 0
+  action step = { nondet n = 1.to(%d).oneOf()  x' = n }
+  temporal p = always(x >= 0)
+}`, next), "p")
+	_, _, err := runSearch(t.Context(), p, Options{Workers: 1}, func(s *search, _ *Result) error {
+		g, err := s.graph(t.Context())
+		if err != nil {
+			return err
+		}
+		property, err := expand(s.workers[0].Worker, 2, p.Conditions[2].Formula)
+		if err != nil {
+			return err
+		}
+		defer func() { s.ask = nil }()
+		for limit := 1; ; limit++ {
+			asked := 0
+			s.ask = func(int) {
+				if asked++; asked == limit {
+					s.stop.Store(true)
+				}
+			}
+			o := s.observer(s.workers[0].Worker, g, property)
+			_, err := o.observe(0)
+			s.stop.Store(false)
+			if err == nil {
+				// It asks for each next state when it allocates, loads and evaluates.
+				if limit <= 3*next {
+					t.Errorf("only %d questions for %d next states", asked, next)
+				}
+				return nil
+			}
+			if err != exec.ErrStopped || asked != limit || len(o.rows) != min(limit-1, next) {
+				t.Fatalf("stop at question %d: %v after %d questions, with memory for %d states", limit, err, asked, len(o.rows))
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

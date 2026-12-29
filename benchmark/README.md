@@ -51,13 +51,13 @@ The models are in [temporal.qnt](temporal.qnt). The times are for the search onl
 | `lock8` | | 1280 | 25 ms | 1 s |
 | `lock10` | | 6144 | 0.1 s | 17 s |
 | `lock12` | | 28672 | 0.8 s | no answer |
-| `lock14` | | 131072 | 4.9 s | no answer |
+| `lock14` | | 131072 | 5.4 s | no answer |
 | `crash4` | If those of 4 processes that never crash are fair, the token goes on, or one has crashed | 20 | 2 ms | < 1 s |
 | `crash8` | | 72 | 3 ms | 23 s |
 | `crash12` | | 156 | 3 ms | no answer |
-| `crash300` | | 90300 | 3.5 s | not tried |
+| `crash300` | | 90300 | 4.3 s | not tried |
 | `grid8` | 32 actions, all of them fair, take 4 processes round and round | 4096 | 50 ms | < 1 s |
-| `grid16` | The same with 64 actions | 65536 | 1.1 s | 1 s |
+| `grid16` | The same with 64 actions | 65536 | 1.2 s | 1 s |
 | `grid100` | 200 actions and 2 processes | 10000 | 0.2 s | < 1 s |
 
 The limits of both are easier to see in the model `ring` of 100 states, or 1000 for the largest one, with N assumptions in the property:
@@ -146,3 +146,13 @@ go run ./benchmark -examples
 ```
 
 TLC needs some gigabytes for its files. If `/tmp` is small, let `TMPDIR` name a directory on a larger disk.
+
+## Two versions of goint
+
+A change of the search for [temporal properties](../docs/temporal.md) can make some of them much faster and others much slower. This compares goint with another build of it, such as one of `main`, with more than 1,000 properties in [suite.txt](suite.txt):
+
+```
+go run ./benchmark -against path/to/another/goint
+```
+
+Each one can take 2 seconds on one CPU. It shows which answers are lost or won, and what takes more than twice or less than half the time. It fails if an answer is lost or a property takes more than twice the time. Look at each of these: something else that is faster does not make up for them.
