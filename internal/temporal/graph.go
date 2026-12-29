@@ -38,7 +38,7 @@ type Loop struct {
 	Back   int
 }
 
-// Set is a set of small numbers. It has one word for each 64 of them.
+// Set is a set of small numbers. It has one word for each 64 of them. The other set of AddAll, RemoveAll and Meets must be for the same numbers, or nil if it is empty.
 type Set []uint64
 
 // NewSet returns an empty set for the numbers below n.
@@ -46,3 +46,39 @@ func NewSet(n int) Set { return make(Set, (n+63)/64) }
 
 func (s Set) Has(i int) bool { return s[i/64]&(1<<(i%64)) != 0 }
 func (s Set) Add(i int)      { s[i/64] |= 1 << (i % 64) }
+
+// AddAll adds the numbers of another set.
+func (s Set) AddAll(o Set) {
+	for i, w := range o {
+		s[i] |= w
+	}
+}
+
+// Remove takes a number away, and RemoveAll all those of another set.
+func (s Set) Remove(i int) { s[i/64] &^= 1 << (i % 64) }
+
+func (s Set) RemoveAll(o Set) {
+	for i, w := range o {
+		s[i] &^= w
+	}
+}
+
+// Meets reports whether two sets have a number in common.
+func (s Set) Meets(o Set) bool {
+	for i, w := range o {
+		if s[i]&w != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// IsEmpty reports whether no number is in the set.
+func (s Set) IsEmpty() bool {
+	for _, w := range s {
+		if w != 0 {
+			return false
+		}
+	}
+	return true
+}

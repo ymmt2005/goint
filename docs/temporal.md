@@ -104,7 +104,7 @@ If a part of the `or` demands only what is in the rest of the problem already, "
 **Only the first part counts.** A behavior for which several parts of an `or` are true solves several of these problems, and one is enough. So in "either", the problem for a part gets a **note** for each part before it: everything about behaviors for which that one is true is shown elsewhere. A note is a list of formulas with the values that make the part true.
 A behavior **matters** for a problem if it is not one for which all formulas of a note have their values. A new problem keeps the notes of the one that it comes from. So a behavior solves a problem and matters for it if and only if it solves and matters for one of the new ones: with "either", this is the one for the first part that is true.
 
-A note is not a demand, which could need more bits or marks. It only says when a problem is done: if all formulas of a note are in the problem, with the same values, then no behavior that matters solves it. An example is an assumption that at most one process ever crashes, as `P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))`.
+A note is not a demand, which could need more bits. It only says when a problem is done: if all formulas of a note are in the problem, with the same values, then no behavior that matters solves it. An example is an assumption that at most one process ever crashes, as `P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))`.
 For n processes, there are n ways to make it true, one for each process that may crash. With notes, there are n problems left at the end. Without them, there would be 2^(n-1), most of which demand more than another one.
 For this, goint begins with the `or` that has the fewest parts left, without those that cannot be true: the rest of the problem demands the opposite, or already has everything else in a note. Otherwise, the number would depend even more on how somebody writes the assumptions.
 
@@ -113,7 +113,7 @@ Both rules are right for any such formula. goint uses "either" only where a form
 For a steady `or` that should be true, or a steady `and` that should be false, "either" is right as well, but most often it is not necessary: the rule "choose" below has the same cases, and does the work before them only once. There are two exceptions, where goint uses "either":
 
 - All cases together have fewer nodes than one problem, since each case needs fewer bits. (The next section says what these are.) An example is `S.forall(p => eventually(always(asks(p) implies eventually(gets(p)))))`, in which each p has a bit of its own.
-- The problem needs more bits or marks than there can be, and there is a case that needs fewer. Then goint first counts the problems that come from it, which usually takes far less time than to solve them. If this is more than the limit, the problem is too large, and goint looks only for a violation in some of its cases.
+- The problem needs more bits than there can be, and there is a case that needs fewer. Then goint first counts the problems that come from it, which usually takes far less time than to solve them. If this is more than the limit, the problem is too large, and goint looks only for a violation in some of its cases.
 
 Both rules together end, although simplifying can make another formula steady. To see it, say that a temporal operator is n deep if it is below n others. Take two numbers for a problem: the sum of these depths for all temporal operators in it, and the number of all operators and conditions in it. A formula that occurs twice counts twice.
 "Steady" takes c from below another operator to the outside, so the first number gets smaller. "Either" keeps only a part of a formula or nothing of it, so the second one gets smaller, and the first one does not grow. Simplifying never makes one of them larger.
@@ -276,13 +276,33 @@ The checker gets a proof piece by piece while the search goes on, and each piece
 | 1,000 elements in a `forall` or `exists` over temporal formulas, and 10,000 elements and conditions in the whole property | The formula is written out for each element |
 | 10,000 problems | The rules "either" and "steady" can multiply them. A problem that is done at once does not count, but one that a rule turns into others does |
 | 16 free bits | Each of them doubles the number of nodes |
-| 63 marks in a problem: one for each part that is not fixed, and one for each `always(eventually(a))` and `eventually(always(a))` | A set of marks is one machine word |
 | 2^31 nodes | A node has a number of 32 bits |
-| 2^26 different steps, counted once for each way to set the free bits | There is a table of them |
+| 2^26 different steps, times the number of ways to set the free bits. With 1000 marks, a quarter of this | There is a table of them with their marks. This is its size in memory |
 
-A property that needs more is an error, and gets no answer. But if one of its problems is too large and another one has a solution, goint often reports this violation. Not always, since it does not try all cases of a problem that is too large. Then the answer is an error as well.
+A property that needs more is an error, and gets no answer. There is one exception: if only the question whether [the fairness can be kept](#fairness-that-cannot-be-kept) is too large, the answer stays, with a warning. But if one of its problems is too large and another one has a solution, goint often reports this violation. Not always, since it does not try all cases of a problem that is too large. Then the answer is an error as well.
 
-Common properties are far from these limits: `weakFair` needs one mark, and `strongFair` two. If `p leadsTo q` must hold, it needs two free bits, but only in its own problem. If it is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes, and about 15 of them are too many.
+Two parts of the limits are not as good as they could be:
+
+- goint takes a problem apart if it has too many free bits, but not if its table is too large. With a dozen assumed `leadsTo` and thousands of different steps, it can help to write several properties with one goal each.
+- The checker keeps two sets of marks for each number that nodes with different steps share. With many fair actions and about ten or more assumed `leadsTo`, this is most of the memory. `--max-memory` counts it as well.
+
+The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` must hold, it needs two free bits, but only in its own problem. If it is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes. 16 of them are the limit, or fewer if there are many states or many different steps.
+
+### Many marks
+
+With many fair actions, almost every step has another set of marks, and there can be more sets than states. We have tried these ways to keep them, for up to 502 marks (the model `grid` of the [benchmark](../benchmark) with 2 processes and 250 places), and measured the time to add a set to that of a component:
+
+| Sets | Bytes for each | Time |
+|---|--:|--:|
+| A bit for each mark | 8 to 64 | 1 to 3 ns |
+| Only the marks that are unusual, as numbers | 8 to 12 | 1 to 4 ns |
+| Each different word only once | 10 to 32 | 1 to 4 ns |
+| Succinct, as Raman, Raman and Rao do it | 8 to 14 | 40 to 330 ns |
+
+A Bloom filter before the first of them did not make the question whether a step has one of some marks any faster. **goint takes a bit for each mark**: in that model, there are 63,500 different sets. They take 4 of the 417 MB that goint needs. Two other things matter more:
+
+- A search does not look at the sets of each step, but at the number of the set. Each set remembers the last answer.
+- goint works out the marks of 64 different steps at once, with a word for each formula.
 
 ## Fairness that cannot be kept
 
@@ -292,4 +312,4 @@ So goint looks at the `weakFair` and `strongFair` that the property assumes: tho
 It warns if there is a state that can be reached and from which no path meets them all. If `step` allows everything that the actions of the fairness allow, this cannot happen: a behavior can always go on, and take each of them in turn whenever this is possible. So the warning means that an action of the fairness does something that `step` does not.
 
 The search for such a state is that of Theorem 3. It does not stop at the first component with a witness, and collects the states of all of them. A state is fine if a path leads from it to one of these. If one is left, goint asks once more whether a behavior from there can be fair, this time with a proof. So **a warning is always right**. But nothing checks that a warning
-is not missing, since it never changes an answer.
+is not missing, since it never changes an answer. If this search is too large, goint says in a warning that it does not know.

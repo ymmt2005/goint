@@ -20,8 +20,10 @@ const (
 	// maxFree is how many bits a node can have. Each one doubles the number of nodes.
 	maxFree  = 16
 	maxNodes = 1 << 31
-	// maxRules is how many different steps there can be, counted once for each way to set the bits.
-	maxRules = 1 << 26
+	// maxTable is the size of the table of rules and their marks, in words of 8 bytes. There is a rule for each different step and each way to set the bits, so with a word of marks for each, there can be 2^26 of them.
+	maxTable = 1 << 26 * (ruleWords + 1)
+	// ruleWords is the size of a rule without its marks.
+	ruleWords = 4
 )
 
 // Decide returns a behavior for which a formula is false, or nil if it is true for all behaviors of the graph. It has checked the answer. If stop returns an error, it gives up with it. The error is a temporal.ErrTooLarge if there is no answer because of a limit.
@@ -222,13 +224,9 @@ func (s *searcher) count(p problem, at int, notes [][]want) (fits bool, err erro
 	return err == nil, err
 }
 
-// limit returns an error if a problem needs too many bits or marks.
+// limit returns an error if a problem needs too many bits.
 func (s *searcher) limit(l *layout) error {
-	free, marks := len(l.parts), len(l.parts)+len(l.often)
-	switch {
-	case marks > temporal.MaxMarks:
-		return fmt.Errorf("%w: it needs more than %d marks", temporal.ErrTooLarge, temporal.MaxMarks)
-	case free > maxFree || s.size(free) >= maxNodes:
+	if free := len(l.parts); free > maxFree || s.size(free) >= maxNodes {
 		return fmt.Errorf("%w: it needs %d bits for each state", temporal.ErrTooLarge, free)
 	}
 	return nil
@@ -255,13 +253,13 @@ func (s *searcher) either(p problem, at int, notes [][]want) (*temporal.Loop, er
 
 // split returns the place of a steady formula for which "either" is better than "choose", or -1. If the problem is too large, this is the one with which the fewest problems will be left, by a rough estimate.
 func (s *searcher) split(l *layout, tooLarge bool) int {
-	free, marks := len(l.parts), len(l.parts)+len(l.often)
-	if free == 0 && !tooLarge {
+	free := len(l.parts)
+	if free == 0 {
 		return -1
 	}
 
-	// users says how many formulas of the problem need each bit and mark.
-	users := make([]int, marks)
+	// users says how many formulas of the problem need each bit.
+	users := make([]int, free)
 	needs := make([][]int, len(l.problem))
 	for i, w := range l.problem {
 		needs[i] = l.needs(w.term)
@@ -278,32 +276,26 @@ func (s *searcher) split(l *layout, tooLarge bool) int {
 			continue
 		}
 		// These are what the other formulas need.
-		others, othersFree := 0, 0
+		others := 0
 		for _, n := range needs[i] {
 			users[n]--
 		}
-		for n, u := range users {
+		for _, u := range users {
 			if u > 0 {
 				others++
-				if n < free {
-					othersFree++
-				}
 			}
 		}
-		// These are sums for all cases: how many of the marks and bits they do not need, and how many nodes they have.
-		lessMarks, lessFree, sum := 0, 0, 0.0
+		// These are sums for all cases: how many of the bits they do not need, and how many nodes they have.
+		less, sum := 0, 0.0
 		cases := s.cases(w)
 		for _, c := range cases {
-			m, f := others, othersFree
+			f := others
 			for _, n := range l.needs(c) {
 				if users[n] == 0 {
-					m++
-					if n < free {
-						f++
-					}
+					f++
 				}
 			}
-			lessMarks, lessFree, sum = lessMarks+marks-m, lessFree+free-f, sum+s.size(f)
+			less, sum = less+free-f, sum+s.size(f)
 		}
 		for _, n := range needs[i] {
 			users[n]++
@@ -311,15 +303,11 @@ func (s *searcher) split(l *layout, tooLarge bool) int {
 		switch {
 		case cases == nil:
 		case tooLarge:
-			over, less := marks-temporal.MaxMarks, lessMarks
-			if over <= 0 {
-				over, less = max(free-maxFree, 1), lessFree
-			}
 			if less == 0 {
 				continue
 			}
 			// If all cases and all splits were like the average, there would be e^all problems.
-			splits := math.Ceil(float64(over*len(cases)) / float64(less))
+			splits := math.Ceil(float64(max(free-maxFree, 1)*len(cases)) / float64(less))
 			if all := splits * math.Log(float64(len(cases))); all < fewest {
 				best, fewest = i, all
 			}

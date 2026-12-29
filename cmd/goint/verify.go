@@ -64,6 +64,8 @@ type result struct {
 	forever bool
 	// unfair are the temporal properties that assume a fairness that is not always possible.
 	unfair []string
+	// unclear are those for which goint could not find this out.
+	unclear []string
 	// stuck is true if no step is possible.
 	stuck bool
 	// full is true if the search stopped at the limit on the memory.
@@ -397,7 +399,10 @@ func (f *findings) warnings() {
 		f.printf("[warning] "+unfair+"\n\n", texts(g.properties))
 		report.Trace(f.w, f.names, g.trace)
 	}
-	f.list("[warning] The fairness in these properties is too large to find out whether it is always possible", unclear)
+	if len(unclear) > 0 {
+		f.unclear = append(f.unclear, texts(unclear))
+		f.printf("[warning] "+tooLargeToSay+"\n", texts(unclear))
+	}
 	if f.stuck {
 		f.printf("[warning] The step is not possible in any state, so only the initial states were checked\n")
 	}
@@ -405,6 +410,22 @@ func (f *findings) warnings() {
 
 // unfair says that a temporal property holds, but does not say much.
 const unfair = "%s assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?"
+
+// tooLargeToSay says that goint does not know whether it is as with unfair.
+const tooLargeToSay = "%s assumes so much fairness that goint could not find out whether it is always possible. If it is not, the property says less than it seems"
+
+// writeWarnings writes for goint check what an answer that is right does not say.
+func (r *result) writeWarnings(w io.Writer) {
+	for _, p := range r.unfair {
+		fmt.Fprintf(w, "    [warning] "+unfair+"\n", p)
+	}
+	for _, p := range r.unclear {
+		fmt.Fprintf(w, "    [warning] "+tooLargeToSay+"\n", p)
+	}
+	if r.stuck {
+		fmt.Fprintln(w, "    [warning] The step is not possible in any state, so only the initial states were checked")
+	}
+}
 
 // propertyOf returns the text of a condition.
 func propertyOf(ps []property) func(condition int) string {

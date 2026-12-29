@@ -186,12 +186,7 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		if len(j.unchecked) > 0 {
 			fmt.Fprintf(stdout, notChecked, strings.Join(j.unchecked, ", "))
 		}
-		for _, p := range a.unfair {
-			fmt.Fprintf(stdout, "    [warning] "+unfair+"\n", p)
-		}
-		if a.stuck {
-			fmt.Fprintln(stdout, "    [warning] The step is not possible in any state, so only the initial states were checked")
-		}
+		a.writeWarnings(stdout)
 	}
 	for _, g := range gaps {
 		fmt.Fprintf(stdout, "[failure] %s\n", g)

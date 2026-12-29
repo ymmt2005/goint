@@ -10,9 +10,9 @@ import (
 // component has nodes between which there can be a loop that meets the condition. It uses only steps without some marks.
 type component struct {
 	nodes   []uint32
-	without uint64
+	without temporal.Set
 	// some are the marks that a step between the nodes has, and all are those that each of them has.
-	some, all uint64
+	some, all temporal.Set
 }
 
 // frame is a node on the current path of the search in depth. The next step to look at is the one with the number step, which goes to the node with the free bits in sub.
@@ -30,7 +30,7 @@ const (
 )
 
 // search looks for components with a loop that meets the condition of the problem. If there is none, prove has got the proof.
-func (n *nodes) search() error { return n.order(nil, 0, 0, n.root) }
+func (n *nodes) search() error { return n.order(nil, nil, nil, n.root) }
 
 // done reports whether there is nothing more to do, since there is a loop.
 func (n *nodes) done() bool { return n.found && n.fair == nil }
@@ -39,7 +39,7 @@ func (n *nodes) done() bool { return n.found && n.fair == nil }
 // from all nodes to which a path from a start leads, and otherwise at those between the nodes in set.
 //
 // This is the algorithm of David J. Pearce, "A space-efficient algorithm for finding strongly connected components", without recursion.
-func (n *nodes) order(set []uint32, without, avoid uint64, c *condition) error {
+func (n *nodes) order(set []uint32, without, avoid temporal.Set, c *condition) error {
 	at, unseen, count := n.at, uint32(0), len(n.at)
 	if set != nil {
 		unseen, count = 1, len(set)
@@ -47,6 +47,7 @@ func (n *nodes) order(set []uint32, without, avoid uint64, c *condition) error {
 			at[v] = unseen
 		}
 	}
+	in := n.filter(without)
 	top := uint32(count) + firstIndex
 	index, number := uint32(firstIndex), top
 	var path []frame
@@ -78,29 +79,41 @@ func (n *nodes) order(set []uint32, without, avoid uint64, c *condition) error {
 			at[v] = number
 		}
 		index -= uint32(len(nodes))
-		some, all := uint64(0), ^uint64(0)
+		some, all := n.some, n.all
+		n.components++
+		none := true
 		for _, v := range nodes {
-			if err := n.steps(v, without, func(to uint32, m uint64) bool {
-				if at[to] == number {
-					some, all = some|m, all&m
+			if err := n.steps(v, &in, func(to, rule uint32) bool {
+				if r := &n.rules[rule]; at[to] == number && r.component != n.components {
+					n.work += n.words
+					r.component = n.components
+					marks := n.marksOf(rule)
+					if none {
+						none = false
+						copy(some, marks)
+						copy(all, marks)
+					}
+					for i, w := range marks {
+						some[i] |= w
+						all[i] &= w
+					}
 				}
 				return len(nodes) > 1 || to>>n.free == v>>n.free
 			}); err != nil {
 				return err
 			}
 		}
-		// Without a step, all is still everything.
-		if ^all != 0 {
+		if !none {
 			p, err := n.plan(c, some, all)
 			if err != nil {
 				return err
 			}
 			switch p.value {
 			case isTrue:
-				n.meet(&component{nodes, without, some, all})
+				n.meet(&component{nodes, without, slices.Clone(some), slices.Clone(all)})
 			case unknown:
 				// The nodes come later.
-				more[number] = &component{nil, without, some, all}
+				more[number] = &component{nil, without, slices.Clone(some), slices.Clone(all)}
 			}
 		}
 		number--
@@ -125,10 +138,11 @@ func (n *nodes) order(set []uint32, without, avoid uint64, c *condition) error {
 				if err := n.tick(1); err != nil {
 					return err
 				}
-				r := &n.rules[n.class[kind]<<n.free|low]
-				if !r.allowed || r.marks&without != 0 {
+				rule := n.class[kind]<<n.free | low
+				if !n.passes(&in, rule) {
 					continue
 				}
+				r := &n.rules[rule]
 				for {
 					w := to<<n.free | r.ones | f.sub
 					if at[w] == unseen {
@@ -212,7 +226,10 @@ func (n *nodes) order(set []uint32, without, avoid uint64, c *condition) error {
 		}
 	}
 	for _, number := range slices.Backward(slices.Sorted(maps.Keys(more))) {
-		if err := n.settle(more[number], c); err != nil || n.done() {
+		// The search in a component can have another one inside of it, and so on. So each of them forgets its nodes as soon as it can.
+		part := more[number]
+		delete(more, number)
+		if err := n.settle(part, c); err != nil || n.done() {
 			return err
 		}
 	}
@@ -248,8 +265,10 @@ func (n *nodes) settle(in *component, c *condition) error {
 	if err != nil {
 		return err
 	}
-	if p.avoid != 0 {
-		return n.order(in.nodes, in.without|p.avoid, p.avoid, c)
+	if p.avoid != nil {
+		without := slices.Clone(p.avoid)
+		without.AddAll(in.without)
+		return n.order(in.nodes, without, p.avoid, c)
 	}
 	if err := n.show(temporal.Step{Rule: temporal.Choose, On: n.list[c.or[p.at].term].formula}); err != nil {
 		return err

@@ -36,10 +36,10 @@ module crash {
   temporal goesOn = fair implies (always(eventually(token == 0)) or eventually(up != P))
 }
 
-// A small model and a property with N assumptions. Each is a violation, or true with 100 weakFair.
+// A small model and a property with N assumptions. It is a violation as long as N is smaller than Size. With as many as this, weak and strong are true.
 module ring {
   const N: int
-  pure val Size = 100
+  const Size: int
 
   var x: int
 
@@ -53,6 +53,24 @@ module ring {
   temporal leads = 0.to(N - 1).forall(i => x == i leadsTo x == i + 1) implies goal
 }
 
+// N processes go round through M places. Each step from a place is an action of its own, and all of them are fair.
+module grid {
+  const N: int
+  const M: int
+
+  val Processes = 0.to(N - 1)
+  val Places = 0.to(M - 1)
+
+  var at: int -> int
+
+  action init = at' = Processes.mapBy(p => 0)
+  action move(p, m) = all { at.get(p) == m, at' = at.set(p, (m + 1) % M) }
+  action step = { nondet p = Processes.oneOf() nondet m = Places.oneOf() move(p, m) }
+
+  temporal fair = Processes.forall(p => Places.forall(m => weakFair(move(p, m), at)))
+  temporal goesRound = fair implies Processes.forall(p => always(eventually(at.get(p) == 0)))
+}
+
 module lock6 { import lock(N = 6).* }
 module lock8 { import lock(N = 8).* }
 module lock10 { import lock(N = 10).* }
@@ -61,14 +79,14 @@ module lock14 { import lock(N = 14).* }
 module crash4 { import crash(N = 4).* }
 module crash8 { import crash(N = 8).* }
 module crash12 { import crash(N = 12).* }
-module ring5 { import ring(N = 5).* }
-module ring6 { import ring(N = 6).* }
-module ring16 { import ring(N = 16).* }
-module ring17 { import ring(N = 17).* }
-module ring22 { import ring(N = 22).* }
-module ring24 { import ring(N = 24).* }
-module ring38 { import ring(N = 38).* }
-module ring39 { import ring(N = 39).* }
-module ring62 { import ring(N = 62).* }
-module ring63 { import ring(N = 63).* }
-module ring100 { import ring(N = 100).* }
+module ring5 { import ring(N = 5, Size = 100).* }
+module ring6 { import ring(N = 6, Size = 100).* }
+module ring16 { import ring(N = 16, Size = 100).* }
+module ring17 { import ring(N = 17, Size = 100).* }
+module ring22 { import ring(N = 22, Size = 100).* }
+module ring24 { import ring(N = 24, Size = 100).* }
+module ring38 { import ring(N = 38, Size = 100).* }
+module ring1000 { import ring(N = 1000, Size = 1000).* }
+module grid8 { import grid(N = 4, M = 8).* }
+module grid16 { import grid(N = 4, M = 16).* }
+module grid100 { import grid(N = 2, M = 100).* }

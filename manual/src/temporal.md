@@ -115,7 +115,58 @@ Checked temporal properties: servedIfFair
 
 **An assumption is a promise that your real system must keep.**
 Here, it means that the printer needs a queue, or another way to serve everybody.
-`strongFair` promises more than `weakFair`, so take it only if you need it.
+
+### `weakFair` or `strongFair`
+
+**Start with `weakFair`, and take `strongFair` only if your system really keeps that promise.** The difference is an action that is possible again and again, but not all the time.
+A lock without a queue is such a case:
+
+```quint
+{{#include ../examples/temporal/lock.qnt:model}}
+```
+
+Do we get the lock at some time?
+
+```quint
+{{#include ../examples/temporal/lock.qnt:weak}}
+```
+
+<!-- in temporal, exit code 1 -->
+```console
+$ goint verify lock.qnt --temporal weak
+State 0
+  holder = ""
+
+State 1
+  > p = "others"
+  > enter(p = "others")
+  holder: "" -> "others"
+
+Then it goes back to state 0, and so on forever
+  > leave
+  holder: "others" -> ""
+
+[violation] weak: false for this behavior
+
+Found a violation (3 states, up to 1 step, 1ms)
+```
+
+The others can take the lock each time before we do. This is no break of `weakFair`, since we cannot enter while they have the lock.
+With `strongFair`, it is enough that we can enter again and again:
+
+```quint
+{{#include ../examples/temporal/lock.qnt:strong}}
+```
+
+<!-- in temporal -->
+```console
+$ goint verify lock.qnt --temporal strong
+[ok] No violation found (3 states, up to 1 step, 1ms)
+Checked temporal properties: strong
+```
+
+**This `[ok]` says less than it seems.** goint does not check an assumption, it only believes it. A lock without a queue does not keep this one, so the `[ok]` would hide that somebody can wait forever.
+If the lock has a queue, `strongFair` is right. It is better still to put the queue into the model: then `weakFair` is enough, and goint checks that the queue does its work.
 
 ## What a property can say
 
@@ -142,12 +193,14 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
 - **Each property has its own answer.** Give several with commas, as in `--temporal fair,served`.
 - **Read the warnings.** An assumption that nothing can meet makes every property true.
   If this is so after some state, goint says it, and shows the way there. Most often, the step does not have the action of the fairness.
+  With thousands of fair actions, it can also say that it could not find this out.
   goint looks at the fairness on the left side of an `implies` or a `leadsTo`, as in the examples above, and not at one that is part of an `if` or an `iff`.
 - **goint needs all states** for an answer. If it stops at a limit, there is none.
 - **It needs more memory** than for invariants, since it also has to know the steps between the states.
 - **A mistake counts in every state.** `m.keys().contains(k) leadsTo m.get(k) > 0` is a mistake if some state does not have k, because goint looks at both sides in all states. Write `m.keys().contains(k) and m.get(k) > 0` for the right side.
 - **A property can be too large.** The set of a `forall` or an `exists` can have 1000 elements, and with all of them written out, a property can have 10,000 parts.
-  Many different assumptions in one property can be too much as well, such as more than 62 `weakFair` or 38 `strongFair`, where an action counts with each of its arguments. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes.
+  Many assumptions in one property can be too much as well, such as more than 16 `leadsTo`. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes. Hundreds of `weakFair` or `strongFair` are no problem.
+  Assumptions with many choices can take longer than anybody wants to wait, without being too large: for example, that each of 30 processes uses only one of its two doors in the end.
   [TLC has such limits, too](https://github.com/ymmt2005/goint/blob/main/docs/differences.md#what-each-checker-can-do), but others.
 
 goint checks each of its answers before it shows it: a behavior against the property, and an `[ok]` by a proof.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// ErrTooLarge is the error of a search for a property that needs too many problems, bits, marks or nodes. docs/temporal.md has the limits.
+// ErrTooLarge is the error of a search for a property that needs too many problems, bits, nodes or different steps. docs/temporal.md has the limits.
 var ErrTooLarge = errors.New("the temporal property is too large")
 
 // Search looks for a behavior for which a formula is false. If there is none, it gives prove the steps of a proof. A slice in a step is valid only during the call.

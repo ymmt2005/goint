@@ -214,12 +214,12 @@ Both goint and TLC refuse a property that is too large, and never give a wrong a
 
 | Many of these as assumptions | goint | Quint with TLC |
 |---|--:|--:|
-| `weakFair` | 62 | **100 or more** |
-| `strongFair` | **38** | 22. With 24, it ran out of memory |
+| `weakFair` | 1000 or more | 1000 or more |
+| `strongFair` | **1000 or more** | 22. With 24, it ran out of memory |
 | `p leadsTo q` | **16** | 5. With 6, there was no answer after two minutes |
 | "A process that never crashes is fair" | **12** | 8. With 12, there was no answer after two minutes |
 
-- **`weakFair` is where goint is worse.** Each action counts with each of its arguments, so 8 processes with 8 messages are 64 already. TLC is the one to use then.
+- Each action counts with each of its arguments: 8 processes with 8 messages are 64 actions that are fair.
 - As something to show, and not to assume, the first three can be there 300 times without any effort, for both tools.
 - goint also has a limit of 1000 elements in a quantifier around a temporal formula, and of 10,000 conditions and elements in a property with all quantifiers written out. We know of no such limit in TLC.
 

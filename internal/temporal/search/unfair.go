@@ -26,9 +26,6 @@ func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop func() error) ([
 		if len(l.parts) > 0 {
 			return nil, fmt.Errorf("%v is no fairness", fairness)
 		}
-		if len(l.often) > temporal.MaxMarks {
-			return nil, fmt.Errorf("%w: it needs more than %d marks", temporal.ErrTooLarge, temporal.MaxMarks)
-		}
 		n, err := s.nodes(l)
 		if err != nil {
 			return nil, err

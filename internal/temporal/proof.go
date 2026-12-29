@@ -12,8 +12,8 @@ type Step struct {
 	Nodes *Nodes
 	// Number is for Paths and Avoid. It has a number for each node, and no step leads to a higher one. For Paths, 0 stands for a node that no path from a start reaches. For Avoid, it has only the nodes that the step is about, in their order.
 	Number []uint32
-	// Marks is the set of marks for Avoid.
-	Marks uint64
+	// Marks is the set of marks for Avoid. It is a set for as many numbers as there are marks, or for one if there are none.
+	Marks Set
 }
 
 // Rule is a rule for a problem, or for a condition and the steps between some nodes.
@@ -43,6 +43,3 @@ type Nodes struct {
 	// Often are the formulas always(eventually(a)) and eventually(always(a)) that are outside of all temporal operators. The mark of Parts[i] has the number i, and that of Often[i] the number len(Parts)+i.
 	Often []*Formula
 }
-
-// MaxMarks is how many marks there can be. The checker uses one more bit.
-const MaxMarks = 63

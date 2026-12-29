@@ -26,6 +26,8 @@ import (
 
 	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/temporal"
+	temporalsearch "github.com/ymmt2005/goint/internal/temporal/search"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -179,6 +181,8 @@ type search struct {
 	heavy atomic.Bool
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
+	// unfair is temporalsearch.Unfair. A test has another one, since fairness that is too large needs GBs of memory.
+	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop func() error) ([]uint32, error)
 	// stop makes the workers stop.
 	stop atomic.Bool
 	// failed becomes true at the first mistake in a step that a worker runs into.
@@ -248,7 +252,7 @@ func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
 
 // runSearch searches all states. If the search is complete, it calls then, which can still end at a limit.
 func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search, r *Result) error) (*search, *Result, error) {
-	s := &search{explaining: explaining{program: p, off: o.off}, o: o}
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o, unfair: temporalsearch.Unfair}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
 		return nil, nil, err

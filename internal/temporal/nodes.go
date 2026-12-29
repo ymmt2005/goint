@@ -20,6 +20,11 @@ type nodes struct {
 	// kind has the first kind of each class.
 	kind  []uint32
 	rules []rule
+	// sets has the marks of each rule, one after the other. Each has some words.
+	sets  []uint64
+	words int
+	// is and not are the marks that occur infinitely often and those that do not, while somebody looks at a condition.
+	is, not Set
 	// value and answer have the values of terms while somebody works them out.
 	value  []bool
 	answer []answer
@@ -42,29 +47,64 @@ type inside struct {
 	// notes are those of a goal.
 	notes   [][]want
 	set     []uint32
-	without uint64
+	without Set
 	marks   marks
 }
 
 // condition has the demands of a condition: marks that must occur infinitely often, marks that must not, and any others.
 type condition struct {
-	yes, no uint64
+	yes, no Set
 	or      []want
 	// terms has the terms in or, and always the parts of a term before the term itself. The number of a mark is in the place of a bit.
 	terms []place
 }
 
 // marks are those that some of the steps have, and those that all of them have.
-type marks struct{ some, all uint64 }
+type marks struct{ some, all Set }
 
-// anyStep is the mark that all steps have. So a set of marks also says whether there is a step at all.
-const anyStep = 1 << MaxMarks
+// totals has the marks of the steps between the nodes with each number. Most numbers have only one node, and steps with only one rule. So only the others need sets of their own.
+type totals struct {
+	*nodes
+	of []total
+	// sums has two sets for each number whose steps have more than one rule: the marks that some of the steps have, and those that all of them have.
+	sums []uint64
+}
 
-func (m *marks) add(one uint64) {
-	if m.some == 0 {
-		m.all = one
+// total is what is known of one number. rule is one more than the place of the first rule, or 0 if there is no step. sum is one more than the place in sums, or 0 if there is no other rule.
+type total struct{ rule, sum uint32 }
+
+func (t *totals) add(number, rule uint32) {
+	b := &t.of[number]
+	switch {
+	case b.rule == 0:
+		b.rule = rule + 1
+	case b.sum == 0 && b.rule == rule+1:
+	default:
+		if b.sum == 0 {
+			first := t.marksOf(b.rule - 1)
+			t.sums = append(append(t.sums, first...), first...)
+			b.sum = uint32(len(t.sums) / (2 * t.words))
+		}
+		m := t.sum(b.sum)
+		for i, w := range t.marksOf(rule) {
+			m.some[i] |= w
+			m.all[i] &= w
+		}
 	}
-	m.some, m.all = m.some|one, m.all&one
+}
+
+func (t *totals) sum(n uint32) marks {
+	both := t.sums[int(n-1)*2*t.words:][:2*t.words]
+	return marks{both[:t.words], both[t.words:]}
+}
+
+// marks returns those of the steps between the nodes with a number, if there is one.
+func (t *totals) marks(b total) marks {
+	if b.sum != 0 {
+		return t.sum(b.sum)
+	}
+	one := t.marksOf(b.rule - 1)
+	return marks{one, one}
 }
 
 // paths checks a step with the rule Paths.
@@ -73,8 +113,8 @@ func (c *Checker) paths(s Step, problem []want) ([]goal, error) {
 		return nil, errors.New("the rule has no nodes")
 	}
 	n := &nodes{Checker: c, problem: problem, bit: map[int]int{}, mark: map[int]int{}}
-	if len(s.Nodes.Parts)+len(s.Nodes.Often) > MaxMarks || len(s.Nodes.Parts) > 30 {
-		return nil, errors.New("the marks have no place")
+	if len(s.Nodes.Parts) > 30 {
+		return nil, errors.New("the bits have no place")
 	}
 	if uint64(c.graph.Len())<<len(s.Nodes.Parts) > math.MaxUint32 {
 		return nil, errors.New("there are too many nodes")
@@ -83,16 +123,24 @@ func (c *Checker) paths(s Step, problem []want) ([]goal, error) {
 		return nil, err
 	}
 	n.value, n.answer = make([]bool, len(n.list)), make([]answer, len(n.list))
+	n.is, n.not = n.newMarks(), n.newMarks()
+	n.words = len(n.is)
 	if err := n.starts(s.Number); err != nil {
 		return nil, err
 	}
 	if err := n.classes(); err != nil {
 		return nil, err
 	}
-	i := &inside{nodes: n, condition: condition{yes: 1<<len(n.parts) - 1}}
+	i := &inside{nodes: n, condition: condition{yes: n.newMarks(), no: n.newMarks()}}
+	for mark := range n.parts {
+		i.condition.yes.Add(mark)
+	}
 	n.demand(&i.condition, slices.DeleteFunc(slices.Clone(problem), func(w want) bool { return !n.isDemand(w.term) })...)
 	return i.order(s.Number)
 }
+
+// newMarks returns an empty set of marks.
+func (n *nodes) newMarks() Set { return NewSet(max(1, len(n.parts)+len(n.often))) }
 
 // assign gives bits and marks to terms. This is point 2.
 func (n *nodes) assign(p *Nodes) error {
@@ -222,16 +270,16 @@ func (n *nodes) evaluate(all []place, kind uint32, bits uint64) {
 func (n *nodes) classify(of []int) (class, kinds []uint32, err error) {
 	all := n.below(of, nil)
 	numbers := map[string]uint32{}
-	key := make([]byte, len(of))
+	key := make([]byte, (len(of)+7)/8)
 	for kind := range uint32(len(n.graph.True)) {
 		if err := n.tick(1 + len(all)); err != nil {
 			return nil, nil, err
 		}
 		n.evaluate(all, kind, 0)
+		clear(key)
 		for i, id := range of {
-			key[i] = 0
 			if n.value[id] {
-				key[i] = 1
+				key[i/8] |= 1 << (i % 8)
 			}
 		}
 		number, ok := numbers[string(key)]
@@ -301,7 +349,6 @@ type rule struct {
 	known, allowed bool
 	// The next bits are ones, and any of the free ones.
 	ones, free uint32
-	marks      uint64
 }
 
 // classes gives each kind its class. The rules ask for the values of the terms in before.
@@ -312,19 +359,30 @@ func (n *nodes) classes() (err error) {
 			conditions = append(conditions, p.term)
 		}
 	}
-	n.class, n.kind, err = n.classify(conditions)
+	if n.class, n.kind, err = n.classify(conditions); err != nil {
+		return err
+	}
+	if uint64(len(n.kind))<<len(n.parts) > math.MaxInt32 {
+		return errors.New("there are too many different steps")
+	}
 	n.rules = make([]rule, len(n.kind)<<len(n.parts))
-	return err
+	n.sets = make([]uint64, len(n.rules)*n.words)
+	return nil
 }
 
-// rule returns the one for the steps of a kind from the states with some bits.
-func (n *nodes) rule(kind, bits uint32) *rule {
+// marksOf returns the marks of a rule.
+func (n *nodes) marksOf(rule uint32) Set { return n.sets[int(rule)*n.words:][:n.words] }
+
+// rule returns the place of the one for the steps of a kind from the states with some bits.
+func (n *nodes) rule(kind, bits uint32) uint32 {
 	class := n.class[kind]
-	r := &n.rules[uint64(class)<<len(n.parts)|uint64(bits)]
+	at := class<<len(n.parts) | bits
+	r := &n.rules[at]
 	if r.known {
-		return r
+		return at
 	}
-	*r = rule{known: true, allowed: true, marks: anyStep}
+	*r = rule{known: true, allowed: true}
+	marks := n.marksOf(at)
 	n.evaluate(n.before, n.kind[class], uint64(bits))
 	for _, id := range n.fixed {
 		// Its value stays the same only if a has it, too.
@@ -343,7 +401,7 @@ func (n *nodes) rule(kind, bits uint32) *rule {
 			one, zero = bit, bit == a
 		}
 		if t.op == OpAlways && (!a || bit) || t.op == OpEventually && (a || !bit) {
-			r.marks |= 1 << i
+			marks.Add(i)
 		}
 		switch {
 		case !one && !zero:
@@ -356,16 +414,16 @@ func (n *nodes) rule(kind, bits uint32) *rule {
 	}
 	for i, id := range n.often {
 		if n.value[n.inner(id)] == (n.list[id].op == OpAlways) {
-			r.marks |= 1 << (len(n.parts) + i)
+			marks.Add(len(n.parts) + i)
 		}
 	}
-	return r
+	return at
 }
 
 // markOf returns the mark of always(eventually(a)) or eventually(always(a)), and whether it occurs infinitely often if the formula has its value.
-func (n *nodes) markOf(w want) (mark uint64, often, ok bool) {
+func (n *nodes) markOf(w want) (mark int, often, ok bool) {
 	number, ok := n.mark[w.term]
-	return 1 << number, w.value == (n.list[w.term].op == OpAlways), ok
+	return number, w.value == (n.list[w.term].op == OpAlways), ok
 }
 
 // has reports whether a condition has a demand.
@@ -374,9 +432,9 @@ func (n *nodes) has(c *condition, w want) bool {
 	case !ok:
 		return slices.Contains(c.or, w)
 	case often:
-		return c.yes&mark != 0
+		return c.yes.Has(mark)
 	default:
-		return c.no&mark != 0
+		return c.no.Has(mark)
 	}
 }
 
@@ -387,9 +445,9 @@ func (n *nodes) demand(c *condition, wants ...want) {
 		case !ok:
 			c.or = append(c.or, w)
 		case often:
-			c.yes |= mark
+			c.yes.Add(mark)
 		default:
-			c.no |= mark
+			c.no.Add(mark)
 		}
 	}
 	var in []int
@@ -410,8 +468,11 @@ const (
 
 // ruledOut reports whether steps with some marks rule out a condition.
 func (n *nodes) ruledOut(c condition, m marks) (bool, error) {
-	is, not := m.all|c.yes, ^m.some|c.no
-	if is&not != 0 {
+	is, not := n.is, n.not
+	for i := range n.words {
+		is[i], not[i] = m.all[i]|c.yes[i], ^m.some[i]|c.no[i]
+	}
+	if is.Meets(not) {
 		return true, nil
 	}
 	for _, p := range c.terms {
@@ -419,9 +480,9 @@ func (n *nodes) ruledOut(c condition, m marks) (bool, error) {
 		switch {
 		case p.bit != noBit:
 			// The mark of eventually(always(a)) is that a is false.
-			if is>>p.bit&1 != 0 {
+			if is.Has(p.bit) {
 				v = yes
-			} else if not>>p.bit&1 != 0 {
+			} else if not.Has(p.bit) {
 				v = no
 			}
 			if t.op == OpEventually {
@@ -447,20 +508,24 @@ func (n *nodes) ruledOut(c condition, m marks) (bool, error) {
 			return n.answer[w.term] == no
 		}
 		return n.answer[w.term] == yes
-	}), n.tick(1 + len(c.terms))
+	}), n.tick(1 + n.words + len(c.terms))
 }
 
 // avoid checks a step with the rule Avoid. This is point 5.
 func (i *inside) avoid(s Step) ([]goal, error) {
-	if s.Marks == 0 || s.Marks>>(len(i.parts)+len(i.often)) != 0 {
+	if len(s.Marks) != i.words || s.Marks.IsEmpty() {
 		return nil, errors.New("there are no such marks")
 	}
-	for mark := range MaxMarks {
-		if s.Marks>>mark&1 == 0 {
+	for mark := range 64 * i.words {
+		if !s.Marks.Has(mark) {
 			continue
 		}
+		if mark >= len(i.parts)+len(i.often) {
+			return nil, errors.New("there are no such marks")
+		}
 		with := i.condition
-		with.yes |= 1 << mark
+		with.yes = slices.Clone(with.yes)
+		with.yes.Add(mark)
 		out, err := i.ruledOut(with, i.marks)
 		if err != nil {
 			return nil, err
@@ -470,7 +535,8 @@ func (i *inside) avoid(s Step) ([]goal, error) {
 		}
 	}
 	next := *i
-	next.without |= s.Marks
+	next.without = slices.Clone(s.Marks)
+	next.without.AddAll(i.without)
 	return next.order(s.Number)
 }
 
@@ -488,6 +554,7 @@ func (i *inside) choose(on *Formula) (left []goal, err error) {
 		next := *i
 		next.notes = notes
 		notes = append(notes, part)
+		next.condition.yes, next.condition.no = slices.Clone(next.condition.yes), slices.Clone(next.condition.no)
 		next.condition.or = slices.Delete(slices.Clone(i.condition.or), at, at+1)
 		i.demand(&next.condition, part...)
 		out, err := i.ruledOut(next.condition, i.marks)
@@ -514,25 +581,28 @@ func (i *inside) order(numbers []uint32) (left []goal, err error) {
 			}
 		}()
 	}
-	between := make([]marks, uint64(highest)+1)
+	between := &totals{nodes: i.nodes, of: make([]total, uint64(highest)+1)}
 	if err := i.each(at, func(v uint32) error { return i.steps(at, v, between) }); err != nil {
 		return nil, err
 	}
-	// Many numbers have the same marks.
-	known, open := map[marks]bool{}, map[uint32]*inside{}
-	for number, m := range between {
+	// Many numbers have only steps with the same rule.
+	known, open := map[uint32]bool{}, map[uint32]*inside{}
+	for number, b := range between.of {
 		if err := i.tick(1); err != nil {
 			return nil, err
 		}
-		if m.some == 0 {
+		if b.rule == 0 {
 			continue
 		}
-		out, ok := known[m]
-		if !ok {
+		m := between.marks(b)
+		out, ok := known[b.rule]
+		if !ok || b.sum != 0 {
 			if out, err = i.ruledOut(i.condition, m); err != nil {
 				return nil, err
 			}
-			known[m] = out
+			if b.sum == 0 {
+				known[b.rule] = out
+			}
 		}
 		if !out {
 			next := &inside{nodes: i.nodes, condition: i.condition, notes: i.notes, without: i.without, marks: m}
@@ -593,12 +663,13 @@ func (i *inside) each(at []uint32, f func(v uint32) error) error {
 }
 
 // steps adds the marks of the steps from a node to those with the same number. This is point 4.
-func (i *inside) steps(at []uint32, v uint32, between []marks) error {
+func (i *inside) steps(at []uint32, v uint32, between *totals) error {
 	free := len(i.parts)
 	state, number := v>>free, at[v]
 	visit := func(to, kind uint32) error {
-		r := i.rule(kind, v&(1<<free-1))
-		if !r.allowed || r.marks&i.without != 0 {
+		rule := i.rule(kind, v&(1<<free-1))
+		r := &i.rules[rule]
+		if !r.allowed || i.marksOf(rule).Meets(i.without) {
 			return i.tick(1)
 		}
 		for more := r.free; ; more = (more - 1) & r.free {
@@ -608,7 +679,7 @@ func (i *inside) steps(at []uint32, v uint32, between []marks) error {
 			case next == 0 && i.set == nil:
 				return errors.New("a step leads to a node without a number")
 			case next == number:
-				between[number].add(r.marks)
+				between.add(number, rule)
 			}
 			if err := i.tick(1); err != nil || more == 0 {
 				return err

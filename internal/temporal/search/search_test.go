@@ -21,7 +21,7 @@ func never() error { return nil }
 // find returns the behavior that the search finds, or its proof.
 func find(g *temporal.Graph, f *temporal.Formula) (loop *temporal.Loop, proof []temporal.Step, err error) {
 	loop, err = search(g, f, never, func(s temporal.Step) error {
-		s.Number = slices.Clone(s.Number)
+		s.Number, s.Marks = slices.Clone(s.Number), slices.Clone(s.Marks)
 		proof = append(proof, s)
 		return nil
 	})
@@ -35,9 +35,13 @@ func find(g *temporal.Graph, f *temporal.Formula) (loop *temporal.Loop, proof []
 func check(g *temporal.Graph, f *temporal.Formula, proof []temporal.Step) error {
 	c := temporal.NewChecker(g, f, never)
 	for _, s := range proof {
+		s.Number, s.Marks = slices.Clone(s.Number), slices.Clone(s.Marks)
 		if err := c.Step(s); err != nil {
 			return err
 		}
+		// These slices are valid only during the call.
+		clear(s.Number)
+		clear(s.Marks)
 	}
 	return c.Done()
 }
@@ -149,7 +153,7 @@ func rules(proof []temporal.Step) (names []string) {
 		seen[ruleNames[s.Rule]] = true
 		if s.Rule == temporal.Avoid {
 			switch last := proof[i-1]; {
-			case last.Rule == temporal.Avoid && len(s.Number) <= len(last.Number) && last.Marks&s.Marks == 0:
+			case last.Rule == temporal.Avoid && len(s.Number) <= len(last.Number) && !last.Marks.Meets(s.Marks):
 				seen["avoid in avoid"] = true
 			case last.Rule == temporal.Choose:
 				seen["avoid after choose"] = true
@@ -246,7 +250,9 @@ func damage(c judge.Choices, proof []temporal.Step) []temporal.Step {
 	case what == 4 && s.On != nil:
 		s.On = change(c, s.On)
 	case what == 5:
-		s.Marks ^= 1 << c.IntN(6)
+		// This changes a mark, or the number of words.
+		s.Marks = append(slices.Clone(s.Marks), make(temporal.Set, max(0, 1+c.IntN(8)/7-len(s.Marks)))...)
+		s.Marks[c.IntN(len(s.Marks))] ^= 1 << c.IntN(6)
 	case what < 9 && s.Nodes != nil:
 		// This takes a formula away, adds one, or moves one to another list.
 		d := *s.Nodes
@@ -480,6 +486,11 @@ func forAll(n int, f func(i int) *temporal.Formula) *temporal.Formula {
 	return temporal.And(fs...)
 }
 
+// answers is an assumption that needs two bits, and only one in each of its cases.
+func answers(p, q, r, s *temporal.Formula) *temporal.Formula {
+	return temporal.Implies(temporal.Infinitely(temporal.And(p, temporal.Eventually(q))), temporal.Infinitely(temporal.And(r, temporal.Eventually(s))))
+}
+
 // ring is a graph in which the behavior goes through all states again and again. The step from state i to the next one has the condition i.
 func ring(states int) *temporal.Graph {
 	g := &temporal.Graph{Initial: []uint32{0}}
@@ -511,7 +522,7 @@ func TestTooLarge(t *testing.T) {
 	large := manyInitial(1 << 15)
 	large.Initial = nil
 	strong := func(n int) *temporal.Formula {
-		return forAll(n, func(i int) *temporal.Formula { return temporal.StrongFair(cond(i), cond(i+100)) })
+		return forAll(n, func(i int) *temporal.Formula { return answers(cond(i), cond(i+50), cond(i+100), cond(i+150)) })
 	}
 	for _, c := range []struct {
 		name string
@@ -524,15 +535,26 @@ func TestTooLarge(t *testing.T) {
 		})), "more than 10000 cases"},
 		{"bits", ring(5), temporal.Not(promises(17)), "it needs 17 bits"},
 		{"nodes", large, temporal.Not(promises(16)), "it needs 16 bits"},
-		{"a deep formula", ring(5), temporal.Not(deep), "more than 63 marks"},
+		{"a deep formula", ring(5), temporal.Not(deep), "bits"},
 		{"different steps", manyKinds(1 << 11), temporal.Not(forAll(16, func(i int) *temporal.Formula {
 			return temporal.Always(temporal.Or(cond(i%3), temporal.Eventually(cond(i))))
 		})), "it has 2048 different steps"},
-		{"a few assumptions", ring(200), temporal.Not(strong(100)), "more than 63 marks"},
-		// Splits help, but there would be 2^17 problems at the end, and too many with those on the way.
-		{"assumptions near the limit", ring(200), temporal.Not(strong(40)), "more than 63 marks"},
-		{"the same after something that is not too large", ring(200), temporal.And(temporal.Implies(temporal.And(strong(34), temporal.Infinitely(cond(0))), temporal.Infinitely(cond(1))), temporal.Not(strong(40))), "more than 63 marks"},
-		{"assumptions", ring(100), temporal.Not(forAll(1000, func(i int) *temporal.Formula { return temporal.StrongFair(cond(i%100), cond((i/100+i+1)%100)) })), "more than 63 marks"},
+		// Without the marks, this would be small enough: they need two words for each different step.
+		{"different steps with many marks", manyKinds(1 << 11), temporal.Not(temporal.And(
+			forAll(15, func(i int) *temporal.Formula {
+				return temporal.Always(temporal.Or(cond(i%3), temporal.Eventually(cond(i))))
+			}),
+			forAll(50, func(i int) *temporal.Formula {
+				return temporal.Infinitely(temporal.And(cond(i%11), cond((i+1+i/11)%11)))
+			}),
+		)), "it has 2048 different steps and needs 15 bits and 65 marks"},
+		{"a few assumptions", ring(200), temporal.Not(strong(50)), "it needs 99 bits"},
+		// Splits help, but there are too many problems at the end.
+		{"assumptions near the limit", ring(200), temporal.Not(strong(20)), "it needs 39 bits"},
+		{"the same after something that is not too large", ring(200), temporal.And(temporal.Implies(temporal.And(strong(2), temporal.Infinitely(cond(0))), temporal.Infinitely(cond(1))), temporal.Not(strong(20))), "it needs 40 bits"},
+		{"assumptions", ring(100), temporal.Not(forAll(1000, func(i int) *temporal.Formula {
+			return answers(cond(i%100), cond((i/100+i+1)%100), cond((i/100+i+2)%100), cond((i/100+i+3)%100))
+		})), "bits"},
 	} {
 		_, err := search(c.g, c.f, few(), func(temporal.Step) error { return nil })
 		if !errors.Is(err, temporal.ErrTooLarge) || !strings.Contains(err.Error(), c.want) {
@@ -556,7 +578,7 @@ func TestTooLarge(t *testing.T) {
 
 	// With many goals, the search gives up to count the cases of each.
 	goals := forAll(100, func(i int) *temporal.Formula { return temporal.LeadsTo(cond(i), cond(i+1)) })
-	if _, err := search(ring(200), temporal.Implies(strong(38), goals), few(), func(temporal.Step) error { return nil }); !errors.Is(err, temporal.ErrTooLarge) {
+	if _, err := search(ring(200), temporal.Implies(strong(25), goals), few(), func(temporal.Step) error { return nil }); !errors.Is(err, temporal.ErrTooLarge) {
 		t.Errorf("many goals: %v", err)
 	}
 
@@ -565,6 +587,22 @@ func TestTooLarge(t *testing.T) {
 		if _, err := Decide(ring(5), temporal.Not(f), never); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// TestTable has a problem with one mark more than fits into a word, and a table that is not too large. The marks are only a small part of the table, so this mark must not take half of the different steps away. The test stops as soon as there is a table, since it would take some GB.
+func TestTable(t *testing.T) {
+	enough := errors.New("enough")
+	_, err := Decide(manyKinds(1500), temporal.Not(temporal.And(
+		forAll(15, func(i int) *temporal.Formula {
+			return temporal.Always(temporal.Or(temporal.Cond(i%3), temporal.Eventually(temporal.Cond(i))))
+		}),
+		forAll(50, func(i int) *temporal.Formula {
+			return temporal.Infinitely(temporal.And(temporal.Cond(i%11), temporal.Cond((i+1+i/11)%11)))
+		}),
+	)), func() error { return enough })
+	if err != enough {
+		t.Error(err)
 	}
 }
 
@@ -578,12 +616,14 @@ func TestOneIsFalse(t *testing.T) {
 	judge.Add(g, 0, 0, 0)
 	cond := temporal.Cond
 	strong := func(first, n int) *temporal.Formula {
-		return forAll(n, func(i int) *temporal.Formula { return temporal.StrongFair(cond(first+i), cond(first+i+100)) })
+		return forAll(n, func(i int) *temporal.Formula {
+			return answers(cond(first+i), cond(first+i+50), cond(first+i+100), cond(first+i+150))
+		})
 	}
-	// These are true. After some splits, the first one is small enough.
-	fits, large, larger := not(and(strong(200, 34), infinitely(cond(2)))), not(and(strong(400, 40), infinitely(cond(2)))), not(and(strong(600, 45), infinitely(cond(2))))
+	// These are true. After some splits, the first one is small enough. The others have more than 16 bits in each case.
+	fits, large, larger := not(and(strong(200, 9), infinitely(cond(2)))), not(and(strong(400, 40), infinitely(cond(2)))), not(and(strong(600, 45), infinitely(cond(2))))
 	// These are false, and the second one needs splits.
-	isFalse, splits := implies(temporal.WeakFair(cond(1), cond(1)), temporal.Eventually(temporal.Always(cond(3)))), not(strong(200, 34))
+	isFalse, splits := implies(temporal.WeakFair(cond(1), cond(1)), temporal.Eventually(temporal.Always(cond(3)))), not(strong(200, 9))
 	// own is a formula that is no steady one, so it gets a problem of its own at once.
 	own := func(f *temporal.Formula, c int) *temporal.Formula { return or(f, cond(c)) }
 	for _, c := range []struct {
@@ -693,7 +733,7 @@ func TestOrder(t *testing.T) {
 	}
 }
 
-// TestSplit has properties with an answer only because goint looks at one part after the other: together, all parts need too many bits or marks, or many more nodes.
+// TestSplit has properties with an answer only because goint looks at one part after the other: together, all parts need too many bits, or many more nodes.
 func TestSplit(t *testing.T) {
 	t.Parallel()
 	const n = 70
@@ -787,7 +827,7 @@ func TestAvoidAll(t *testing.T) {
 		fair = append(fair, temporal.StrongFair(temporal.Cond(i), temporal.Cond(n+i)))
 	}
 	_, proof, err := find(ring(n), temporal.Not(temporal.And(fair...)))
-	if err != nil || len(proof) != 2 || bits.OnesCount64(proof[1].Marks) != n/2 {
+	if err != nil || len(proof) != 2 || len(proof[1].Marks) != 1 || bits.OnesCount64(proof[1].Marks[0]) != n/2 {
 		t.Errorf("a proof with %d steps, %v", len(proof), err)
 	}
 }
@@ -925,6 +965,7 @@ func TestMemory(t *testing.T) {
 			return temporal.Implies(temporal.Infinitely(temporal.Cond(clients+servers+s)), temporal.Cond(clients+s))
 		}))))
 	}
+	chain, chained := sizes{states: 30_000, rings: 1, initial: 1, steps: 1, kinds: 6, fair: 3, bits: 1, nested: 400, goals: 1}.problem()
 	defer debug.SetGCPercent(debug.SetGCPercent(20))
 	for _, c := range []struct {
 		name string
@@ -937,6 +978,8 @@ func TestMemory(t *testing.T) {
 		// Without the turns, this is false, and the search ends after it has looked at each component once.
 		{"an or with many parts for each component", pairs, orders(14).Args[1], 30},
 		{"many steady formulas", one, temporal.Implies(temporal.And(safe...), temporal.Always(temporal.Cond(0))), 60},
+		// Each of these is inside the one before, and all that they keep is there at the same time.
+		{"many strongFair, one inside the other", chain, chained, 30},
 		{"a long loop and many formulas", ring, temporal.Implies(temporal.Infinitely(temporal.Cond(1)), temporal.And(long...)), 60},
 	} {
 		var m runtime.MemStats
@@ -1003,12 +1046,18 @@ func orders(processes int) *temporal.Formula {
 // TestStop stops the search and the checkers at each time that they ask.
 func TestStop(t *testing.T) {
 	t.Parallel()
-	g := largeGraph(5000)
+	large, kinds := largeGraph(5000), manyKinds(1<<15)
 	enough := errors.New("enough")
-	for _, f := range []*temporal.Formula{
-		temporal.Implies(temporal.StrongFair(temporal.Cond(1), temporal.Cond(2)), temporal.LeadsTo(temporal.Cond(3), temporal.Cond(2))),
-		temporal.Implies(temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Or(temporal.Cond(1), temporal.Cond(2)))),
+	for _, c := range []struct {
+		g *temporal.Graph
+		f *temporal.Formula
+	}{
+		{large, temporal.Implies(temporal.StrongFair(temporal.Cond(1), temporal.Cond(2)), temporal.LeadsTo(temporal.Cond(3), temporal.Cond(2)))},
+		{large, temporal.Implies(temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Or(temporal.Cond(1), temporal.Cond(2))))},
+		// Most of the work is about the kinds of steps, before there are any nodes.
+		{kinds, temporal.Always(temporal.Not(temporal.Cond(20)))},
 	} {
+		g, f := c.g, c.f
 		asked := 0
 		if _, err := Decide(g, f, func() error { asked++; return nil }); err != nil {
 			t.Fatal(err)
@@ -1076,6 +1125,8 @@ func TestAsksOften(t *testing.T) {
 		judge.Add(alike, 0, s+1, 0)
 		judge.Add(alike, 1, s, 1)
 	}
+	still := manyInitial(temporal.Chunk)
+	still.True = []temporal.Set{temporal.NewSet(2000)}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
 	for _, c := range []struct {
 		name string
@@ -1086,26 +1137,30 @@ func TestAsksOften(t *testing.T) {
 		err error
 	}{
 		// The search goes in each node and out of it, and twice through the component. The checker goes through the nodes, and twice through the numbers.
-		{"components of a line", line, decide(temporal.Not(some)), 352, nil},
+		{"components of a line", line, decide(temporal.Not(some)), 384, nil},
 		{"one component", ring, decide(temporal.Not(never)), 320, nil},
 		// The way to the loop, the ways in it, and the values of the formulas.
 		{"a loop", ring, decide(temporal.Not(some)), 387, nil},
 		// "Avoid" goes through all of them once more.
-		{"avoid", ring, decide(temporal.Implies(some, temporal.Infinitely(temporal.Or(temporal.Cond(1), temporal.Cond(2))))), 640, nil},
+		{"avoid", ring, decide(temporal.Implies(some, temporal.Infinitely(temporal.Or(temporal.Cond(1), temporal.Cond(2))))), 672, nil},
 		{"nothing is unfair", ring, unfair(some), 320, nil},
 		// The question whether this is so has a proof.
-		{"the end is unfair", line, unfair(some), 608, nil},
-		{"many components", pairs, decide(temporal.And(temporal.Implies(some, never), temporal.Implies(never, some))), 1024, nil},
+		{"the end is unfair", line, unfair(some), 672, nil},
+		{"many components", pairs, decide(temporal.And(temporal.Implies(some, never), temporal.Implies(never, some))), 1327, nil},
 		// The rest is about graphs and formulas in which other things than the number of states are large.
 		{"many steps", manySteps(1000), decide(temporal.Always(temporal.Not(temporal.Cond(3)))), 366, nil},
-		{"many steps and bits", manySteps(100), decide(temporal.Not(temporal.And(served...))), 710, nil},
-		{"many initial states", manyInitial(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(3)))), 448, nil},
+		{"many steps and bits", manySteps(100), decide(temporal.Not(temporal.And(served...))), 696, nil},
+		{"many initial states", manyInitial(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(3)))), 480, nil},
+		// Each problem has a condition for the first state, and it is false in all of them.
+		{"many initial states that are no starts", manyInitial(1 << 18), decide(forAll(judge.Conditions-1, func(i int) *temporal.Formula {
+			return temporal.Implies(temporal.Cond(0), temporal.Eventually(temporal.Cond(i+1)))
+		})), 675, nil},
 		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20)))), 160, nil},
-		{"many kinds and bits", manyKinds(1 << 10), decide(temporal.Not(temporal.And(rules...))), 1878, nil},
-		{"many problems", manyKinds(1), decide(temporal.Always(temporal.Or(steady...))), 659, temporal.ErrTooLarge},
+		{"many kinds and bits", manyKinds(1 << 10), decide(temporal.Not(temporal.And(rules...))), 126, nil},
+		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
 		{"large conditions", fewParts, decide(few), 1446, nil},
-		{"components with the same condition", alike, decide(orders(14)), 219, nil},
-		{"components with other conditions", fewParts, decide(orders(14)), 3295, nil},
+		{"components with the same condition", alike, decide(orders(14)), 287, nil},
+		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},
 		{"a loop and many formulas", &rings, decide(temporal.Implies(some, temporal.Or(long...))), 2389, nil},
 	} {
 		asked := 0
@@ -1163,26 +1218,201 @@ func unfair(f *temporal.Formula) func(g *temporal.Graph, stop func() error) erro
 	}
 }
 
-// TestMarks has as many marks as the checker accepts, and one more.
-func TestMarks(t *testing.T) {
-	g := &temporal.Graph{Initial: []uint32{0}, True: []temporal.Set{temporal.NewSet(100)}}
-	judge.Add(g, 0)
-	for i := range 100 {
-		// So nothing is unfair.
-		g.True[0].Add(i)
+// wide returns a graph and a formula with the same answer, but with more marks: some of the new ones must occur infinitely often, some must not, and some are in an "or". So the marks of the formula come to any place in a word, or into several ones.
+func wide(c judge.Choices, s *judge.Steps, f *temporal.Formula, more int) (*temporal.Graph, *temporal.Formula) {
+	g := s.Graph()
+	conditions := judge.Conditions
+	// always returns a new condition that has the same value everywhere.
+	always := func(value bool) *temporal.Formula {
+		for i, set := range g.True {
+			if conditions%64 == 0 {
+				set = append(set, 0)
+				g.True[i] = set
+			}
+			if value {
+				set.Add(conditions)
+			}
+		}
+		conditions++
+		return temporal.Cond(conditions - 1)
 	}
-	for _, n := range []int{temporal.MaxMarks, temporal.MaxMarks + 1} {
+	var fair []*temporal.Formula
+	for len(fair) < more {
+		switch c.IntN(5) {
+		case 0:
+			fair = append(fair, temporal.Eventually(temporal.Always(always(true))))
+		case 1:
+			fair = append(fair, temporal.StrongFair(always(false), always(false)))
+		case 2:
+			fair = append(fair, temporal.StrongFair(temporal.Cond(c.IntN(judge.Conditions)), always(true)))
+		default:
+			fair = append(fair, temporal.Infinitely(always(true)))
+		}
+	}
+	at := c.IntN(more + 1)
+	return g, temporal.Implies(temporal.And(fair[:at]...), temporal.Implies(temporal.And(fair[at:]...), f))
+}
+
+// TestWide has the same random problems as other tests, but with many marks. The answer must stay the same, and wrong proofs must stay wrong.
+func TestWide(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(11, 1))
+	count := map[string]int{}
+	for range 6000 {
+		s, f := small(r)
+		if r.IntN(2) == 0 {
+			var fair []*temporal.Formula
+			for range 2 + r.IntN(4) {
+				fair = append(fair, temporal.StrongFair(temporal.Cond(r.IntN(judge.Conditions)), temporal.Cond(r.IntN(judge.Conditions))))
+			}
+			f = temporal.Implies(temporal.And(fair...), judge.RandomOften(r, 1+r.IntN(3)))
+		}
+		want, _, err := find(s.Graph(), f)
+		if err != nil {
+			continue
+		}
+		g, more := wide(r, s, f, []int{40, 60, 64, 125}[r.IntN(4)]+r.IntN(5))
+		loop, proof, err := find(g, more)
+		if err != nil {
+			t.Fatalf("%v on %v: %v", more, *s, err)
+		}
+		if (loop != nil) != (want != nil) {
+			t.Fatalf("%v on %v: found %v with many marks, and %v without them", more, *s, loop, want)
+		}
+		if loop != nil {
+			count["false"]++
+			if err := loop.Check(g, more, never); err != nil {
+				t.Fatalf("%v on %v: %v: %v", more, *s, loop, err)
+			}
+			continue
+		}
+		count["true"]++
+		if err := check(g, more, proof); err != nil {
+			t.Fatalf("%v on %v: the checker does not accept the proof: %v", more, *s, err)
+		}
+		for _, rule := range rules(proof) {
+			count[rule]++
+		}
+		// The proof must not be one for a graph in which the property is false.
+		other := &judge.Steps{Initial: s.Initial}
+		for _, row := range s.Kinds {
+			other.Kinds = append(other.Kinds, slices.Clone(row))
+		}
+		from := r.IntN(len(s.Kinds))
+		other.Kinds[from][r.IntN(len(s.Kinds))] = r.IntN(1<<(judge.Conditions-1))<<1 | s.Kinds[from][from]&1
+		if bad, ok := judge.Exact(other.Graph(), f); ok && bad {
+			count["wrong"]++
+			changed := other.Graph()
+			changed.True = g.True
+			if check(changed, more, proof) == nil {
+				t.Fatalf("%v on %v: the checker accepts a proof, but it is false", more, *other)
+			}
+		}
+	}
+	t.Log(count)
+	for _, c := range []string{"false", "true", "paths", "avoid", "choose", "wrong"} {
+		if count[c] < 15 {
+			t.Errorf("only %d of the formulas are %s", count[c], c)
+		}
+	}
+}
+
+// TestTurn compares turn with its definition.
+func TestTurn(t *testing.T) {
+	r := rand.New(rand.NewPCG(12, 1))
+	var a block
+	for i := range a {
+		a[i] = r.Uint64()
+	}
+	b := a
+	b.turn()
+	for i := range a {
+		for j := range a {
+			if a[i]>>j&1 != b[j]>>i&1 {
+				t.Fatalf("bit %d of word %d is not at its place", j, i)
+			}
+		}
+	}
+}
+
+// TestMarks has numbers of marks around the ends of a word, and many more.
+func TestMarks(t *testing.T) {
+	for _, n := range []int{1, 63, 64, 65, 127, 128, 129, 2000} {
+		// The loop goes through n+1 states, and step i has mark i. The last one has none, and only it has the last condition.
+		g := &temporal.Graph{Initial: []uint32{0}}
 		var often []*temporal.Formula
-		for i := range n {
+		for i := range n + 1 {
+			set := temporal.NewSet(n + 1)
+			set.Add(i)
+			g.True = append(g.True, set)
 			often = append(often, temporal.Infinitely(temporal.Cond(i)))
+			judge.Add(g, uint32(n), uint32((i+1)%(n+1)), uint32(i))
 		}
-		_, err := Decide(g, temporal.Not(temporal.And(often...)), never)
-		if (err == nil) != (n == temporal.MaxMarks) || err != nil && !errors.Is(err, temporal.ErrTooLarge) {
-			t.Errorf("%d marks: %v", n, err)
+		all, last := temporal.And(often[:n]...), often[n]
+		if loop, err := Decide(g, temporal.Implies(all, last), never); loop != nil || err != nil {
+			t.Errorf("%d marks: %v, %v, want a proof", n, loop, err)
 		}
-		if _, err := Unfair(g, temporal.And(often...), never); (err == nil) != (n == temporal.MaxMarks) || err != nil && !errors.Is(err, temporal.ErrTooLarge) {
-			t.Errorf("Unfair with %d marks: %v", n, err)
+		if loop, err := Decide(g, temporal.Not(all), never); loop == nil || err != nil || len(loop.States) != n+1 {
+			t.Errorf("%d marks: %v, want a loop through all states", n, err)
 		}
+		// If all but the last mark must occur, the loop must take the step with that one, too. So this is false for no behavior.
+		if n > 1 {
+			if loop, err := Decide(g, temporal.Implies(temporal.And(often[:n-1]...), often[n-1]), never); loop != nil || err != nil {
+				t.Errorf("%d marks: %v, %v, want a proof", n, loop, err)
+			}
+		}
+		if path, err := Unfair(g, all, never); path != nil || err != nil {
+			t.Errorf("Unfair with %d marks: %v, %v", n, path, err)
+		}
+		// Nothing has a mark that a loop needs.
+		g.True[n-1] = temporal.NewSet(n + 1)
+		if loop, err := Decide(g, temporal.Not(all), never); loop != nil || err != nil {
+			t.Errorf("%d marks, one of them missing: %v, %v, want a proof", n, loop, err)
+		}
+		if path, err := Unfair(g, all, never); len(path) != 1 || err != nil {
+			t.Errorf("Unfair with %d marks, one of them missing: %v, %v", n, path, err)
+		}
+	}
+}
+
+// TestNested has an "avoid" inside another one, and all marks that matter are after the first word.
+func TestNested(t *testing.T) {
+	const before = 64
+	cond, infinitely := temporal.Cond, temporal.Infinitely
+	kind := func(on ...int) temporal.Set {
+		set := temporal.NewSet(before + 6)
+		for i := range before {
+			set.Add(i)
+		}
+		for _, i := range on {
+			set.Add(before + i)
+		}
+		return set
+	}
+	can1, can2, takes2, goal, takes1 := cond(before), cond(before+1), cond(before+2), cond(before+3), cond(before+5)
+	// The goal comes only with a step that can do 1 or 2. 1 never happens, so a fair behavior can take the step with can1 only for a time. After this, 2 does not happen any more, so it is the same with can2.
+	g := &temporal.Graph{Initial: []uint32{0}, True: []temporal.Set{kind(), kind(0, 2, 3), kind(1, 3)}}
+	judge.Add(g, 0, 1, 0, 2, 1)
+	judge.Add(g, 0, 0, 0, 2, 0)
+	judge.Add(g, 0, 0, 2, 1, 0)
+	f := temporal.Not(temporal.And(
+		forAll(before, func(i int) *temporal.Formula { return infinitely(cond(i)) }),
+		temporal.Implies(infinitely(can1), infinitely(takes1)),
+		temporal.Implies(infinitely(can2), infinitely(takes2)),
+		infinitely(goal),
+	))
+	var proof []temporal.Rule
+	enough := errors.New("enough")
+	loop, err := temporal.Decide(g, f, never, func(g *temporal.Graph, f *temporal.Formula, stop func() error, prove func(temporal.Step) error) (*temporal.Loop, error) {
+		return search(g, f, stop, func(s temporal.Step) error {
+			if proof = append(proof, s.Rule); len(proof) > 10 {
+				return enough
+			}
+			return prove(s)
+		})
+	})
+	if loop != nil || err != nil || !slices.Equal(proof, []temporal.Rule{temporal.Paths, temporal.Avoid, temporal.Avoid}) {
+		t.Errorf("%v, %v, %v", loop, err, proof)
 	}
 }
 

@@ -319,6 +319,50 @@ func TestCharts(t *testing.T) {
 	}
 }
 
+// TestTemporalChart does the same for the chart about temporal properties.
+func TestTemporalChart(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	benchmark, err := os.ReadFile("../../benchmark/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var processes, goint, tlc []string
+	for _, row := range regexp.MustCompile("(?m)^\\| `lock(\\d+)` \\| ([\\d.]+) s \\| (?:more than )?([\\d.]+) s \\|$").FindAllStringSubmatch(string(benchmark), -1) {
+		processes, goint, tlc = append(processes, strconv.Quote(row[1])), append(goint, row[2]), append(tlc, row[3])
+	}
+	if len(processes) == 0 {
+		t.Fatal("there is no table")
+	}
+	for name, numbers := range map[string][]string{`x-axis "Processes that share a lock"`: processes, `line "goint"`: goint, `line "Quint with TLC"`: tlc} {
+		if line := fmt.Sprintf("%s [%s]", name, strings.Join(numbers, ", ")); !strings.Contains(string(readme), line) {
+			t.Errorf("no chart has %s", line)
+		}
+	}
+}
+
+// TestUnclear has an answer that is right although its fairness was too large to look at. goint verify and goint check have to say so. A spec for this would need GBs of memory.
+func TestUnclear(t *testing.T) {
+	var out strings.Builder
+	f := &findings{
+		verification: &verification{},
+		question:     &question{temporal: []property{{condition: 2, text: "served"}, {condition: 3, text: "other"}}},
+		w:            &out,
+		result:       &check.Result{Temporal: map[int]*check.Answer{2: {Unclear: true}, 3: {}}},
+	}
+	f.warnings()
+	if s := out.String(); !strings.HasPrefix(s, "[warning] served assumes so much fairness") || strings.Contains(s, "other") {
+		t.Errorf("goint verify: %s", s)
+	}
+	out.Reset()
+	f.writeWarnings(&out)
+	if s := out.String(); !strings.HasPrefix(s, "    [warning] served assumes so much fairness") || strings.Count(s, "\n") != 1 {
+		t.Errorf("goint check: %s", s)
+	}
+}
+
 // TestCheckExamples runs the checks of the examples as a user would. TLC gives the same results: see package conformance.
 func TestCheckExamples(t *testing.T) {
 	code, stdout, stderr := goint(t, "check", "../../examples/...")

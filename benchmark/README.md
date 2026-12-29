@@ -43,26 +43,38 @@ It fails if goint and TLC do not find the same number of states.
 
 ## Temporal properties
 
-The models are in [temporal.qnt](temporal.qnt). The times are for the search only, as each tool reports them: goint in the median of 3 runs, and TLC in whole seconds. Quint needs some seconds more to start. TLC had two minutes for each.
+The models are in [temporal.qnt](temporal.qnt). The times are for the search only, as each tool reports them: goint in the median of 3 runs, and TLC in whole seconds. Quint needs about 3 seconds more for the whole run, and goint a few milliseconds. TLC had two minutes for each.
 
 | Model | Property | States | goint | TLC |
 |---|---|--:|--:|--:|
-| `lock6` | With fairness, each of 6 processes that waits gets the lock | 256 | 8 ms | < 1 s |
-| `lock8` | | 1280 | 35 ms | 1 s |
-| `lock10` | | 6144 | 0.2 s | 15 s |
-| `lock12` | | 28672 | 1.3 s | no answer |
-| `lock14` | | 131072 | 8.0 s | no answer |
-| `crash4` | If those of 4 processes that never crash are fair, the token goes on, or one has crashed | 20 | 3 ms | < 1 s |
-| `crash8` | | 72 | 39 ms | 23 s |
-| `crash12` | | 156 | 3.8 s | no answer |
+| `lock6` | With fairness, each of 6 processes that waits gets the lock | 256 | 6 ms | < 1 s |
+| `lock8` | | 1280 | 25 ms | 1 s |
+| `lock10` | | 6144 | 0.1 s | 17 s |
+| `lock12` | | 28672 | 0.8 s | no answer |
+| `lock14` | | 131072 | 4.9 s | no answer |
+| `crash4` | If those of 4 processes that never crash are fair, the token goes on, or one has crashed | 20 | 2 ms | < 1 s |
+| `crash8` | | 72 | 34 ms | 23 s |
+| `crash12` | | 156 | 2.1 s | no answer |
+| `grid8` | 32 actions, all of them fair, take 4 processes round and round | 4096 | 50 ms | < 1 s |
+| `grid16` | The same with 64 actions | 65536 | 1.1 s | 1 s |
+| `grid100` | 200 actions and 2 processes | 10000 | 0.2 s | < 1 s |
 
-The limits of both are easier to see in a model of 100 states, with N assumptions in the property:
+The limits of both are easier to see in the model `ring` of 100 states, or 1000 for the largest one, with N assumptions in the property:
 
 | Property | goint | TLC |
 |---|---|---|
-| `weak` | 62. More are too large | 100 in less than 1 s |
-| `strong` | 38. More are too large | 22 in 11 s. 24 run out of memory, and 38 are too large |
+| `weak` | 1000 in 0.1 s | 1000 in less than 1 s |
+| `strong` | 1000 in 0.1 s | 22 in 11 s. 24 run out of memory, and 38 are too large |
 | `leads` | 16. More are too large | 5 in 9 s. No answer for 6 |
+
+The chart in the [README](../README.md#benchmark) has the time of the whole commands for `lock`, in the median of 3 runs:
+
+| Model | goint | Quint with TLC |
+|---|--:|--:|
+| `lock6` | 0.01 s | 3.7 s |
+| `lock8` | 0.03 s | 4.4 s |
+| `lock10` | 0.15 s | 21 s |
+| `lock12` | 0.8 s | more than 120 s |
 
 To repeat one of them:
 

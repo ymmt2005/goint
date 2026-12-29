@@ -74,7 +74,7 @@ func (n *nodes) loop() (*temporal.Loop, error) {
 			}
 			shorten(best)
 		}
-		if err := n.steps(v, 0, func(to uint32, _ uint64) bool {
+		if err := n.steps(v, &n.every, func(to, _ uint32) bool {
 			if from[to] == 0 {
 				from[to], queue = v+1, append(queue, to)
 			}
@@ -96,10 +96,10 @@ func shorten(l *temporal.Loop) {
 
 // staysGood reports whether a behavior that stays in a node forever meets the condition.
 func (n *nodes) staysGood(v uint32) (bool, error) {
-	stays, marks := false, uint64(0)
-	err := n.steps(v, 0, func(to uint32, m uint64) bool {
+	stays, marks := false, temporal.Set(nil)
+	err := n.steps(v, &n.every, func(to, rule uint32) bool {
 		if to == v {
-			stays, marks = true, m
+			stays, marks = true, n.marksOf(rule)
 		}
 		return !stays && to>>n.free == v>>n.free
 	})
@@ -117,23 +117,26 @@ func (n *nodes) around(entry, number uint32) (before, loop []uint32, err error) 
 		n.inside[v] = number
 	}
 	// The loop needs these marks, whatever other marks it has.
-	missing := n.needed(c.some)
+	missing, err := n.needed(c.some)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The loop starts with the first step that has one of them.
-	walk, err := n.walk(entry, number, func(_ uint32, m uint64) bool { return missing == 0 || m&missing != 0 }, &missing)
+	walk, err := n.walk(entry, number, func(_ uint32, m temporal.Set) bool { return missing.IsEmpty() || m.Meets(missing) }, missing)
 	if err != nil {
 		return nil, nil, err
 	}
 	walk = append([]uint32{entry}, walk...)
 	before, loop = walk[:len(walk)-2], walk[len(walk)-2:]
-	for missing != 0 {
-		more, err := n.walk(loop[len(loop)-1], number, func(_ uint32, m uint64) bool { return m&missing != 0 }, &missing)
+	for !missing.IsEmpty() {
+		more, err := n.walk(loop[len(loop)-1], number, func(_ uint32, m temporal.Set) bool { return m.Meets(missing) }, missing)
 		if err != nil {
 			return nil, nil, err
 		}
 		loop = append(loop, more...)
 	}
 	if loop[len(loop)-1] != loop[0] {
-		more, err := n.walk(loop[len(loop)-1], number, func(to uint32, _ uint64) bool { return to == loop[0] }, &missing)
+		more, err := n.walk(loop[len(loop)-1], number, func(to uint32, _ temporal.Set) bool { return to == loop[0] }, missing)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -143,21 +146,21 @@ func (n *nodes) around(entry, number uint32) (before, loop []uint32, err error) 
 }
 
 // walk returns the nodes after a node on a shortest path in a component, up to the first step that is wanted. It takes the marks of this step from missing. The steps before it have none of them.
-func (n *nodes) walk(start, number uint32, wanted func(to uint32, marks uint64) bool, missing *uint64) ([]uint32, error) {
+func (n *nodes) walk(start, number uint32, wanted func(to uint32, marks temporal.Set) bool, missing temporal.Set) ([]uint32, error) {
 	// before is the place of the node before it in the queue.
 	type place struct{ node, before uint32 }
-	without := n.good[number-1].without
+	in := n.filter(n.good[number-1].without)
 	seen := temporal.NewSet(len(n.at))
 	seen.Add(int(start))
 	queue := []place{{node: start}}
 	for i := 0; i < len(queue); i++ {
 		var walk []uint32
-		if err := n.steps(queue[i].node, without, func(to uint32, m uint64) bool {
+		if err := n.steps(queue[i].node, &in, func(to, rule uint32) bool {
 			if n.inside[to] != number {
 				return true
 			}
-			if wanted(to, m) {
-				*missing &^= m
+			if m := n.marksOf(rule); wanted(to, m) {
+				missing.RemoveAll(m)
 				walk = append(walk, to)
 				for at := queue[i]; at.node != start; at = queue[at.before] {
 					walk = append(walk, at.node)

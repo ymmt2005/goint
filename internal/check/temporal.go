@@ -257,12 +257,15 @@ func (o *observer) observe(state uint32) (at int, err error) {
 		}
 	}
 	clear(o.places)
+	// There can be hundreds of these, so they share one function.
+	number, can := 0, false
+	way := func(to exec.State) {
+		can = true
+		o.taken(next, to, number+1)
+	}
 	for _, c := range o.p.fair {
-		can := false
-		if err := o.Ways(c.part, c.locals, func(way exec.State) {
-			can = true
-			o.taken(next, way, c.number+1)
-		}); err != nil {
+		number, can = c.number, false
+		if err := o.Ways(c.part, c.locals, way); err != nil {
 			return -1, err
 		}
 		if can {
@@ -523,7 +526,11 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 		if err := loop.Check(g, formula, stop); err != nil {
 			return nil, fmt.Errorf("goint has found an answer that is wrong. This is a bug of goint: %w", err)
 		}
-		return &Answer{Violated: s.follow(graph, loop.States, loop)}, nil
+		violated, err := s.follow(graph, loop.States, loop)
+		if err != nil {
+			return nil, err
+		}
+		return &Answer{Violated: violated}, nil
 	}
 	answer := &Answer{}
 	for _, fair := range p.assumed() {
@@ -531,8 +538,9 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 		for _, f := range fair {
 			parts = append(parts, write(f))
 		}
-		path, err := temporalsearch.Unfair(g, temporal.And(parts...), stop)
+		path, err := s.unfair(g, temporal.And(parts...), stop)
 		if errors.Is(err, temporal.ErrTooLarge) {
+			// This says nothing against the answer. A property can hold without a look at its assumptions.
 			answer.Unclear = true
 			continue
 		}
@@ -540,8 +548,9 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 			return nil, err
 		}
 		if path != nil {
-			answer.Unfair = s.follow(graph, path, nil)
-			answer.Unclear = false
+			if answer.Unfair, err = s.follow(graph, path, nil); err != nil {
+				return nil, err
+			}
 			break
 		}
 	}
@@ -625,10 +634,14 @@ func (s *search) valuesOf(g *Graph, state uint32) exec.State {
 }
 
 // follow returns the trace that goes through some states, and then maybe back to one of them forever.
-func (s *search) follow(g *Graph, states []uint32, loop *temporal.Loop) *Trace {
+func (s *search) follow(g *Graph, states []uint32, loop *temporal.Loop) (*Trace, error) {
 	t := &Trace{Vars: s.model.Vars}
 	var before exec.State
 	for _, number := range states {
+		// With many assumptions, a loop can go through millions of states.
+		if s.halted() {
+			return nil, exec.ErrStopped
+		}
 		state := s.valuesOf(g, number)
 		t.States, t.Steps = append(t.States, state), append(t.Steps, s.between(before, state))
 		before = state
@@ -636,7 +649,7 @@ func (s *search) follow(g *Graph, states []uint32, loop *temporal.Loop) *Trace {
 	if loop != nil {
 		t.Loop = &Loop{Back: loop.Back, Step: s.between(before, t.States[loop.Back])}
 	}
-	return t
+	return t, nil
 }
 
 // between returns what the first step from one state to another does, or nil if there is none. This is so if nothing happens. from is nil for the initial action.

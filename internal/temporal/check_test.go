@@ -35,7 +35,7 @@ func TestWrongProofs(t *testing.T) {
 		return temporal.Step{Rule: temporal.Paths, Nodes: &n, Number: numbers}
 	}
 	avoid := func(marks uint64, numbers ...uint32) temporal.Step {
-		return temporal.Step{Rule: temporal.Avoid, Marks: marks, Number: numbers}
+		return temporal.Step{Rule: temporal.Avoid, Marks: temporal.Set{marks}, Number: numbers}
 	}
 	choose := func(on *temporal.Formula) temporal.Step { return temporal.Step{Rule: temporal.Choose, On: on} }
 	still := graph([]int{one})
@@ -58,10 +58,6 @@ func TestWrongProofs(t *testing.T) {
 	all := fs(infinitely(c1), infinitely(c2), infinitely(c3))
 	oneOf := or(infinitely(c1), infinitely(c2))
 	notBoth := not(and(infinitely(c1), infinitely(c2)))
-	many := fs(infinitely(c1))
-	for range temporal.MaxMarks {
-		many = append(many, infinitely(c2))
-	}
 
 	for _, c := range []struct {
 		name  string
@@ -188,8 +184,8 @@ func TestWrongProofs(t *testing.T) {
 			proof(paths(temporal.Nodes{Parts: fs(eventually(c1))}, 1, 3)), "a number is too high",
 		},
 		{
-			"too many marks", graph([]int{none}), infinitely(c1),
-			proof(paths(temporal.Nodes{Often: many}, 1)), "the marks have no place",
+			"too many bits", graph([]int{one}), not(eventually(c1)),
+			proof(paths(temporal.Nodes{Parts: slices.Repeat(fs(eventually(c1)), 31)}, 1)), "the bits have no place",
 		},
 		{
 			"more nodes than numbers can count", graph([]int{one, one, one, one}, []int{one, one, one, one}, []int{one, one, one, one}, []int{one, one, one, one}), not(eventually(c1)),
@@ -218,6 +214,10 @@ func TestWrongProofs(t *testing.T) {
 		{
 			"avoid a mark that is not there", still, not(infinitely(c1)),
 			proof(paths(temporal.Nodes{Often: fs(infinitely(c1))}, 1), avoid(1<<1, 1)), "there are no such marks",
+		},
+		{
+			"avoid with too many words", still, not(infinitely(c1)),
+			proof(paths(temporal.Nodes{Often: fs(infinitely(c1))}, 1), temporal.Step{Rule: temporal.Avoid, Marks: temporal.Set{1, 0, 0}, Number: []uint32{1}}), "there are no such marks",
 		},
 		{
 			"avoid a mark that a behavior can have", turns, notBoth,
@@ -274,6 +274,10 @@ func TestWrongProofs(t *testing.T) {
 		if err := check(g, c.f, c.proof); err == nil || err.Error() != c.want {
 			t.Errorf("%s: %v, want: %s", c.name, err, c.want)
 		}
+		// The same must be so if there are 64 other marks before those of the proof.
+		if err := check(g, c.f, manyMarks(c.proof, infinitely(and(c1, c2, c3)))); err == nil || err.Error() != c.want {
+			t.Errorf("%s, with many marks: %v, want: %s", c.name, err, c.want)
+		}
 	}
 
 	right := temporal.Step{Rule: temporal.Never}
@@ -283,6 +287,26 @@ func TestWrongProofs(t *testing.T) {
 	if err := check(still.Graph(), temporal.True, []temporal.Step{right, right}); err == nil {
 		t.Error("the checker accepts a step for which there is no problem")
 	}
+}
+
+// manyMarks returns a proof with 64 more formulas in each Often, before those that are there. No step asks for them.
+func manyMarks(proof []temporal.Step, other *temporal.Formula) (all []temporal.Step) {
+	parts := 0
+	for _, s := range proof {
+		if s.Nodes != nil {
+			n := *s.Nodes
+			parts = len(n.Parts)
+			n.Often = append(slices.Repeat([]*temporal.Formula{other}, 64), n.Often...)
+			s.Nodes = &n
+		}
+		if len(s.Marks) == 1 {
+			bits := s.Marks[0]
+			of := uint64(1)<<parts - 1
+			s.Marks = temporal.Set{bits & of, bits &^ of}
+		}
+		all = append(all, s)
+	}
+	return all
 }
 
 // prover looks for a proof of anything that the checker would accept. It knows nothing of a good way to search, and so tries all rules, bits, marks and numbers, until it has tried enough.
@@ -342,7 +366,7 @@ func (p *prover) prove(depth int) bool {
 		}
 		for set := uint64(1); set < 1<<goal.Marks; set++ {
 			if numbers(goal.Nodes, 1, func(number []uint32) (bool, error) {
-				return step(temporal.Step{Rule: temporal.Avoid, Marks: set, Number: number})
+				return step(temporal.Step{Rule: temporal.Avoid, Marks: temporal.Set{set}, Number: number})
 			}) {
 				return true
 			}
@@ -418,6 +442,23 @@ func numbers(size int, low uint32, try func(number []uint32) (bool, error)) bool
 			return false
 		}
 		number[i]++
+	}
+}
+
+// TestTooManySteps has a proof with one more different step than the checker can count: 2^11 kinds, and all values of 20 bits for each of them.
+func TestTooManySteps(t *testing.T) {
+	const conditions, bits = 11, 20
+	g := &temporal.Graph{Initial: []uint32{0}, To: [][]uint32{nil}, Kinds: [][]uint32{nil}, End: []uint32{0}, Stay: []uint32{0}}
+	for kind := range uint64(1 << conditions) {
+		g.True = append(g.True, temporal.Set{kind})
+	}
+	var parts []*temporal.Formula
+	for i := range bits {
+		parts = append(parts, temporal.Eventually(temporal.Or(temporal.Cond(i%conditions), temporal.Cond((i+1+i/conditions)%conditions))))
+	}
+	err := check(g, temporal.Not(temporal.And(parts...)), []temporal.Step{{Rule: temporal.Paths, Nodes: &temporal.Nodes{Parts: parts}, Number: slices.Repeat([]uint32{1}, 1<<bits)}})
+	if err == nil || err.Error() != "there are too many different steps" {
+		t.Error(err)
 	}
 }
 

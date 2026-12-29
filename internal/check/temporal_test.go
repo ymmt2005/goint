@@ -344,18 +344,80 @@ func TestSetReadsState(t *testing.T) {
 	}
 }
 
-// TestTemporalUnclear has a property that holds whatever it assumes, and too much fairness to look at.
-func TestTemporalUnclear(t *testing.T) {
+// TestManyFair has more fair actions than a machine word has bits.
+func TestManyFair(t *testing.T) {
 	p := temporalProgram(t, `module main {
   var x: int
   action init = x' = 0
   action step = x' = (x + 1) % 70
-  temporal property = 0.to(69).forall(i => weakFair(all { x == i, x' = (x + 1) % 70 }, x)) implies always(x < 70)
-  temporal broken = 0.to(69).forall(i => weakFair(all { x == i, x' = (x + 1) % 70 }, x)) implies always(x < 60)
-}`, "property", "broken")
-	r, err := Run(t.Context(), p, Options{Temporal: []int{2, 3}})
-	if err != nil || said(r.Temporal[2]) != "holds, unclear" || !strings.Contains(said(r.Temporal[3]), "condition 3: the temporal property is too large: it needs more than") {
-		t.Errorf("%s, %s, %v", said(r.Temporal[2]), said(r.Temporal[3]), err)
+  temporal property = 0.to(69).forall(i => weakFair(all { x == i, x' = (x + 1) % 70 }, x)) implies always(eventually(x == 0))
+  temporal broken = 0.to(68).forall(i => weakFair(all { x == i, x' = (x + 1) % 70 }, x)) implies always(eventually(x == 0))
+  temporal never = 0.to(69).forall(i => strongFair(all { x == i, x' = if (i == 69) 3 else (x + 1) % 70 }, x)) implies always(eventually(x == 0))
+}`, "property", "broken", "never")
+	r, err := Run(t.Context(), p, Options{Temporal: []int{2, 3, 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := said(r.Temporal[2]); got != "holds" {
+		t.Errorf("all are fair: %s", got)
+	}
+	// Without the last one, the behavior can stay in the last state.
+	if got := said(r.Temporal[3]); !strings.HasPrefix(got, "violated ") || !strings.HasSuffix(got, "[69] -> state 69") {
+		t.Errorf("all but the last one are fair: %s", got)
+	}
+	// No step does what the last one asks for, so nothing is fair.
+	if got := said(r.Temporal[4]); got != "holds, unfair [0]" {
+		t.Errorf("one is impossible: %s", got)
+	}
+}
+
+// TestTemporalUnclear has a property that holds whatever it assumes. If its fairness is too large to look at, it holds all the same. This needs millions of different steps, so the test only says that it is so.
+func TestTemporalUnclear(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal property = fair implies always(x <= 3)\n temporal broken = fair implies always(x <= 2)\n}", "property", "broken")
+	for _, c := range []struct {
+		err  error
+		want string
+	}{{nil, "holds"}, {fmt.Errorf("%w: it has many steps", temporal.ErrTooLarge), "holds, unclear"}} {
+		_, r, err := runSearch(t.Context(), p, Options{Workers: 2, Temporal: []int{2, 3}}, func(s *search, r *Result) error {
+			s.unfair = func(*temporal.Graph, *temporal.Formula, func() error) ([]uint32, error) { return nil, c.err }
+			return s.temporal(t.Context(), r)
+		})
+		if err != nil || said(r.Temporal[2]) != c.want || !strings.HasPrefix(said(r.Temporal[3]), "violated ") {
+			t.Errorf("%v: %v, %s, %s", c.err, err, said(r.Temporal[2]), said(r.Temporal[3]))
+		}
+	}
+}
+
+// TestUnclearAndUnfair has two assumptions, and only the first of them is too large. goint still has to look at the other one.
+func TestUnclearAndUnfair(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal property = (fair implies always(x <= 3)) and (weakFair(note, vars) implies always(x >= 0))\n}", "property")
+	_, r, err := runSearch(t.Context(), p, Options{Workers: 2, Temporal: []int{2}}, func(s *search, r *Result) error {
+		calls := 0
+		s.unfair = func(*temporal.Graph, *temporal.Formula, func() error) ([]uint32, error) {
+			if calls++; calls == 1 {
+				return nil, temporal.ErrTooLarge
+			}
+			return []uint32{0}, nil
+		}
+		return s.temporal(t.Context(), r)
+	})
+	if err != nil || !strings.HasPrefix(said(r.Temporal[2]), "holds, unfair ") {
+		t.Errorf("%v, %s", err, said(r.Temporal[2]))
+	}
+}
+
+// TestFollowStops checks that follow asks whether to stop before it looks at a state, since a behavior can have millions of them.
+func TestFollowStops(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal p = always(x <= 3)\n}", "p")
+	_, _, err := runSearch(t.Context(), p, Options{Workers: 2, Temporal: []int{2}}, func(s *search, r *Result) error {
+		s.heavy.Store(true)
+		if trace, err := s.follow(nil, []uint32{0}, nil); trace != nil || !errors.Is(err, exec.ErrStopped) {
+			t.Errorf("%v, %v", trace, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
 	}
 }
 
