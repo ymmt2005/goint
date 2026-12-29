@@ -178,7 +178,7 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 		if a.problem != "" {
 			failed++
-			fmt.Fprintf(stdout, "[failure] %s: %s\n", j.name, a.problem)
+			fmt.Fprintf(stdout, "[failure] %s: %s\n", j.name, strings.ReplaceAll(a.problem, "\n", "\n    "))
 			indent(stdout, strings.TrimSpace(a.output))
 			continue
 		}
@@ -550,10 +550,10 @@ func (d *directory) gaps() []string {
 	for _, p := range d.temporal {
 		// Several models can have it, also in other directories.
 		if at, err := d.all.declared(p.Pos); err == nil {
-			if d.all.gaps[at] {
+			if d.all.asked[at] {
 				continue
 			}
-			d.all.gaps[at] = true
+			d.all.asked[at] = true
 		}
 		missing(p.Pos, d.all.broken, "no variant and no mutant breaks the temporal property", p.Decl)
 	}

@@ -193,12 +193,12 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
 - **Each property has its own answer.** Give several with commas, as in `--temporal fair,served`.
 - **Read the warnings.** An assumption that nothing can meet makes every property true.
   If this is so after some state, goint says it, and shows the way there. Most often, the step does not have the action of the fairness.
-  With thousands of fair actions, it can also say that it could not find this out.
+  With a very large model, it can also say that it could not find this out.
   goint looks at the fairness on the left side of an `implies` or a `leadsTo`, as in the examples above, alone or in an `and` or a `forall`. It does not look at one inside an `or`, an `exists`, an `if`, an `iff` or another `implies` there.
-- **goint needs all states** for an answer. If it stops at a limit, there is none.
+- **goint needs all states** for an answer. If it stops at a limit before it has seen them, there is none. If the memory ends later, the answers that goint has found until then stay.
 - **It needs more memory** than for invariants, since it also has to know the steps between the states.
 - **A mistake counts in every state.** `m.keys().contains(k) leadsTo m.get(k) > 0` is a mistake if some state does not have k, because goint looks at both sides in all states. Write `m.keys().contains(k) and m.get(k) > 0` for the right side.
-  `enabled(A)`, `A.orKeep(vars)` and `A.mustChange(vars)` end with the first way in which A is possible, and find no mistake in a later one.
+  `enabled(A)` ends with the first way in which A is possible, and finds no mistake in a later one.
 - **A property can be too large.** The set of a `forall` or an `exists` can have 1000 elements, and with all of them written out, a property can have 10,000 parts.
   Many assumptions in one property can be too much as well, such as more than 14 `leadsTo`. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes.
   Hundreds of `weakFair` or `strongFair` are no problem, also under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.

@@ -52,9 +52,11 @@ func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) (
 	for i := 0; i < queue.len(); i++ {
 		v := *queue.at(i)
 		if !fine.Has(int(v)) {
-			path := []uint32{v}
+			path, err := []uint32{v}, error(nil)
 			for ; from[v] != first; v = from[v] - 1 {
-				path = append(path, from[v]-1)
+				if path, err = temporal.Append(stop, path, from[v]-1); err != nil {
+					return nil, err
+				}
 			}
 			slices.Reverse(path)
 			// This question has a proof.

@@ -194,7 +194,7 @@ func (b *builder) alone(o *operator, t *types.Type) signature {
 // passed is an argument of a definition.
 type passed struct {
 	is *meaning
-	// result is the argument at the call. An operator has none.
+	// result is the argument at the call. That of an operator says only whether it is in the Temporal mode.
 	result   result
 	bindings []*binding
 }
@@ -239,13 +239,19 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 	e, in := a.expr, a.in
 	if t := b.info.Exprs[e]; b.givesOperator(e, t, in) {
 		o := b.operator(e, in, false)
-		if isOperator(t) && !b.checked[e] {
-			b.checked[e] = true
-			b.alone(o, t)
+		// It is in the Temporal mode also if nothing calls it.
+		var is effect
+		if isOperator(t) {
+			s, ok := b.modes[e]
+			if !ok {
+				s = b.alone(o, t).sets[mode]
+				b.modes[e] = s
+			}
+			is.sets[mode] = s
 		}
 		bindings := o.bindings
 		o.bindings = nil
-		return passed{is: &meaning{operator: o}, bindings: bindings}
+		return passed{is: &meaning{operator: o}, result: result{effect: is}, bindings: bindings}
 	}
 	if e.Kind == syntax.Name {
 		if ref := b.p.Refs[e]; ref != nil && ref.Param != nil {

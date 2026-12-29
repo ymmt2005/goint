@@ -21,11 +21,8 @@ var choicePlaces = map[string][]int{
 	"then": {0, 1}, "reps": {1}, "expect": {0}, "fail": {0},
 }
 
-// runPlaces are more such arguments, but only in a run, since the result is temporal.
-var runPlaces = map[string]int{"orKeep": 0}
-
-// droppedChoices are the arguments that are actions, although the result is a value that does not depend on what they choose.
-var droppedChoices = map[string]int{"enabled": 0}
+// onlyTemporal are the operators that are only possible in a temporal definition. A nondet there is no value, whatever it is in.
+var onlyTemporal = []string{"always", "enabled", "enabled_assign", "eventually", "leadsTo", "mustChange", "next", "orKeep", "strongFair", "weakFair"}
 
 // TestChoices puts a nondet into each argument of each built-in operator, in each kind of definition. goint must refuse it, unless the argument is an
 // action there. A value that changes with each use would make "no violation" wrong.
@@ -86,12 +83,7 @@ module main {
 		}
 		plain, n := write(-1, "")
 		for i := range n {
-			legal, dropped := slices.Contains(choicePlaces[name], i), false
-			run, hasRun := runPlaces[name]
-			hasRun = hasRun && run == i
-			if d, ok := droppedChoices[name]; ok {
-				dropped = d == i
-			}
+			legal := slices.Contains(choicePlaces[name], i)
 			check := func(form, without, with string, want bool) {
 				if !isCorrect(t, fmt.Sprintf(module, without)) {
 					// The operator is not possible there at all.
@@ -115,22 +107,21 @@ module main {
 			passed, _ := write(i, "p")
 			for _, f := range forms {
 				without, with := fmt.Sprintf(f.text, plain), fmt.Sprintf(f.text, direct)
-				want := dropped || legal && f.action || hasRun && f.name == "run"
-				check(f.name, without, with, want)
+				check(f.name, without, with, legal && f.action)
 			}
 			// The operator gets the choice from a parameter.
 			f := "def f(p) = " + passed + "\n  action s = "
-			check("parameter", f+"f(true)", f+"f(coin)", dropped || legal)
+			check("parameter", f+"f(true)", f+"f(coin)", legal)
 			f = "def f(p) = " + passed + "\n  def other = f\n  action s = "
-			check("other name", f+"other(true)", f+"other(coin)", dropped || legal)
+			check("other name", f+"other(true)", f+"other(coin)", legal)
 			// The same, with a local definition.
 			f = "def f(g) = { def p = g(1)\n " + passed + " }\n  action s = "
-			check("operator", f+"f(k => true)", f+"f(k => coin)", dropped || legal)
+			check("operator", f+"f(k => true)", f+"f(k => coin)", legal)
 		}
 	}
 	for name := range calls {
-		if places[name] == 0 {
-			t.Errorf("no spec with %s is correct without the nondet, so this checks nothing", name)
+		if (places[name] == 0) != slices.Contains(onlyTemporal, name) {
+			t.Errorf("%d specs with %s are correct without the nondet", places[name], name)
 		}
 	}
 	if refused < 1000 {

@@ -100,7 +100,7 @@ type Answer struct {
 	Mistake *SpecError
 	// Unfair is there if the property holds, but assumes a fairness that no behavior meets after some state. So it says nothing of what leads there. The trace goes to a nearest state of these.
 	Unfair *Trace
-	// Unclear is true if the property holds, but the fairness was too large to find out whether it is Unfair.
+	// Unclear is true if the property holds, but a limit came before goint could find out whether it is Unfair.
 	Unclear bool
 }
 
@@ -185,7 +185,8 @@ type search struct {
 	ask func()
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
-	// unfair is temporalsearch.Unfair. A test has another one, since fairness that is too large needs GBs of memory.
+	// broken and unfair are Decide and Unfair of temporalsearch. A test can have others, since fairness that is too large needs GBs of memory.
+	broken func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error)
 	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) ([]uint32, error)
 	// stop makes the workers stop.
 	stop atomic.Bool
@@ -256,7 +257,7 @@ func Run(ctx context.Context, p *core.Program, o Options) (*Result, error) {
 
 // runSearch searches all states. If the search is complete, it calls then, which can still end at a limit.
 func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *search, r *Result) error) (*search, *Result, error) {
-	s := &search{explaining: explaining{program: p, off: o.off}, o: o, unfair: temporalsearch.Unfair}
+	s := &search{explaining: explaining{program: p, off: o.off}, o: o, broken: temporalsearch.Decide, unfair: temporalsearch.Unfair}
 	var err error
 	if s.model, err = exec.New(p, exec.Options{Off: o.off}); err != nil {
 		return nil, nil, err
@@ -285,8 +286,8 @@ func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *sea
 		r, err := s.run(ctx)
 		if err == nil && r.Complete && then != nil {
 			if err = then(s, r); err == errFull {
-				r.Limit, err = Limit(s.limit.Swap(int32(NoLimit))), nil
-				s.stop.Store(false)
+				r.Limit = Limit(s.limit.Load())
+				err = s.resume(ctx)
 			}
 		}
 		return r, err
@@ -462,11 +463,9 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 func (s *search) last(ctx context.Context, r *Result) (*Result, error) {
 	s.unfinished = r.Depth
 	s.states.flush(uint32(r.Depth))
-	r.Limit = Limit(s.limit.Swap(int32(NoLimit)))
-	s.stop.Store(false)
-	if ctx.Err() != nil {
-		// The context may have set stop just before.
-		return nil, ctx.Err()
+	r.Limit = Limit(s.limit.Load())
+	if err := s.resume(ctx); err != nil {
+		return nil, err
 	}
 	level := s.states.rest()
 	if len(level) == 0 {
@@ -553,11 +552,8 @@ func (s *search) passes(ctx context.Context, level []*run, depth uint32, mistake
 func (s *search) mistake(ctx context.Context, level []*run, depth uint32, mistakes []*table) error {
 	// If there was a limit, such as the one that afterMistake sets, it does not matter any more.
 	s.states.flush(depth + 1)
-	s.limit.Store(int32(NoLimit))
-	s.stop.Store(false)
-	if ctx.Err() != nil {
-		// The context may have set stop just before.
-		return ctx.Err()
+	if err := s.resume(ctx); err != nil {
+		return err
 	}
 	keys := make([][]uint64, len(s.groups))
 	for i, g := range s.groups {
@@ -717,6 +713,16 @@ func (s *search) noRoom(bytes int) {
 	if bytes > 0 && s.o.MaxHeap > 0 && tooMuch(s.o.MaxHeap, uint64(bytes)) {
 		s.end(HeapLimit)
 	}
+}
+
+// resume lets the search go on after a limit, for what does not end there. The error is that of the context, which may have set stop just before.
+func (s *search) resume(ctx context.Context) error {
+	s.limit.Store(int32(NoLimit))
+	s.stop.Store(false)
+	if ctx.Err() != nil {
+		s.stop.Store(true)
+	}
+	return ctx.Err()
 }
 
 // stopped returns why the workers had to stop, if they had to.

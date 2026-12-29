@@ -29,7 +29,8 @@ func (b *builder) hasTemporal(e *syntax.Expr, in scope) bool {
 	case syntax.Lambda:
 		return b.isFormal(e.Body, in)
 	case syntax.Let:
-		return b.isFormal(e.Def.Expr, in) || b.isFormal(e.Body, in)
+		// The definition counts where the body uses it.
+		return b.isFormal(e.Body, in)
 	case syntax.Name, syntax.App:
 	default:
 		return false
@@ -44,7 +45,6 @@ func (b *builder) hasTemporal(e *syntax.Expr, in scope) bool {
 	case ref.Param == nil && !ref.Local():
 		return b.isFormalDecl(ref.Decl)
 	}
-	// What is defined inside the expression is not in the scope, and counts by itself.
 	for l := in.locals; l != nil; l = l.up {
 		if l.name != localOf(ref) {
 			continue
@@ -57,7 +57,8 @@ func (b *builder) hasTemporal(e *syntax.Expr, in scope) bool {
 		}
 		return false
 	}
-	return false
+	// It is not in the scope if it is inside the expression.
+	return ref.Param == nil && b.isFormal(ref.Decl.Expr, in)
 }
 
 // localOf returns what an expression refers to in a scope.
@@ -82,7 +83,7 @@ func (b *builder) isFormalOperator(o *operator) bool {
 	case o.named != nil:
 		return b.isFormal(o.named, o.in)
 	case o.body != nil:
-		return b.isFormal(o.body, o.in) || slices.ContainsFunc(o.lets, func(l *syntax.Expr) bool { return b.isFormal(l.Def.Expr, o.in) })
+		return b.isFormal(o.body, o.in)
 	}
 	return false
 }

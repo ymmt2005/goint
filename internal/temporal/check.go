@@ -55,8 +55,13 @@ func (c *Checker) Step(s Step) error {
 	}
 	// The last goal can have a large condition, and nobody needs it any more.
 	c.open[last] = goal{}
-	c.open, err = Append(c.stop, c.open[:last], left...)
-	return err
+	open, err := Append(c.stop, c.open[:last], left...)
+	if err != nil {
+		// There is still something to show.
+		return err
+	}
+	c.open = open
+	return nil
 }
 
 // Done returns an error if the proof is not complete. Otherwise, the property holds.

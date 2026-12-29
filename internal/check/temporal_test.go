@@ -407,13 +407,22 @@ func TestUnclearAndUnfair(t *testing.T) {
 	}
 }
 
-// TestFollowStops checks that follow asks whether to stop before it looks at a state, since a behavior can have millions of them.
+// TestFollowStops checks that follow ends with the context before it looks at a state, since a behavior can have millions of them. A limit on the memory does not end it, since it shows what goint knows.
 func TestFollowStops(t *testing.T) {
 	p := temporalProgram(t, counters+"temporal p = always(x <= 3)\n}", "p")
 	_, _, err := runSearch(t.Context(), p, Options{Workers: 2, Temporal: []int{2}}, func(s *search, r *Result) error {
+		g, err := s.graph(t.Context())
+		if err != nil {
+			return err
+		}
 		s.heavy.Store(true)
-		if trace, err := s.follow(nil, []uint32{0}, nil); trace != nil || !errors.Is(err, exec.ErrStopped) {
-			t.Errorf("%v, %v", trace, err)
+		if trace, err := s.follow(g, []uint32{0}, nil); trace == nil || err != nil {
+			t.Errorf("at the limit: %v, %v", trace, err)
+		}
+		s.stop.Store(true)
+		defer s.stop.Store(false)
+		if trace, err := s.follow(g, []uint32{0}, nil); trace != nil || !errors.Is(err, exec.ErrStopped) {
+			t.Errorf("without the context: %v, %v", trace, err)
 		}
 		return nil
 	})
@@ -422,9 +431,9 @@ func TestFollowStops(t *testing.T) {
 	}
 }
 
-// TestLimitAtAnyMoment has a limit that comes at each moment at which goint can notice it while it decides temporal properties. All answers so far must stay, with their traces.
+// TestLimitAtAnyMoment has a limit that comes at each moment at which goint can notice it while it decides temporal properties. All answers so far must stay, with their traces, also if goint has not yet written the trace.
 func TestLimitAtAnyMoment(t *testing.T) {
-	names := []string{"violated", "inState", "inStep", "inFairness", "unfair", "holds", "last"}
+	names := []string{"violated", "inState", "inStep", "inFairness", "unfair", "holds", "last", "fairToo"}
 	p := temporalProgram(t, counters+`
   temporal violated = always(x <= 2)
   temporal inState = always([4, 5, 6][x] > 0)
@@ -433,6 +442,7 @@ func TestLimitAtAnyMoment(t *testing.T) {
   temporal unfair = weakFair(all { x >= 0, x' = 9 }, x) implies always(x <= 3)
   temporal holds = fair implies always(x <= 3)
   temporal last = always(eventually(x == 3))
+  temporal fairToo = fair implies always(x >= 0)
 }`, names...)
 	o := Options{Workers: 1, MaxHeap: 1 << 40}
 	for c := range names {
@@ -440,6 +450,7 @@ func TestLimitAtAnyMoment(t *testing.T) {
 	}
 	// run sets the limit at the question with this number.
 	run := func(limit int) (r *Result, asked int) {
+		violations := 0
 		_, r, err := runSearch(t.Context(), p, o, func(s *search, r *Result) error {
 			s.ask = func() {
 				if asked++; asked == limit {
@@ -447,7 +458,14 @@ func TestLimitAtAnyMoment(t *testing.T) {
 				}
 			}
 			defer func() { s.ask = nil }()
-			unfair := s.unfair
+			broken, unfair := s.broken, s.unfair
+			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
+				loop, err := broken(g, f, stop)
+				if loop != nil {
+					violations++
+				}
+				return loop, err
+			}
 			s.unfair = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) ([]uint32, error) {
 				// A large graph asks more often.
 				if err := stop(0); err != nil {
@@ -459,6 +477,14 @@ func TestLimitAtAnyMoment(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatalf("a limit at question %d: %v", limit, err)
+		}
+		for _, a := range r.Temporal {
+			if a.Violated != nil {
+				violations--
+			}
+		}
+		if violations != 0 {
+			t.Errorf("a limit at question %d: goint loses a violation that it has found", limit)
 		}
 		return r, asked
 	}
@@ -473,10 +499,11 @@ func TestLimitAtAnyMoment(t *testing.T) {
 	some, unclear := map[int]bool{}, map[string]int{}
 	for limit := 1; limit <= questions; limit++ {
 		r, _ := run(limit)
-		if !r.Complete || r.Limit != HeapLimit {
+		n := len(r.Temporal)
+		// If all have an answer, it does not matter that there was a limit.
+		if !r.Complete || (r.Limit == NoLimit) != (n == len(names)) {
 			t.Errorf("question %d: %+v", limit, r)
 		}
-		n := len(r.Temporal)
 		some[n] = true
 		for i, c := range o.Temporal[:n] {
 			got := said(r.Temporal[c])
@@ -487,8 +514,8 @@ func TestLimitAtAnyMoment(t *testing.T) {
 			}
 		}
 	}
-	// The limit can come after the proof: when goint begins to look at the fairness, or when it writes the trace that it finds then.
-	if want := map[string]int{"unfair": 2, "holds": 1}; !maps.Equal(unclear, want) {
+	// The limit can come after the proof, when goint begins to look at the fairness.
+	if want := map[string]int{"unfair": 1, "holds": 1, "fairToo": 1}; !maps.Equal(unclear, want) {
 		t.Errorf("without an answer about the fairness: %v, want %v", unclear, want)
 	}
 	for n := range names {
@@ -498,11 +525,25 @@ func TestLimitAtAnyMoment(t *testing.T) {
 	}
 }
 
-// TestRoomForGraph checks that goint asks before it allocates the keys of the graph, which are one block.
+// TestRoomForGraph checks that goint asks before it allocates blocks for all states.
 func TestRoomForGraph(t *testing.T) {
 	p := temporalProgram(t, counters+"temporal p = always(x <= 3)\n}", "p")
 	_, r, err := runSearch(t.Context(), p, Options{Workers: 1}, func(s *search, _ *Result) error {
+		all, err := s.graph(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		property, err := expand(s.workers[0].Worker, 2, p.Conditions[2].Formula)
+		if err != nil {
+			t.Fatal(err)
+		}
 		s.o.MaxHeap = 1
+		if g, _, err := s.observe(t.Context(), all, property); g != nil || err != errFull {
+			t.Errorf("observe: %v, %v", g, err)
+		}
+		if err := s.resume(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		g, err := s.graph(t.Context())
 		if g != nil {
 			t.Error("there is a graph")

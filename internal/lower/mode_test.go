@@ -33,6 +33,8 @@ module m {
   pure def same(b) = b
   pure def ignore(b) = true
   def apply(f, b) = f(b)
+  pure def ignoreOperator(f) = true
+  def ignoreAgain(f) = ignoreOperator(f)
   temporal can(b) = enabled(all { b, up })
   temporal canIgnore(b) = enabled(all { ignore(b), up })
   temporal canCall(f, b) = enabled(all { f(b), up })
@@ -45,12 +47,12 @@ module m {
 var modeSources = []string{
 	"1 < 2",
 	"enabled(up)", "always(1 < 2)", "eventually(true)", "t", "over(1)", "name(1)", "block(1)", "l::t", "l::up2(1)",
-	"{ temporal k = 1 < 2  k }", "{ temporal k = positive  k(1) }", "{ temporal k(n) = n > 0  k(1) }", "apply(name, 1)", "apply(enabled, up)", "canCall(positive, 1)",
+	"{ temporal k = 1 < 2  k }", "{ temporal k = 1 < 2  ignore(k) }", "{ temporal k = positive  k(1) }", "{ temporal k(n) = n > 0  k(1) }", "apply(name, 1)", "apply(enabled, up)", "canCall(positive, 1)",
 }
 
 // modeCarriers are ways to pass on a value, also to where nothing uses it.
 var modeCarriers = []string{
-	"%s", "same(%s)", "ignore(%s)", "apply(same, %s)", "apply(ignore, %s)", "apply(b => b, %s)", "apply(b => true, %s)", "not(%s)", "(%s iff true)", "all { %s, true }",
+	"%s", "same(%s)", "ignore(%s)", "apply(same, %s)", "apply(ignore, %s)", "apply(b => b, %s)", "apply(b => true, %s)", "ignoreOperator(n => %s)", "ignoreAgain(n => %s)", "ignoreOperator({ pure val k = 1  n => %s })", "not(%s)", "(%s iff true)", "all { %s, true }",
 	"{ temporal h = %s  h }", "{ def f(b) = b  f(%s) }", "{ def f(b) = true  f(%s) }", "{ def f = ignore  f(%s) }",
 	"(%s, 1)._1", "(1, %s)._1 > 0", "{ a: %s }.a", "Set(%s).exists(b => b)", "Set(%s).exists(b => ignore(b))", "Set(1).exists(n => %s)", "Map(1 -> %s).get(1)",
 	"(if (%s) true else false)", "(match Has(%s) { | Has(b) => b | Not => false })", "(match (if (%s) Some(1) else None) { | Some(n) => true | None => false })",
@@ -65,11 +67,70 @@ var modePlaces = []string{
 	"action p%d = { nondet i = Set(%s).oneOf()  all { i, up } }", "temporal p%d = always({ nondet i = Set(%s).oneOf()  all { i, up } }.orKeep(x))",
 	"temporal p%d = always({ nondet i = Set(1).oneOf()  all { i > 0, %s, up } }.orKeep(x))",
 	"temporal p%d = enabled(all { %s, up })", "temporal p%d = weakFair(all { %s, up }, x)", "temporal p%d = strongFair(all { %s, up }, x)",
-	"temporal p%d = can(%s)", "temporal p%d = canIgnore(%s)", "temporal p%d = fair(%s)", "temporal p%d = picked(%s)", "temporal p%d = after(%s)", "temporal p%d = canCall(ignore, %s)", "temporal p%d = canCall(b => true, %s)",
+	"temporal p%d = can(%s)", "temporal p%d = canIgnore(%s)", "temporal p%d = fair(%s)", "temporal p%d = canCall(ignore, %s)", "temporal p%d = canCall(b => true, %s)",
 	"temporal p%d = Set(%s).exists(b => enabled(all { b, up }))", "temporal p%d = Set(%s).exists(b => enabled(all { ignore(b), up }))",
-	"temporal p%d = Set(1).fold(%s, (acc, e) => enabled(all { acc, up }))", "temporal p%d = Set(%s).fold(true, (acc, e) => enabled(all { e, up }))",
-	"temporal p%d = [1].foldl(%s, (acc, e) => enabled(all { acc, up }))", "temporal p%d = [%s].foldr(true, (e, acc) => enabled(all { e, up }))",
+	"temporal p%d = Set(%s).fold(true, (acc, e) => enabled(all { e, up }))",
+	"temporal p%d = [%s].foldr(true, (e, acc) => enabled(all { e, up }))",
 	"import lib(B = %[2]s, F = n => true) as p%[1]d", "import lib(B = true, F = n => %[2]s) as p%[1]d",
+}
+
+// modeForms are definitions with what they are refused for, or nothing.
+var modeForms = []struct{ text, refused string }{
+	// What the caller gives to an action can be in the Temporal mode, also if there is a nondet in the action.
+	{"temporal p%d = always(give(next(x)).orKeep(x))", ""},
+	{"temporal p%d = always(giveOne(next(x)).orKeep(x))", ""},
+	{"temporal p%d = always(giveOne(next(x) + 1).orKeep(x))", ""},
+	{"temporal p%d = always({ temporal nx = next(x)  giveOne(nx) }.orKeep(x))", ""},
+	{"temporal p%d = always((guarded(next(x) > x) implies x > 0).orKeep(x))", ""},
+	{"temporal p%d = always(guarded(enabled(up)).orKeep(x))", ""},
+	{"temporal p%d = always(guarded(t).orKeep(x))", ""},
+	{"temporal p%d = always(guardedAgain(next(x) > x).orKeep(x))", ""},
+	{"temporal p%d = always(picked(enabled(up)))", ""},
+	{"temporal p%d = always(after(enabled(up)))", ""},
+	{"action p%d = guarded(enabled(up))", "its qualifier must be temporal"},
+	{"action p%d = guardedAgain(t)", "its qualifier must be temporal"},
+	{"temporal p%d = enabled(guarded(enabled(up)))", "enabled needs an action"},
+	{"temporal p%d = enabled(guardedAgain(t))", "enabled needs an action"},
+	{"temporal p%d = weakFair(guarded(t), x)", "weakFair needs an action"},
+	{"temporal p%d = always({ nondet i = Set(1).oneOf()  all { i > 0, enabled(up), up } }.orKeep(x))", "after nondet i"},
+	{"temporal p%d = always({ nondet i = Set(1).oneOf()  guarded(t) }.orKeep(x))", "after nondet i"},
+	{"temporal p%d = always({ nondet i = Set(t).oneOf()  all { i, up } }.orKeep(x))", "nondet i needs"},
+	{"action p%d(b) = { nondet i = Set(1).oneOf()  all { b, t, up } }", "after nondet i"},
+	// The result for one element is an argument for the next one.
+	{"temporal p%d = Set(1, 2).fold(true, (acc, e) => enabled(all { acc, up }))", "enabled needs an action"},
+	{"temporal p%d = [1, 2].foldl(true, (acc, e) => enabled(all { acc, up }))", "enabled needs an action"},
+	{"temporal p%d = [1, 2].foldr(true, (e, acc) => enabled(all { acc, up }))", "enabled needs an action"},
+	{"temporal p%d = Set(1, 2).fold(true, (acc, e) => acc and enabled(all { e > 0, up }))", ""},
+	{"temporal p%d = [1, 2].foldr(true, (e, acc) => acc and enabled(all { e > 0, up }))", ""},
+	{"temporal p%d = Set(1, 2).fold(true, (acc, e) => and { acc, enabled(up), weakFair(up, x) })", ""},
+	// Nothing uses these.
+	{"action p%d = { temporal k = always(x > 0)  up }", ""},
+	{"action p%d = { temporal k(n) = always(x > n)  up }", ""},
+	{"val p%d = { temporal k = enabled(up)  temporal h = k  x > 0 }", ""},
+	{"action p%d = { temporal k = enabled(enabled(up))  up }", "enabled needs an action"},
+	{"action p%d = { val k = enabled(up)  up }", "its qualifier must be temporal"},
+}
+
+// TestTemporalModeForms has what TestTemporalMode cannot combine.
+func TestTemporalModeForms(t *testing.T) {
+	lines := []string{
+		"action give(v) = x' = v", "action giveOne(v) = { nondet i = Set(v).oneOf()  x' = i }",
+		"action guarded(b) = { nondet i = Set(1).oneOf()  all { i > 0, b, up } }", "action guardedAgain(b) = { nondet i = Set(1).oneOf()  all { i > 0, guarded(b) } }",
+	}
+	helpers := len(lines)
+	for i, f := range modeForms {
+		lines = append(lines, fmt.Sprintf(f.text, i))
+	}
+	got := refused(t, lines)
+	for i, line := range lines {
+		want := ""
+		if i >= helpers {
+			want = modeForms[i-helpers].refused
+		}
+		if (got[i] != "") != (want != "") || !strings.Contains(got[i], want) {
+			t.Errorf("%s\nrefused: %q, want: %q", line, got[i], want)
+		}
+	}
 }
 
 // refused returns the lines after modeModule with a mistake. No mistake hides another one, since each line is a definition of its own.
@@ -173,6 +234,7 @@ func TestLongChainOfMode(t *testing.T) {
 		{"temporal d0(n) = enabled(x' = n)", "temporal d%d(n) = d%d(n) and d%[2]d(n)", "always(d60(x))"},
 		{"temporal d0(a) = enabled(a)", "temporal d%d(a) = d%d(id(a))", "always(d60(up))"},
 		{"temporal d0(a) = enabled(a)", "temporal d%d(a) = d%d(id(a))", "always(d60(up).orKeep(x))"},
+		{"action d0(v) = { nondet i = Set(1, 2).oneOf()  all { i > 0, x' = v } }", "action d%d(v) = any { d%d(v), d%[2]d(v) }", "always(enabled(d60(1)))\ntemporal other(v) = always(d60(next(x) + v).orKeep(x))"},
 	} {
 		text := modeModule + "action id(a) = a\n" + tt.first + "\n"
 		for i := range 60 {
@@ -185,6 +247,30 @@ func TestLongChainOfMode(t *testing.T) {
 		}
 		if _, err := compile.Temporal(p, m, []string{"init", "up"}, nil, []string{"property"}); err != nil {
 			t.Errorf("%s: %v", tt.next, err)
+		}
+	}
+}
+
+// TestUnusedTemporalDefinition has temporal formulas in places that need a value or an action. Nothing uses them, so nothing must translate them.
+func TestUnusedTemporalDefinition(t *testing.T) {
+	const module = modeModule + `
+  action local = { temporal k = always(x < 3)  up }
+  action first = { temporal k = next(x)  temporal h = k  up }
+  action given(n) = { temporal k(i) = always(x < i + n)  up }
+  action calls = given(1)
+  pure def operator = { temporal k = eventually(1 < 2)  n => n > 0 }
+  val value = { temporal k = always(x < 3)  x < 9 }
+  temporal property = always(enabled(local) or value or operator(x) or enabled(calls) or { temporal k = always(x < 3)  x == 3 }) and { temporal k = always(x < 9)  temporal h(n) = k or x == n  h(1) }
+}
+`
+	p := load(t, module)
+	m, err := p.Main("m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []string{"up", "local", "first", "given(2)", "calls", "{ temporal k = always(x < 3)  up }", "all { operator(x), up }"} {
+		if _, err := compile.Temporal(p, m, []string{"init", step}, []string{"value", "operator(x)", "{ temporal k = always(x < 3)  x < 9 }"}, []string{"property"}); err != nil {
+			t.Errorf("%s: %v", step, err)
 		}
 	}
 }

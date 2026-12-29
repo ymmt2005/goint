@@ -21,7 +21,7 @@ func (stop Stop) Room(bytes int) error {
 	return stop(bytes)
 }
 
-// Append is append for a list that can get long. It asks for room before the list grows.
+// Append is append for a list that can get long. It asks for room before the list grows. If there is none, it returns no list.
 func Append[T any](stop Stop, list []T, more ...T) ([]T, error) {
 	if n := len(list) + len(more); n > cap(list) {
 		// A long list grows by a quarter.
@@ -62,6 +62,10 @@ func Decide(g *Graph, f *Formula, stop Stop, search Search) (*Loop, error) {
 	}
 	c := NewChecker(g, simpler, ask)
 	loop, err := search(g, simpler, ask, func(s Step) error { return wrong(c.Step(s)) })
+	if err == nil {
+		// The checker cannot go on after this, so what it says does not count.
+		err = stopped
+	}
 	switch {
 	case err != nil:
 		return nil, err

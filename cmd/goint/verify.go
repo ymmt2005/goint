@@ -407,7 +407,7 @@ func (f *findings) warnings(all bool) {
 	}
 	if len(unclear) > 0 {
 		f.v.unclear = append(f.v.unclear, texts(unclear))
-		f.printf("[warning] "+tooLargeToSay+"\n", texts(unclear))
+		f.printf("[warning] "+maybeUnfair+"\n", texts(unclear))
 	}
 	if f.v.stuck {
 		f.printf("[warning] " + neverSteps + "\n")
@@ -417,8 +417,8 @@ func (f *findings) warnings(all bool) {
 // unfair says that a temporal property holds, but does not say much.
 const unfair = "%s assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?"
 
-// tooLargeToSay says that goint does not know whether it is as with unfair.
-const tooLargeToSay = "%s assumes so much fairness that goint could not find out whether it is always possible. If it is not, the property says less than it seems"
+// maybeUnfair says that goint does not know whether it is as with unfair, since there was a limit on the memory or on something else.
+const maybeUnfair = "goint could not find out whether the fairness that %s assumes is always possible, since this is too large. If it is not, the property says less than it seems"
 
 // neverSteps says that there is only little to check.
 const neverSteps = "The step is not possible in any state, so only the initial states were checked"
@@ -429,7 +429,7 @@ func (r *result) writeWarnings(w io.Writer) {
 		fmt.Fprintf(w, "    [warning] "+unfair+"\n", p)
 	}
 	for _, p := range r.unclear {
-		fmt.Fprintf(w, "    [warning] "+tooLargeToSay+"\n", p)
+		fmt.Fprintf(w, "    [warning] "+maybeUnfair+"\n", p)
 	}
 	if r.stuck {
 		fmt.Fprintln(w, "    [warning] "+neverSteps)

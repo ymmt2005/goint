@@ -124,7 +124,7 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 	}
 	k, order := t.shape.words, byName(g.Vars)
 	g.Initial = s.initial
-	if s.noRoom(t.n * k * 8); s.halted() {
+	if s.noRoom(t.n * (k*8 + 4)); s.halted() {
 		return nil, s.stopped(ctx)
 	}
 	g.keys = make([]uint64, t.n*k)

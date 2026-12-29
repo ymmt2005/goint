@@ -11,7 +11,6 @@ import (
 	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/temporal"
-	temporalsearch "github.com/ymmt2005/goint/internal/temporal/search"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -373,6 +372,9 @@ func (k *known) number(set temporal.Set) uint32 {
 // observe evaluates a property for all steps. If there is a mistake, it returns the states with one.
 func (s *search) observe(ctx context.Context, g *Graph, p *property) (*temporal.Graph, []uint32, error) {
 	n := g.Len()
+	if s.noRoom(4 * n); s.halted() {
+		return nil, nil, s.stopped(ctx)
+	}
 	out := &temporal.Graph{To: g.next, End: g.end, Kinds: make([][]uint32, len(g.next)), Stay: make([]uint32, n)}
 	all := &kinds{of: map[string]uint32{}}
 	wrong := make([][]uint32, len(s.workers))
@@ -465,26 +467,34 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 		return err
 	}
 	order := byName(graph.Vars)
-	initial := make([]uint32, graph.Initial)
-	for i := range initial {
-		initial[i] = uint32(i)
-	}
-	// So the answer does not depend on the numbers.
-	slices.SortFunc(initial, func(a, b uint32) int { return graph.compare(order, a, b) })
 	stop := func(bytes int) error {
 		if s.noRoom(bytes); s.halted() {
 			return exec.ErrStopped
 		}
 		return nil
 	}
-	for _, c := range s.o.Temporal {
+	if err := temporal.Stop(stop).Room(4 * graph.Initial); err != nil {
+		return s.stopped(ctx)
+	}
+	initial := make([]uint32, graph.Initial)
+	for i := range initial {
+		initial[i] = uint32(i)
+	}
+	// So the answer does not depend on the numbers.
+	slices.SortFunc(initial, func(a, b uint32) int { return graph.compare(order, a, b) })
+	for i, c := range s.o.Temporal {
 		answer, err := s.decide(ctx, graph, initial, stop, c)
 		if stopped := s.stopped(ctx); stopped != nil {
-			if err == nil {
-				// It was about to look for more than the answer.
-				r.Temporal[c] = answer
+			if err != nil {
+				return stopped
 			}
-			return stopped
+			// It was about to look for more than the answer.
+			r.Temporal[c] = answer
+			if i < len(s.o.Temporal)-1 {
+				return stopped
+			}
+			// So nothing is left without an answer.
+			return s.resume(ctx)
 		}
 		if err != nil {
 			// The others have answers of their own.
@@ -521,13 +531,14 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 		return nil, err
 	}
 	formula := write(p.formula)
-	loop, err := temporalsearch.Decide(g, formula, stop)
+	loop, err := s.broken(g, formula, stop)
 	if err != nil {
 		return nil, err
 	}
 	if loop != nil {
+		// This is an answer, so what shows it must not end at a limit.
 		loop = withoutStays(loop)
-		if err := loop.Check(g, formula, stop); err != nil {
+		if err := loop.Check(g, formula, s.canceled); err != nil {
 			return nil, fmt.Errorf("goint has found an answer that is wrong. This is a bug of goint: %w", err)
 		}
 		violated, err := s.follow(graph, loop.States, loop)
@@ -552,12 +563,21 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 			return nil, err
 		}
 		if path != nil {
-			answer.Unfair, err = s.follow(graph, path, nil)
-			answer.Unclear = err != nil
+			if answer.Unfair, err = s.follow(graph, path, nil); err != nil {
+				return nil, err
+			}
 			break
 		}
 	}
 	return answer, nil
+}
+
+// canceled is a temporal.Stop for something that must not end at a limit, but only with the context.
+func (s *search) canceled(int) error {
+	if s.stop.Load() {
+		return exec.ErrStopped
+	}
+	return nil
 }
 
 // withoutStays leaves out the steps in which nothing happens, unless this goes on forever. They make no difference to a property: orKeep is true for them, and mustChange is false, and so is what fairness
@@ -636,14 +656,14 @@ func (s *search) valuesOf(g *Graph, state uint32) exec.State {
 	return out
 }
 
-// follow returns the trace that goes through some states, and then maybe back to one of them forever.
+// follow returns the trace that goes through some states, and then maybe back to one of them forever. As with other traces, no limit on memory ends this.
 func (s *search) follow(g *Graph, states []uint32, loop *temporal.Loop) (*Trace, error) {
 	t := &Trace{Vars: s.model.Vars}
 	var before exec.State
 	for _, number := range states {
 		// With many assumptions, a loop can go through millions of states.
-		if s.halted() {
-			return nil, exec.ErrStopped
+		if err := s.canceled(0); err != nil {
+			return nil, err
 		}
 		state := s.valuesOf(g, number)
 		t.States, t.Steps = append(t.States, state), append(t.Steps, s.between(before, state))

@@ -54,11 +54,7 @@ func TestTemporalGaps(t *testing.T) {
 		},
 		"two wrong names": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: [bot, both, onec]}\n"},
-			code:  exitNo, want: "temporal has \"onec\"",
-		},
-		"the first of two wrong names": {
-			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: [bot, both, onec]}\n"},
-			code:  exitNo, want: "temporal has \"bot\"",
+			code:  exitNo, want: "[failure] design: holds: temporal has \"bot\", which is no name of a temporal definition. Define one, so that breaks can name it, too\n    temporal has \"onec\", ",
 		},
 		"an expression": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: 'reach(1)'}\n"},

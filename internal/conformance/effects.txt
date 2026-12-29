@@ -2179,6 +2179,37 @@ module main {
   temporal p = always([1, 2].foldl(enabled(x' = 1), (a, i) => enabled(if (a) x' = 1 else x' = 2)))
 }
 
+--- nondet_in_action_with_next
+module main {
+  var x: int
+  var owner: int
+  action give(v) = { nondet i = Set(1, 2).oneOf() all { i > 0, owner' = v, x' = x } }
+  action guarded(b) = { nondet i = Set(1, 2).oneOf() all { b, x' = i, owner' = owner } }
+  temporal one = always(give(next(owner)).orKeep((x, owner)))
+  temporal two = always({ temporal nx = next(owner) give(nx) }.orKeep((x, owner)))
+  temporal three = always((guarded(next(x) > x) implies x > 0).orKeep(x))
+}
+
+--- fold_result_in_enabled
+module main {
+  var x: int
+  temporal t = always(Set(1, 2).fold(true, (acc, e) => enabled(all { acc, x' = 1 })))
+}
+
+--- enabled_in_ignored_operator
+module main {
+  var x: int
+  pure def ignore(f) = true
+  val v = ignore(n => enabled(x' = 1))
+}
+
+--- unused_local_temporal_formula
+module main {
+  var x: int
+  action s = { temporal t = always(x > 0) x' = 1 }
+  val v = { temporal t = next(x) x > 0 }
+}
+
 --- unused_local_temporal_definition
 module main {
   var x: int

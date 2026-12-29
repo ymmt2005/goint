@@ -61,6 +61,13 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				given[j].is = &meaning{local: l, effect: element(name, effects, i, j)}
 			}
 			r = b.apply(p.is.operator, given, c.at.arg(i), nil)
+			if j := soFar(name); j >= 0 && !b.program && len(r.effect.sets[mode]) > 0 {
+				// From the second element on, it gets its own result.
+				is := *given[j].is
+				is.effect.addMode(false, r.effect)
+				given[j].is = &is
+				r = b.apply(p.is.operator, given, c.at.arg(i), nil)
+			}
 		} else {
 			if a.is != nil && a.is.operator != nil || a.expr != nil && isOperator(b.info.Exprs[a.expr]) {
 				b.fail(c.at.arg(i), "QNT000", "an operator cannot be an argument of %s here", syntax.Symbol(name))
@@ -100,16 +107,30 @@ func (b *builder) noteTemporal(from *syntax.Expr, out effect, args []effect) {
 	}
 }
 
+// soFar returns which parameter of the operator of a fold has the result for the elements before, or -1 for something else.
+func soFar(name string) int {
+	switch name {
+	case "fold", "foldl":
+		return 0
+	case "foldr":
+		return 1
+	}
+	return -1
+}
+
 // element returns the effect of what a built-in operator gives to the operator that is its argument i, for the parameter j.
 func element(name string, effects []effect, i, j int) (e effect) {
-	switch name {
-	case "setBy", "matchVariant", "reps":
+	switch at := soFar(name); {
+	case name == "setBy" || name == "matchVariant" || name == "reps":
 		return effects[0]
-	case "fold", "foldl":
-		// The first parameter is what there is so far, and starts with the second argument. For foldr, it is the other way round.
-		j = 1 - j
+	case at == j:
+		// This starts with the second argument.
+		e = effects[1]
+	case at >= 0:
+		e = effects[0]
+	default:
+		e = effects[j]
 	}
-	e = effects[j]
 	// It is no action.
 	e.sets[update], e.sets[choice] = nil, nil
 	return e

@@ -1288,6 +1288,16 @@ func longGraphs(states uint32) (line, ring, pairs *temporal.Graph) {
 	return line, ring, pairs
 }
 
+// fairUntilEnd is a line of states. A step can stay in each of them with condition 1, but not in the last one.
+func fairUntilEnd(states uint32) *temporal.Graph {
+	g := &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(judge.Conditions)}
+	for s := range states - 1 {
+		judge.Add(g, 1<<1, s+1, 0)
+	}
+	judge.Add(g, 0)
+	return g
+}
+
 // blocks are some blocks of memory of the same size, allocated in the same place.
 type blocks struct {
 	at   string
@@ -1336,6 +1346,7 @@ type roomCase struct {
 // roomCases need large blocks of memory in all places that can.
 func roomCases() []roomCase {
 	line, ring, pairs := longGraphs(1 << 18)
+	_, long, _ := longGraphs(temporal.LargeBlock)
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
 	soon := temporal.LeadsTo(temporal.Cond(1), temporal.Cond(2))
 	return []roomCase{
@@ -1349,6 +1360,8 @@ func roomCases() []roomCase {
 		{"the end is unfair", line, unfair(some)},
 		{"components", pairs, decide(temporal.And(temporal.Implies(some, never), temporal.Implies(never, some)))},
 		{"loops in components", pairs, decide(temporal.Not(some))},
+		{"a loop through many states", long, decide(temporal.Not(some))},
+		{"many states until the end is unfair", fairUntilEnd(1 << 19), unfair(some)},
 		{"many initial states", manyInitial(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(3))))},
 		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20))))},
 		{"many kinds that differ", manyKinds(1 << 18), decide(temporal.Implies(forAll(18, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) }), temporal.Infinitely(temporal.Cond(20))))},

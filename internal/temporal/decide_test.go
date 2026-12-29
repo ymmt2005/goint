@@ -80,3 +80,46 @@ func TestDecide(t *testing.T) {
 		t.Errorf("%v, want: %v", err, broken)
 	}
 }
+
+// TestDecideStops has a search that ignores that there is no room for what the checker must still show, and says that the property holds.
+func TestDecideStops(t *testing.T) {
+	// Each state is a component, and there is a goal for each of them.
+	g := &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(judge.Conditions)}
+	const states = 1 << 16
+	step := temporal.Step{Rule: temporal.Paths, Nodes: &temporal.Nodes{Often: []*temporal.Formula{temporal.Infinitely(temporal.Cond(1))}}}
+	for s := range uint32(states) {
+		if s+1 < states {
+			judge.Add(g, 0, s+1, 0)
+		} else {
+			judge.Add(g, 0)
+		}
+		step.Number = append(step.Number, states-s)
+	}
+	refused := errors.New("no room")
+	for refuse := 1; ; refuse++ {
+		asked := 0
+		loop, err := temporal.Decide(g, temporal.Infinitely(temporal.Cond(1)), func(bytes int) error {
+			if bytes > 0 {
+				if asked++; asked == refuse {
+					return refused
+				}
+			}
+			return nil
+		}, func(_ *temporal.Graph, _ *temporal.Formula, _ temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+			err := prove(step)
+			if err != nil && asked < refuse {
+				t.Error(err)
+			}
+			return nil, nil
+		})
+		if asked < refuse {
+			if refuse < 3 {
+				t.Errorf("there were only %d questions", asked)
+			}
+			break
+		}
+		if loop != nil || err != refused {
+			t.Errorf("no room at question %d: %v, %v", refuse, loop, err)
+		}
+	}
+}

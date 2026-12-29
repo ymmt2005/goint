@@ -40,8 +40,9 @@ type builder struct {
 	roots     map[*resolve.Module]resolve.Place
 	modules   map[*syntax.Decl]*resolve.Module
 	summaries map[*syntax.Decl]*summary
-	// checked has the definitions and operators inside expressions that are checked.
-	checked map[any]bool
+	// checked has the definitions inside expressions that are checked, and modes what brings the operators that are arguments into the Temporal mode.
+	checked map[*syntax.Decl]bool
+	modes   map[*syntax.Expr]set
 	errs    syntax.Errors
 
 	vars  map[key]*core.Var
@@ -144,7 +145,7 @@ func (b *builder) next() {
 func newBuilder(p *resolve.Program, info *types.Info) *builder {
 	b := &builder{
 		p: p, info: info, roots: map[*resolve.Module]resolve.Place{}, modules: map[*syntax.Decl]*resolve.Module{}, summaries: map[*syntax.Decl]*summary{},
-		checked: map[any]bool{}, formal: map[use]bool{}, home: map[*core.Var]home{}, context: newContext(),
+		checked: map[*syntax.Decl]bool{}, modes: map[*syntax.Expr]set{}, formal: map[use]bool{}, home: map[*core.Var]home{}, context: newContext(),
 	}
 	b.reset()
 	for _, m := range p.Modules {
@@ -494,11 +495,17 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	if d.Expr.Name != "oneOf" && b.program {
 		b.fail(d.Expr.Span, "QNT501", "the operator %s is not supported: it is only for Apalache", d.Expr.Name)
 	}
+	first := !b.checked[d]
+	b.checked[d] = true
 	of := b.expr(d.Expr.Args[0], in)
-	b.noMode(of.effect, d.Expr.Span, fmt.Sprintf("nondet %s needs a set of values", d.Name), "")
-	var usually effect
-	if usually = b.flows("oneOf", []effect{of.effect}, places{d.Expr.Span, []arg{{expr: d.Expr.Args[0]}}}); !b.checked[d] {
-		b.checked[d] = true
+	usually := b.flows("oneOf", []effect{of.effect}, places{d.Expr.Span, []arg{{expr: d.Expr.Args[0]}}})
+	// An action can get a value in the Temporal mode from its caller, such as next(x). So only what is written here counts. The first translation is that of the definition by itself, without a caller.
+	written := func(e effect) effect {
+		e.sets[mode] = e.sets[mode].known()
+		return e
+	}
+	if first {
+		b.noMode(written(of.effect), d.Expr.Span, fmt.Sprintf("nondet %s needs a set of values", d.Name), "")
 		b.check(d, signature{effect: usually})
 	}
 	if t := b.info.Exprs[e.Body]; t != nil && t.Value().Kind != syntax.BoolType {
@@ -506,7 +513,9 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	}
 	m := &meaning{local: &core.Local{Name: d.Name}, effect: usually}
 	body := b.expr(e.Body, in.with(d, m))
-	b.noMode(body.effect, e.Body.Span, fmt.Sprintf("after nondet %s, there must be an action", d.Name), ". In a temporal formula, use exists or forall")
+	if first {
+		b.noMode(written(body.effect), e.Body.Span, fmt.Sprintf("after nondet %s, there must be an action", d.Name), ". In a temporal formula, use exists or forall")
+	}
 	if body.effect.unknown {
 		return broken
 	}
@@ -550,8 +559,9 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 		o.bindings, o.temporal = nil, o.temporal || d.Qualifier == "temporal"
 		return &meaning{operator: o}, bindings
 	}
-	if b.byName {
-		return &meaning{expr: &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}}, nil
+	if b.byName || b.program && d.Qualifier == "temporal" {
+		// A temporal formula has no value, so this must not matter if nothing uses the definition.
+		return &meaning{expr: &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}, epoch: epoch}, nil
 	}
 	r := b.expr(d.Expr, in)
 	if first {

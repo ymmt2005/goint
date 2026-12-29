@@ -300,6 +300,7 @@
   "enabled_in_def_of_action": [],
   "enabled_in_ignored_argument": [],
   "enabled_in_ignored_argument_of_enabled": [],
+  "enabled_in_ignored_operator": [],
   "enabled_in_temporal": [],
   "enabled_of_action_argument": [],
   "enabled_of_enabled": [],
@@ -344,6 +345,7 @@
     "end": 75
    }
   ],
+  "fold_result_in_enabled": [],
   "fold_start_in_enabled": [],
   "fold_starts_with_enabled": [],
   "fold_two_updates": [],
@@ -594,6 +596,7 @@
   "nondet_condition_in_match": [],
   "nondet_condition_of_run": [],
   "nondet_from_temporal_definition": [],
+  "nondet_in_action_with_next": [],
   "nondet_in_and": [],
   "nondet_in_argument_of_operator": [],
   "nondet_in_assert": [],
@@ -1155,6 +1158,7 @@
    }
   ],
   "unused_local_temporal_definition": [],
+  "unused_local_temporal_formula": [],
   "unused_wrong_lambda": [
    {
     "code": "QNT000",

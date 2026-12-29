@@ -69,6 +69,9 @@ func (c *loopChecker) values(f *Formula) ([]bool, error) {
 	if v, ok := c.known[f]; ok {
 		return v, nil
 	}
+	if err := c.stop.Room(len(c.kinds)); err != nil {
+		return nil, err
+	}
 	var v []bool
 	if f.Op == OpCond || len(f.Args) == 0 {
 		v = make([]bool, len(c.kinds))

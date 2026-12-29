@@ -101,6 +101,8 @@ var effectDeviations = map[string]struct {
 	"nondet_before_enabled":                  {false, "the manual of Quint says that what follows a nondet is in the Action mode"},
 	"nondet_before_next":                     {false, "the same as nondet_before_enabled"},
 	"enabled_in_ignored_argument":            {false, "the same as enabled, whatever yes does with it"},
+	"enabled_in_ignored_operator":            {false, "the same as enabled, whatever ignore does with it"},
+	"fold_result_in_enabled":                 {false, "the same as enabled_of_enabled, from the second element on"},
 	"enabled_in_ignored_argument_of_enabled": {false, "the same as enabled_of_enabled"},
 	"enabled_as_argument_of_action":          {false, "the same as enabled"},
 	"match_of_next_in_action":                {false, "an action cannot be in the Temporal mode. Quint loses what the value of a match does"},
@@ -111,10 +113,11 @@ var effectDeviations = map[string]struct {
 
 // otherCodes are the specs that both refuse, but not with the same code.
 var otherCodes = map[string]string{
-	"nondet_in_assume":           "an assumption cannot choose a value. Quint says that what follows the nondet is no Boolean, though it is",
-	"option_none_reads":          "v reads x, so it is no pure def. Quint stops at ini(x, None), as in option_none",
-	"chain_of_calls_wrong":       "it updates y twice. Quint stops at the definition of second, as in chain_of_calls",
-	"operator_through_two_twice": "app gets two actions with different updates. Quint gives them one effect, and goint finds that x is updated twice",
+	"built_ins_for_operator_wrong": "f gives enabled to k, which is a mistake whatever k does. Quint stops at the use of f",
+	"nondet_in_assume":             "an assumption cannot choose a value. Quint says that what follows the nondet is no Boolean, though it is",
+	"option_none_reads":            "v reads x, so it is no pure def. Quint stops at ini(x, None), as in option_none",
+	"chain_of_calls_wrong":         "it updates y twice. Quint stops at the definition of second, as in chain_of_calls",
+	"operator_through_two_twice":   "app gets two actions with different updates. Quint gives them one effect, and goint finds that x is updated twice",
 }
 
 // otherCalls are the specs of EffectCalls in which Quint and goint find different mistakes, and why.

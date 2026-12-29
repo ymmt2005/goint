@@ -273,8 +273,8 @@ type directories struct {
 	order   []*directory
 	// checked are the invariants and the temporal properties that a model must hold or keep, and broken those that a variant or a mutant must break. A list can do so for the definitions of another directory.
 	checked, broken map[declared]bool
-	// gaps are the temporal properties that nothing breaks, and that goint has reported.
-	gaps map[declared]bool
+	// asked are the temporal properties for which goint has looked whether something breaks them.
+	asked map[declared]bool
 }
 
 // declared is where a definition is: a file, and the offset in it.
@@ -296,7 +296,7 @@ func (ds *directories) of(list string) (*directory, error) {
 	if d == nil {
 		d = &directory{path: path, all: ds}
 		if ds.known == nil {
-			ds.known, ds.checked, ds.broken, ds.gaps = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
+			ds.known, ds.checked, ds.broken, ds.asked = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
 		}
 		ds.known[n] = d
 		ds.order = append(ds.order, d)

@@ -144,7 +144,7 @@ func TestFormsAgree(t *testing.T) {
 								return fmt.Sprintf(module, fmt.Sprintf(formsOf[form]+"%.0[1]s%.0[2]s%.0[3]s%.0[4]s%.0[5]s%.0[6]s", qualifier, direct, p, g, thing, helper))
 							}
 							want, ok := verdict(t, in("directly"))
-							if !ok || strings.Contains(want, "nondet n is temporal") || strings.Contains(want, "and not nondet n") {
+							if !ok || strings.Contains(want, "nondet n is temporal") || strings.Contains(want, "and not nondet n") || strings.Contains(want, "nondet n needs a set of values without") {
 								// In a helper, the nondet only passes on what the parameter is, and that is no mistake of the helper.
 								continue
 							}

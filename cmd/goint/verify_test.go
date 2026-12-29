@@ -355,12 +355,12 @@ func TestUnclear(t *testing.T) {
 		w:     &out,
 	}
 	f.warnings(false)
-	if s := out.String(); !strings.HasPrefix(s, "[warning] served assumes so much fairness") || strings.Contains(s, "other") {
+	if s := out.String(); !strings.HasPrefix(s, "[warning] goint could not find out whether the fairness that served assumes") || strings.Contains(s, "other") {
 		t.Errorf("goint verify: %s", s)
 	}
 	out.Reset()
 	f.v.writeWarnings(&out)
-	if s := out.String(); !strings.HasPrefix(s, "    [warning] served assumes so much fairness") || strings.Count(s, "\n") != 1 {
+	if s := out.String(); !strings.HasPrefix(s, "    [warning] goint could not find out whether the fairness that served assumes") || strings.Count(s, "\n") != 1 {
 		t.Errorf("goint check: %s", s)
 	}
 }
