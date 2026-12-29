@@ -60,8 +60,7 @@ not have a value there.
 | `guarantees` | The manual of Quint describes it, but Quint does not have it either |
 | A temporal formula in any other place, such as in `==` or in `orKeep` | It is a formula, and not a value |
 
-If a condition or an action has a mistake in some state that can be reached, such as a read of a missing key, goint reports the mistake and gives no answer.
-There is one exception: `enabled(A)` ends with the first way in which A is possible, as in TLC, and so finds no mistake in a later one. In `orKeep` and `mustChange`, this is only so for the parts of an `any`, and not for the elements of a `nondet`: A is a condition there, and a `nondet` in it is an `exists`, which looks at all elements like everywhere in goint. The action of a fairness is not evaluated like this, since goint needs all of its ways.
+If a condition or an action has a mistake in some state that can be reached, such as a read of a missing key, goint reports the mistake and gives no answer. Only `enabled(A)` finds none after the first way in which A is possible, as in TLC.
 This counts for each **condition** alone. A condition is a part of the property without temporal operators that is as large as possible, and goint evaluates it in all states. So `m.keys().contains(0) leadsTo m.get(0) == 0` is a mistake if some state does not have the key, although the left side is false there.
 
 ## From a property to a search
@@ -109,14 +108,8 @@ A behavior **matters** for a problem if it is not one for which all formulas of 
 
 A note is not a demand, which could need more bits. It only says when a problem is done: if all formulas of a note are in the problem, with the same values, then no behavior that matters solves it. An example is an assumption that at most one process ever crashes, as `P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))`.
 For n processes, there are n ways to make it true, one for each process that may crash. With notes, there are n problems left at the end. Without them, there would be 2^(n-1), most of which demand more than another one.
-For this, goint begins with the `or` that has the fewest parts left, without those that cannot be true: the rest of the problem demands the opposite, or already has everything else in a note. Otherwise, the number would depend even more on how somebody writes the assumptions.
 
-Both rules are right for any such formula. goint uses "either" only where a formula has a temporal operator and is not steady, and in `eventually(a or b)` and `always(a and b)`, a or b has one. Otherwise, one bit is enough for all parts.
-
-For a steady `or` that should be true, or a steady `and` that should be false, "either" is right as well, but most often it is not necessary: the rule "choose" below has the same cases, and does the work before them only once. goint uses "either" only in these cases:
-
-- All cases together have fewer nodes than one problem, since each case needs fewer bits. (The next section says what these are.) An example is `S.forall(p => eventually(always(asks(p) implies eventually(gets(p)))))`, in which each p has a bit of its own.
-- The problem needs more bits than there can be, and there is a case that needs fewer. Then goint first counts the problems that come from it, which usually takes far less time than to solve them. If this is more than the limit, the problem is too large, and goint looks only for a violation in some of its cases.
+Both rules are right for any such formula. For a steady `or` that should be true, or a steady `and` that should be false, the rule "choose" below has the same cases, so goint uses "either" there only if this saves enough bits.
 
 Both rules together end, although simplifying can make another formula steady. To see it, say that a temporal operator is n deep if it is below n others. Take these numbers for a problem: the sum of these depths for all temporal operators in it, and the number of all operators and conditions in it. A formula that occurs twice counts twice.
 "Steady" takes c from below another operator to the outside, so the first number gets smaller. "Either" keeps only a part of a formula or nothing of it, so the second one gets smaller, and the first one does not grow. Simplifying never makes one of them larger.
@@ -198,18 +191,9 @@ So there is one more rule for problems:
 
 All formulas have the same values as before, so a behavior solves the new problem and matters for it if and only if this is so for the old one. An `always(c)` that should be true and an `eventually(c)` that should be false stay as they are, since a fixed bit is better than a mark. The other two would need a free bit. With this rule, too, the rules come to an end: take the two numbers from above first for the formulas of the problem that are not steady, and then for the steady ones, and compare them in this order. With each rule, the first number that changes gets smaller. "Settle" takes something from the formulas that are not steady, and adds something only to the steady ones. "Either" and "steady" can also move something there, but nothing goes the other way, since no rule makes a formula that is not steady from a steady one.
 
-goint uses it last, when "either" has nothing to do but for such formulas, and before "steady". A formula with only one case left, or none, gets "either" all the same, since this makes the problem smaller and can decide others. If nothing in the problem would change, goint does not use the rule. It is tempting to do it first, but the cases of one formula often decide others. An example is "at most one crashes" together with `always(up(p)) implies always(not(late(p)))` for each process, if a process can be late again and again. The second assumption needs cases. In the case in which one process crashes, the first assumption says that all others are up,
-so only a few cases are left. If `eventually(always(up(p)))` stood in the first assumption from the start, nothing would connect the two, and there would be 2^n problems.
+**The order of the rules** makes no difference for the answer: they are right in any order. But the number of problems can depend on it very much, and nobody can tell the best one without trying. So the search tries more than one, and takes a quick look at the small problems first, since a violation is often in one of them. How it chooses is in the code of the package [search](../internal/temporal/search), and the [benchmark](../benchmark/README.md#two-versions-of-goint) compares the effects.
 
-But sometimes the cases of a formula with a steady form decide many others. An example is that all processes crash or none does, together with `always(not(late(p))) or always(eventually(gets(p)))` for each process that stays up. Then it is better to begin with the first one.
-Nobody can tell without trying. So if the two orders begin with different formulas, goint tries both of them with the same budget, and doubles it until one of them can do with it. The budget is for work, and not for the number of problems, since a few problems with very many nodes can take longer than thousands of small ones. An attempt first only splits the problems and adds up their nodes, which takes far less time than to solve them.
-Then goint looks for a solution, too: one of the first problems can have one, however many or large the others are. If "settle" alone leaves problems that are small enough, goint does not try anything else. The checker does not care: the rules are right in any order.
-
-Before all of this, goint takes a quick look at the small problems, with both orders and with small budgets that do not depend on the model. A violation is often in one of them, but a proof has to go through all problems, so the best order for a proof can put a very large one first. The quick look skips each problem that needs more than 1/32 of the budget. It only looks for a violation. If it finds none, the search goes on as described above.
-
-Each change of these rules makes some properties faster and others slower. So `TestBalance` in [internal/temporal/search](../internal/temporal/search) has the work for a sample of combinations of assumptions and goals, and `go run ./benchmark -against` [compares the times](../benchmark/README.md#two-versions-of-goint).
-
-To see which conditions never come back, the search looks at each step of the graph once for every 64 conditions, when each formula with cases has two or more of them left, or when more than one formula needs a free bit that a steady one would save. The checker does the same with code of its own at the first "settle" of a proof, so a mistake in one of the two cannot give a wrong answer. Both do this only for the conditions in the property itself, and not for those that simplifying can make. An example is `eventually(c or always(r))`, in which `not(c)` never comes back, such as "a process has crashed, or r is true from here on". Its steady form would need `c or r` as a condition, so goint gives it a free bit or cases. `eventually(c) or eventually(always(r))` means the same, and becomes steady.
+To see which conditions never come back, the search looks at each step of the graph. The checker does the same with code of its own, so a mistake in one of the two cannot give a wrong answer. Both do this only for the conditions in the property itself, and not for those that simplifying can make. An example is `eventually(c or always(r))`, in which `not(c)` never comes back, such as "a process has crashed, or r is true from here on". Its steady form would need `c or r` as a condition, so goint gives it a free bit or cases. `eventually(c) or eventually(always(r))` means the same, and becomes steady.
 
 ## The proof that there is no such path
 
@@ -267,11 +251,8 @@ There is a loop through all steps of K, and exactly the marks that a step in K h
 This proof is also the algorithm of the search. None of it is new. The parts with their bits are a *tableau*, as in other checkers for linear temporal logic. To look for components again without some marks is the way of Emerson and Lei. For a condition with any `and` and `or`, the search is close to the one of Baier and others in
 ["Generic Emptiness Check for Fun and Profit"](https://doi.org/10.1007/978-3-030-31784-3_26).
 
-The search does a little more than the proof needs, to save work. It takes *all* marks i into H that some step in K has, and for which K rules out φ with the demand i. So each "avoid" still leaves fewer different marks. Only if there is no such i, it uses "choose". For the usual properties, there is little to choose:
-
-- With `weakFair`, a mark is demanded. If no step in K has it, K rules out φ at once.
-- With `strongFair`, the demand is `not(can) or takes`. It is false for all marks of K only if K has *can* and not *takes*. So *takes* is false, and *can* must be avoided. No choice is necessary, whatever the number of these. The same is true if `always(eventually(a)) iff always(eventually(b))` is assumed.
-- For `S.forall(p => always(eventually(waits(p))) implies always(eventually(enters(p))))`, a violation needs *some* p. So this is one choice for each component, with a case for each p. In each case, *enters* must be avoided, and *waits* must stay.
+For the usual properties, there is little to choose. `weakFair` and `strongFair` need no choice, whatever their number: for `strongFair`, the demand `not(can) or takes` is only false for all marks of K if K has *can* and not *takes*, so *can* must be avoided.
+For `S.forall(p => always(eventually(waits(p))) implies always(eventually(enters(p))))`, a violation needs *some* p, so there is one choice for each component, with a case for each p.
 
 With notes, the search has less to do: it leaves out a problem or a condition that has everything in one of its notes. This does not lose a loop: for a loop that is a violation, follow the first part that is true at each `or`. This leads to a problem, and then to a condition, for which the loop matters. So it never has everything in one of its notes, and is not left out.
 
@@ -321,36 +302,23 @@ The checker gets a proof piece by piece while the search goes on, and each piece
 | Limit | Why |
 |---|---|
 | 1,000 elements in a `forall` or `exists` over temporal formulas, and 10,000 elements and conditions in the whole property | The formula is written out for each element |
-| 10,000 problems | The rules "either" and "steady" can multiply them. A problem that is done at once does not count, but one that "either" or "steady" turns into others does. "Settle" only writes a problem in another way, so it does not count. This is for the whole property: if one part of `p and q` needs them all, goint does not come to the other one. So name them as two properties |
+| 10,000 problems | The rules "either" and "steady" can multiply them. A problem that is done at once does not count, but one that "either" or "steady" turns into others does. This is for the whole property |
 | 16 free bits | Each of them doubles the number of nodes |
 | 2^31 nodes | A node has a number of 32 bits |
 | 2^26 different steps, times the number of ways to set the free bits. With 1000 marks, a quarter of this | There is a table of them with their marks. This is its size in memory |
 
 A property that needs more is an error, and gets no answer. There is one exception: if only the question whether [the fairness can be kept](#fairness-that-cannot-be-kept) is too large, the answer stays, with a warning. But if one of its problems is too large and another one has a solution, goint often reports this violation. Not always, since it does not try all cases of a problem that is too large. Then the answer is an error as well.
 
-These parts of the limits are not as good as they could be:
+- **Name each goal alone:** `fair implies p` and `fair implies q` in place of `fair implies (p and q)`. Together they can be too large, although each of them alone is not.
+- **Avoid long chains of definitions that use the one before twice.** Outside of a condition, a name stands for its expression, so goint writes it out, and the size doubles with each of them, as in `{ val a = x + x  val b = a + a  val c = b + b  always(c >= 0) }`. More than about 20 are too much. The same goes for definitions with both parameters and a `next`. With one of these, only the time doubles, and from much less. Inside of a condition, a `val` has a value, and nothing doubles.
 
-- goint takes a problem apart if it has too many free bits, but not if its table is too large. With a dozen assumed `leadsTo` and thousands of different steps, it can help to write several properties with one goal each.
-- goint takes one order of the cases for all goals of a property that it splits after it has chosen. If one goal needs the other order, the property can be too large, although each goal alone is not. So name them as two properties.
-- Outside of a condition, a name stands for its expression, so goint writes it out. If each definition of a chain uses the one before twice, this doubles with each of them, as in `{ val a = x + x  val b = a + a  val c = b + b  always(c >= 0) }`. More than about 20 of them are too much. Inside of the condition, as in `always({ val a = x + x  val b = a + a  b >= 0 })`, a `val` has a value, and nothing doubles. This is also so for definitions of the module, if they have no parameters and no `next` in them. With parameters or a `next`, the time still doubles, but from much less: a chain of 19 takes 8 ms, and one of 40 would take hours.
-- Each call of a definition that has both parameters and a `next` is written out as well. So a chain of these is as bad as one outside of a condition: 19 of them take 0.9 s and 380 MB.
-- The checker keeps two sets of marks for each number that nodes with different steps share. With many fair actions and about ten or more assumed `leadsTo`, this is most of the memory. `--max-memory` counts it as well.
+**Memory.** goint checks that a large block still fits into `--max-memory` before it asks the system for it, and stops at this limit otherwise. All answers that it has until then stay. If only the question is left whether the fairness can be kept, the property holds, with a warning that names the limit.
 
-**Memory.** Some of the tables are one block for all nodes. Before goint asks the system for a large block, it checks that the block still fits into `--max-memory`, and stops at this limit otherwise. All answers up to then stay, also one that goint has found and checked but not yet shown: what shows it, such as the trace, can need more memory than the limit. If a property is already proved, and only the question is left whether the fairness can be kept, it holds, with a warning that names the limit. The memory for this question is free again then, so goint goes on with the next property.
+**Fairness and `leadsTo`.** The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. An assumed `p leadsTo q` needs one free bit in every problem.
+What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 assumed `leadsTo` are the limit, or fewer if there are many states or many different steps.
 
-The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes.
-What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 of them are the limit, or fewer if there are many states or many different steps.
-
-**A fairness under a condition**, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`, needs only marks if the condition is an `always(c)` like this one, and [c never comes back](#conditions-that-never-come-back). With `c` alone, `c and always(c)`, or `always(not(c) or …)`, there are cases for each process. If a process that has crashed can come back, each process doubles the number of problems, and needs a free bit in the largest of them. 13 of them are too many problems, and if there are many states, the memory ends before that. If at most one process or a few of them can crash, and an assumption says so, there are only as many problems as there are ways to crash. The same goes for a condition that can have no steady form, as in `P.forall(p => always(up(p)) implies always(not(late(p))))`.
-
-### Many marks
-
-With many fair actions, almost every step has another set of marks, and there can be more sets than states. goint keeps a bit for each mark all the same: in the model `grid` of the [benchmark](../benchmark) with 2 processes and 250 places, there are 63,500 different sets with 502 marks, and they
-take 4 of the 417 MB that goint needs. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster, and there is little memory to save. These things matter more:
-
-- A search does not look at the sets of each step, but at the number of the set. Each set remembers the last answer.
-- goint works out the marks of 64 different steps at once, with a word for each formula.
-- For the rule "avoid", the search and the checker ask for each mark whether the steps rule out the condition with this mark. They look only at the demands that contain the mark, since nothing else can change. With `strongFair` for n actions, this is one demand, and not n of them. They begin with the small ones, since a single one can be enough for the answer. If many demands share a large part, the search asks the whole condition in place of the last ones, since it has this part only once.
+**A fairness under a condition**, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`, needs only marks if the condition is an `always(c)` like this one, and [c never comes back](#conditions-that-never-come-back). Otherwise, each process doubles the number of problems, and 13 are too many. The same goes for a condition that can have no steady form, as in `P.forall(p => always(up(p)) implies always(not(late(p))))`.
+If an assumption says that at most one process or a few of them can crash, there are only as many problems as there are ways to crash.
 
 ## Fairness that cannot be kept
 

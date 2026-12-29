@@ -134,7 +134,7 @@ type nodes struct {
 	filters, components uint64
 	// every lets all steps through.
 	every filter
-	// sets has the marks of each rule, one after the other.
+	// sets has the marks of each rule, one after the other. With many fair actions, almost every step has another set, but these take only a small part of the memory. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster.
 	sets []uint64
 
 	// at has a number for each node while a search runs, and number those for the proof.

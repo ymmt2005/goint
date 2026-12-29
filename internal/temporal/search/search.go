@@ -231,7 +231,7 @@ func (s *searcher) large(p problem, at int, notes [][]want, limit error) (*tempo
 }
 
 // fewest returns the place of the formula with the fewest cases that are not done at once, without the steady ones, or -1. So what follows from the rest of the problem and from the notes comes first. in has the formulas of the problem.
-// If s.order is casesFirst, it is the one of them that demands the most. Otherwise, formulas that can become steady do not count: settles says that there are such formulas, and with no place, that nothing else is left. docs/temporal.md says why this comes last.
+// If s.order is casesFirst, it is the one of them that demands the most. Otherwise, formulas that can become steady do not count: settles says that there are such formulas, and with no place, that nothing else is left.
 // differs says that the two orders begin with different formulas.
 func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, settles, differs bool, err error) {
 	// out has what no solution can have: the opposite of each formula, and the last one of a note if the problem has all others.
@@ -319,7 +319,9 @@ func least(numbers []int) int {
 	return at
 }
 
-// order says what comes first if some formulas with cases can become steady, and others cannot.
+// order says what comes first if some formulas with cases can become steady, and others cannot. The number of problems can depend on it very much, since the cases of one formula often decide others:
+//   - "At most one crashes" together with always(up(p)) implies always(not(late(p))) for each process, if a process can be late again and again. The second one needs cases, and the one in which some process crashes leaves only a few of the first one. If that were steady from the start, nothing would connect the two, and there would be 2^n problems.
+//   - "All crash or none does" together with always(not(late(p))) or always(eventually(gets(p))) for each process that stays up. The first one can become steady, but its two cases decide all others.
 type order int
 
 const (
@@ -449,7 +451,7 @@ func (s *searcher) either(p problem, at int, notes [][]want) (*temporal.Loop, er
 	return nil, nil
 }
 
-// split returns the place of a steady formula for which "either" is better than "choose", or -1. If the problem is too large, this is the one with which the fewest problems will be left, by a rough estimate.
+// split returns the place of a steady formula for which "either" is better than "choose", or -1. "Choose" does the work before the cases only once, but the cases can need fewer bits, as in S.forall(p => eventually(always(asks(p) implies eventually(gets(p))))), in which each p has a bit of its own. If the problem is too large, this is the one with which the fewest problems will be left, by a rough estimate.
 func (s *searcher) split(l *layout, tooLarge bool) int {
 	free := len(l.parts)
 	if free == 0 {

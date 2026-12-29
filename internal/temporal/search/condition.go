@@ -208,6 +208,7 @@ func (n *nodes) plan(c *condition, some, all temporal.Set) (*plan, error) {
 	if p.value != unknown {
 		return p, n.tick(1 + n.words + len(c.terms))
 	}
+	// The proof needs only one mark to avoid. This takes all of them, which saves work, and still leaves fewer marks in the next components.
 	// The steps do not rule out the condition. With one more mark that must occur infinitely often, only what contains this mark can become false.
 	is, may := n.newMarks(), n.newMarks()
 	for i := range n.words {

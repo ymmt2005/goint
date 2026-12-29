@@ -819,7 +819,7 @@ func TestSplit(t *testing.T) {
 	}
 }
 
-// TestPlan compares the marks to avoid with those that docs/temporal.md says: each one that some step has, and with which the steps rule out the condition.
+// TestPlan compares the marks to avoid with all that some step has, and with which the steps rule out the condition.
 func TestPlan(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(11, 1))
