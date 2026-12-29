@@ -32,8 +32,8 @@ The flags have the meaning that they have for quint test. The same --seed gives 
 Exit codes:
   0  every test passed
   1  a test failed
-  2  there is no answer, since the arguments, or the syntax or a name in the spec, have a mistake, or since there
-     is no test
+  2  there is no answer, since the arguments have a mistake, since the spec has one that goint finds before it runs
+     a test, such as a wrong name or type, or since there is no test
 
 Flags:
 `

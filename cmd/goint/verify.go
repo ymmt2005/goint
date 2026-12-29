@@ -65,11 +65,11 @@ type result struct {
 	forever bool
 	// unfair are the temporal properties that assume a fairness that is not always possible.
 	unfair []string
-	// unclear are those for which goint could not find this out.
+	// unclear has a warning for each one for which goint could not find this out.
 	unclear []string
 	// stuck is true if no step is possible.
 	stuck bool
-	// full is true if the search stopped at the limit on the memory.
+	// full is true if the limit on the memory kept goint from an answer, also from one about the fairness.
 	full bool
 }
 
@@ -420,8 +420,9 @@ func (f *findings) warnings(all bool) {
 			if l != check.NoLimit {
 				why = "the search stopped at " + f.v.limitText(l)
 			}
-			f.v.unclear = append(f.v.unclear, fmt.Sprintf(maybeUnfair, texts(ps), why))
-			f.printf("[warning] %s\n", f.v.unclear[len(f.v.unclear)-1])
+			warning := fmt.Sprintf(maybeUnfair, texts(ps), why)
+			f.v.unclear = append(f.v.unclear, warning)
+			f.printf("[warning] %s\n", warning)
 		}
 	}
 	if f.v.stuck {

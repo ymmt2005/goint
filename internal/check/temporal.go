@@ -484,18 +484,9 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 	slices.SortFunc(initial, func(a, b uint32) int { return graph.compare(order, a, b) })
 	for _, c := range s.o.Temporal {
 		answer, err := s.decide(ctx, graph, initial, stop, c)
-		if stopped := s.stopped(ctx); stopped != nil {
-			if err != nil {
-				return stopped
-			}
-			// It was about to look for more than the answer. The memory for that is free again, so this says nothing about the next property.
-			r.Temporal[c] = answer
-			s.rest()
-			if err := s.resume(ctx); err != nil {
-				return err
-			}
-			s.watch()
-			continue
+		// If there is an answer, a limit came only after it, when goint was about to look for more.
+		if stopped := s.stopped(ctx); stopped != nil && err != nil {
+			return stopped
 		}
 		if err != nil {
 			// The others have answers of their own.
@@ -506,6 +497,12 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 			answer = &Answer{Mistake: e}
 		}
 		r.Temporal[c] = answer
+		// The memory for this property is free again, and what it needed says nothing about the next one. The limit can come at any moment, also just now.
+		s.rest()
+		if err := s.resume(ctx); err != nil {
+			return err
+		}
+		s.watch()
 	}
 	return nil
 }

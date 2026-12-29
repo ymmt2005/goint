@@ -45,6 +45,10 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 		if name == "enabled" {
 			b.relation = false
 		}
+		if name == "next" && b.relation {
+			b.next()
+			b.ahead = &ahead{epoch: b.epoch, values: map[*meaning]result{}}
+		}
 		var r result
 		var locals []*core.Local
 		if rule(name, i).operator {
@@ -74,6 +78,10 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 			} else {
 				r = b.expr(a.expr, a.in)
 			}
+		}
+		if name == "next" && b.relation {
+			r = wrap(r, b.ahead.bindings)
+			b.epoch, b.ahead = outer.epoch, outer.ahead
 		}
 		b.relation = outer.relation
 		if name == "ite" && i == 0 || name == "matchVariant" && i == 0 {
@@ -201,12 +209,9 @@ func (b *builder) translate(c *call, out *result) {
 		if !b.program {
 			out.value = never
 		} else if !b.relation {
-			b.fail(c.at.call, "QNT200", "next is only possible inside orKeep or mustChange, and not in another next or in an action")
+			b.fail(c.at.call, "QNT200", "next is only possible inside orKeep or mustChange, as in always((next(x) >= x).orKeep(x)), and not in another next or in an action")
 		} else if values[0] == nil {
 			b.noValue(c)
-		} else if !b.byName {
-			// isFormal must know of every next. Otherwise, the names in it would have the values of this state, and the answer could be wrong.
-			b.fail(c.at.call, "QNT000", "goint has overlooked this next. This is a bug of goint")
 		} else {
 			out.value = &core.Next{In: values[0]}
 		}

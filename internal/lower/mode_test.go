@@ -111,6 +111,30 @@ var modeForms = []struct{ text, refused string }{
 	{"temporal p%d = { temporal f(g) = Set(1, 2).fold(true, (acc, e) => g(acc))  f(acc => acc) and f(acc => acc and enabled(up)) }", ""},
 	{"temporal p%d = { temporal f(g, s) = Set(1, 2).fold(true, (acc, e) => g(all { acc, s }))  f(acc => true, enabled(up)) }", ""},
 	{"temporal p%d = { temporal f(g, s) = Set(1, 2).fold(true, (acc, e) => g(all { acc, s }))  f(acc => enabled(all { acc, up }), enabled(up)) }", "enabled needs an action"},
+	// Here, the type of an argument is only a variable.
+	{"temporal p%d = always(using(twice, canUp, x >= 0) or x == 3)", "enabled needs an action"},
+	{"temporal p%d = always(usingName(twice, canUp, x >= 0) or x == 3)", "enabled needs an action"},
+	{"temporal p%d = always(usingBlock(twice, canUp, x >= 0) or x == 3)", "enabled needs an action"},
+	{"temporal p%d = always(using((h, s) => twice(h, s), canUp, x >= 0) or x == 3)", "enabled needs an action"},
+	{"temporal p%d = always(using(twice, a => a and enabled(up), x >= 0) or x == 3)", ""},
+	{"temporal p%d = always(using(twice, a => enabled(up), x >= 0) or x == 3)", ""},
+	// Nothing calls these operators, but they are arguments.
+	{"temporal q%[1]d(b) = enabled(all { ignoreOperator(n => b), up })  temporal p%[1]d = q%[1]d(enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(b) = { val v = b  enabled(all { ignoreOperator(n => v), up }) }  temporal p%[1]d = q%[1]d(enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(b) = { def k(n) = b  enabled(all { ignoreOperator(k), up }) }  temporal p%[1]d = q%[1]d(enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(f) = enabled(all { ignoreOperator(n => f(n)), up })  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(f) = enabled(all { ignoreOperator(f), up })  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	// Here, f is an operator, and the type of the parameter that gets it is only a variable.
+	{"temporal q%[1]d(f) = f(1) and enabled(all { ignoring(f), up })  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(f) = f(1) and enabled(all { using((h, s) => true, f, x >= 0), up })  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(f) = f(1) and enabled(all { ignoring(f), up })  temporal p%[1]d = q%[1]d(n => x > n)", ""},
+	{"temporal q%[1]d(g) = enabled(all { ignoring(g), up })  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(g) = enabled(all { Set(1).fold(true, (acc, e) => acc and ignoring(g)), up })  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	{"temporal q%[1]d(g) = enabled(all { Set(1).fold(true, (acc, e) => acc and ignoring(g)), up })  temporal r%[1]d(g) = q%[1]d(g)  temporal p%[1]d = r%[1]d(n => enabled(up))", "enabled needs an action"},
+	{"action a%[1]d(g) = all { ignoring(g), up }  temporal q%[1]d(g) = enabled(a%[1]d(g))  temporal p%[1]d = q%[1]d(n => enabled(up))", "enabled needs an action"},
+	// These are local definitions that nothing uses.
+	{"temporal q%[1]d(b) = enabled(all { { def k(n) = b  true }, up })  temporal p%[1]d = q%[1]d(enabled(up))", ""},
+	{"temporal q%[1]d(b) = enabled(all { { val k = b  true }, up })  temporal p%[1]d = q%[1]d(enabled(up))", ""},
 	// Nothing uses these.
 	{"action p%d = { temporal k = always(x > 0)  up }", ""},
 	{"action p%d = { temporal k(n) = always(x > n)  up }", ""},
@@ -125,6 +149,8 @@ func TestTemporalModeForms(t *testing.T) {
 		"action give(v) = x' = v", "action giveOne(v) = { nondet i = Set(v).oneOf()  x' = i }",
 		"action guarded(b) = { nondet i = Set(1).oneOf()  all { i > 0, b, up } }", "action guardedAgain(b) = { nondet i = Set(1).oneOf()  all { i > 0, guarded(b) } }",
 	}
+	lines = append(lines, "temporal canUp(p) = enabled(all { p, up })", "def twice(f, s) = Set(1, 2).fold(s, (a, e) => f(a))", "def using(h, f, p) = h(f, p)", "def ignoring(h) = true",
+		"temporal usingName(h, f, p) = { val g = f  h(g, p) }", "temporal usingBlock(h, f, p) = { val z = 1  h({ val k = 1  f }, p) }")
 	helpers := len(lines)
 	for i, f := range modeForms {
 		lines = append(lines, fmt.Sprintf(f.text, i))

@@ -35,6 +35,9 @@ type operator struct {
 	// temporal is true if the definition, or another name for it on the way here, has this qualifier.
 	temporal bool
 
+	// mode is what brings it into the Temporal mode as an argument, also if nothing calls it.
+	mode set
+
 	// in is the scope of the name or the body.
 	in scope
 	// bindings are the definitions around it.
@@ -146,9 +149,7 @@ func (b *builder) inside(lets []*syntax.Expr, body *syntax.Expr, in scope) resul
 // unknown returns the meaning of a parameter of which only the type is known.
 func (b *builder) unknown(p *syntax.Param, t *types.Type) *meaning {
 	if isOperator(t) {
-		m := &meaning{operator: &operator{param: p}}
-		m.effect.sets[mode] = anything(p).sets[mode]
-		return m
+		return &meaning{operator: &operator{param: p}}
 	}
 	m := &meaning{local: &core.Local{Name: p.Name}, param: p, effect: anything(p)}
 	switch t.Value().Kind {
@@ -241,27 +242,28 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 	e, in := a.expr, a.in
 	if t := b.info.Exprs[e]; b.givesOperator(e, t, in) {
 		o := b.operator(e, in, false)
-		// It is in the Temporal mode also if nothing calls it.
-		var is effect
+		// A type that is only a variable does not say how to call it. Then this is another name for an operator that has its mode already.
 		if isOperator(t) {
 			s, ok := b.modes[e]
 			if !ok {
 				s = b.alone(o, t).sets[mode]
 				b.modes[e] = s
 			}
-			// The first check of a definition does not know its parameters.
-			is.sets[mode] = in.known(s)
+			// b.modes is for all calls, so it has the parameters of the definitions around it. Here, the scope knows what they are.
+			o.mode = in.filled(s)
 		}
 		bindings := o.bindings
 		o.bindings = nil
-		return passed{is: &meaning{operator: o, effect: is}, result: result{effect: is}, bindings: bindings}
+		p := b.passOn(&meaning{operator: o}, at)
+		p.bindings = bindings
+		return p
 	}
 	if e.Kind == syntax.Name {
 		if ref := b.p.Refs[e]; ref != nil && ref.Param != nil {
 			return b.passOn(in.find(ref.Param), e.Span)
 		}
 	}
-	if b.byName {
+	if b.byName || b.noValueYet(e, in) {
 		return passed{is: &meaning{expr: &byName{expr: e, in: in, untranslated: true}}}
 	}
 	epoch := b.epoch
@@ -269,13 +271,17 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 	moves := b.epoch != epoch
 	b.epoch = epoch
 	m := &meaning{effect: r.effect, epoch: epoch}
+	if b.relation {
+		m.source = &byName{expr: e, in: in}
+	}
 	switch {
 	case r.variable != nil:
 		m.variable, m.later = r.variable, &binding{is: r.value, when: core.Kept}
 		return passed{m, r, []*binding{m.later}}
 	case r.isValue():
 		m.local = &core.Local{}
-		return passed{m, r, []*binding{{local: m.local, is: r.value, when: core.Now}}}
+		m.argument = &binding{local: m.local, is: r.value, when: core.Now}
+		return passed{m, r, []*binding{m.argument}}
 	}
 	m.expr = &byName{expr: e, in: in, first: &r, relation: b.relation, moves: moves}
 	return passed{m, r, nil}
@@ -285,7 +291,9 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 func (b *builder) passOn(m *meaning, at syntax.Span) passed {
 	switch {
 	case m.operator != nil:
-		return passed{is: m, result: result{effect: m.effect}}
+		var is effect
+		is.sets[mode] = m.operator.mode
+		return passed{is: m, result: result{effect: is}}
 	case m.expr != nil && m.expr.untranslated && !b.byName:
 		// A condition evaluates the arguments of its calls first, like anywhere else.
 		return b.pass(arg{expr: m.expr.expr, in: m.expr.in}, at)
@@ -431,7 +439,8 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	if s.unknown {
 		return broken, true
 	}
-	if b.program && b.isFormalDecl(d) {
+	if b.program && (b.isFormal(d.Expr, scope{}) || len(ps) > 0 && b.has(next, d.Expr, scope{})) {
+		// Inside next, a parameter needs the expression that the call has for it.
 		return result{}, false
 	}
 	values := true
@@ -478,7 +487,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	}
 	relation := b.relation && isAction(d)
 	f := b.function(key{at.Copy(), d, relation}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
-		b.temporal, b.relation = d.Qualifier == "temporal", relation
+		b.temporal, b.relation, b.shared = d.Qualifier == "temporal", relation, len(ps) > 0
 		e, in := d.Expr, scope{at: at}
 		lets, lambda := split(e)
 		if lambda != nil {
@@ -487,7 +496,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 				p := &lambda.Params[i]
 				l := &core.Local{Name: p.Name}
 				f.Params = append(f.Params, l)
-				in = in.with(p, &meaning{local: l})
+				in = in.with(p, &meaning{local: l, shared: true, epoch: b.epoch})
 			}
 		}
 		r := b.inside(lets, e, in)

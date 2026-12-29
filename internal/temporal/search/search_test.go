@@ -1184,6 +1184,8 @@ func TestAsksOften(t *testing.T) {
 	rings := *ring
 	rings.True = []temporal.Set{temporal.NewSet(2000), temporal.NewSet(2000), temporal.NewSet(2000)}
 	rings.True[2].Add(1)
+	longer := *line
+	longer.True = []temporal.Set{temporal.NewSet(104)}
 	fewParts, few := parts(1<<8, 14)
 	// All processes ask in each of these.
 	alike := &temporal.Graph{True: []temporal.Set{fewParts.True[len(fewParts.True)-2], fewParts.True[len(fewParts.True)-1]}}
@@ -1207,6 +1209,19 @@ func TestAsksOften(t *testing.T) {
 	}
 	allPossible.True = append(allPossible.True, temporal.NewSet(3+2*actions))
 	strong := forAll(actions, func(i int) *temporal.Formula { return temporal.StrongFair(temporal.Cond(3+2*i), temporal.Cond(4+2*i)) })
+	// Each of these contains the fairness of all actions, or that some action stops being possible. In disjoint, each one is about others.
+	same := func(n int) *temporal.Formula {
+		return forAll(n, func(i int) *temporal.Formula {
+			return temporal.Implies(strong, temporal.Infinitely(temporal.Cond(4+2*i)))
+		})
+	}
+	disjoint := forAll(10, func(i int) *temporal.Formula {
+		return temporal.Or(forAll(30, func(j int) *temporal.Formula { return temporal.Not(temporal.Infinitely(temporal.Cond(3 + 2*(i+10*j)))) }), temporal.Infinitely(temporal.Cond(4+2*i)))
+	})
+	others := forAll(299, func(i int) *temporal.Formula {
+		return temporal.Implies(temporal.Infinitely(temporal.Cond(4+2*i)), temporal.Eventually(temporal.Always(temporal.Cond(6+2*i))))
+	})
+	small := forAll(100, func(i int) *temporal.Formula { return temporal.StrongFair(temporal.Cond(3+2*i), temporal.Cond(4+2*i)) })
 	// Here, one action is possible in each component.
 	onePossible := &temporal.Graph{}
 	for i := range actions + 1 {
@@ -1233,6 +1248,24 @@ func TestAsksOften(t *testing.T) {
 	moving.Initial = append(moving.Initial, temporal.Chunk)
 	judge.Add(moving, 0, temporal.Chunk+1, 0)
 	judge.Add(moving, 1, temporal.Chunk, 1)
+	// Here, all of the first conditions are true again and again in each component, and all of the others but one. The last three tell the states of a component apart.
+	const shared = 60
+	brokenOnce := &temporal.Graph{}
+	r := rand.New(rand.NewPCG(1, 2))
+	for i := range uint32(60) {
+		brokenOnce.Initial = append(brokenOnce.Initial, 3*i)
+		for j := range uint32(3) {
+			set := temporal.NewSet(2*shared + 3)
+			set.Add(2*shared + int(j))
+			brokenOnce.True = append(brokenOnce.True, set)
+			judge.Add(brokenOnce, 3*i+j, 3*i+(j+1)%3, 3*i+j)
+		}
+		for c := range 2 * shared {
+			if c != shared+int(i)%shared {
+				brokenOnce.True[3*i+r.Uint32N(3)].Add(c)
+			}
+		}
+	}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
 	// Each of these is true from the start, and never changes.
 	crashes := forAll(3, func(i int) *temporal.Formula {
@@ -1267,8 +1300,12 @@ func TestAsksOften(t *testing.T) {
 		})), 416, nil},
 		{"many kinds", manyKinds(1 << 18), decide(temporal.Always(temporal.Not(temporal.Cond(20)))), 160, nil},
 		{"many kinds and bits", manyKinds(1 << 10), decide(temporal.Not(temporal.And(rules...))), 126, nil},
-		// goint looks at the graph first, for conditions that never come back.
+		// goint looks at the graph for conditions that never come back, since a bit for each always would cost more.
 		{"many conditions", line, decide(temporal.Implies(crashes, never)), 212, nil},
+		// The search and the checker look at the graph once for all goals.
+		{"many conditions for each goal", &longer, decide(forAll(50, func(i int) *temporal.Formula {
+			return temporal.Implies(temporal.And(crashes, temporal.Or(temporal.Always(temporal.Cond(2*i+4)), temporal.Infinitely(temporal.Cond(2*i+5)))), never)
+		})), 672, nil},
 		{"many conditions and steps", manySteps(1000), decide(temporal.Implies(crashes, never)), 264, nil},
 		{"many conditions and kinds", manyKinds(1 << 18), decide(temporal.Implies(crashes, never)), 84, nil},
 		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
@@ -1276,7 +1313,7 @@ func TestAsksOften(t *testing.T) {
 		// goint looks only at the strongFair of an action to see whether a component can have this action again and again.
 		{"many fair actions in each component", allPossible, decide(temporal.Implies(temporal.And(strong, some), never)), 180, nil},
 		{"one fair action in each component", onePossible, decide(temporal.Implies(temporal.And(strong, some), never)), 4862, nil},
-		// All demands contain the same large part, so there is no list for each mark.
+		// All large demands contain the same part, and the small ones are enough for most answers.
 		{"demands with the same part", allPossible, decide(temporal.Implies(temporal.And(forAll(60, func(i int) *temporal.Formula {
 			return temporal.Implies(strong, temporal.Infinitely(temporal.Cond(4+2*i)))
 		}), strong, some), never)), 181, nil},
@@ -1284,7 +1321,18 @@ func TestAsksOften(t *testing.T) {
 		{"small demands and large ones", allPossible, decide(temporal.Implies(temporal.And(forAll(15, func(i int) *temporal.Formula {
 			return temporal.Or(temporal.Not(forAll(100, func(i int) *temporal.Formula { return temporal.StrongFair(temporal.Cond(3+2*i), temporal.Cond(4+2*i)) })), temporal.Infinitely(temporal.Cond(4+2*i)))
 		}), strong, some), never)), 157, nil},
-		{"an or with many parts", moving, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 310, nil},
+		// Here, no small demand decides anything first.
+		{"only large demands with the same part", allPossible, decide(temporal.Implies(temporal.And(same(60), some), never)), 2857, nil},
+		{"only large demands with other parts", allPossible, decide(temporal.Implies(temporal.And(disjoint, some), never)), 769, nil},
+		{"large demands of both kinds", allPossible, decide(temporal.Implies(temporal.And(disjoint, same(30), some), never)), 828, nil},
+		{"large demands of both kinds, and small ones", allPossible, decide(temporal.Implies(temporal.And(disjoint, same(30), small, some), never)), 756, nil},
+		{"large demands with the same part, and small ones about others", allPossible, decide(temporal.Implies(temporal.And(same(60), others, some), never)), 5390, nil},
+		{"large demands with other parts, and small ones about others", allPossible, decide(temporal.Implies(temporal.And(disjoint, others, some), never)), 874, nil},
+		// No demand alone rules anything out, and each mark of the shared part is in all of them. Then goint asks the whole condition, which has this part only once.
+		{"demands with the same part in many different components", brokenOnce, decide(temporal.Implies(forAll(3, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(2*shared + i)) }), temporal.Not(forAll(shared, func(i int) *temporal.Formula {
+			return temporal.Implies(forAll(shared, func(j int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(j)) }), temporal.Infinitely(temporal.Cond(shared+i)))
+		})))), 12642, nil},
+		{"an or with many parts", moving, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 342, nil},
 		{"components with the same condition", alike, decide(orders(14)), 287, nil},
 		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},
 		{"a loop and many formulas", &rings, decide(temporal.Implies(some, temporal.Or(long...))), 2389, nil},

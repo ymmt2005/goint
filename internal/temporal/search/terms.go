@@ -39,7 +39,7 @@ type terms struct {
 	calls int
 	// property is how many terms the property has. They come first, and nobody forgets them. lasting has what the graph makes sure about those that are conditions, once somebody has asked for it.
 	property int
-	lasting  []temporal.Lasting
+	lasting  []lasting
 }
 
 func newTerms() *terms {

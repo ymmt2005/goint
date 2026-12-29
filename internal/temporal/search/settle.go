@@ -6,20 +6,36 @@ import (
 	"github.com/ymmt2005/goint/internal/temporal"
 )
 
+// lasting is what the graph makes sure about a condition: that it never becomes true, or never false, after the other. Neither is so if it depends on the step. The checker works this out by itself, so a mistake here gives no wrong answer.
+type lasting struct{ neverComes, neverGoes bool }
+
 // settle solves a problem with the rule "settle".
 func (s *searcher) settle(p problem, notes [][]want) (*temporal.Loop, error) {
 	if err := s.show(temporal.Step{Rule: temporal.Settle}); err != nil {
 		return nil, err
 	}
+	// This is still the same problem.
+	s.problems--
 	next, steady := slices.Clone(p), map[id]id{}
 	for i, w := range next {
-		if n := &s.list[w.term]; n.temporal && (n.op == temporal.OpOr && w.value || n.op == temporal.OpAnd && !w.value) {
+		if s.costs(w) {
 			if to := s.settled(w.term, steady); to != no {
 				next[i].term = to
 			}
 		}
 	}
 	return s.solve(s.problem(next...), notes)
+}
+
+// costs reports whether a formula of a problem has cases or needs a free bit, or has parts that do.
+func (s *searcher) costs(w want) bool {
+	switch n := &s.list[w.term]; n.op {
+	case temporal.OpOr, temporal.OpEventually:
+		return n.temporal && !n.steady && w.value
+	case temporal.OpAnd, temporal.OpAlways:
+		return n.temporal && !n.steady && !w.value
+	}
+	return false
 }
 
 // look finds out what the graph makes sure about all conditions of the property that can decide whether a formula can become steady.
@@ -37,17 +53,52 @@ func (s *searcher) look() error {
 	}
 	slices.Sort(conditions)
 	conditions = slices.Compact(conditions)
-	formulas := make([]*temporal.Formula, len(conditions))
-	for i, c := range conditions {
-		formulas[i] = s.list[c].formula
-	}
-	all, err := temporal.LastingOf(s.graph, formulas, s.stop)
-	if err != nil {
+	if err := s.stop.Room(8 * len(s.graph.True)); err != nil {
 		return err
 	}
-	s.lasting = make([]temporal.Lasting, s.property)
-	for i, c := range conditions {
-		s.lasting[c] = all[i]
+	s.lasting = make([]lasting, s.property)
+	e := (&nodes{searcher: s, layout: &layout{}}).evaluator(conditions)
+	// is has the conditions that are true for each kind of step, as bits.
+	is := make([]uint64, len(s.graph.True))
+	for some := range slices.Chunk(conditions, lanes) {
+		for first := 0; first < len(is); first += lanes {
+			kinds := make([]uint32, min(lanes, len(is)-first))
+			for i := range kinds {
+				kinds[i] = uint32(first + i)
+			}
+			if err := e.load(kinds...); err != nil {
+				return err
+			}
+			if err := e.run(0); err != nil {
+				return err
+			}
+			var b block
+			for i, c := range some {
+				b[i] = e.of(c)
+			}
+			b.turn()
+			copy(is[first:], b[:len(kinds)])
+		}
+		// moves has the conditions that depend on the step.
+		var comes, goes, moves uint64
+		for state := range uint32(s.graph.Len()) {
+			here := is[s.graph.Stay[state]]
+			to, kinds := s.graph.Steps(state)
+			if err := s.tick(1 + len(to)); err != nil {
+				return err
+			}
+			// one has what is true in one of the next states, and all what is true in all of them.
+			one, all := here, here
+			for i, next := range to {
+				there := is[s.graph.Stay[next]]
+				one, all = one|there, all&there
+				moves |= here ^ is[kinds[i]]
+			}
+			comes, goes = comes|one&^here, goes|here&^all
+		}
+		for i, c := range some {
+			s.lasting[c] = lasting{neverComes: (comes|moves)>>i&1 == 0, neverGoes: (goes|moves)>>i&1 == 0}
+		}
 	}
 	return nil
 }
@@ -63,7 +114,7 @@ func (s *searcher) settled(i id, done map[id]id) (to id) {
 		return i
 	}
 	// Nothing is known about a condition that is not in the property.
-	lasting := func(i id) (l temporal.Lasting) {
+	known := func(i id) (l lasting) {
 		if int(i) < len(s.lasting) {
 			l = s.lasting[i]
 		}
@@ -72,15 +123,15 @@ func (s *searcher) settled(i id, done map[id]id) (to id) {
 	part := func(op temporal.Op, a id) id { return s.build(op, []id{a}) }
 	switch {
 	case !n.temporal:
-		if l := lasting(i); l.NeverComes && l.NeverGoes {
+		if l := known(i); l.neverComes && l.neverGoes {
 			return part(temporal.OpAlways, part(temporal.OpEventually, i))
 		}
 	case n.op == temporal.OpAlways:
-		if lasting(n.args[0]).NeverComes {
+		if known(n.args[0]).neverComes {
 			return part(temporal.OpEventually, i)
 		}
 	case n.op == temporal.OpEventually:
-		if lasting(n.args[0]).NeverGoes {
+		if known(n.args[0]).neverGoes {
 			return part(temporal.OpAlways, i)
 		}
 	default:

@@ -4,20 +4,10 @@ import "slices"
 
 // This file has the rule Settle, which is Theorem 5 of docs/temporal.md.
 
-// Lasting says what a graph makes sure about a condition: that no step leads from a state without it to one with it, or that none leads back. Neither is so for a condition that is not about the state.
-type Lasting struct{ NeverComes, NeverGoes bool }
+// lasting says what a graph makes sure about a condition: that no step leads from a state without it to one with it, or that none leads back. Neither is so for a condition that is not about the state.
+type lasting struct{ neverComes, neverGoes bool }
 
-// LastingOf returns what a graph makes sure about some conditions.
-func LastingOf(g *Graph, conditions []*Formula, stop Stop) ([]Lasting, error) {
-	c := &Checker{terms: newTerms(), graph: g, stop: stop}
-	ids := make([]int, len(conditions))
-	for i, f := range conditions {
-		ids[i] = c.of(f)
-	}
-	return c.learn(ids)
-}
-
-// settle returns a problem in which each "or" that should be true, and each "and" that should be false, is steady, if there is a steady formula with the same value at each place. This is point 1.
+// settle returns a problem in which each "or" and "eventually" that should be true, and each "and" and "always" that should be false, is steady, if there is a steady formula with the same value at each place. This is point 1.
 func (c *Checker) settle(g goal) ([]goal, error) {
 	if c.lasting == nil {
 		var conditions []int
@@ -34,14 +24,14 @@ func (c *Checker) settle(g goal) ([]goal, error) {
 		if err != nil {
 			return nil, err
 		}
-		c.lasting = make([]Lasting, c.property)
+		c.lasting = make([]lasting, c.property)
 		for i, id := range conditions {
 			c.lasting[id] = all[i]
 		}
 	}
 	next, steady := slices.Clone(g.problem), map[int]int{}
 	for i, w := range next {
-		if n := c.list[w.term]; n.temporal && (n.op == OpOr && w.value || n.op == OpAnd && !w.value) {
+		if n := c.list[w.term]; n.temporal && ((n.op == OpOr || n.op == OpEventually) && w.value || (n.op == OpAnd || n.op == OpAlways) && !w.value) {
 			if to, ok := c.settled(w.term, steady); ok {
 				next[i].term = to
 			}
@@ -56,7 +46,7 @@ func (c *Checker) settled(id int, done map[int]int) (to int, ok bool) {
 		return to, to >= 0
 	}
 	// Nothing is known about a condition that is not in the property.
-	lasting := func(id int) (l Lasting) {
+	known := func(id int) (l lasting) {
 		if id < len(c.lasting) {
 			l = c.lasting[id]
 		}
@@ -66,15 +56,15 @@ func (c *Checker) settled(id int, done map[int]int) (to int, ok bool) {
 	case n.steady:
 		to, ok = id, true
 	case !n.temporal:
-		if l := lasting(id); l.NeverComes && l.NeverGoes {
+		if l := known(id); l.neverComes && l.neverGoes {
 			to, ok = c.simplified(OpAlways, []int{c.simplified(OpEventually, []int{id})}), true
 		}
 	case n.op == OpAlways:
-		if lasting(n.args[0]).NeverComes {
+		if known(n.args[0]).neverComes {
 			to, ok = c.simplified(OpEventually, []int{id}), true
 		}
 	case n.op == OpEventually:
-		if lasting(n.args[0]).NeverGoes {
+		if known(n.args[0]).neverGoes {
 			to, ok = c.simplified(OpAlways, []int{id}), true
 		}
 	default:
@@ -98,7 +88,7 @@ func (c *Checker) settled(id int, done map[int]int) (to int, ok bool) {
 }
 
 // learn returns what the graph makes sure about some conditions.
-func (c *Checker) learn(conditions []int) (all []Lasting, err error) {
+func (c *Checker) learn(conditions []int) (all []lasting, err error) {
 	if err := c.stop.Room(8 * len(c.graph.True)); err != nil {
 		return nil, err
 	}
@@ -135,7 +125,7 @@ func (c *Checker) learn(conditions []int) (all []Lasting, err error) {
 			}
 		}
 		for i := range some {
-			all = append(all, Lasting{(comes|differs)>>i&1 == 0, (goes|differs)>>i&1 == 0})
+			all = append(all, lasting{(comes|differs)>>i&1 == 0, (goes|differs)>>i&1 == 0})
 		}
 	}
 	return all, nil

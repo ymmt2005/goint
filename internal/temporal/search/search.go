@@ -33,7 +33,12 @@ func Decide(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*tempor
 
 // search is a temporal.Search.
 func search(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-	s := &searcher{terms: newTerms(), graph: g, stop: stop, prove: prove}
+	return searchIn(undecided, g, f, stop, prove)
+}
+
+// searchIn is search with an order of the cases.
+func searchIn(o order, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+	s := &searcher{terms: newTerms(), graph: g, stop: stop, prove: prove, most: maxProblems, order: o}
 	first := s.problem(want{s.of(f), false})
 	s.property = len(s.list)
 	loop, err := s.solve(first, nil)
@@ -43,6 +48,12 @@ func search(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove fu
 	return loop, err
 }
 
+// firstBudget is the first one that better gives to an order.
+const firstBudget = 1 << 14
+
+// errSpent is the error of an attempt that has used up its budget.
+var errSpent = errors.New("the budget is spent")
+
 type searcher struct {
 	*terms
 	graph *temporal.Graph
@@ -50,8 +61,12 @@ type searcher struct {
 	prove func(temporal.Step) error
 	// work is how much there was to do since the last question to stop.
 	work int
-	// problems is how many of them there were.
-	problems int
+	// budget is how much more an attempt can do, if there is a limit.
+	budget *int
+	// problems is how many of them there were, and most how many there can be.
+	problems, most int
+	// order says which cases come first in the current problem and all that it falls into, once this makes a difference.
+	order order
 	// counting says that this searcher only counts problems, and counted that somebody has counted those that it solves now. wasted is how many there were in problems that did not fit.
 	counting, counted bool
 	wasted            int
@@ -63,6 +78,11 @@ type searcher struct {
 
 // tick counts work, and asks now and then whether to stop.
 func (s *searcher) tick(work int) error {
+	if s.budget != nil {
+		if *s.budget -= work; *s.budget < 0 {
+			return errSpent
+		}
+	}
 	if s.work += work; s.work < 1<<13 {
 		return nil
 	}
@@ -95,13 +115,27 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.problems++; s.problems > maxProblems {
+	if s.problems++; s.problems > s.most {
 		return nil, fmt.Errorf("%w: it falls into more than %d problems", temporal.ErrTooLarge, maxProblems)
 	}
 	// For a steady formula, cases are not necessary.
-	switch i, settles, err := s.fewest(p, in, notes); {
+	i, settles, differs, err := s.fewest(p, in, notes)
+	switch {
 	case err != nil:
 		return nil, err
+	case differs && s.order == undecided:
+		o, loop, err := s.better(p, i < 0, notes)
+		if loop != nil || err != nil || o == undecided {
+			return loop, err
+		}
+		s.order = o
+		defer func() { s.order = undecided }()
+		// Now this formula can be another one.
+		if i, settles, _, err = s.fewest(p, in, notes); err != nil {
+			return nil, err
+		}
+	}
+	switch {
 	case i >= 0:
 		return s.either(p, i, notes)
 	case settles:
@@ -124,7 +158,7 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 
 	l := s.layout(p)
 	limit := s.limit(l)
-	i := s.split(l, limit != nil)
+	i = s.split(l, limit != nil)
 	switch {
 	case limit != nil && i < 0:
 		s.tooLarge = limit
@@ -139,7 +173,10 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 
 // large solves a problem that is too large without "either" for the formula at some place.
 func (s *searcher) large(p problem, at int, notes [][]want, limit error) (*temporal.Loop, error) {
-	fits, err := s.count(p, at, notes)
+	fits, err := s.count(maxProblems, func(c *searcher) error {
+		_, err := c.either(p, at, notes)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -159,8 +196,9 @@ func (s *searcher) large(p problem, at int, notes [][]want, limit error) (*tempo
 }
 
 // fewest returns the place of the formula with the fewest cases that are not done at once, without the steady ones, or -1. So what follows from the rest of the problem and from the notes comes first. in has the formulas of the problem.
-// If a formula can become steady, it needs no cases. This comes last, as settles says, since each case of another formula can decide some of these.
-func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, settles bool, err error) {
+// If s.order is casesFirst, it is the one of them that demands the most. Otherwise, formulas that can become steady do not count: settles says that there are such formulas, and with no place, that nothing else is left. docs/temporal.md says why this comes last.
+// differs says that the two orders begin with different formulas.
+func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, settles, differs bool, err error) {
 	// out has what no solution can have: the opposite of each formula, and the last one of a note if the problem has all others.
 	out := make(map[want]bool, len(p)+len(notes))
 	for _, w := range p {
@@ -178,9 +216,12 @@ func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, 
 			out[last] = true
 		}
 	}
-	// left has one more than how many cases of each formula are not done, or 0 if it has none, and fewest the smallest number of them.
-	left, fewest := make([]int, len(p)), math.MaxInt
+	// left has how many cases of each formula are not done, or -1 if it has none.
+	left := make([]int, len(p))
+	// demands is how many formulas all cases of each one have together.
+	demands := make([]int, len(p))
 	for i, w := range p {
+		left[i] = -1
 		if s.list[w.term].steady {
 			continue
 		}
@@ -188,36 +229,128 @@ func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, 
 		if cases == nil {
 			continue
 		}
-		left[i] = 1
+		left[i] = 0
 		for _, c := range cases {
-			if !slices.ContainsFunc(s.flat(want{c, w.value}), func(w want) bool { return out[w] }) {
+			all := s.flat(want{c, w.value})
+			demands[i] += len(all)
+			if !slices.ContainsFunc(all, func(w want) bool { return out[w] }) {
 				left[i]++
 			}
 		}
-		fewest = min(fewest, left[i])
 	}
-	if fewest > 2 && fewest < math.MaxInt {
-		if err := s.look(); err != nil {
-			return -1, false, err
-		}
-		steady := map[id]id{}
-		fewest = math.MaxInt
-		for i, w := range p {
-			if left[i] == 0 {
-				continue
-			}
-			if s.settled(w.term, steady) != no {
-				left[i], settles = 0, true
-				continue
-			}
-			fewest = min(fewest, left[i])
-		}
-		if err := s.tick(len(steady)); err != nil {
-			return -1, false, err
+	// With one case or none, the problem only gets smaller, and this can decide other formulas. A single free bit is cheaper than a look at the graph.
+	at = least(left)
+	bits := 0
+	for i, w := range p {
+		if left[i] < 0 && s.costs(w) {
+			bits++
 		}
 	}
-	// Without such a formula, fewest is no number in left.
-	return slices.Index(left, fewest), settles, nil
+	if at >= 0 && left[at] < 2 || at < 0 && (bits == 0 || bits == 1 && s.lasting == nil) {
+		return at, false, false, nil
+	}
+	if err := s.look(); err != nil {
+		return -1, false, false, err
+	}
+	steady, others := map[id]id{}, slices.Clone(left)
+	for i, w := range p {
+		if s.costs(w) && s.settled(w.term, steady) != no {
+			settles, others[i] = true, -1
+		}
+	}
+	// What demands the most can decide the most.
+	most := least(left)
+	for i, n := range left {
+		if most >= 0 && n == left[most] && demands[i] > demands[most] {
+			most = i
+		}
+	}
+	at = least(others)
+	differs = at != most
+	if s.order == casesFirst {
+		at = most
+	}
+	return at, settles, differs, s.tick(len(p) + len(steady))
+}
+
+// least returns the place of the smallest number that is not negative, or -1.
+func least(numbers []int) int {
+	at := -1
+	for i, n := range numbers {
+		if n >= 0 && (at < 0 || n < numbers[at]) {
+			at = i
+		}
+	}
+	return at
+}
+
+// order says what comes first if some formulas with cases can become steady, and others cannot.
+type order int
+
+const (
+	undecided order = iota
+	// settleLast begins with the cases of those that cannot. Then the others need no cases at all.
+	settleLast
+	// casesFirst makes no difference between them. This is better if the cases of the others decide many formulas.
+	casesFirst
+)
+
+// better returns the order with which a problem takes less work, or a behavior that solves it. If a proof is too large with both orders, it returns undecided. Nobody can tell the work without trying. So both orders get the same budget, which
+// grows until one of them can do with it. So this takes only some times as much as the better order alone. settles says that settleLast needs no cases now.
+func (s *searcher) better(p problem, settles bool, notes [][]want) (order, *temporal.Loop, error) {
+	if s.counting {
+		return settleLast, nil, nil
+	}
+	// try returns an attempt, whether it has seen all problems, and the error that says why there is no answer.
+	try := func(o order, budget int, counting bool) (c searcher, all bool, loop *temporal.Loop, err error) {
+		c = *s
+		defer s.forget(len(s.list))
+		c.order, c.budget, c.prove, c.tooLarge = o, &budget, nil, nil
+		c.counting, c.counted = counting, counting
+		loop, err = c.solve(p, notes)
+		if all = loop == nil && err == nil; all {
+			err = c.tooLarge
+		}
+		return c, all, loop, err
+	}
+	is := func(err, limit error) bool { return errors.Is(err, limit) }
+	if settles {
+		// Most often, one problem is left, and there is nothing to compare.
+		if _, _, _, err := try(settleLast, math.MaxInt, true); !is(err, temporal.ErrTooLarge) {
+			return settleLast, nil, err
+		}
+	}
+	proofs, loops := []order{settleLast, casesFirst}, []order{settleLast, casesFirst}
+	var limit error
+	// seen is an attempt that has seen everything but problems that are too large.
+	var seen *searcher
+	for budget := firstBudget; len(loops) > 0 && (len(proofs) > 0 || seen == nil); budget *= 2 {
+		for _, o := range slices.Clone(proofs) {
+			switch _, _, _, err := try(o, budget, true); {
+			case is(err, temporal.ErrTooLarge):
+				proofs = slices.DeleteFunc(proofs, func(p order) bool { return p == o })
+			case !is(err, errSpent):
+				return o, nil, err
+			}
+		}
+		// If there is a solution, it can be in one of the first problems, however many or large the others are.
+		for _, o := range slices.Clone(loops) {
+			switch c, all, loop, err := try(o, budget, false); {
+			case is(err, temporal.ErrTooLarge):
+				loops, limit = slices.DeleteFunc(loops, func(l order) bool { return l == o }), err
+				if all {
+					seen = &c
+				}
+			case !is(err, errSpent):
+				return o, loop, err
+			}
+		}
+	}
+	if seen != nil {
+		// The next problems can still have a solution.
+		s.problems, s.tooLarge, limit = seen.problems, seen.tooLarge, nil
+	}
+	return undecided, nil, limit
 }
 
 // shorter leaves out the formulas for which the others say already that one of the cases is so. The rule "either" does this, and leaves one problem. in has the formulas of the problem.
@@ -240,14 +373,15 @@ func (s *searcher) shorter(p problem, in map[want]bool) (problem, error) {
 	return kept, nil
 }
 
-// count reports whether few enough problems are left if "either" goes on from here, until each of them is small enough or cannot be split. This usually takes far less time than to look for their solutions.
-func (s *searcher) count(p problem, at int, notes [][]want) (fits bool, err error) {
+// count reports whether a part of the search has not more than so many problems, until each of them is small enough or cannot be split. This usually takes far less time than to look for their solutions.
+func (s *searcher) count(limit int, run func(c *searcher) error) (fits bool, err error) {
 	if s.wasted > maxWasted {
 		return false, nil
 	}
 	c := *s
 	c.counting, c.counted, c.prove = true, true, nil
-	_, err = c.either(p, at, notes)
+	c.most = min(maxProblems, s.problems+limit)
+	err = run(&c)
 	if errors.Is(err, temporal.ErrTooLarge) {
 		s.wasted += c.problems - s.problems
 		return false, nil
@@ -351,8 +485,18 @@ func (s *searcher) split(l *layout, tooLarge bool) int {
 
 // paths looks for a behavior that solves a problem, with the nodes.
 func (s *searcher) paths(l *layout) (*temporal.Loop, error) {
-	if s.counting {
+	size := s.size(len(l.parts))
+	switch {
+	case s.counting && s.budget != nil:
+		if *s.budget -= int(size); *s.budget < 0 {
+			return nil, errSpent
+		}
 		return nil, nil
+	case s.counting:
+		return nil, nil
+	case s.budget != nil && size/16 > float64(*s.budget):
+		// The search can end long before it has seen all nodes. But the table for them takes some time, too.
+		return nil, errSpent
 	}
 	n, err := s.nodes(l)
 	if errors.Is(err, temporal.ErrTooLarge) {

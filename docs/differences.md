@@ -195,7 +195,7 @@ goint refuses these, and Quint and TLC do not:
 A mistake, such as a missing key, counts in every state that can be reached, for each part of a property without temporal operators. TLC stops as soon as it knows the answer, so it finds some of them only by chance.
 On the other hand, goint does not evaluate `A` in `A.orKeep(e)` for a step that does not change e. TLC does, so it can report a mistake where goint has none.
 `enabled` ends with the first way in which its action is possible, as in TLC, so neither of them finds a mistake in a later one (`p_one_way_is_enough`).
-A condition evaluates the arguments of a call first, as in an invariant, unless there is a `next` in the call. TLC evaluates them where the definition needs them.
+A condition evaluates the arguments of a call first, as in an invariant, but for an argument that a `next` in the definition uses. TLC evaluates them where the definition needs them. The manual of Quint says that a call puts the expression of each argument in the place of its parameter, so an argument that nothing uses could not be a mistake. `quint run` evaluates the arguments first, too.
 
 ### What each checker can do
 
@@ -359,7 +359,7 @@ goint refuses these, since they are wrong, and Quint accepts them:
   - any of these in the set of a `nondet`, or in what follows it, which must be an action (`nondet_from_temporal_definition`, `nondet_before_enabled`, `nondet_before_next`)
 
   Only what is written in the action counts for a `nondet`. A caller can give something in the Temporal mode to an action, such as `next(x)`, and the manual has an example of this (`nondet_in_action_with_next`).
-  A local `temporal` definition that nothing uses does not count, and neither does an argument that only a definition of this kind has. If an operator gets a temporal formula through a parameter, and nothing calls this operator, goint does not refuse it either. This changes no answer.
+  A local `temporal` definition that nothing uses does not count, and neither does an argument that only a definition of this kind has. Nor does a local definition of any kind that gets something in the Temporal mode through a parameter, and that nothing uses. This changes no answer. Here goint accepts more than the manual, which says that the mode of an inner definition should not be more general than that of the outer one.
 - `oneOf` without a `nondet` of its own (`oneof_after_nondet`).
 - A `nondet` in a value. The manual of Quint says that what follows a `nondet` is an action, and that an action cannot be a part of a value or a condition. But
   Quint does not check this, and `quint verify` and `quint run` can then give opposite results ([10](quint-issues.md#10-a-nondet-in-a-value-is-accepted-and-then-the-commands-disagree)). So these are mistakes

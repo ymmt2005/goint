@@ -419,6 +419,9 @@ func (p *prover) prove(depth int) bool {
 			return true
 		}
 	}
+	if ok, _ := step(temporal.Step{Rule: temporal.Settle}); ok {
+		return true
+	}
 	for _, rule := range []temporal.Rule{temporal.Either, temporal.Steady} {
 		for _, on := range all {
 			if ok, _ := step(temporal.Step{Rule: rule, On: on}); ok {
@@ -486,6 +489,10 @@ func noWrongProof(t *testing.T, r *rand.Rand) {
 	tried := 0
 	for i := range 1500 {
 		s := judge.RandomSteps(r, 1+r.IntN(3), 60)
+		if i%4 < 2 {
+			// So some conditions never come back.
+			s.Settle(r)
+		}
 		g := s.Graph()
 		var f *temporal.Formula
 		found, ok := false, true
@@ -522,6 +529,9 @@ func noWrongProof(t *testing.T, r *rand.Rand) {
 		}
 	}
 	t.Log(count, tried)
+	if count[fmt.Sprintf("rule %d", temporal.Settle)] < 5 {
+		t.Errorf("too few proofs with settle: %v", count)
+	}
 	if count["false: true, proven: false"] < 500 || count["false, and tried to the end"] < 100 || count["false: false, proven: true"] < 50 || tried < 1_000_000 {
 		t.Errorf("too few proofs: %v, %d", count, tried)
 	}
@@ -535,6 +545,10 @@ func TestCases(t *testing.T) {
 	for i := range 30000 {
 		s := judge.RandomSteps(r, 1+r.IntN(3), 80)
 		f := judge.RandomFormula(r, 1+r.IntN(4), false, new([]*temporal.Formula))
+		if i%2 == 0 {
+			// So some conditions never come back.
+			s.Settle(r)
+		}
 		if i%3 == 0 {
 			// Here, one formula often follows from the others.
 			some := []*temporal.Formula{f}
@@ -571,9 +585,13 @@ func TestCases(t *testing.T) {
 				t.Fatalf("%v on %v: that %v solves the problem is %t, and that it solves one of %v is %t", f, *s, l, want, open.Problems(), solved)
 			}
 			all := append(parts(open.Last().Problem), temporal.Infinitely(temporal.Cond(1)))
-			rule := temporal.Rule(r.IntN(3))
+			rule := []temporal.Rule{temporal.Never, temporal.Either, temporal.Steady, temporal.Settle}[r.IntN(4)]
+			before := open.Last().Problem
 			if c.Step(temporal.Step{Rule: rule, On: all[r.IntN(len(all))]}) == nil {
-				count[[]string{"never", "either", "steady"}[rule]]++
+				count[map[temporal.Rule]string{temporal.Never: "never", temporal.Either: "either", temporal.Steady: "steady", temporal.Settle: "settle"}[rule]]++
+				if left := c.Open(); rule == temporal.Settle && !slices.EqualFunc(left.Last().Problem, before, func(a, b temporal.Want) bool { return a.Value == b.Value && a.Formula.String() == b.Formula.String() }) {
+					count["settled"]++
+				}
 				if left := c.Open(); rule == temporal.Either && len(left.Problems()) == len(open.Problems()) {
 					count["nothing new"]++
 				}
@@ -587,7 +605,7 @@ func TestCases(t *testing.T) {
 		}
 	}
 	t.Log(count)
-	for _, rule := range []string{"never", "either", "steady", "nothing new"} {
+	for _, rule := range []string{"never", "either", "steady", "nothing new", "settled"} {
 		if count[rule] < 1000 {
 			t.Errorf("too few steps: %v", count)
 		}

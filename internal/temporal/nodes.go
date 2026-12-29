@@ -62,7 +62,7 @@ type condition struct {
 	uses *uses
 }
 
-// uses has parts of a condition with the demands that contain each mark, once somebody has asked. Large demands are together in one part, since they can have the same terms, and one after the other would be more work.
+// uses has parts of a condition with the demands that contain each mark, once somebody has asked.
 type uses struct{ of map[int][]condition }
 
 // marks are those that some of the steps have, and those that all of them have.
@@ -483,30 +483,23 @@ func (n *nodes) demand(c *condition, wants ...want) {
 	c.terms, c.uses = n.termsOf(c.or), &uses{}
 }
 
-// with returns parts of a condition: each has the same marks, and one or more of the demands. All demands that contain the mark are in one of them.
+// with returns parts of a condition: each has the same marks, and one of the demands that contain the mark. The small ones come first, since any of them can be enough for an answer.
 func (n *nodes) with(c condition, mark int) ([]condition, error) {
 	if c.uses.of == nil {
 		c.uses.of = map[int][]condition{}
-		add := func(demands []want, terms []place) {
-			part := condition{yes: c.yes, no: c.no, or: demands, terms: terms}
+		all, work := make([]condition, len(c.or)), 0
+		for i, w := range c.or {
+			all[i] = condition{yes: c.yes, no: c.no, or: []want{w}, terms: n.termsOf([]want{w})}
+			work += len(all[i].terms)
+		}
+		slices.SortStableFunc(all, func(a, b condition) int { return len(a.terms) - len(b.terms) })
+		for _, part := range all {
 			for _, p := range part.terms {
 				if p.bit != noBit {
 					c.uses.of[p.bit] = append(c.uses.of[p.bit], part)
 				}
 			}
 		}
-		var large []want
-		work := 0
-		for _, w := range c.or {
-			terms := n.termsOf([]want{w})
-			work += len(terms)
-			if len(terms)*len(c.or) > 4*len(c.terms) {
-				large = append(large, w)
-			} else {
-				add([]want{w}, terms)
-			}
-		}
-		add(large, n.termsOf(large))
 		if err := n.tick(work); err != nil {
 			return nil, err
 		}

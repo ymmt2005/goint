@@ -102,7 +102,7 @@ type Answer struct {
 	Unfair *Trace
 	// Unclear is true if the property holds, but a limit came before goint could find out whether it is Unfair.
 	Unclear bool
-	// Limit is HeapLimit if this was the limit. Otherwise, no option can change it.
+	// Limit is HeapLimit if this was the limit. With NoLimit, the question is too large, and no option can change that.
 	Limit Limit
 }
 

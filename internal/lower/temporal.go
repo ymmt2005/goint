@@ -11,39 +11,62 @@ import (
 
 // This file translates temporal properties. All definitions with a temporal operator are written out, and so are their arguments and the definitions inside them: a name in a temporal formula stands for its
 // expression, which has another value at another place. The parts without a temporal operator become functions, and are translated like any other value or action. In a condition on a step, an action is a
-// condition on two states.
+// condition on two states. A name there has a value, as usual, but it also remembers its expression, since next(k) needs the value of k in the next state.
 
-// isFormal reports whether an expression has a temporal operator, also in the definitions that it uses. enabled is none, since it has a value in a state.
-func (b *builder) isFormal(e *syntax.Expr, in scope) bool {
-	k := use{e, in.locals}
-	is, ok := b.formal[k]
+// These are the kinds of built-in operators that has looks for.
+const (
+	// formal are those that have no value in a state or for a step. enabled and next have one.
+	formal operators = iota
+	next
+)
+
+type operators int
+
+func (o operators) has(name string) bool {
+	if o == next {
+		return name == "next"
+	}
+	return name != "enabled" && name != "next" && explicit[name]
+}
+
+// search is a question to has.
+type search struct {
+	use
+	of operators
+}
+
+// isFormal reports whether an expression has a temporal operator. If this says no for a formula, the translation finds that it has no value, so no answer depends on it.
+func (b *builder) isFormal(e *syntax.Expr, in scope) bool { return b.has(formal, e, in) }
+
+// has reports whether an expression has one of some operators, also in the definitions that it uses. A definition in it that nothing uses does not count.
+func (b *builder) has(of operators, e *syntax.Expr, in scope) bool {
+	k := search{use{e, in.locals}, of}
+	is, ok := b.found[k]
 	if !ok {
-		is = b.hasTemporal(e, in)
-		b.formal[k] = is
+		is = b.find(of, e, in)
+		b.found[k] = is
 	}
 	return is
 }
 
-func (b *builder) hasTemporal(e *syntax.Expr, in scope) bool {
+func (b *builder) find(of operators, e *syntax.Expr, in scope) bool {
 	switch e.Kind {
-	case syntax.Lambda:
-		return b.isFormal(e.Body, in)
-	case syntax.Let:
-		// Nothing translates a temporal definition that the body does not use, but any other one.
-		return e.Def.Qualifier != "temporal" && b.isFormal(e.Def.Expr, in) || b.isFormal(e.Body, in)
+	case syntax.Lambda, syntax.Let:
+		// The definition counts where the body uses it.
+		return b.has(of, e.Body, in)
 	case syntax.Name, syntax.App:
 	default:
 		return false
 	}
-	if slices.ContainsFunc(e.Args, func(a *syntax.Expr) bool { return b.isFormal(a, in) }) {
+	if slices.ContainsFunc(e.Args, func(a *syntax.Expr) bool { return b.has(of, a, in) }) {
 		return true
 	}
 	ref := b.p.Refs[e]
 	switch {
 	case ref == nil:
-		return isTemporal(e.Name)
+		return of.has(e.Name)
 	case ref.Param == nil && !ref.Local():
-		return b.isFormalDecl(ref.Decl)
+		return ref.Decl.Kind == syntax.OpDef && b.has(of, ref.Decl.Expr, scope{})
 	}
 	for l := in.locals; l != nil; l = l.up {
 		if l.name != localOf(ref) {
@@ -51,14 +74,20 @@ func (b *builder) hasTemporal(e *syntax.Expr, in scope) bool {
 		}
 		switch m := l.is; {
 		case m.expr != nil:
-			return b.isFormal(m.expr.expr, m.expr.in)
-		case m.operator != nil:
-			return b.isFormalOperator(m.operator)
+			return b.has(of, m.expr.expr, m.expr.in)
+		case m.operator == nil:
+			return false
+		case m.operator.builtin != "":
+			return of.has(m.operator.builtin)
+		case m.operator.named != nil:
+			return b.has(of, m.operator.named, m.operator.in)
+		case m.operator.body != nil:
+			return b.has(of, m.operator.body, m.operator.in)
 		}
 		return false
 	}
 	// It is not in the scope if it is inside the expression.
-	return ref.Param == nil && b.isFormal(ref.Decl.Expr, in)
+	return ref.Param == nil && b.has(of, ref.Decl.Expr, in)
 }
 
 // localOf returns what an expression refers to in a scope.
@@ -69,23 +98,9 @@ func localOf(ref *resolve.Ref) any {
 	return ref.Decl
 }
 
-// isTemporal reports whether a built-in operator has no value in a state.
-func isTemporal(name string) bool { return name != "enabled" && explicit[name] }
-
-func (b *builder) isFormalDecl(d *syntax.Decl) bool {
-	return d.Kind == syntax.OpDef && b.isFormal(d.Expr, scope{})
-}
-
-func (b *builder) isFormalOperator(o *operator) bool {
-	switch {
-	case o.builtin != "":
-		return isTemporal(o.builtin)
-	case o.named != nil:
-		return b.isFormal(o.named, o.in)
-	case o.body != nil:
-		return b.isFormal(o.body, o.in) || slices.ContainsFunc(o.lets, func(l *syntax.Expr) bool { return l.Def.Qualifier != "temporal" && b.isFormal(l.Def.Expr, o.in) })
-	}
-	return false
+// noValueYet reports whether an expression in a property has no value where it is: a temporal formula never has one, and a next only in a condition on a step. This must not matter if nothing uses the expression.
+func (b *builder) noValueYet(e *syntax.Expr, in scope) bool {
+	return b.program && b.parts != nil && (b.isFormal(e, in) || (!b.relation || b.shared) && b.has(next, e, in))
 }
 
 // property translates a condition that is a temporal property.
@@ -108,6 +123,7 @@ func (b *builder) property(i int, c resolve.Condition, main resolve.Place) *core
 	b.context = newContext()
 	b.byName = true
 	b.rigid, b.parts = nil, map[part]*core.Func{}
+	defer func() { b.parts = nil }()
 	f.Formula = b.formula(c.Expr, in, "")
 	// A temporal operator in a definition or an argument that nothing uses does not count.
 	temporal := false
@@ -223,15 +239,13 @@ func (b *builder) temporalOperator(name string, c places, under string) core.For
 		}
 		a := c.args[0]
 		return &core.Step{Vars: b.watched(name, c.args[1], c.arg(1)), Keep: name == "orKeep", Cond: b.part(a, func() result {
-			b.relation, b.byName = true, true
+			b.relation = true
 			r := b.expr(a.expr, a.in)
 			r.action = nil
 			return r
 		})}
-	case "next":
-		b.fail(c.call, "QNT200", "next is only possible inside orKeep or mustChange, as in always((next(x) >= x).orKeep(x))")
 	}
-	b.fail(c.call, "QNT200", "an argument of %s cannot be a temporal formula, and next is only possible inside orKeep or mustChange", syntax.Symbol(name))
+	b.fail(c.call, "QNT200", "an argument of %s cannot be a temporal formula", syntax.Symbol(name))
 	return nil
 }
 

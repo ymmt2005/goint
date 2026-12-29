@@ -16,7 +16,7 @@ type condition struct {
 	// terms are those in or, each of them after its parts. matter has the marks in them, and those in no.
 	terms  []id
 	matter temporal.Set
-	// uses has the demands that contain each mark, once somebody has asked. Large demands are together in one, since they can have the same parts, and one after the other would be more work.
+	// uses has the demands that contain each mark, once somebody has asked.
 	uses map[int][]*demands
 	// notes are those of docs/temporal.md: another condition is about the loops that also meet all demands of one of these. done says whether this condition has all demands of one, if somebody has asked.
 	notes [][]want
@@ -85,36 +85,34 @@ func (n *nodes) condition(yes, no temporal.Set, wants []want) *condition {
 // isMark reports whether a term in a condition is a mark, and not made of others.
 func (n *nodes) isMark(i id) bool { return n.list[i].isPart() }
 
-// with returns the demands that contain a mark.
+// with returns the demands that contain a mark, the small ones first, since any of them can be enough for an answer. If they are larger than the whole condition together, since many of them share a part, it comes in place of the last ones.
 func (n *nodes) with(c *condition, mark int) []*demands {
 	if c.uses == nil {
 		c.uses = map[int][]*demands{}
-		add := func(or []want, terms []id) {
-			d := &demands{or, terms}
+		all, work := make([]*demands, len(c.or)), 0
+		for i, w := range c.or {
+			all[i] = &demands{[]want{w}, n.below([]id{w.term}, n.isMark)}
+			work += len(all[i].terms)
+		}
+		slices.SortStableFunc(all, func(a, b *demands) int { return len(a.terms) - len(b.terms) })
+		for _, d := range all {
 			for _, i := range d.terms {
 				if n.isMark(i) {
 					c.uses[n.marks[i]] = append(c.uses[n.marks[i]], d)
 				}
 			}
 		}
-		var large []want
-		work := 0
-		for _, w := range c.or {
-			terms := n.below([]id{w.term}, n.isMark)
-			work += len(terms)
-			if len(terms)*len(c.or) > 4*len(c.terms) {
-				large = append(large, w)
-			} else {
-				add([]want{w}, terms)
+		for i, of := range c.uses {
+			terms := 0
+			for j, d := range of {
+				if terms += len(d.terms); terms > len(c.terms) {
+					c.uses[i] = append(of[:j], &demands{c.or, c.terms})
+					break
+				}
 			}
 		}
-		var in []id
-		for _, w := range large {
-			in = append(in, w.term)
-		}
-		add(large, n.below(in, n.isMark))
 		n.work += work
-		n.remember(5 * len(c.terms))
+		n.remember(work)
 	}
 	return c.uses[mark]
 }

@@ -464,11 +464,14 @@ func TestLimitAtAnyMoment(t *testing.T) {
 
 func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string) {
 	o := Options{Workers: 1, MaxHeap: 1 << 40, Temporal: order}
-	// run sets the limit at the question with this number.
+	// run sets the limit at the question with this number. Each answer of the search counts as one, too, since the limit can also come after the last question.
 	run := func(limit int) (r *Result, asked int) {
 		violations, proofs := 0, 0
 		_, r, err := runSearch(t.Context(), p, o, func(s *search, r *Result) error {
 			s.ask = func(int) {
+				if s.unwatch == nil {
+					t.Error("nothing watches the memory")
+				}
 				if asked++; asked == limit {
 					s.heavy.Store(true)
 				}
@@ -478,6 +481,7 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
 				first = true
 				loop, err := broken(g, f, stop)
+				s.ask(0)
 				if loop != nil {
 					violations++
 				} else if err == nil {
@@ -494,6 +498,7 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 				if err := stop(0); err != nil {
 					return nil, err
 				}
+				defer s.ask(0)
 				return unfair(g, f, stop)
 			}
 			return s.temporal(t.Context(), r)
@@ -543,8 +548,10 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 			t.Errorf("question %d: %d properties have no answer about the fairness, and %d have no answer", limit, without, len(names)-n)
 		}
 	}
-	if !strings.HasPrefix(said(full.Temporal[6]), "holds, unfair") || !strings.HasPrefix(said(full.Temporal[10]), "holds, unfair") {
-		t.Error(said(full.Temporal[6]), said(full.Temporal[10]))
+	for _, name := range []string{"unfair", "several"} {
+		if is := said(full.Temporal[slices.Index(names, name)+2]); !strings.HasPrefix(is, "holds, unfair") {
+			t.Errorf("%s is %s", name, is)
+		}
 	}
 	if len(unclear) == 0 {
 		t.Error("no limit came while goint looked at the fairness")
