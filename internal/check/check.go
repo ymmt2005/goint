@@ -181,6 +181,8 @@ type search struct {
 
 	// heavy becomes true if the heap has more than o.MaxHeap. The next new state ends the search then, or the next step if a graph keeps them.
 	heavy atomic.Bool
+	// heap is for the large blocks of memory. Only one goroutine asks for them.
+	heap heap
 	// ask is there for tests. Whoever asks whether to stop calls it before.
 	ask func()
 	// limit is the Limit that ended the search.
@@ -640,8 +642,9 @@ func (s *search) end(l Limit) {
 // WatchHeap sets heavy when the heap has more than so many bytes. The result ends that, and waits for it: heavy can be part of something large, which would stay in
 // memory until then.
 func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
+	h := heap{most: most}
 	look := func() bool {
-		if !tooMuch(most, 0) {
+		if !h.tooMuch(0) {
 			return false
 		}
 		heavy.Store(true)
@@ -672,20 +675,34 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	}
 }
 
-// tooMuch reports whether the heap would have more than most bytes with some more.
-func tooMuch(most, more uint64) bool {
-	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+// heap is for questions about its size. new counts the large blocks that somebody has asked for since the collection with the number last, which has not seen them.
+type heap struct {
+	most      uint64
+	new, last uint64
+}
+
+// tooMuch reports whether the heap would have more than most bytes with a block of some more. If not, the caller allocates it.
+func (h *heap) tooMuch(more uint64) bool {
+	now := []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/gc/cycles/total:gc-cycles"}}
 	over := func() bool {
-		metrics.Read(live)
-		return live[0].Value.Uint64()+more > most
+		metrics.Read(now)
+		if n := now[1].Value.Uint64(); n != h.last {
+			h.new, h.last = 0, n
+		}
+		return now[0].Value.Uint64()+h.new+more > h.most
 	}
 	if !over() {
+		h.new += more
 		return false
 	}
 	// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
 	// A second look is wrong less often, but still can be, since the program goes on.
 	runtime.GC()
-	return over()
+	if over() {
+		return true
+	}
+	h.new += more
+	return false
 }
 
 // stopWith makes the search stop when the context ends, and what follows it as well. The result
@@ -710,7 +727,7 @@ func (s *search) halted() bool {
 
 // noRoom ends the search if a large block of memory would be too much. Its size is 0 if there is none.
 func (s *search) noRoom(bytes int) {
-	if bytes > 0 && s.o.MaxHeap > 0 && tooMuch(s.o.MaxHeap, uint64(bytes)) {
+	if s.heap.most = s.o.MaxHeap; bytes > 0 && s.o.MaxHeap > 0 && s.heap.tooMuch(uint64(bytes)) {
 		s.end(HeapLimit)
 	}
 }

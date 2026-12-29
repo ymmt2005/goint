@@ -244,28 +244,28 @@ func RandomCases(c Choices) *temporal.Formula {
 		}
 		return f
 	}
-	any := func() *temporal.Formula { return cond(Conditions) }
+	one := func() *temporal.Formula { return cond(Conditions) }
 	var part func(depth int) *temporal.Formula
 	part = func(depth int) *temporal.Formula {
 		switch c.IntN(9) {
 		case 0, 1:
-			return temporal.Always(any())
+			return temporal.Always(one())
 		case 2, 3:
-			return temporal.Eventually(any())
+			return temporal.Eventually(one())
 		case 4:
 			return cond(1)
 		case 5:
-			return temporal.StrongFair(any(), any())
+			return temporal.StrongFair(one(), one())
 		case 6:
-			return temporal.WeakFair(any(), any())
+			return temporal.WeakFair(one(), one())
 		case 7:
 			if depth == 0 {
-				return temporal.LeadsTo(any(), any())
+				return temporal.LeadsTo(one(), one())
 			}
 			return temporal.Iff(part(depth-1), part(depth-1))
 		}
 		if depth == 0 {
-			return temporal.Not(temporal.Always(any()))
+			return temporal.Not(temporal.Always(one()))
 		}
 		return temporal.And(part(depth-1), part(depth-1))
 	}

@@ -12,7 +12,7 @@ go get github.com/ymmt2005/goint
 
 All files on this page are in [one directory](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets), together with `tickets.qnt` from [Your first check](first-check.md).
 
-There are two kinds of data:
+The data can be of these kinds:
 
 | | What it is | What it finds |
 |---|---|---|
@@ -57,7 +57,7 @@ This is `tickets_histories.qnt`:
 {{#include ../examples/tickets/tickets_histories.qnt}}
 ```
 
-It has three things that goint looks for:
+goint looks for these things in it:
 
 - **`historyInit` and `historyStep`** are like `init` and `step`.
 - **`kind`** says what makes two steps different.

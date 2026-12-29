@@ -16,16 +16,17 @@ type condition struct {
 	// terms are those in or, each of them after its parts. matter has the marks in them, and those in no.
 	terms  []id
 	matter temporal.Set
-	// uses has the formulas in or that contain each mark, once somebody has asked.
-	uses map[int][]*demand
+	// uses has the demands that contain each mark, once somebody has asked. all is not nil if many demands have the same parts. Then it stands for all of them, since one after the other would be more work.
+	uses map[int][]*demands
+	all  *demands
 	// notes are those of docs/temporal.md: another condition is about the loops that also meet all demands of one of these. done says whether this condition has all demands of one, if somebody has asked.
 	notes [][]want
 	done  tri
 }
 
-// demand is one of the formulas in or, and all terms in it, each of them after its parts.
-type demand struct {
-	want
+// demands are one of the formulas in or, or all of them, with all terms in them, each of them after its parts.
+type demands struct {
+	or    []want
 	terms []id
 }
 
@@ -85,20 +86,28 @@ func (n *nodes) condition(yes, no temporal.Set, wants []want) *condition {
 // isMark reports whether a term in a condition is a mark, and not made of others.
 func (n *nodes) isMark(i id) bool { return n.list[i].isPart() }
 
-// with returns the formulas in or that contain a mark.
-func (n *nodes) with(c *condition, mark int) []*demand {
+// with returns the demands that contain a mark.
+func (n *nodes) with(c *condition, mark int) []*demands {
 	if c.uses == nil {
-		c.uses = map[int][]*demand{}
+		c.uses = map[int][]*demands{}
+		work := 0
 		for _, w := range c.or {
-			d := &demand{w, n.below([]id{w.term}, n.isMark)}
-			n.work += len(d.terms)
-			n.remember(len(d.terms))
+			d := &demands{[]want{w}, n.below([]id{w.term}, n.isMark)}
+			if work += len(d.terms); work > 4*len(c.terms) {
+				c.uses, c.all = map[int][]*demands{}, &demands{c.or, c.terms}
+				break
+			}
 			for _, i := range d.terms {
 				if n.isMark(i) {
 					c.uses[n.marks[i]] = append(c.uses[n.marks[i]], d)
 				}
 			}
 		}
+		n.work += work
+		n.remember(work)
+	}
+	if c.all != nil {
+		return []*demands{c.all}
 	}
 	return c.uses[mark]
 }
@@ -119,7 +128,7 @@ func (v values) want(w want) tri {
 	return -v[w.term]
 }
 
-// values returns the values of the terms of a condition or of a demand, until the next call, if the marks in often occur infinitely often, those outside of possible do not, and the others may.
+// values returns the values of the terms of some demands, until the next call, if the marks in often occur infinitely often, those outside of possible do not, and the others may.
 func (n *nodes) values(terms []id, often, possible temporal.Set) values {
 	v := n.space
 	for _, i := range terms {
@@ -209,7 +218,8 @@ func (n *nodes) plan(c *condition, some, all temporal.Set) (*plan, error) {
 			is.Add(mark)
 			for _, d := range n.with(c, mark) {
 				work += len(d.terms)
-				if avoid = n.values(d.terms, is, may).want(d.want) == isFalse; avoid {
+				now := n.values(d.terms, is, may)
+				if avoid = slices.ContainsFunc(d.or, func(w want) bool { return now.want(w) == isFalse }); avoid {
 					break
 				}
 			}

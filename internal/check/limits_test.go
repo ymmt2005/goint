@@ -2,6 +2,7 @@ package check
 
 import (
 	"runtime"
+	"runtime/debug"
 	"runtime/metrics"
 	"slices"
 	"strings"
@@ -171,6 +172,31 @@ func TestWatchHeapEnds(t *testing.T) {
 			t.Fatalf("%d: %d bytes are left", i, live[0].Value.Uint64())
 		}
 	}
+}
+
+// TestRoomForTwoBlocks checks that a question for a large block knows of the blocks before it, which no collection has seen yet.
+func TestRoomForTwoBlocks(t *testing.T) {
+	// A large block could start a collection by itself.
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	runtime.GC()
+	h := heap{most: 150_000_000}
+	if h.tooMuch(100_000_000) {
+		t.Fatal("there is no room for the first block")
+	}
+	first := make([]byte, 100_000_000)
+	if !h.tooMuch(100_000_000) {
+		t.Error("there is room for the second block")
+	}
+	runtime.KeepAlive(first)
+	// Now the first block is garbage.
+	if h.tooMuch(100_000_000) {
+		t.Error("there is no room after the first block is gone")
+	}
+	second := make([]byte, 100_000_000)
+	if !h.tooMuch(100_000_000) {
+		t.Error("there is room for a block after the second one")
+	}
+	runtime.KeepAlive(second)
 }
 
 // TestGarbageIsNotHeavy checks that a search does not end because of memory that nobody uses anymore.

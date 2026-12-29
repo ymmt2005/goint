@@ -40,7 +40,7 @@ Leave out the last line if no `goint.yaml` has `testdata`.
 - **`verify-asset`** checks with [GitHub's signature](installation.md#check-the-download) that the file is really from that release, and fails the job otherwise.
 - **There is nothing to cache.** The program is a few megabytes, and needs nothing else.
 
-In any other CI, the same two commands do it.
+In any other CI, the same commands do it.
 
 ## Exit codes
 

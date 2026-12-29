@@ -2,7 +2,7 @@
 
 This page has the exact rules for the test data that a spec gives. [Testing Go code against a spec](go.md) and [Testing code in other languages](other-languages.md) introduce it with an example.
 
-There are two kinds:
+These are the kinds:
 
 | | What it is | What it is for |
 |---|---|---|

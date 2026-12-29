@@ -1202,6 +1202,21 @@ func TestAsksOften(t *testing.T) {
 	}
 	allPossible.True = append(allPossible.True, temporal.NewSet(3+2*actions))
 	strong := forAll(actions, func(i int) *temporal.Formula { return temporal.StrongFair(temporal.Cond(3+2*i), temporal.Cond(4+2*i)) })
+	// Here, one action is possible in each component.
+	onePossible := &temporal.Graph{}
+	for i := range actions + 1 {
+		set := temporal.NewSet(3 + 2*actions)
+		set.Add(1)
+		if i < actions {
+			set.Add(3 + 2*i)
+		}
+		onePossible.True = append(onePossible.True, set)
+	}
+	for i := range uint32(1 << 14) {
+		onePossible.Initial = append(onePossible.Initial, 2*i)
+		judge.Add(onePossible, actions, 2*i+1, i%actions)
+		judge.Add(onePossible, actions, 2*i, actions)
+	}
 	still := manyInitial(temporal.Chunk)
 	still.True = []temporal.Set{temporal.NewSet(2000)}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
@@ -1243,9 +1258,14 @@ func TestAsksOften(t *testing.T) {
 		{"many conditions and steps", manySteps(1000), decide(temporal.Implies(crashes, never)), 375, nil},
 		{"many conditions and kinds", manyKinds(1 << 18), decide(temporal.Implies(crashes, never)), 212, nil},
 		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
-		{"large conditions", fewParts, decide(few), 722, nil},
+		{"large conditions", fewParts, decide(few), 799, nil},
 		// goint looks only at the strongFair of an action to see whether a component can have this action again and again.
 		{"many fair actions in each component", allPossible, decide(temporal.Implies(temporal.And(strong, some), never)), 180, nil},
+		{"one fair action in each component", onePossible, decide(temporal.Implies(temporal.And(strong, some), never)), 4862, nil},
+		// All demands contain the same large part, so there is no list for each mark.
+		{"demands with the same part", allPossible, decide(temporal.Implies(temporal.And(forAll(60, func(i int) *temporal.Formula {
+			return temporal.Implies(strong, temporal.Infinitely(temporal.Cond(4+2*i)))
+		}), strong, some), never)), 12969, nil},
 		{"an or with many parts", still, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 286, nil},
 		{"components with the same condition", alike, decide(orders(14)), 287, nil},
 		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},
@@ -1940,6 +1960,54 @@ func TestCrashes(t *testing.T) {
 		if steps > n<<n {
 			t.Errorf("%s: %d steps", c.name, steps)
 		}
+	}
+}
+
+// TestStay has two assumptions about the same always(c), and only one of them could be without cases. If it were, there would be a problem for each way to combine the cases of the other one.
+func TestStay(t *testing.T) {
+	t.Parallel()
+	not, or, implies, cond := temporal.Not, temporal.Or, temporal.Implies, temporal.Cond
+	stays := func(p int) *temporal.Formula { return temporal.Always(cond(each*p + up)) }
+	const n = 12
+	// A state says which process has crashed, and whether it is late. It can be late again and again.
+	g := &temporal.Graph{Initial: []uint32{0}}
+	state := func(down, late int) uint32 { return uint32(down*2 + late) }
+	for down := range n + 1 {
+		for late := range 2 {
+			set := temporal.NewSet(each * n)
+			for p := range n {
+				if p+1 != down {
+					set.Add(each*p + up)
+				} else if late == 1 {
+					set.Add(each*p + waits)
+				}
+			}
+			g.True = append(g.True, set)
+			kind := state(down, late)
+			var steps []uint32
+			if down > 0 {
+				steps = append(steps, state(down, 1-late), kind)
+			} else if late == 0 {
+				for p := range n {
+					steps = append(steps, state(p+1, 0), kind)
+				}
+			}
+			judge.Add(g, kind, steps...)
+		}
+	}
+	oneCrash := forAll(n, func(p int) *temporal.Formula {
+		return forAll(p, func(q int) *temporal.Formula { return or(stays(p), stays(q)) })
+	})
+	inTime := forAll(n, func(p int) *temporal.Formula { return implies(stays(p), temporal.Always(not(cond(each*p+waits)))) })
+	steps := 0
+	loop, err := temporal.Decide(g, implies(temporal.And(oneCrash, inTime), temporal.Infinitely(or(not(cond(waits)), not(cond(up))))), never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+		return search(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
+	})
+	if loop != nil || err != nil {
+		t.Errorf("%v, %v", loop, err)
+	}
+	if steps > 5*n*n {
+		t.Errorf("%d steps", steps)
 	}
 }
 

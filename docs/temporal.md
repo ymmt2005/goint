@@ -3,7 +3,7 @@
 A checker that says `[ok]` by mistake is worse than none, and for a temporal property such a mistake is easy to make and hard to see. This document says what a property means, how goint decides it, and why the decision is right.
 `goint verify --temporal` and the key `temporal` of a `goint.yaml` check temporal properties. [The manual](https://ymmt2005.github.io/goint/temporal.html) shows how to use them.
 
-**The idea:** the search returns a loop that breaks the property, or a proof that there is none. Separate code checks either of them on every run. So the search can be fast and complicated, and only the small checks have to be right.
+**The idea:** the search returns a loop that breaks the property, or a proof that there is none. Separate code checks either of them on every run. So the search can be fast and complicated, and only the small checks have to be right, and [one small step before the search](#conditions-that-never-come-back) that can change the property.
 
 ## Behaviors
 
@@ -96,7 +96,7 @@ goint always simplifies a problem, which does not change its solutions:
 
 Simplifying puts the known values of true and false together, and knows nothing else: `p or not(p)` stays as it is.
 
-A problem is done if a formula cannot have its value, or should have both. Two rules turn any other problem into several, so that a behavior solves it if and only if it solves one of these:
+A problem is done if a formula cannot have its value, or should have both. These rules turn any other problem into several, so that a behavior solves it if and only if it solves one of these:
 
 - **Either.** If `a or b` should be true, there is one problem for each part. The same goes for `a and b` that should be false, for `eventually(a or b)` that should be true, and for `always(a and b)` that should be false. The last two are `eventually(a) or eventually(b)` and `always(a) and always(b)`. So for
   `fair implies (p and q)`, there is one search for p and one for q.
@@ -169,14 +169,14 @@ A demand `a and b` is the same as the two demands a and b, `not(a and b)` is the
 
 ### Conditions that never come back
 
-Two assumptions are usual for a system in which some of the processes can crash:
+These assumptions are usual for a system in which some of the processes can crash:
 
 - `P.forall(p => always(up(p)) implies strongFair(act(p), vars))`: one that never crashes is fair.
 - `P.forall(p => P.forall(q => p != q implies always(up(p)) or always(up(q))))`: at most one crashes.
 
 Each `or` in them has a part that is not steady, so the rule "either" makes cases, and in the first example there would be 2^n problems. With `eventually(always(up(p)))` in place of `always(up(p))`, each `or` would be steady, and there would be one problem. This is another property, unless a process that has crashed stays so.
 
-Here, a condition c is about the state: for each state, it has the same value for all steps from there. c **never comes back** if no step leads from a state in which c is false to one in which it is true.
+Here, a condition c is about the state: for each state, it has the same value for all steps from there. It can also be made of others, with `not`, `and` and `or`. c **never comes back** if no step leads from a state in which c is false to one in which it is true.
 
 **Theorem 5.** At each place of each behavior:
 
@@ -193,6 +193,9 @@ Here, a condition c is about the state: for each state, it has the same value fo
 The two sides have the same value at each place of each behavior. So one can take the place of the other anywhere in the property, and the value stays the same for each behavior.
 
 goint does this before the search. It looks at each `or` that should be true and each `and` that should be false, for which "either" would make cases. If each part of it is steady or becomes so with Theorem 5, it replaces these parts. If one of the parts cannot become steady, it stays as it is, but goint also looks at the `or` and `and` inside of it.
+
+One that could become steady also stays as it is if it shares a part that is not steady with one that stays. An example is "at most one crashes", from above, together with `always(up(p)) implies always(not(late(p)))` for each process, if a process can be late again and again. The second assumption has cases, whatever becomes of the first one. As long as both have the same `always(up(p))`, few of the cases are left: once one process has crashed, the first assumption says that all others are up. With another formula in the first one, nothing would connect the two before the search, and there would be 2^n problems.
+
 All other formulas stay, too: an `always(c)` that should be true has a fixed bit, which is better than a mark. If there is only one formula with cases, goint changes nothing. Otherwise it looks at each step of the graph once for every 64 conditions, to see which of them never come back.
 
 ## The proof that there is no such path
@@ -211,7 +214,7 @@ An example is a state in which a behavior can only stay. There is only one step,
 
 A condition can have notes, too, for the same reason as a problem. Here, a note is a list of demands, and a path **matters** for a condition if there is no note of which all demands are true for it. At first, there is no note.
 
-"E has no witness for φ that matters" can be shown with five rules:
+"E has no witness for φ that matters" can be shown with these rules:
 
 | Rule | What is enough to show that E has no witness for φ that matters |
 |---|---|
@@ -267,7 +270,7 @@ A path from a start leads to each node of E, and what comes before a loop does n
 
 **The checker of a proof** gets the steps between states, the values of the conditions, the property and the proof. If Theorem 5 has changed the property, it gets the new one. It does not get anything else from the search. It accepts a proof only if
 
-1. the cases are those of the two rules above, and none is missing. A problem is done without nodes only if a formula in it cannot have its value, or should have both, or if all formulas of a note are in it. The notes are those of the rules above,
+1. the cases are those of the rules "either" and "steady", and none is missing. A problem is done without nodes only if a formula in it cannot have its value, or should have both, or if all formulas of a note are in it. The notes are those of the rules above,
 2. each formula of a problem has no temporal operator, or is steady, or is a part. Each `always` and `eventually` that occurs somewhere in the problem is a part, too, unless this place is one of the two operators of an `always(eventually(a))` or `eventually(always(a))` that is outside of all other temporal operators. A part is fixed only if it is itself a formula of the problem,
    as an `always` that should be true, or an `eventually` that should be false,
 3. each start has a number, for all ways to set the free bits,
@@ -284,7 +287,7 @@ It works out the bits, the marks and the conditions by itself. A condition outsi
 **Theorem 4.** If the checker accepts, the property holds for all behaviors with these steps.
 
 *Proof.* Assume that there is a bad behavior. With Theorem 5, the property that the checker gets is false for it, too. So it solves the first problem, which has no notes. So by 1, it also solves some case of each rule and matters for it. A problem that is done without nodes has no solution that matters, so in the end there is one with nodes. Its notes are not used any more. By 2, start and condition are defined for it. By Theorem 1, there is an infinite path of nodes from a start that meets the condition, and the bits of the fixed parts have their values
-everywhere. By 3 and 4, all nodes of the path have numbers. So let E be the allowed steps between nodes with a number. Points 4 and 5 are what "order" needs for E, and point 5 follows from the five rules. So by Theorem 2, there is no such path.
+everywhere. By 3 and 4, all nodes of the path have numbers. So let E be the allowed steps between nodes with a number. Points 4 and 5 are what "order" needs for E, and point 5 follows from the rules for it. So by Theorem 2, there is no such path.
 
 **The checker of a loop** gets a path of states, the place to which it goes back, and always the property as it was. The first state must be an initial one, and each state and the next one must be a step, also from the last state back. Then it works out for each place whether each formula is true there, from the table at the top and without bits or marks. goint reports a violation only if the property is false at the first place.
 
@@ -294,7 +297,7 @@ What has to be trusted is therefore:
 
 - that `step`, the conditions and the actions of fairness are evaluated correctly,
 - that a property in Quint becomes the right formula, and
-- the two checkers, the use of Theorem 5, and the few lines that give each answer to one of the checkers. They are the package `temporal` of goint. The search is not in it.
+- the two checkers, the use of Theorem 5 (what becomes of a formula, and which conditions never come back, but not where goint uses it), and the few lines that give each answer to one of the checkers. They are the package `temporal` of goint. The search is not in it.
 
 The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these.
 
@@ -312,7 +315,7 @@ The checker gets a proof piece by piece while the search goes on, and each piece
 
 A property that needs more is an error, and gets no answer. There is one exception: if only the question whether [the fairness can be kept](#fairness-that-cannot-be-kept) is too large, the answer stays, with a warning. But if one of its problems is too large and another one has a solution, goint often reports this violation. Not always, since it does not try all cases of a problem that is too large. Then the answer is an error as well.
 
-Two parts of the limits are not as good as they could be:
+These parts of the limits are not as good as they could be:
 
 - goint takes a problem apart if it has too many free bits, but not if its table is too large. With a dozen assumed `leadsTo` and thousands of different steps, it can help to write several properties with one goal each.
 - The checker keeps two sets of marks for each number that nodes with different steps share. With many fair actions and about ten or more assumed `leadsTo`, this is most of the memory. `--max-memory` counts it as well.
@@ -322,16 +325,16 @@ Two parts of the limits are not as good as they could be:
 The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes.
 What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 of them are the limit, or fewer if there are many states or many different steps.
 
-**A fairness under a condition**, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`, needs only marks if [the condition never comes back](#conditions-that-never-come-back). If a process that has crashed can come back, each process doubles the number of problems, and 12 or 13 of them are too many.
+**A fairness under a condition**, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`, needs only marks if [the condition never comes back](#conditions-that-never-come-back). If a process that has crashed can come back, each process doubles the number of problems, and needs a free bit in the largest of them. 13 of them are too many problems, and if there are many states, the memory ends before that.
 
 ### Many marks
 
 With many fair actions, almost every step has another set of marks, and there can be more sets than states. goint keeps a bit for each mark all the same: in the model `grid` of the [benchmark](../benchmark) with 2 processes and 250 places, there are 63,500 different sets with 502 marks, and they
-take 4 of the 417 MB that goint needs. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster, and there is little memory to save. Three other things matter more:
+take 4 of the 417 MB that goint needs. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster, and there is little memory to save. These things matter more:
 
 - A search does not look at the sets of each step, but at the number of the set. Each set remembers the last answer.
 - goint works out the marks of 64 different steps at once, with a word for each formula.
-- For the rule "avoid", the search and the checker ask for each mark whether the steps rule out the condition with this mark. They look only at the demands that contain the mark, since nothing else can change. With `strongFair` for n actions, this is one demand, and not n of them.
+- For the rule "avoid", the search and the checker ask for each mark whether the steps rule out the condition with this mark. They look only at the demands that contain the mark, since nothing else can change. With `strongFair` for n actions, this is one demand, and not n of them. If many demands have the same large part, they look at all of it once instead.
 
 ## Fairness that cannot be kept
 

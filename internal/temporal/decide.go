@@ -55,7 +55,7 @@ func Decide(g *Graph, f *Formula, stop Stop, search Search) (*Loop, error) {
 		}
 		return fmt.Errorf("goint has found an answer that is wrong. This is a bug of goint: %w", err)
 	}
-	// It has the same value for all behaviors. A loop is checked with the property itself.
+	// simpler has the same value as f for all behaviors. A loop is checked with f itself.
 	simpler, err := settled(g, f, ask)
 	if err != nil {
 		return nil, err

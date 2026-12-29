@@ -1,80 +1,116 @@
 package temporal
 
-import "math/bits"
+import "slices"
 
 // settled returns a formula that has the same value at each place of each behavior of a graph, and for which the rule "either" has fewer cases. In an "or" for which it would make cases, always(c) becomes eventually(always(c)) if the
 // graph has no step from a state without c to one with c, and so on. Then the "or" is steady. This is Theorem 5 of docs/temporal.md.
+//
+// Nobody checks the new formula if there is a proof, so an answer depends on steadily and changes. The rest only chooses where to use the theorem, and a mistake there costs time.
 func settled(g *Graph, f *Formula, stop Stop) (*Formula, error) {
 	n := &nodes{Checker: &Checker{terms: newTerms(), graph: g, stop: stop}}
 	root := n.of(f)
 	n.value = make([]bool, len(n.list))
-	settling := n.cases(want{root, false})
-	// The cases of a single formula cost little.
-	if len(settling) < 2 {
+	parts := n.withCases(want{root, false})
+	// A single formula gives only as many problems as it has parts.
+	if len(parts) < 2 {
 		return f, nil
 	}
-	conditions := n.conditions(settling)
-	if len(conditions) == 0 {
-		return f, nil
-	}
-	comes, goes, err := n.changes(conditions)
+	neverComes, neverGoes, err := n.changes(n.conditions(parts))
 	if err != nil {
 		return nil, err
 	}
-
-	// steady has a steady formula for each term that has one, and all has each term with the steady ones in it. The parts of a term come before it.
-	steady, all := make([]*Formula, len(n.list)), make([]*Formula, len(n.list))
-	changed := false
-	for id, t := range n.list {
-		all[id] = &Formula{Op: t.op, Cond: t.cond}
-		for _, a := range t.args {
-			all[id].Args = append(all[id].Args, all[a])
-		}
-		switch {
-		case t.steady:
-			steady[id] = all[id]
-		case !t.temporal:
-			if never(comes, id) && never(goes, id) {
-				steady[id] = Infinitely(all[id])
-			}
-		case t.op == OpAlways:
-			if never(comes, t.args[0]) {
-				steady[id] = Eventually(all[id])
-			}
-		case t.op == OpEventually:
-			if never(goes, t.args[0]) {
-				steady[id] = Always(all[id])
-			}
-		default:
-			s := &Formula{Op: t.op}
-			for _, a := range t.args {
-				if steady[a] == nil {
-					s = nil
-					break
-				}
-				s.Args = append(s.Args, steady[a])
-			}
-			steady[id] = s
-		}
-		if settling[id] && steady[id] != nil {
-			all[id], changed = steady[id], true
-		}
-	}
-	if !changed {
+	steady, _ := n.steadily(nil, neverComes, neverGoes)
+	settles := together(parts, func(id int) bool { return steady[id] != nil })
+	if len(settles) == 0 {
 		return f, nil
 	}
+	_, all := n.steadily(settles, neverComes, neverGoes)
 	return all[root], nil
 }
 
-// never reports whether something never happens to a condition. what has the conditions that somebody asked for.
-func never(what map[int]bool, id int) bool {
-	happens, asked := what[id]
-	return asked && !happens
+// steadily returns a steady formula with the same value for each term for which there is one, and each term with the steady formulas of some others in it.
+func (t *terms) steadily(settles, neverComes, neverGoes map[int]bool) (steady, all []*Formula) {
+	steady, all = make([]*Formula, len(t.list)), make([]*Formula, len(t.list))
+	// The parts of a term come before it.
+	for id, n := range t.list {
+		all[id] = &Formula{Op: n.op, Cond: n.cond}
+		s := &Formula{Op: n.op}
+		for _, a := range n.args {
+			all[id].Args, s.Args = append(all[id].Args, all[a]), append(s.Args, steady[a])
+		}
+		switch {
+		case n.steady:
+			steady[id] = all[id]
+		case !n.temporal:
+			if neverComes[id] && neverGoes[id] {
+				steady[id] = Infinitely(all[id])
+			}
+		case n.op == OpAlways:
+			if neverComes[n.args[0]] {
+				steady[id] = Eventually(all[id])
+			}
+		case n.op == OpEventually:
+			if neverGoes[n.args[0]] {
+				steady[id] = Always(all[id])
+			}
+		case !slices.Contains(s.Args, nil):
+			steady[id] = s
+		}
+		if settles[id] {
+			all[id] = steady[id]
+		}
+	}
+	return steady, all
 }
 
-// cases returns the terms for which "either" makes cases if a term should have some value.
-func (t *terms) cases(root want) map[int]bool {
-	out, seen := map[int]bool{}, map[want]bool{}
+// changes returns the conditions that never come back, since no step leads from a state without them to one with them, and those for which this is so for their "not". A condition that is not about the state is neither.
+func (n *nodes) changes(conditions []int) (neverComes, neverGoes map[int]bool, err error) {
+	neverComes, neverGoes = map[int]bool{}, map[int]bool{}
+	if err := n.stop.Room(8 * len(n.graph.True)); err != nil {
+		return nil, nil, err
+	}
+	// is has the conditions that are true for each kind of step, as bits.
+	is := make([]uint64, len(n.graph.True))
+	for some := range slices.Chunk(conditions, 64) {
+		terms := n.below(some, nil)
+		for kind := range is {
+			if err := n.tick(1 + len(terms)); err != nil {
+				return nil, nil, err
+			}
+			n.evaluate(terms, uint32(kind), 0)
+			is[kind] = 0
+			for i, id := range some {
+				if n.value[id] {
+					is[kind] |= 1 << i
+				}
+			}
+		}
+		// differs has those that depend on the step.
+		var comes, goes, differs uint64
+		for s := range uint32(n.graph.Len()) {
+			here := is[n.graph.Stay[s]]
+			to, kinds := n.graph.Steps(s)
+			if err := n.tick(1 + len(to)); err != nil {
+				return nil, nil, err
+			}
+			for i, next := range to {
+				there := is[n.graph.Stay[next]]
+				comes |= there &^ here
+				goes |= here &^ there
+				differs |= here ^ is[kinds[i]]
+			}
+		}
+		for i, id := range some {
+			neverComes[id], neverGoes[id] = (comes|differs)>>i&1 == 0, (goes|differs)>>i&1 == 0
+		}
+	}
+	return neverComes, neverGoes, nil
+}
+
+// withCases returns the terms for which "either" makes cases if a term should have some value, and what each of them has to do with the others: the terms in it that are not steady, down to the first ones that are conditions, begin with
+// a temporal operator, or have cases of their own.
+func (t *terms) withCases(root want) map[int][]int {
+	parts, seen := map[int][]int{}, map[want]bool{}
 	var visit func(w want)
 	visit = func(w want) {
 		n := &t.list[w.term]
@@ -87,103 +123,81 @@ func (t *terms) cases(root want) map[int]bool {
 			return
 		}
 		if (n.op == OpOr) == w.value {
-			out[w.term] = true
+			parts[w.term] = nil
 		}
 		for _, a := range n.args {
 			visit(want{a, w.value})
 		}
 	}
 	visit(root)
-	return out
+	for id := range parts {
+		seen := map[int]bool{}
+		var add func(a int)
+		add = func(a int) {
+			n := &t.list[a]
+			if seen[a] || n.steady {
+				return
+			}
+			seen[a] = true
+			if _, cases := parts[a]; cases || !n.temporal || n.isPart() {
+				parts[id] = append(parts[id], a)
+				return
+			}
+			for _, a := range n.args {
+				add(a)
+			}
+		}
+		for _, a := range t.list[id].args {
+			add(a)
+		}
+	}
+	return parts
 }
 
-// conditions returns the terms without temporal operators that decide whether some terms have a steady formula, without those terms for which this cannot be.
-func (t *terms) conditions(of map[int]bool) (conditions []int) {
-	possible := make([]bool, len(t.list))
-	for id, n := range t.list {
-		possible[id] = true
-		switch {
-		case n.steady || !n.temporal:
-		case n.isPart():
-			possible[id] = !t.list[n.args[0]].temporal
-		default:
-			for _, a := range n.args {
-				possible[id] = possible[id] && possible[a]
+// conditions returns the conditions that decide whether some terms have a steady formula.
+func (t *terms) conditions(parts map[int][]int) (conditions []int) {
+	for _, of := range parts {
+		for _, id := range of {
+			if n := &t.list[id]; n.isPart() {
+				id = n.args[0]
+			}
+			if !t.list[id].temporal {
+				conditions = append(conditions, id)
 			}
 		}
 	}
-	needed, asked := make([]bool, len(t.list)), make([]bool, len(t.list))
-	// The parts of a term have lower numbers.
-	for id := len(t.list) - 1; id >= 0; id-- {
-		n := &t.list[id]
-		if !needed[id] && !of[id] || !possible[id] || n.steady {
-			continue
-		}
-		switch {
-		case !n.temporal:
-			asked[id] = true
-		case n.isPart():
-			asked[n.args[0]] = true
-		default:
-			for _, a := range n.args {
-				needed[a] = true
-			}
-		}
-	}
-	for id, is := range asked {
-		if is {
-			conditions = append(conditions, id)
-		}
-	}
-	return conditions
+	slices.Sort(conditions)
+	return slices.Compact(conditions)
 }
 
-// changes reports for each condition whether some step leads from a state without it to one with it, or the other way around. If a condition is not about the state, it reports both.
-func (n *nodes) changes(conditions []int) (comes, goes map[int]bool, err error) {
-	comes, goes = map[int]bool{}, map[int]bool{}
-	for len(conditions) > 0 {
-		some := conditions[:min(len(conditions), bits.UintSize)]
-		conditions = conditions[len(some):]
-		class, kinds, err := n.classify(some)
-		if err != nil {
-			return nil, nil, err
-		}
-		// is has the conditions that are true for each class, as bits.
-		if err := n.stop.Room(8 * len(kinds)); err != nil {
-			return nil, nil, err
-		}
-		is := make([]uint, len(kinds))
-		terms := n.below(some, nil)
-		for c, kind := range kinds {
-			if err := n.tick(1 + len(terms)); err != nil {
-				return nil, nil, err
-			}
-			n.evaluate(terms, kind, 0)
-			for i, id := range some {
-				if n.value[id] {
-					is[c] |= 1 << i
-				}
-			}
-		}
-		// differs has those that depend on the step.
-		var come, leave, differs uint
-		for s := range uint32(n.graph.Len()) {
-			here := is[class[n.graph.Stay[s]]]
-			to, kinds := n.graph.Steps(s)
-			if err := n.tick(1 + len(to)); err != nil {
-				return nil, nil, err
-			}
-			for i, next := range to {
-				there := is[class[n.graph.Stay[next]]]
-				come |= there &^ here
-				leave |= here &^ there
-				differs |= here ^ is[class[kinds[i]]]
-			}
-		}
-		for i, id := range some {
-			comes[id] = (come|differs)>>i&1 != 0
-			goes[id] = (leave|differs)>>i&1 != 0
+// together returns the terms that become steady. All of their parts can, and each other term with cases that has one of these parts becomes steady, too. Otherwise, it would help to know this part: if at most one process crashes, there are
+// few cases for the processes that crash, and each of them decides all formulas about these.
+func together(parts map[int][]int, can func(id int) bool) map[int]bool {
+	settles, with := map[int]bool{}, map[int][]int{}
+	for id, of := range parts {
+		settles[id] = true
+		for _, a := range of {
+			with[a] = append(with[a], id)
 		}
 	}
-	return comes, goes, nil
+	var stay func(id int)
+	stay = func(id int) {
+		if !settles[id] {
+			return
+		}
+		delete(settles, id)
+		for _, a := range append(slices.Clip(parts[id]), id) {
+			others := with[a]
+			delete(with, a)
+			for _, other := range others {
+				stay(other)
+			}
+		}
+	}
+	for id, of := range parts {
+		if slices.ContainsFunc(of, func(a int) bool { return !can(a) }) {
+			stay(id)
+		}
+	}
+	return settles
 }

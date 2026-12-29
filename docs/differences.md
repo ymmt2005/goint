@@ -146,7 +146,7 @@ The files of `--out-itf` have the same states as those of `quint test` (`interna
 
 ## The examples of Quint
 
-All 77 examples of Quint are in `internal/conformance/testdata/quint-examples`, with the flags of Quint's own script. Their types are correct for goint, too. `goint test` gives the results of
+All examples of Quint are in `internal/conformance/testdata/quint-examples`, with the flags of Quint's own script. Their types are correct for goint, too. `goint test` gives the results of
 `quint test`, except for the differences above. `goint run` and the TypeScript evaluator of `quint run` agree on all but these:
 
 | Example | Quint | goint |
@@ -155,7 +155,7 @@ All 77 examples of Quint are in `internal/conformance/testdata/quint-examples`, 
 | `tutorials/coin.qnt` | TypeScript works. Rust stops with an error | An error, since the numbers of a range do not fit in 64 bits |
 | `language-features/generate.qnt` | TypeScript works. Rust did not end within two minutes | Refuses `apalache::generate` |
 
-Some examples are only libraries, without an `init` and a `step`. Three have a mistake that both find: `ReadersWriters.qnt`, `denomTrace.qnt` and `integers.qnt`. `Lightclient.qnt` does not end in any of them.
+Some examples are only libraries, without an `init` and a `step`. Some have a mistake that both find: `ReadersWriters.qnt`, `denomTrace.qnt` and `integers.qnt`. `Lightclient.qnt` does not end in any of them.
 
 Quint's table says that `quint verify`, with Apalache and three steps, works for nearly all of them. Apalache does not visit each state, and goint does. The test of goint does the same three steps, but stops at 20,000 states, to be fast.
 It does not come to the end for these. With its usual limits, goint searches `ewd426.qnt` and `ics23.qnt` [completely](../benchmark/README.md#the-examples-of-quint), and `teaching.qnt` for the three steps:
@@ -218,7 +218,7 @@ Both goint and TLC refuse a property that is too large, and never give a wrong a
 | `weakFair` | 1000 or more | 1000 or more |
 | `strongFair` | **1000 or more** | 22. With 24, it ran out of memory |
 | `p leadsTo q` | **16** | 5. With 6, there was no answer after two minutes |
-| "A process that never crashes is fair" | **12** | 8. With 12, there was no answer after two minutes |
+| "A process that never crashes is fair" | **300 or more** | 8. With 12, there was no answer after two minutes |
 
 - Each action counts with each of its arguments: 8 processes with 8 messages are 64 actions that are fair.
 - As something to show, and not to assume, the first three can be there 300 times without any effort, for both tools.
@@ -389,7 +389,7 @@ goint refuses these, since they are wrong, and Quint accepts them:
 
   In place of `x > 0 and { nondet ... }`, write `all { x > 0, { nondet ... } }`, and put the `nondet` before an `if` or a `match`. An `action` or a `run` can have a `nondet` without an assignment: `all { { nondet x = S.oneOf() x > 1 }, n' = 1 }`.
 
-The manual of Quint does not allow these five, but Quint accepts them, and its own examples use most of them. So goint accepts them too: `all` in a `val`, `assert` in a `pure val`,
+The manual of Quint does not allow these, but Quint accepts them, and its own examples use most of them. So goint accepts them too: `all` in a `val`, `assert` in a `pure val`,
 an `action` with a `then`, a `nondet` in front of a `then`, and `all` or `any` in a temporal formula, as in a `temporal` definition that calls an action with `next(x)`.
 
 Both refuse these, but for another reason: `option_none_reads`, `chain_of_calls_wrong`, `operator_through_two_twice`, `nondet_in_assume`, `built_ins_for_operator_wrong`. In `then`, `reps` and

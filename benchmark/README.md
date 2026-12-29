@@ -53,8 +53,9 @@ The models are in [temporal.qnt](temporal.qnt). The times are for the search onl
 | `lock12` | | 28672 | 0.8 s | no answer |
 | `lock14` | | 131072 | 4.9 s | no answer |
 | `crash4` | If those of 4 processes that never crash are fair, the token goes on, or one has crashed | 20 | 2 ms | < 1 s |
-| `crash8` | | 72 | 34 ms | 23 s |
-| `crash12` | | 156 | 2.1 s | no answer |
+| `crash8` | | 72 | 3 ms | 23 s |
+| `crash12` | | 156 | 3 ms | no answer |
+| `crash300` | | 90300 | 3.5 s | not tried |
 | `grid8` | 32 actions, all of them fair, take 4 processes round and round | 4096 | 50 ms | < 1 s |
 | `grid16` | The same with 64 actions | 65536 | 1.1 s | 1 s |
 | `grid100` | 200 actions and 2 processes | 10000 | 0.2 s | < 1 s |
@@ -122,10 +123,10 @@ time: goint in 7.7 s, and Quint with TLC in 141 s.** Most of them are small, so 
 | `verification/defaultOpNames.qnt` | 1 | 1 ms | an error |
 
 Each command ran once, and could use 8 GB and two minutes. `generate.qnt` needs `apalache::generate`, which stands for any set of integers. Only
-Apalache can check that. TLC takes the empty set in its place, without a word, so its result says nothing. Quint cannot translate `play_mafia.qnt` for TLC, and TLC refuses the other
-three, because they have no variables.
+Apalache can check that. TLC takes the empty set in its place, without a word, so its result says nothing. Quint cannot translate `play_mafia.qnt` for TLC, and TLC refuses the
+others, because they have no variables.
 
-**Neither visits all states of 20.** In most of them, a number or a list grows without end, and the others have far too many states. For some, one of the two stops with an error at once. The
+**Neither visits all states of some others.** In most of them, a number or a list grows without end, and the others have far too many states. For some, one of the two stops with an error at once. The
 benchmark leaves them out, after neither came to an end within 20 seconds:
 
 - `classic/distributed`: `Bakery`, `ConsensusAlg`, `KSetAgreementConsensus`, `LamportMutex`, `ReadersWriters`
@@ -135,8 +136,8 @@ benchmark leaves them out, after neither came to an end within 20 seconds:
 - `language-features`: `counters`, `instances`, `lists`, `maps`, `nondetEx`, `option`, `sets`
 - `solidity`: `erc20`, `gradualPonzi`, `simplePonzi`
 
-**Both refuse 27.** In 21, the module that Quint would check does not exist, or has no `init` or no `step`. Most of them are libraries. `denomTrace` and `integers` have a mistake in a step. `clockSync6`, `Lightclient` and the `bank` of `ics20` choose from
-all integers, and `coin` from those with 256 bits. For these four, use Apalache.
+**Both refuse the rest.** In most of them, the module that Quint would check does not exist, or has no `init` or no `step`. Such an example is often a library. `denomTrace` and `integers` have a mistake in a step. `clockSync6`, `Lightclient` and the `bank` of `ics20` choose from
+all integers, and `coin` from those with 256 bits. For these, use Apalache.
 
 To repeat it:
 

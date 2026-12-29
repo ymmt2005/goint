@@ -6,7 +6,7 @@ import (
 )
 
 // This file, terms.go and nodes.go have the checker of a proof. If it accepts, the property holds, whatever the search does. So it is as simple as possible, it shares no code with the search, and it uses only what docs/temporal.md
-// proves. The comments name the points of the section "The checks" there.
+// proves. The comments name the points of the section "The checks" there. The checker gets the property from settle.go, so what that file says about the formula has to be right, too.
 
 // Checker checks a proof that a property is true for all behaviors of a graph. It gets one step after another, so nobody has to keep a proof.
 type Checker struct {

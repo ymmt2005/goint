@@ -104,7 +104,7 @@ next one. These decisions replaced that:
   translation would be in both otherwise.
 - **All commands share the compiled values.** Actions have two small compilers: a search needs all next states and has to go back, while a run takes one way and must not go back.
 
-We considered two cheaper ways. More tests alone would find more bugs, but each fix would still change flags that all commands share. With the reference evaluator for `run` and `test`, two evaluators would have to agree for users, and not only in
+We considered cheaper ways. More tests alone would find more bugs, but each fix would still change flags that all commands share. With the reference evaluator for `run` and `test`, two evaluators would have to agree for users, and not only in
 tests.
 
 ## The search

@@ -180,10 +180,10 @@ All of this works on the same files, so you need not choose.
 
 ## Does it give the same results as Quint?
 
-The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: 240 expressions in `quint repl` and in TLC, about 700 small specs
-for the parser, the type checker and the effect checker, 77 calls of `quint verify` with TLC, 103 calls of `quint run`, 499 tests
-with `quint test`, 308 of them from the examples of Quint, all 77 examples with `quint run`, and the 66 results of the OAuth example. A generator adds random specs for nearly every
-construct of the language: 5,000 texts for the parser, 4,000 specs with one small change, 12,000 expressions, 300 tests, and 46 state machines for TLC.
+The [conformance suite](internal/conformance) compares goint with Quint 0.35.1: expressions in `quint repl` and in TLC, small specs
+for the parser, the type checker and the effect checker, calls of `quint verify` with TLC, of `quint run` and of `quint test`,
+all examples of Quint with `quint run` and `quint test`, and the OAuth example. A generator adds thousands of random specs for nearly every
+construct of the language: texts for the parser, specs with one small change, expressions, tests, and state machines for TLC.
 `go test ./...` runs goint on all of them and compares it with the recorded results. To record them again with your own Quint:
 
 ```

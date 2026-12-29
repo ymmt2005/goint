@@ -58,6 +58,14 @@ type condition struct {
 	or      []want
 	// terms has the terms in or, and always the parts of a term before the term itself. The number of a mark is in the place of a bit.
 	terms []place
+	// All goals with this condition share uses.
+	uses *uses
+}
+
+// uses has the demands of a condition that contain each mark, once somebody has asked. all says that this is always the whole condition, since many demands have the same parts, and one after the other would be more work.
+type uses struct {
+	of  map[int][]condition
+	all bool
 }
 
 // marks are those that some of the steps have, and those that all of them have.
@@ -475,7 +483,34 @@ func (n *nodes) demand(c *condition, wants ...want) {
 			c.no.Add(mark)
 		}
 	}
-	c.terms = n.termsOf(c.or)
+	c.terms, c.uses = n.termsOf(c.or), &uses{}
+}
+
+// with returns parts of a condition: each has the same marks, and one or more of the demands. All demands that contain the mark are in one of them.
+func (n *nodes) with(c condition, mark int) ([]condition, error) {
+	if c.uses.of == nil {
+		c.uses.of = map[int][]condition{}
+		work := 0
+		for _, w := range c.or {
+			part := condition{yes: c.yes, no: c.no, or: []want{w}, terms: n.termsOf([]want{w})}
+			if work += len(part.terms); work > 4*len(c.terms) {
+				c.uses.all = true
+				break
+			}
+			for _, p := range part.terms {
+				if p.bit != noBit {
+					c.uses.of[p.bit] = append(c.uses.of[p.bit], part)
+				}
+			}
+		}
+		if err := n.tick(work); err != nil {
+			return nil, err
+		}
+	}
+	if of := c.uses.of[mark]; !c.uses.all && len(of) > 0 {
+		return of, nil
+	}
+	return []condition{c}, nil
 }
 
 // termsOf returns the terms in some demands, each after its own parts.
@@ -546,15 +581,6 @@ func (i *inside) avoid(s Step) ([]goal, error) {
 	if len(s.Marks) != i.words || s.Marks.IsEmpty() {
 		return nil, errors.New("there are no such marks")
 	}
-	// Only the demands with a mark in them can become false with it. Whatever is in uses, a condition with fewer demands rules out less, so this never accepts too much.
-	uses := map[int][]want{}
-	for _, w := range i.condition.or {
-		for _, p := range i.below([]int{w.term}, i.mark) {
-			if p.bit != noBit {
-				uses[p.bit] = append(uses[p.bit], w)
-			}
-		}
-	}
 	for mark := range 64 * i.words {
 		if !s.Marks.Has(mark) {
 			continue
@@ -562,12 +588,21 @@ func (i *inside) avoid(s Step) ([]goal, error) {
 		if mark >= len(i.parts)+len(i.often) {
 			return nil, errors.New("there are no such marks")
 		}
-		with := condition{yes: slices.Clone(i.condition.yes), no: i.condition.no, or: uses[mark]}
-		with.yes.Add(mark)
-		with.terms = i.termsOf(with.or)
-		out, err := i.ruledOut(with, i.marks)
+		// Only the demands with this mark in them can become false with it. A part of a condition rules out less, so this never accepts too much.
+		parts, err := i.with(i.condition, mark)
 		if err != nil {
 			return nil, err
+		}
+		out := false
+		for _, part := range parts {
+			part.yes = slices.Clone(part.yes)
+			part.yes.Add(mark)
+			if out, err = i.ruledOut(part, i.marks); err != nil {
+				return nil, err
+			}
+			if out {
+				break
+			}
 		}
 		if !out {
 			return nil, errors.New("a path can have a mark again and again, and meet the condition")

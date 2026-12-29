@@ -79,6 +79,7 @@ module lock14 { import lock(N = 14).* }
 module crash4 { import crash(N = 4).* }
 module crash8 { import crash(N = 8).* }
 module crash12 { import crash(N = 12).* }
+module crash300 { import crash(N = 300).* }
 module ring5 { import ring(N = 5, Size = 100).* }
 module ring6 { import ring(N = 6, Size = 100).* }
 module ring16 { import ring(N = 16, Size = 100).* }
