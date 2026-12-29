@@ -475,11 +475,16 @@ func (n *nodes) demand(c *condition, wants ...want) {
 			c.no.Add(mark)
 		}
 	}
+	c.terms = n.termsOf(c.or)
+}
+
+// termsOf returns the terms in some demands, each after its own parts.
+func (n *nodes) termsOf(demands []want) []place {
 	var in []int
-	for _, w := range c.or {
+	for _, w := range demands {
 		in = append(in, w.term)
 	}
-	c.terms = n.below(in, n.mark)
+	return n.below(in, n.mark)
 }
 
 // answer is a value that can be unknown. So min is "and", max is "or", and - is "not".
@@ -541,6 +546,15 @@ func (i *inside) avoid(s Step) ([]goal, error) {
 	if len(s.Marks) != i.words || s.Marks.IsEmpty() {
 		return nil, errors.New("there are no such marks")
 	}
+	// Only the demands with a mark in them can become false with it. Whatever is in uses, a condition with fewer demands rules out less, so this never accepts too much.
+	uses := map[int][]want{}
+	for _, w := range i.condition.or {
+		for _, p := range i.below([]int{w.term}, i.mark) {
+			if p.bit != noBit {
+				uses[p.bit] = append(uses[p.bit], w)
+			}
+		}
+	}
 	for mark := range 64 * i.words {
 		if !s.Marks.Has(mark) {
 			continue
@@ -548,9 +562,9 @@ func (i *inside) avoid(s Step) ([]goal, error) {
 		if mark >= len(i.parts)+len(i.often) {
 			return nil, errors.New("there are no such marks")
 		}
-		with := i.condition
-		with.yes = slices.Clone(with.yes)
+		with := condition{yes: slices.Clone(i.condition.yes), no: i.condition.no, or: uses[mark]}
 		with.yes.Add(mark)
+		with.terms = i.termsOf(with.or)
 		out, err := i.ruledOut(with, i.marks)
 		if err != nil {
 			return nil, err

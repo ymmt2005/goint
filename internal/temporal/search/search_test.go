@@ -814,6 +814,76 @@ func TestSplit(t *testing.T) {
 	}
 }
 
+// TestPlan compares the marks to avoid with those that docs/temporal.md says: each one that some step has, and with which the steps rule out the condition.
+func TestPlan(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(11, 1))
+	avoided, plans := 0, 0
+	for range 20_000 {
+		var demands []*temporal.Formula
+		for range 1 + r.IntN(4) {
+			demands = append(demands, judge.RandomOften(r, 1+r.IntN(2)))
+		}
+		s := &searcher{terms: newTerms(), graph: judge.RandomSteps(r, 1, 0).Graph(), stop: never}
+		p := s.problem(want{s.of(temporal.And(demands...)), true})
+		if p == nil {
+			continue
+		}
+		l := s.layout(p)
+		if len(l.parts) > 2 {
+			continue
+		}
+		n, err := s.nodes(l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := n.root
+		marks := n.free + len(n.often)
+		for range 5 {
+			// Some more marks must occur, or must not.
+			yes, no, all, some := slices.Clone(c.yes), slices.Clone(c.no), n.newMarks(), n.newMarks()
+			for mark := range marks {
+				switch r.IntN(8) {
+				case 0:
+					yes.Add(mark)
+				case 1:
+					no.Add(mark)
+				}
+				switch r.IntN(4) {
+				case 0:
+					all.Add(mark)
+					some.Add(mark)
+				case 1, 2:
+					some.Add(mark)
+				}
+			}
+			d := n.condition(yes, no, c.or)
+			p, err := n.plan(d, some, all)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.value != unknown {
+				continue
+			}
+			plans++
+			for mark := range marks {
+				with := slices.Clone(all)
+				with.Add(mark)
+				is, should := p.avoid != nil && p.avoid.Has(mark), some.Has(mark) && n.value(d, with, some) == isFalse
+				if is != should {
+					t.Fatalf("%v with yes %b, no %b, some %b and all %b: avoid mark %d: %t, want: %t", demands, yes, no, some, all, mark, is, should)
+				}
+				if is {
+					avoided++
+				}
+			}
+		}
+	}
+	if plans < 1000 || avoided < 1000 {
+		t.Errorf("only %d plans, with %d marks to avoid", plans, avoided)
+	}
+}
+
 // TestAvoidAll has many actions that are never fair. The proof avoids all of them at once.
 func TestAvoidAll(t *testing.T) {
 	const n = 40
@@ -1117,6 +1187,21 @@ func TestAsksOften(t *testing.T) {
 		judge.Add(alike, 0, s+1, 0)
 		judge.Add(alike, 1, s, 1)
 	}
+	const actions = 300
+	allPossible := &temporal.Graph{}
+	for i := range uint32(actions) {
+		// All actions but the first ones are possible in one of these two states, and nothing takes one.
+		set := temporal.NewSet(3 + 2*actions)
+		set.Add(1)
+		for a := i; a < actions; a++ {
+			set.Add(3 + 2*int(a))
+		}
+		allPossible.True, allPossible.Initial = append(allPossible.True, set), append(allPossible.Initial, 2*i)
+		judge.Add(allPossible, actions, 2*i+1, i)
+		judge.Add(allPossible, actions, 2*i, actions)
+	}
+	allPossible.True = append(allPossible.True, temporal.NewSet(3+2*actions))
+	strong := forAll(actions, func(i int) *temporal.Formula { return temporal.StrongFair(temporal.Cond(3+2*i), temporal.Cond(4+2*i)) })
 	still := manyInitial(temporal.Chunk)
 	still.True = []temporal.Set{temporal.NewSet(2000)}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
@@ -1158,7 +1243,9 @@ func TestAsksOften(t *testing.T) {
 		{"many conditions and steps", manySteps(1000), decide(temporal.Implies(crashes, never)), 375, nil},
 		{"many conditions and kinds", manyKinds(1 << 18), decide(temporal.Implies(crashes, never)), 212, nil},
 		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
-		{"large conditions", fewParts, decide(few), 1446, nil},
+		{"large conditions", fewParts, decide(few), 722, nil},
+		// goint looks only at the strongFair of an action to see whether a component can have this action again and again.
+		{"many fair actions in each component", allPossible, decide(temporal.Implies(temporal.And(strong, some), never)), 180, nil},
 		{"an or with many parts", still, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 286, nil},
 		{"components with the same condition", alike, decide(orders(14)), 287, nil},
 		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},

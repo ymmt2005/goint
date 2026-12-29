@@ -16,9 +16,17 @@ type condition struct {
 	// terms are those in or, each of them after its parts. matter has the marks in them, and those in no.
 	terms  []id
 	matter temporal.Set
+	// uses has the formulas in or that contain each mark, once somebody has asked.
+	uses map[int][]*demand
 	// notes are those of docs/temporal.md: another condition is about the loops that also meet all demands of one of these. done says whether this condition has all demands of one, if somebody has asked.
 	notes [][]want
 	done  tri
+}
+
+// demand is one of the formulas in or, and all terms in it, each of them after its parts.
+type demand struct {
+	want
+	terms []id
 }
 
 // maxPlans limits how much the plans remember, in formulas, terms and words of sets. It is some 10 MB.
@@ -48,9 +56,8 @@ const (
 func (n *nodes) condition(yes, no temporal.Set, wants []want) *condition {
 	n.conditions++
 	c := &condition{number: n.conditions, yes: yes, no: no}
-	isMark := func(i id) bool { return n.list[i].isPart() }
 	for _, w := range n.flat(wants...) {
-		if !isMark(w.term) {
+		if !n.isMark(w.term) {
 			c.or = append(c.or, w)
 			continue
 		}
@@ -65,14 +72,35 @@ func (n *nodes) condition(yes, no temporal.Set, wants []want) *condition {
 	for _, w := range c.or {
 		in = append(in, w.term)
 	}
-	c.terms = n.below(in, isMark)
+	c.terms = n.below(in, n.isMark)
 	c.matter = slices.Clone(c.no)
 	for _, i := range c.terms {
-		if isMark(i) {
+		if n.isMark(i) {
 			c.matter.Add(n.marks[i])
 		}
 	}
 	return c
+}
+
+// isMark reports whether a term in a condition is a mark, and not made of others.
+func (n *nodes) isMark(i id) bool { return n.list[i].isPart() }
+
+// with returns the formulas in or that contain a mark.
+func (n *nodes) with(c *condition, mark int) []*demand {
+	if c.uses == nil {
+		c.uses = map[int][]*demand{}
+		for _, w := range c.or {
+			d := &demand{w, n.below([]id{w.term}, n.isMark)}
+			n.work += len(d.terms)
+			n.remember(len(d.terms))
+			for _, i := range d.terms {
+				if n.isMark(i) {
+					c.uses[n.marks[i]] = append(c.uses[n.marks[i]], d)
+				}
+			}
+		}
+	}
+	return c.uses[mark]
 }
 
 // mark returns the number of the mark of a formula, and its value if the mark occurs infinitely often. For eventually(always(a)), the mark is that a is false.
@@ -91,10 +119,10 @@ func (v values) want(w want) tri {
 	return -v[w.term]
 }
 
-// values returns the values of the formulas in a condition, until the next call, if the marks in often occur infinitely often, those outside of possible do not, and the others may.
-func (n *nodes) values(c *condition, often, possible temporal.Set) values {
+// values returns the values of the terms of a condition or of a demand, until the next call, if the marks in often occur infinitely often, those outside of possible do not, and the others may.
+func (n *nodes) values(terms []id, often, possible temporal.Set) values {
 	v := n.space
-	for _, i := range c.terms {
+	for _, i := range terms {
 		t := &n.list[i]
 		is := unknown
 		switch t.op {
@@ -137,7 +165,7 @@ func (n *nodes) value(c *condition, often, possible temporal.Set) tri {
 		}
 		certain = certain && is[i] == often[i] && may[i] == possible[i]
 	}
-	v := n.values(c, is, may)
+	v := n.values(c.terms, is, may)
 	all := isTrue
 	for _, w := range c.or {
 		all = min(all, v.want(w))
@@ -166,21 +194,34 @@ func (n *nodes) plan(c *condition, some, all temporal.Set) (*plan, error) {
 	if p.value != unknown {
 		return p, n.tick(1 + n.words + len(c.terms))
 	}
-	with := slices.Clone(all)
+	// The steps do not rule out the condition. With one more mark that must occur infinitely often, only what contains this mark can become false.
+	is, may := n.newMarks(), n.newMarks()
+	for i := range n.words {
+		is[i], may[i] = all[i]|c.yes[i], some[i]&^c.no[i]
+	}
 	for mark := range n.free + len(n.often) {
 		// No other mark can change the value.
 		if !some.Has(mark) || all.Has(mark) || c.yes.Has(mark) || !c.matter.Has(mark) {
 			continue
 		}
-		with.Add(mark)
-		if n.value(c, with, some) == isFalse {
+		work, avoid := 1, c.no.Has(mark)
+		if !avoid {
+			is.Add(mark)
+			for _, d := range n.with(c, mark) {
+				work += len(d.terms)
+				if avoid = n.values(d.terms, is, may).want(d.want) == isFalse; avoid {
+					break
+				}
+			}
+			is.Remove(mark)
+		}
+		if avoid {
 			if p.avoid == nil {
 				p.avoid = n.newMarks()
 			}
 			p.avoid.Add(mark)
 		}
-		copy(with, all)
-		if err := n.tick(1 + n.words + len(c.terms)); err != nil {
+		if err := n.tick(work); err != nil {
 			return nil, err
 		}
 	}
@@ -188,7 +229,7 @@ func (n *nodes) plan(c *condition, some, all temporal.Set) (*plan, error) {
 		return p, nil
 	}
 	// One of these is false for a loop through all steps.
-	now := n.values(c, some, some)
+	now := n.values(c.terms, some, some)
 	p.at = slices.IndexFunc(c.or, func(w want) bool { return now.want(w) == isFalse })
 	return p, nil
 }

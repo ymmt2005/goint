@@ -327,10 +327,11 @@ What must hold needs its bits, too, but only in its own problem: none for `alway
 ### Many marks
 
 With many fair actions, almost every step has another set of marks, and there can be more sets than states. goint keeps a bit for each mark all the same: in the model `grid` of the [benchmark](../benchmark) with 2 processes and 250 places, there are 63,500 different sets with 502 marks, and they
-take 4 of the 417 MB that goint needs. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster, and there is little memory to save. Two other things matter more:
+take 4 of the 417 MB that goint needs. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster, and there is little memory to save. Three other things matter more:
 
 - A search does not look at the sets of each step, but at the number of the set. Each set remembers the last answer.
 - goint works out the marks of 64 different steps at once, with a word for each formula.
+- For the rule "avoid", the search and the checker ask for each mark whether the steps rule out the condition with this mark. They look only at the demands that contain the mark, since nothing else can change. With `strongFair` for n actions, this is one demand, and not n of them.
 
 ## Fairness that cannot be kept
 
