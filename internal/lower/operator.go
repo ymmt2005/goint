@@ -32,6 +32,8 @@ type operator struct {
 	decl *syntax.Decl
 	// here is true for a lambda that is written where the operator is needed.
 	here bool
+	// temporal is true if the definition has this qualifier.
+	temporal bool
 
 	// in is the scope of the name or the body.
 	in scope
@@ -101,7 +103,7 @@ func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
 		if lets, lambda := split(d.Expr); lambda != nil {
 			o := &operator{lets: lets, params: lambda.Params, body: lambda.Body, in: next, bindings: bindings}
 			if d.Kind == syntax.OpDef {
-				o.decl, o.name = d, b.nameOf(at, d)
+				o.decl, o.name, o.temporal = d, b.nameOf(at, d), d.Qualifier == "temporal"
 			}
 			return o
 		}
@@ -242,7 +244,7 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 		}
 	}
 	if b.byName {
-		return passed{is: &meaning{expr: &byName{expr: e, in: in, used: true, formal: true}}}
+		return passed{is: &meaning{expr: &byName{expr: e, in: in, untranslated: true}}}
 	}
 	epoch := b.epoch
 	r := b.expr(e, in)
@@ -257,7 +259,7 @@ func (b *builder) pass(a arg, at syntax.Span) passed {
 		m.local = &core.Local{}
 		return passed{m, r, []*binding{{local: m.local, is: r.value, when: core.Now}}}
 	}
-	m.expr = &byName{expr: e, in: in, first: r, moves: moves}
+	m.expr = &byName{expr: e, in: in, first: &r, role: b.role, moves: moves}
 	return passed{m, r, nil}
 }
 
@@ -266,13 +268,26 @@ func (b *builder) passOn(m *meaning, at syntax.Span) passed {
 	switch {
 	case m.operator != nil:
 		return passed{is: m}
-	case m.expr != nil && m.expr.formal && !b.byName:
+	case m.expr != nil && m.expr.untranslated && !b.byName:
 		// A condition evaluates the arguments of its calls first, like anywhere else.
 		return b.pass(arg{expr: m.expr.expr, in: m.expr.in}, at)
 	case m.expr != nil:
-		return passed{is: m, result: m.expr.first}
+		return passed{is: m, result: b.again(m.expr)}
 	}
 	return passed{is: m, result: b.use(m, at)}
+}
+
+// again returns the translation of a name that goes on to another call. It counts as no use.
+func (b *builder) again(x *byName) result {
+	switch {
+	case x.first == nil:
+		return result{}
+	case x.role == b.role:
+		return *x.first
+	}
+	epoch := b.epoch
+	defer func() { b.epoch = epoch }()
+	return b.expr(x.expr, x.in)
 }
 
 // apply returns the result of a call. from is the call in the source, if there is one.
@@ -337,6 +352,7 @@ func (b *builder) apply(o *operator, args []arg, at syntax.Span, from *syntax.Ex
 		r = named(r, core.Written{Name: name, Args: written(o.params, ps, r.effect), Pos: at.Pos})
 	}
 	r.live = r.live || live
+	r.effect.formula = r.effect.formula || o.temporal
 	return wrap(r, bindings)
 }
 
@@ -370,6 +386,7 @@ func (b *builder) call(at resolve.Place, d *syntax.Decl, ps []passed, span synta
 	if !ok {
 		// It has a temporal operator, and stands for its expression.
 		r = named(b.expr(d.Expr, scope{at: at}), core.Written{Name: d.Name, Pos: span.Pos})
+		r.effect.formula = r.effect.formula || d.Qualifier == "temporal"
 	}
 	return r
 }
@@ -385,7 +402,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	}
 	values := true
 	for _, p := range ps {
-		if p.is.operator != nil {
+		if p.is.operator != nil || b.program && p.result.effect.formula {
 			return result{}, false
 		}
 		values = values && p.result.isValue()
@@ -415,6 +432,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 	for _, p := range ps {
 		out.live = out.live || p.result.live
 		out.effect.unknown = out.effect.unknown || p.result.effect.unknown
+		out.effect.formula = out.effect.formula || p.result.effect.formula
 	}
 	if !b.program {
 		if s.value {
@@ -425,9 +443,9 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		}
 		return out, true
 	}
-	relation, inFormula := b.relation && isAction(d), b.inFormula
-	f := b.function(key{at.Copy(), d, relation, inFormula}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
-		b.temporal, b.relation, b.inFormula = d.Qualifier == "temporal", relation, inFormula
+	as := role{relation: b.relation && isAction(d), inFormula: b.inFormula}
+	f := b.function(key{at.Copy(), d, as}, b.nameOf(at, d), d.Pos, func(f *core.Func) {
+		b.temporal, b.role = d.Qualifier == "temporal", as
 		e, in := d.Expr, scope{at: at}
 		lets, lambda := split(e)
 		if lambda != nil {
@@ -441,7 +459,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		}
 		r := b.inside(lets, e, in)
 		f.Value = r.value
-		if !relation && (isAction(d) || r.value == nil) {
+		if !b.relation && (isAction(d) || r.value == nil) {
 			f.Action = r.asAction()
 		}
 	})
@@ -513,6 +531,7 @@ func (b *builder) summary(d *syntax.Decl) *summary {
 		}
 	})
 	s.unknown = s.unknown || !ok
+	s.formula = s.formula || d.Qualifier == "temporal"
 	b.summaries[d] = s
 	return s
 }

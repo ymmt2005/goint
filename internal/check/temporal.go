@@ -40,7 +40,7 @@ type instance[T core.Formula] struct {
 }
 
 const (
-	// maxElements is how many elements a quantifier around a temporal formula can have, and maxParts how many conditions and elements there can be in all.
+	// maxElements is how many elements a quantifier around a temporal formula can have, and maxParts how many conditions and elements there can be in all. docs/temporal.md has all limits.
 	maxElements = 1000
 	maxParts    = 10000
 )
@@ -408,11 +408,11 @@ func (s *search) observe(ctx context.Context, g *Graph, p *property) (*temporal.
 
 // simplify returns a function that writes conditions with fewer different ones: one that is the same as another one for all steps, or always true or false, goes away. This happens often, since a property can
 // have the same definition in several places, and it saves a lot of cases.
-func simplify(g *temporal.Graph, conditions int, stop func() error) (func(*temporal.Formula) *temporal.Formula, error) {
+func simplify(g *temporal.Graph, conditions int, stop temporal.Stop) (func(*temporal.Formula) *temporal.Formula, error) {
 	by := make([]*temporal.Formula, conditions)
 	first := map[string]*temporal.Formula{}
 	for i := range by {
-		if err := stop(); err != nil {
+		if err := stop(0); err != nil {
 			return nil, err
 		}
 		column := temporal.NewSet(len(g.True))
@@ -471,8 +471,8 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 	}
 	// So the answer does not depend on the numbers.
 	slices.SortFunc(initial, func(a, b uint32) int { return graph.compare(order, a, b) })
-	stop := func() error {
-		if s.halted() {
+	stop := func(bytes int) error {
+		if s.noRoom(bytes); s.halted() {
 			return exec.ErrStopped
 		}
 		return nil
@@ -496,7 +496,7 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 }
 
 // decide decides one temporal property. initial has the initial states in an order that does not depend on their numbers.
-func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, stop func() error, c int) (*Answer, error) {
+func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, stop temporal.Stop, c int) (*Answer, error) {
 	f := s.program.Conditions[c].Formula
 	p, err := expand(s.workers[0].Worker, c, f)
 	if err != nil {

@@ -56,6 +56,16 @@ var named = []struct {
 	{"always(either(up, up).orKeep(x))", "always(up.orKeep(x))", Violated},
 	{"always(not(either(up, back)).orKeep(x))", "always(not(up or back).orKeep(x))", Violated},
 	{"always(enabled(jump).orKeep(x))", "always(enabled(x' = 9))", Holds},
+	// What enabled asks about is an action, also if it comes by a name into a condition on a step.
+	{"always((next(x) >= 0 and can(jump)).orKeep(x))", "always((next(x) >= 0 and enabled(x' = 9)).orKeep(x))", Holds},
+	{"always((next(x) >= 0 and can(back)).orKeep(x))", "always((next(x) >= 0 and enabled(back)).orKeep(x))", Violated},
+	{"always((up or can(back)).orKeep(x))", "always((up or enabled(back)).orKeep(x))", Holds},
+	{"always((next(x) != 0 or apply(can, back)).orKeep(x))", "always((next(x) != 0 or enabled(back)).orKeep(x))", Holds},
+	{"always((next(x) != 0 or { action b = back  enabled(b) }).orKeep(x))", "always((next(x) != 0 or enabled(back)).orKeep(x))", Holds},
+	{"always((next(x) == 0 or { action b = back  enabled(b) }).orKeep(x))", "always((next(x) == 0 or enabled(back)).orKeep(x))", Violated},
+	{"always((next(x) != 0 or apply(enabled, back)).orKeep(x))", "always((next(x) != 0 or enabled(back)).orKeep(x))", Holds},
+	{"always((back or { action b = back  not(enabled(b)) and not(b) }).orKeep(x))", "always((back or not(enabled(back)) and not(back)).orKeep(x))", Holds},
+	{"going implies eventually((x == 2 and can(up)).mustChange(x))", "going implies eventually((x == 2 and enabled(up)).mustChange(x))", Holds},
 	{"always((enabled(up) iff x < 3).orKeep(x)) and always((up iff next(x) == x + 1).orKeep(x))", "always(true)", Holds},
 	{"always((up and next(x) == x).orKeep(x))", "always(up.orKeep(x) ) and always((next(x) == x).orKeep(x))", Violated},
 	// next is about the value of an expression in the next state, also after a part that is about one state.
@@ -117,6 +127,7 @@ module main {
   def twice0(n) = n
 ` + twice(40) + `  temporal alwaysMany(v) = always(twice40(v) >= 0)
   temporal going = weakFair(step, x)
+  temporal can(A) = enabled(A)
   temporal grows = (next(x) == x + 1 or next(x) == 0).orKeep(x)
   temporal globally(p) = always(p)
   temporal apply(f, p) = f(p)

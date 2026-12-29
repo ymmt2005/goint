@@ -16,7 +16,7 @@ import (
 	"github.com/ymmt2005/goint/internal/temporal/judge"
 )
 
-func never() error { return nil }
+func never(int) error { return nil }
 
 // find returns the behavior that the search finds, or its proof.
 func find(g *temporal.Graph, f *temporal.Formula) (loop *temporal.Loop, proof []temporal.Step, err error) {
@@ -467,9 +467,9 @@ func TestUnfair(t *testing.T) {
 }
 
 // few returns a stop that ends what takes too long. It counts the questions, and so does not depend on the machine.
-func few() func() error {
+func few() temporal.Stop {
 	asked := 0
-	return func() error {
+	return func(int) error {
 		if asked++; asked > 1000 {
 			return errors.New("this takes too long")
 		}
@@ -532,7 +532,7 @@ func TestTooLarge(t *testing.T) {
 	}{
 		{"problems", ring(28), temporal.Not(forAll(14, func(i int) *temporal.Formula {
 			return temporal.Or(temporal.Always(cond(2*i)), temporal.Always(cond(2*i+1)))
-		})), "more than 10000 cases"},
+		})), "more than 10000 problems"},
 		{"bits", ring(5), temporal.Not(promises(17)), "it needs 17 bits"},
 		{"nodes", large, temporal.Not(promises(16)), "it needs 16 bits"},
 		{"a deep formula", ring(5), temporal.Not(deep), "bits"},
@@ -600,7 +600,7 @@ func TestTable(t *testing.T) {
 		forAll(50, func(i int) *temporal.Formula {
 			return temporal.Infinitely(temporal.And(temporal.Cond(i%11), temporal.Cond((i+1+i/11)%11)))
 		}),
-	)), func() error { return enough })
+	)), func(int) error { return enough })
 	if err != enough {
 		t.Error(err)
 	}
@@ -739,13 +739,7 @@ func TestSplit(t *testing.T) {
 	const n = 70
 	g := ring(n)
 	cond, infinitely := temporal.Cond, temporal.Infinitely
-	all := func(f func(p int) *temporal.Formula) *temporal.Formula {
-		var fs []*temporal.Formula
-		for p := range n {
-			fs = append(fs, f(p))
-		}
-		return temporal.And(fs...)
-	}
+	all := func(f func(p int) *temporal.Formula) *temporal.Formula { return forAll(n, f) }
 	next := func(p int) *temporal.Formula { return cond((p + 1) % n) }
 	fair := infinitely(cond(0))
 	var several, rare []*temporal.Formula
@@ -879,6 +873,14 @@ func TestShortLoop(t *testing.T) {
 		}
 	}
 	judge.Add(left, 10)
+	// The first two states follow each other. From the second one, there is also a way to a state far away.
+	far := &temporal.Graph{Initial: []uint32{0}, True: ring(11).True}
+	judge.Add(far, 11, 1, 0)
+	judge.Add(far, 11, 0, 1, 2, 1)
+	for s := uint32(2); s < 10; s++ {
+		judge.Add(far, 11, s+1, s)
+	}
+	judge.Add(far, 10)
 	// Two loops go through the first state, a short one and one with condition 3.
 	two := (&judge.Steps{Initial: []uint32{0}, Kinds: [][]int{{0, 1 << 1, 1 << 2}, {1 << 1, 0, -1}, {1 << 2, -1, 0}}}).Graph()
 	for _, c := range []struct {
@@ -888,6 +890,7 @@ func TestShortLoop(t *testing.T) {
 		states int
 	}{
 		{"a state to stay in is nearer than the end of the loop", left, temporal.Not(temporal.Or(temporal.Infinitely(temporal.Cond(10)), temporal.Infinitely(temporal.Cond(9)))), 2},
+		{"a loop is nearer than a state to stay in", far, temporal.Not(temporal.Or(temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(10)))), 2},
 		{"only the loop", left, temporal.Not(temporal.Infinitely(temporal.Cond(9))), 10},
 		{"all states of the ring", ring(8), temporal.Not(temporal.And(temporal.Infinitely(temporal.Cond(0)), temporal.Infinitely(temporal.Cond(7)))), 8},
 		{"one of two marks is enough", two, temporal.Not(temporal.Or(temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2)))), 2},
@@ -986,7 +989,7 @@ func TestMemory(t *testing.T) {
 		runtime.GC()
 		runtime.ReadMemStats(&m)
 		before, highest, asked := m.HeapAlloc, m.HeapAlloc, 0
-		_, err := Decide(c.g, c.f, func() error {
+		_, err := Decide(c.g, c.f, func(int) error {
 			if asked++; asked%16 == 0 {
 				runtime.ReadMemStats(&m)
 				highest = max(highest, m.HeapAlloc)
@@ -1059,7 +1062,7 @@ func TestStop(t *testing.T) {
 	} {
 		g, f := c.g, c.f
 		asked := 0
-		if _, err := Decide(g, f, func() error { asked++; return nil }); err != nil {
+		if _, err := Decide(g, f, func(int) error { asked++; return nil }); err != nil {
 			t.Fatal(err)
 		}
 		if asked < 3 {
@@ -1067,7 +1070,7 @@ func TestStop(t *testing.T) {
 		}
 		for at := range asked {
 			n := 0
-			loop, err := Decide(g, f, func() error {
+			loop, err := Decide(g, f, func(int) error {
 				if n++; n > at {
 					return enough
 				}
@@ -1128,10 +1131,12 @@ func TestAsksOften(t *testing.T) {
 	still := manyInitial(temporal.Chunk)
 	still.True = []temporal.Set{temporal.NewSet(2000)}
 	some, never := temporal.Infinitely(temporal.Cond(1)), temporal.Infinitely(temporal.Cond(2))
+	// rooms has the functions that asked for a large block of memory.
+	rooms := map[string]bool{}
 	for _, c := range []struct {
 		name string
 		g    *temporal.Graph
-		run  func(g *temporal.Graph, stop func() error) error
+		run  func(g *temporal.Graph, stop temporal.Stop) error
 		want int
 		// err is what it ends with.
 		err error
@@ -1159,18 +1164,50 @@ func TestAsksOften(t *testing.T) {
 		{"many kinds and bits", manyKinds(1 << 10), decide(temporal.Not(temporal.And(rules...))), 126, nil},
 		{"many problems", still, decide(temporal.Always(temporal.Or(steady...))), 5662, nil},
 		{"large conditions", fewParts, decide(few), 1446, nil},
+		{"an or with many parts", still, decide(temporal.Not(temporal.And(temporal.Or(long[:200]...), forAll(1000, func(i int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(i)) })))), 286, nil},
 		{"components with the same condition", alike, decide(orders(14)), 287, nil},
 		{"components with other conditions", fewParts, decide(orders(14)), 3312, nil},
 		{"a loop and many formulas", &rings, decide(temporal.Implies(some, temporal.Or(long...))), 2389, nil},
 	} {
-		asked := 0
-		if err := c.run(c.g, func() error { asked++; return nil }); !errors.Is(err, c.err) {
+		asked, large := 0, 0
+		if err := c.run(c.g, func(bytes int) error {
+			if bytes == 0 {
+				asked++
+				return nil
+			}
+			large++
+			// Room is what calls this, maybe through a function of temporal.Decide.
+			at := make([]uintptr, 10)
+			for frames := runtime.CallersFrames(at[:runtime.Callers(2, at)]); ; {
+				f, more := frames.Next()
+				if name := f.Function[strings.LastIndexAny(f.Function, "/)")+1:]; !strings.HasSuffix(name, ".Room") && !strings.Contains(name, "Decide.func") {
+					rooms[name] = true
+					return nil
+				} else if !more {
+					t.Fatal("nobody asked")
+				}
+			}
+		}); !errors.Is(err, c.err) {
 			t.Errorf("%s: %v, want: %v", c.name, err, c.err)
+		}
+		if large > 0 {
+			refused := errors.New("there is no room")
+			if err := c.run(c.g, func(bytes int) error {
+				if bytes > 0 {
+					return refused
+				}
+				return nil
+			}); !errors.Is(err, refused) {
+				t.Errorf("%s: %v, want: %v", c.name, err, refused)
+			}
 		}
 		t.Log(c.name, asked)
 		if asked < c.want*19/20 || asked > c.want*21/20 {
 			t.Errorf("%s: %d questions, want %d. If there is another amount of work now, change this number", c.name, asked, c.want)
 		}
+	}
+	if got, want := slices.Sorted(maps.Keys(rooms)), []string{".byNode", ".classes", ".compile", ".loop", ".nodes", ".order", "search.Unfair", "temporal.Loop.Check"}; !slices.Equal(got, want) {
+		t.Errorf("%q asked for a large block, want %q", got, want)
 	}
 }
 
@@ -1204,15 +1241,15 @@ func manyKinds(kinds int) *temporal.Graph {
 	return g
 }
 
-func decide(f *temporal.Formula) func(g *temporal.Graph, stop func() error) error {
-	return func(g *temporal.Graph, stop func() error) error {
+func decide(f *temporal.Formula) func(g *temporal.Graph, stop temporal.Stop) error {
+	return func(g *temporal.Graph, stop temporal.Stop) error {
 		_, err := Decide(g, f, stop)
 		return err
 	}
 }
 
-func unfair(f *temporal.Formula) func(g *temporal.Graph, stop func() error) error {
-	return func(g *temporal.Graph, stop func() error) error {
+func unfair(f *temporal.Formula) func(g *temporal.Graph, stop temporal.Stop) error {
+	return func(g *temporal.Graph, stop temporal.Stop) error {
 		_, err := Unfair(g, f, stop)
 		return err
 	}
@@ -1403,7 +1440,7 @@ func TestNested(t *testing.T) {
 	))
 	var proof []temporal.Rule
 	enough := errors.New("enough")
-	loop, err := temporal.Decide(g, f, never, func(g *temporal.Graph, f *temporal.Formula, stop func() error, prove func(temporal.Step) error) (*temporal.Loop, error) {
+	loop, err := temporal.Decide(g, f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
 		return search(g, f, stop, func(s temporal.Step) error {
 			if proof = append(proof, s.Rule); len(proof) > 10 {
 				return enough

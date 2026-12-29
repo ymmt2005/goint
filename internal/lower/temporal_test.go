@@ -27,7 +27,11 @@ module main {
   action coin = { nondet i = Set(1, 2).oneOf()  i > 1 }
   action step = any { all { x' = y, y' = x }, { nondet i = Set(1, 2).oneOf()  all { x' = i, y' = i } } }
   pure val N = 3
-  action ifPossible = all { enabled(onlyX), onlyX }
+  temporal ifPossible = if (enabled(onlyX)) onlyX else x' = 2
+  temporal t = onlyX
+  temporal go(n) = x' = n
+  temporal can1(a) = enabled(a)
+  temporal can2(c) = enabled(if (c) x' = 1 else x' = 2)
   temporal can = enabled(onlyX)
   temporal second(p, q) = q
   temporal soon(p) = eventually(p)
@@ -65,7 +69,7 @@ func TestRefusedProperties(t *testing.T) {
 		"always(next(x == 1))":                  "next is only possible inside orKeep or mustChange, as in",
 		"always((next(next(x)) > 0).orKeep(x))": "not possible in an argument of next",
 		"always((enabled(x' = next(x))).orKeep(x))":                   "not possible in an argument of enabled",
-		"always((enabled(all { enabled(onlyX), x' = 1 })).orKeep(x))": "enabled is only possible in a condition of a temporal property, and not inside an action",
+		"always((enabled(all { enabled(onlyX), x' = 1 })).orKeep(x))": "enabled needs an action",
 		"always(next(x) > 0 implies x > 0)":                           "next is only possible inside orKeep or mustChange",
 		"always(always(x > 0).orKeep(x))":                             "always is a temporal formula, which has no value here",
 		"always((x > 0).orKeep(x) and x > 0)":                         "only possible directly below always",
@@ -73,8 +77,8 @@ func TestRefusedProperties(t *testing.T) {
 		"always((x > 0).mustChange(x))":                               "only possible directly below eventually",
 		"soon(limited(step, vars))":                                   "only possible directly below always",
 		"(x > 0).mustChange(x) leadsTo x > 0":                         "only possible directly below eventually",
-		"soon(wrong(x))":                                              "A condition around it can go into A, at main.qnt:24:28",
-		"fairForY(onlyX)":                                             "this action must say what the next value of y is, since weakFair asks whether it can change, at main.qnt:25:35",
+		"soon(wrong(x))":                                              "A condition around it can go into A, at main.qnt:28:28",
+		"fairForY(onlyX)":                                             "this action must say what the next value of y is, since weakFair asks whether it can change, at main.qnt:29:35",
 		"always((x > 0).orKeep(sum))":                                 "must be a variable or a tuple of variables",
 		"always((x > 0).orKeep(Set(x, y)))":                           "A set does not change if two variables exchange",
 		"always((x > 0).orKeep((x, 1)))":                              "must be a variable or a tuple of variables",
@@ -90,12 +94,24 @@ func TestRefusedProperties(t *testing.T) {
 		"second(always(x > 0), x > 0)":                      "no temporal operator",
 		"x > 0 or second(eventually(x > 0), enabled(step))": "no temporal operator",
 		// The order must not matter, and neither must a definition in between.
-		"always(enabled(ifPossible))":                                         "enabled is only possible in a condition",
-		"always(enabled(onlyX)) and always(enabled(ifPossible))":              "enabled is only possible in a condition",
-		"always(ifPossible.orKeep(x)) and always(enabled(ifPossible))":        "enabled is only possible in a condition",
-		"always(can) and weakFair(all { can, onlyX }, x)":                     "enabled is only possible in a condition",
-		"weakFair(all { enabled(onlyX), onlyX }, x)":                          "enabled is only possible in a condition",
-		"weakFair(ifPossible, x) and always(can)":                             "enabled is only possible in a condition",
+		"always(enabled(ifPossible))":                                  "enabled needs an action",
+		"always(enabled(onlyX)) and always(enabled(ifPossible))":       "enabled needs an action",
+		"always(ifPossible.orKeep(x)) and always(enabled(ifPossible))": "enabled needs an action",
+		"always(can) and weakFair(all { can, onlyX }, x)":              "weakFair needs an action",
+		"weakFair(all { enabled(onlyX), onlyX }, x)":                   "weakFair needs an action",
+		"weakFair(ifPossible, x) and always(can)":                      "weakFair needs an action",
+		"weakFair(t, x)":                                                      "weakFair needs an action, but this uses enabled or a temporal definition",
+		"strongFair(go(1), x)":                                                "strongFair needs an action",
+		"always(enabled(t))":                                                  "enabled needs an action, but this uses enabled or a temporal definition",
+		"always(can1(t))":                                                     "enabled needs an action",
+		"always(can1(ifPossible))":                                            "enabled needs an action",
+		"always(can1(can1(onlyX)))":                                           "enabled needs an action",
+		"always(can2(enabled(onlyX)))":                                        "enabled needs an action",
+		"always({ temporal c = enabled(onlyX)  can2(c) })":                    "enabled needs an action",
+		"always({ temporal a = onlyX  can1(a) })":                             "enabled needs an action",
+		"always({ temporal a(n) = x' = n  enabled(a(1)) })":                   "enabled needs an action",
+		"always(Set(enabled(onlyX)).forall(c => can2(c)))":                    "enabled needs an action",
+		"always((can2(enabled(onlyX))).orKeep(x))":                            "enabled needs an action",
 		"weakFair(step, N)":                                                   "must be a variable or a tuple of variables",
 		"x >= 0 or { nondet i = Set(1).oneOf()  always(x > i) }":              "a nondet around a temporal formula has no meaning",
 		"{ nondet i = Set(1).oneOf()  always(x > i) }":                        "depends on a nondet",

@@ -1,10 +1,8 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -137,14 +135,8 @@ func TestSeveralValuesForOneKey(t *testing.T) {
 // builtIns returns the names of all operators of Quint.
 func builtIns(t *testing.T) []string {
 	t.Helper()
-	b, err := os.ReadFile("testdata/builtins.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var names []string
-	if err := json.Unmarshal(b, &names); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/builtins.json", &names)
 	if len(names) < 70 {
 		t.Errorf("only %d operators", len(names))
 	}

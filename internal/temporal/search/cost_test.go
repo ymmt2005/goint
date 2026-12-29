@@ -191,7 +191,7 @@ func cost(t *testing.T, s sizes) (asked int, mb uint64) {
 	g, f := s.problem()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	loop, err := Decide(g, f, func() error { asked++; return nil })
+	loop, err := Decide(g, f, func(int) error { asked++; return nil })
 	if loop != nil || err != nil {
 		t.Errorf("%+v: %v, %v", s, loop, err)
 	}

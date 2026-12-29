@@ -7,7 +7,7 @@ import (
 )
 
 // Check returns an error if a loop is no behavior of the graph, or if the formula is true for it. If stop returns an error, Check gives up with it.
-func (l Loop) Check(g *Graph, f *Formula, stop func() error) error {
+func (l Loop) Check(g *Graph, f *Formula, stop Stop) error {
 	n := len(l.States)
 	if n == 0 || l.Back < 0 || l.Back >= n {
 		return errors.New("the loop goes back to no state")
@@ -16,6 +16,9 @@ func (l Loop) Check(g *Graph, f *Formula, stop func() error) error {
 		return errors.New("the first state is not an initial one")
 	}
 	// kinds has the kind of the step after each place.
+	if err := stop.Room(4 * n); err != nil {
+		return err
+	}
 	kinds := make([]uint32, n)
 	for i, s := range l.States {
 		next := l.States[l.Back]
@@ -46,7 +49,7 @@ type loopChecker struct {
 	loop  Loop
 	graph *Graph
 	kinds []uint32
-	stop  func() error
+	stop  Stop
 	// known has the places where a formula is true, and uses how often somebody will still ask for them. A loop can be long, and a property can have many formulas.
 	known map[*Formula][]bool
 	uses  map[*Formula]int
@@ -104,7 +107,7 @@ func (c *loopChecker) values(f *Formula) ([]bool, error) {
 			}
 		}
 		c.done(a)
-		if err := c.stop(); err != nil {
+		if err := c.stop(0); err != nil {
 			return nil, err
 		}
 	}

@@ -27,12 +27,12 @@ const (
 )
 
 // Decide returns a behavior for which a formula is false, or nil if it is true for all behaviors of the graph. It has checked the answer. If stop returns an error, it gives up with it. The error is a temporal.ErrTooLarge if there is no answer because of a limit.
-func Decide(g *temporal.Graph, f *temporal.Formula, stop func() error) (*temporal.Loop, error) {
+func Decide(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
 	return temporal.Decide(g, f, stop, search)
 }
 
 // search is a temporal.Search.
-func search(g *temporal.Graph, f *temporal.Formula, stop func() error, prove func(temporal.Step) error) (*temporal.Loop, error) {
+func search(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
 	s := &searcher{terms: newTerms(), graph: g, stop: stop, prove: prove}
 	loop, err := s.solve(s.problem(want{s.of(f), false}), nil)
 	if loop == nil && err == nil {
@@ -44,7 +44,7 @@ func search(g *temporal.Graph, f *temporal.Formula, stop func() error, prove fun
 type searcher struct {
 	*terms
 	graph *temporal.Graph
-	stop  func() error
+	stop  temporal.Stop
 	prove func(temporal.Step) error
 	// work is how much there was to do since the last question to stop.
 	work int
@@ -65,7 +65,7 @@ func (s *searcher) tick(work int) error {
 		return nil
 	}
 	s.work = 0
-	return s.stop()
+	return s.stop(0)
 }
 
 // show gives a step of the proof to the checker, if somebody wants one.
@@ -94,7 +94,7 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 		return nil, err
 	}
 	if s.problems++; s.problems > maxProblems {
-		return nil, fmt.Errorf("%w: it has more than %d cases", temporal.ErrTooLarge, maxProblems)
+		return nil, fmt.Errorf("%w: it falls into more than %d problems", temporal.ErrTooLarge, maxProblems)
 	}
 	// For a steady formula, cases are not necessary.
 	if i := s.fewest(p, in, notes); i >= 0 {

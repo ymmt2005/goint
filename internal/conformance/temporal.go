@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,6 +32,9 @@ func (c TemporalCall) IsMistake() bool { return strings.HasPrefix(c.Property, "p
 func (c TemporalCall) String() string {
 	return strings.TrimSpace(strings.Join([]string{filepath.Base(c.File), c.Main, c.Property, c.Step}, " "))
 }
+
+// StepName returns the step of the call.
+func (c TemporalCall) StepName() string { return cmp.Or(c.Step, "step") }
 
 // ModuleHead matches the first line of a module, with its name.
 var ModuleHead = regexp.MustCompile(`(?m)^module (\w+) \{`)

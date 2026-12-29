@@ -145,6 +145,37 @@ func TestNoGraph(t *testing.T) {
 	}
 }
 
+// TestGraphFindsAll has a search that lost an initial state, or takes it for one that comes later. The graph must notice it, since a proof is about the states of the graph only.
+func TestGraphFindsAll(t *testing.T) {
+	p, main, err := specgen.Load(map[string]string{"main.qnt": `module main {
+  var n: int
+  action init = { nondet x = 0.to(9).oneOf() n' = x }
+  action step = n' = n
+}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := compile.Module(p, main, []string{"init", "step"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lost := range []int{0, 1} {
+		_, _, err := runSearch(t.Context(), program, Options{}, func(s *search, _ *Result) error {
+			defer func() {
+				if got := recover() != nil; got != (lost > 0) {
+					t.Errorf("%d states are lost, and the graph notices: %v", lost, got)
+				}
+			}()
+			s.initial -= lost
+			_, err := s.graph(t.Context())
+			return err
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // TestGraphLimit checks that the memory for the steps counts, too, when all states are known already.
 func TestGraphLimit(t *testing.T) {
 	const states = 4000

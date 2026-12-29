@@ -104,6 +104,7 @@ func TestTraceFiles(t *testing.T) {
 		{"verify verify.qnt --main=random --invariants n!=1 n!=2", "a{seq}_{seq}", "a0_0 violation 2, a1_1 violation 2", " traces are in "},
 		{"verify ../../cmd/goint/testdata/jobs.qnt --temporal=may_stop,goes_wrong", "a.json", "a.json violation 1 back to 0, a1.json violation 3 back to 0", " traces are in "},
 		{"verify ../../cmd/goint/testdata/jobs.qnt --temporal=mistaken", "a.json", "a.json failure 5", "The trace is in "},
+		{"verify ../../cmd/goint/testdata/jobs.qnt --temporal=too_large", "a.json", "", "There is nothing to write"},
 		{"run verify.qnt --main=counter --invariant=small", "a.json", "a.json violation 4", "The trace is in "},
 		{"run verify.qnt --main=counter --invariant=small --n-traces=3", "a.json", "a0.json violation 4", "The trace is in "},
 		{"run verify.qnt --main=counter --no-invariant --observation=two", "a.json", "a.json observed 3", "The trace is in "},

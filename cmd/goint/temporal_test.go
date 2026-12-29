@@ -47,19 +47,30 @@ func TestTemporalGaps(t *testing.T) {
 		},
 		"an expression": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: 'reach(1)'}\n"},
-			code:  exitNoAnswer, want: `"reach(1)", which is no name of a temporal definition`,
+			code:  exitNo, want: `design: holds: temporal has "reach(1)", which is no name of a temporal definition`,
 		},
 		"a name with a space": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: 'both '}\n"},
-			code:  exitNoAnswer, want: `"both ", which is no name of a temporal definition`,
+			code:  exitNo, want: `design: holds: temporal has "both ", which is no name of a temporal definition`,
 		},
 		"an action": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: step}\n"},
-			code:  exitNoAnswer, want: `"step", which is no name of a temporal definition`,
+			code:  exitNo, want: `design: holds: temporal has "step", which is no name of a temporal definition`,
 		},
 		"an expression that must be false": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, step: stop, breaks: ['x > 0', other]}\n"},
 			want:  "1 of 1",
+		},
+		"a wrong name, and a mutant that is as it must be": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - module: design\n    temporal: [bot, both]\n" + breaks}, code: exitNo, want: "1 of 2 checks",
+		},
+		"it is false without the mutant, too": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - module: design\n" + strings.ReplaceAll(breaks, "both", "other")},
+			code:  exitNo, want: "[failure] design: holds: a temporal property is false",
+		},
+		"nothing breaks one that a variant keeps": {
+			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, step: stop, breaks: other, keeps: live}\n"},
+			code:  exitNo, want: "no variant and no mutant breaks the temporal property live\n2 of 2 checks came out as they must, but the list has 1 gap",
 		},
 		"nothing to check": {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design}\n"}, code: exitNo, want: "and the list names no temporal property",

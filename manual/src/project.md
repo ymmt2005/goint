@@ -37,7 +37,7 @@ A model is a module that must hold:
 ## Mutants
 
 **A mutant is a small, deliberate mistake.**
-goint puts it into a copy of the spec, and an invariant must notice.
+goint puts it into a copy of the spec, and an invariant or a temporal property must notice.
 `old` is a piece of the spec, and `new` takes its place.
 
 Why is that worth it?
@@ -54,7 +54,7 @@ So a mutant cannot go stale without notice.
 ## Variants
 
 Sometimes you want to keep a worse design, to show why you did not choose it.
-Such a variant is a module of its own, and `breaks` says which invariants it must break:
+Such a variant is a module of its own, and `breaks` says which invariants or temporal properties it must break:
 
 ```yaml
 models:

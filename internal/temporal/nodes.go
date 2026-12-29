@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"unsafe"
 )
 
 // nodes has the bits and the marks of one problem.
@@ -365,8 +366,12 @@ func (n *nodes) classes() (err error) {
 	if uint64(len(n.kind))<<len(n.parts) > math.MaxInt32 {
 		return errors.New("there are too many different steps")
 	}
-	n.rules = make([]rule, len(n.kind)<<len(n.parts))
-	n.sets = make([]uint64, len(n.rules)*n.words)
+	rules := len(n.kind) << len(n.parts)
+	if err := n.stop.Room(rules * (int(unsafe.Sizeof(rule{})) + 8*n.words)); err != nil {
+		return err
+	}
+	n.rules = make([]rule, rules)
+	n.sets = make([]uint64, rules*n.words)
 	return nil
 }
 
@@ -581,6 +586,9 @@ func (i *inside) order(numbers []uint32) (left []goal, err error) {
 			}
 		}()
 	}
+	if err := i.stop.Room((int(highest) + 1) * int(unsafe.Sizeof(total{}))); err != nil {
+		return nil, err
+	}
 	between := &totals{nodes: i.nodes, of: make([]total, uint64(highest)+1)}
 	if err := i.each(at, func(v uint32) error { return i.steps(at, v, between) }); err != nil {
 		return nil, err
@@ -631,7 +639,11 @@ func (i *inside) byNode(numbers []uint32) (at []uint32, highest uint32, err erro
 	case len(numbers) != len(i.set) || slices.Contains(numbers, 0):
 		return nil, 0, errors.New("each node needs a number")
 	case i.at == nil:
-		i.at = make([]uint32, i.graph.Len()<<len(i.parts))
+		nodes := i.graph.Len() << len(i.parts)
+		if err := i.stop.Room(4 * nodes); err != nil {
+			return nil, 0, err
+		}
+		i.at = make([]uint32, nodes)
 	}
 	for j, v := range i.set {
 		i.at[v] = numbers[j]

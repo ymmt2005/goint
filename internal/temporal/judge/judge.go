@@ -1,6 +1,6 @@
 // Package judge says what a temporal formula means, in simple ways, to check package temporal. Only tests need it.
 //
-// It follows the first table of docs/temporal.md, and shares only the types with package temporal. Holds has the value of a formula for one behavior, and there are three ways to look for a bad one:
+// It follows the first table of docs/temporal.md, and shares only the types with package temporal, and with them Graph.Steps and Set. So a mistake in these could be in both. Holds has the value of a formula for one behavior, and there are three ways to look for a bad one:
 //
 //   - Bad tries all behaviors up to a length.
 //   - Often tries all sets of steps, for a property that only depends on what happens infinitely often. It has no limit on the length.

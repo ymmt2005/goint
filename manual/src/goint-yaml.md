@@ -35,7 +35,7 @@ At least one of the two keys must be there.
 | `keeps` |  | One or more invariants that must be true in every state, or temporal properties that must hold, although this is a variant of a design. The other invariants of the module do not matter. |
 | `mutants` |  | Changes that each break a rule of the model. An invariant or a temporal property must notice that, or else the model does not check the rule at all. |
 
-A model has either `mutants`, or `breaks` or `keeps`, but not both: a mutant proves something only if everything holds without it.
+A model has either `temporal` and `mutants`, or `breaks` and `keeps`, but not both: a mutant proves something only if everything holds without it. A variant names the temporal properties that must hold in `keeps`.
 
 ## A mutant
 

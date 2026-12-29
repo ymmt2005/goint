@@ -29,7 +29,7 @@ Median of 3 runs. These are the numbers of the charts in the [README](../README.
   the same states as Lamport's TLA+ specification.
 - Java takes the memory that it may, and Quint allows TLC 8 GB. So the last row of each model limits the heaps of TLC and Apalache to 512 MB each.
 - Most of the time for a small model is the start of Quint and Java, and the translation. The larger a model is, the smaller the difference gets.
-- goint keeps all states in memory, up to a limit of 4 GB that you can change. TLC also uses the disk, so it can check models that are too large for goint.
+- goint keeps all states in memory, up to a limit of 4 GB that you can change. TLC needs more memory for most models, but it can also use the disk, so it can check some that are too large for goint.
 - This says nothing about Apalache's own symbolic checking, which goint does not replace.
 
 To repeat it on Linux or macOS, with Quint, Java, `ps` and a clone of this repository:

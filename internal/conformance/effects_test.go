@@ -1,10 +1,8 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"maps"
-	"os"
 	"slices"
 	"testing"
 
@@ -19,58 +17,74 @@ var effectDeviations = map[string]struct {
 	accepts bool
 	reason  string
 }{
-	"constant_that_assigns":               {false, "the value of a constant must be pure, also for Quint, but it does not see what a built-in operator does"},
-	"pick":                                {true, "it is correct. Quint cannot compare the union of a and b with that of c and d"},
-	"guarded":                             {true, "it is correct. Quint gives both variables to the parameter of the first branch"},
-	"guarded_swapped":                     {true, "the same as guarded"},
-	"option_none":                         {true, "it is correct. Quint gives a value the wrong effect if its type has an operator"},
-	"set_param":                           {true, "the same as option_none. No spec can call h, since a set of operators is refused"},
-	"chain_of_calls":                      {true, "it is correct. The first parameter is an operator for actions, which Quint takes for one with a fixed effect"},
-	"unused_inner_binds_parameter":        {true, "f does what a does. Quint gives a the update of x, because of the action k that nothing uses"},
-	"parameter_applied_to_its_result":     {true, "f does what g does. Quint gives the result of g the updates of its argument"},
-	"operators_for_operator":              {true, "the same as chain_of_calls"},
-	"built_in_for_operator":               {true, "the same as chain_of_calls"},
-	"typed_operators_for_operator":        {true, "the same as chain_of_calls"},
-	"operators_for_operator_inside_wrong": {false, "the same as parameter_in_both_branches"},
-	"option_some_reads_inside":            {false, "ini names x, and is a pure def. Quint takes the operator in a value for one without effects"},
-	"override_assigns_parameter":          {false, "a pure operator cannot assign. Quint does not look at what the parameters are used for"},
-	"override_next_of_parameter":          {false, "the same as override_assigns_parameter"},
-	"branch_assigns_parameter":            {false, "a def cannot assign. Quint does not see it because of the other branch, which has unknown updates"},
-	"parameter_in_both_branches":          {false, "only one branch updates y. Quint takes it for solved that a is the same as a and y together"},
-	"twice_in_unused_inner":               {false, "it updates x twice, though nothing uses this. Quint refuses the same without the parameter"},
-	"twice_in_unused_argument":            {false, "the same as twice_in_unused_inner"},
-	"twice_in_enabled":                    {false, "the same as twice_in_unused_inner, though this one is used"},
-	"oneof_after_nondet":                  {false, "Quint takes the oneOf for that of the nondet before it. With the TypeScript backend, it stops there"},
-	"nondet_in_val":                       {false, "only an action can choose. The manual of Quint says so, but its checker only looks at the top level of a module"},
-	"nondet_in_pure":                      {false, "the same as nondet_in_val"},
-	"nondet_that_differs_from_itself":     {false, "the same as nondet_in_val"},
-	"nondet_in_match":                     {false, "the same as nondet_in_val"},
-	"nondet_in_match_of_invariant":        {false, "the same as nondet_in_val"},
-	"nondet_in_match_of_parameter":        {false, "the same as nondet_in_val"},
-	"nondet_in_if_of_actions":             {false, "the same as nondet_in_val"},
-	"nondet_in_and":                       {false, "the same as nondet_in_val"},
-	"nondet_in_or":                        {false, "the same as nondet_in_val"},
-	"nondet_in_implies":                   {false, "the same as nondet_in_val"},
-	"nondet_in_equality":                  {false, "the same as nondet_in_val"},
-	"nondet_in_temporal_of_action":        {false, "the same as nondet_in_val"},
-	"nondet_in_def":                       {false, "the same as nondet_in_val"},
-	"nondet_in_invariant":                 {false, "the same as nondet_in_val"},
-	"nondet_in_local_val":                 {false, "the same as nondet_in_val"},
-	"nondet_in_val_of_parameter":          {false, "the same as nondet_in_val"},
-	"nondet_through_other_name":           {false, "the same as nondet_in_val"},
-	"nondet_in_not":                       {false, "the same as nondet_in_val"},
-	"nondet_in_if":                        {false, "the same as nondet_in_val"},
-	"nondet_in_exists":                    {false, "the same as nondet_in_val"},
-	"nondet_in_expect":                    {false, "the same as nondet_in_val"},
-	"nondet_in_assert":                    {false, "the same as nondet_in_val"},
-	"nondet_in_condition_of_run":          {false, "the same as nondet_in_val"},
-	"nondet_in_not_of_run":                {false, "the same as nondet_in_val"},
-	"nondet_in_constant":                  {false, "the same as nondet_in_val"},
-	"nondet_in_unused_argument":           {false, "the same as nondet_in_val. This does not depend on whether something uses the value"},
-	"nondet_in_argument_of_operator":      {false, "the same as nondet_in_val, whatever the operator does with it"},
-	"nondet_in_unused_name_for_operator":  {false, "the same as nondet_in_argument_of_operator"},
-	"nondet_in_unused_local_operator":     {false, "the same as nondet_in_argument_of_operator"},
-	"nondet_that_unused_value_makes":      {false, "the same as nondet_in_val_of_parameter"},
+	"constant_that_assigns":                {false, "the value of a constant must be pure, also for Quint, but it does not see what a built-in operator does"},
+	"pick":                                 {true, "it is correct. Quint cannot compare the union of a and b with that of c and d"},
+	"guarded":                              {true, "it is correct. Quint gives both variables to the parameter of the first branch"},
+	"guarded_swapped":                      {true, "the same as guarded"},
+	"option_none":                          {true, "it is correct. Quint gives a value the wrong effect if its type has an operator"},
+	"set_param":                            {true, "the same as option_none. No spec can call h, since a set of operators is refused"},
+	"chain_of_calls":                       {true, "it is correct. The first parameter is an operator for actions, which Quint takes for one with a fixed effect"},
+	"unused_inner_binds_parameter":         {true, "f does what a does. Quint gives a the update of x, because of the action k that nothing uses"},
+	"parameter_applied_to_its_result":      {true, "f does what g does. Quint gives the result of g the updates of its argument"},
+	"operators_for_operator":               {true, "the same as chain_of_calls"},
+	"built_in_for_operator":                {true, "the same as chain_of_calls"},
+	"typed_operators_for_operator":         {true, "the same as chain_of_calls"},
+	"operators_for_operator_inside_wrong":  {false, "the same as parameter_in_both_branches"},
+	"option_some_reads_inside":             {false, "ini names x, and is a pure def. Quint takes the operator in a value for one without effects"},
+	"override_assigns_parameter":           {false, "a pure operator cannot assign. Quint does not look at what the parameters are used for"},
+	"override_next_of_parameter":           {false, "the same as override_assigns_parameter"},
+	"branch_assigns_parameter":             {false, "a def cannot assign. Quint does not see it because of the other branch, which has unknown updates"},
+	"parameter_in_both_branches":           {false, "only one branch updates y. Quint takes it for solved that a is the same as a and y together"},
+	"twice_in_unused_inner":                {false, "it updates x twice, though nothing uses this. Quint refuses the same without the parameter"},
+	"twice_in_unused_argument":             {false, "the same as twice_in_unused_inner"},
+	"twice_in_enabled":                     {false, "the same as twice_in_unused_inner, though this one is used"},
+	"oneof_after_nondet":                   {false, "Quint takes the oneOf for that of the nondet before it. With the TypeScript backend, it stops there"},
+	"nondet_in_val":                        {false, "only an action can choose. The manual of Quint says so, but its checker only looks at the top level of a module"},
+	"nondet_in_pure":                       {false, "the same as nondet_in_val"},
+	"nondet_that_differs_from_itself":      {false, "the same as nondet_in_val"},
+	"nondet_in_match":                      {false, "the same as nondet_in_val"},
+	"nondet_in_match_of_invariant":         {false, "the same as nondet_in_val"},
+	"nondet_in_match_of_parameter":         {false, "the same as nondet_in_val"},
+	"nondet_in_if_of_actions":              {false, "the same as nondet_in_val"},
+	"nondet_in_and":                        {false, "the same as nondet_in_val"},
+	"nondet_in_or":                         {false, "the same as nondet_in_val"},
+	"nondet_in_implies":                    {false, "the same as nondet_in_val"},
+	"nondet_in_equality":                   {false, "the same as nondet_in_val"},
+	"nondet_in_temporal_of_action":         {false, "the same as nondet_in_val"},
+	"nondet_in_def":                        {false, "the same as nondet_in_val"},
+	"nondet_in_invariant":                  {false, "the same as nondet_in_val"},
+	"nondet_in_local_val":                  {false, "the same as nondet_in_val"},
+	"nondet_in_val_of_parameter":           {false, "the same as nondet_in_val"},
+	"nondet_through_other_name":            {false, "the same as nondet_in_val"},
+	"nondet_in_not":                        {false, "the same as nondet_in_val"},
+	"nondet_in_if":                         {false, "the same as nondet_in_val"},
+	"nondet_in_exists":                     {false, "the same as nondet_in_val"},
+	"nondet_in_expect":                     {false, "the same as nondet_in_val"},
+	"nondet_in_assert":                     {false, "the same as nondet_in_val"},
+	"nondet_in_condition_of_run":           {false, "the same as nondet_in_val"},
+	"nondet_in_not_of_run":                 {false, "the same as nondet_in_val"},
+	"nondet_in_constant":                   {false, "the same as nondet_in_val"},
+	"nondet_in_unused_argument":            {false, "the same as nondet_in_val. This does not depend on whether something uses the value"},
+	"nondet_in_argument_of_operator":       {false, "the same as nondet_in_val, whatever the operator does with it"},
+	"nondet_in_unused_name_for_operator":   {false, "the same as nondet_in_argument_of_operator"},
+	"nondet_in_unused_local_operator":      {false, "the same as nondet_in_argument_of_operator"},
+	"nondet_that_unused_value_makes":       {false, "the same as nondet_in_val_of_parameter"},
+	"enabled":                              {false, "the manual of Quint says that enabled is in the Temporal mode, which only a temporal definition can have"},
+	"enabled_in_action":                    {false, "the same as enabled"},
+	"enabled_in_def_of_action":             {false, "the same as enabled"},
+	"enabled_of_enabled":                   {false, "the manual of Quint says that the argument of enabled must be in the Action mode"},
+	"enabled_of_enabled_argument":          {false, "the same as enabled_of_enabled"},
+	"enabled_of_enabled_element":           {false, "the same as enabled_of_enabled"},
+	"enabled_of_temporal_definition":       {false, "the same as enabled_of_enabled, since a temporal definition is in the Temporal mode, whatever is in it"},
+	"enabled_of_temporal_operator":         {false, "the same as enabled_of_temporal_definition"},
+	"enabled_of_local_temporal_definition": {false, "the same as enabled_of_temporal_definition"},
+	"enabled_of_local_temporal_operator":   {false, "the same as enabled_of_temporal_definition"},
+	"enabled_of_temporal_argument":         {false, "the same as enabled_of_temporal_definition"},
+	"fairness_of_temporal_definition":      {false, "the same as enabled_of_temporal_definition"},
+	"strong_fairness_of_enabled":           {false, "the same as enabled_of_enabled"},
+	"action_is_temporal_definition":        {false, "an action cannot be in the Temporal mode, as with enabled"},
+	"all_with_temporal_definition":         {false, "the same as action_is_temporal_definition"},
+	"any_with_temporal_definition":         {false, "the same as all_with_temporal_definition"},
 }
 
 // otherCodes are the specs that both refuse, but not with the same code.
@@ -90,6 +104,11 @@ var otherCalls = map[string]string{
 	"oneOf 0 reads":             "the same as oneOf",
 	"apalache_generate":         "the same as oneOf",
 	"apalache_generate 0 reads": "the same as oneOf",
+	"enabled":                   "only a temporal definition can have it, as with the spec enabled",
+	"enabled 0 reads":           "the same as enabled",
+	"enabled 0 updates":         "the same as enabled",
+	"enabled_assign":            "the same as enabled",
+	"enabled_assign 0 reads":    "the same as enabled",
 }
 
 // checkEffects returns the mistakes in the effects of a spec, which has no others.
@@ -109,14 +128,8 @@ func checkEffects(t *testing.T, text string) syntax.Errors {
 
 func recordedEffects(t *testing.T) Effects {
 	t.Helper()
-	b, err := os.ReadFile("testdata/effects.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out Effects
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/effects.want.json", &out)
 	return out
 }
 

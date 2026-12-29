@@ -1,9 +1,7 @@
 package conformance
 
 import (
-	"encoding/json"
 	"maps"
-	"os"
 	"slices"
 	"testing"
 
@@ -13,14 +11,8 @@ import (
 
 // TestModels compares the search with TLC on every model of models.qnt.
 func TestModels(t *testing.T) {
-	b, err := os.ReadFile("testdata/models.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var models Models
-	if err := json.Unmarshal(b, &models); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/models.want.json", &models)
 	if len(models.Models) == 0 {
 		t.Fatal("the suite has no models")
 	}

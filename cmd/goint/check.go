@@ -241,7 +241,7 @@ func (j *job) run(ctx context.Context, heap uint64) answer {
 		case exitIncomplete:
 			a.problem = "the search stopped at a limit"
 		default:
-			a.problem = "there is a mistake"
+			a.problem = "there is no answer"
 		}
 		return a
 	}
@@ -259,7 +259,7 @@ func (j *job) run(ctx context.Context, heap uint64) answer {
 		case exitIncomplete:
 			a.problem = "the search stopped at a limit, and nothing broke " + name + " before"
 		default:
-			a.problem = "there is a mistake"
+			a.problem = "there is no answer"
 		}
 		return a
 	}
@@ -369,7 +369,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 		}
 		v.file = f.Path
 		var main *resolve.Module
-		var nothing error
+		var wrong error
 		var unchecked []string
 		if p, err := resolve.Load(f.Path); err != nil {
 			// The jobs say why.
@@ -379,9 +379,15 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			for _, name := range m.Temporal {
 				t, ok := main.Property(name)
 				if !ok || !t.Temporal {
-					return nil, fmt.Errorf("%s: temporal of the module %s has %q, which is no name of a temporal definition. Define one, so that breaks can name it, too", path, m.Module, name)
+					wrong = fmt.Errorf("temporal has %q, which is no name of a temporal definition. Define one, so that breaks can name it, too", name)
+					continue
 				}
 				d.temporal = append(d.temporal, t)
+			}
+			for _, name := range m.Keeps {
+				if t, ok := main.Property(name); ok && t.Temporal {
+					d.temporal = append(d.temporal, t)
+				}
 			}
 			if m.Holds() {
 				invariants, others := p.Properties(main, "invariant")
@@ -404,8 +410,8 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 				d.note(d.all.checked, main, names)
 				// A model that shows only what is possible is fine.
 				v.noInvariant = len(names) == 0
-				if len(names)+len(v.temporal)+len(observations) == 0 {
-					nothing = errors.New("it has no invariant and no observation without a prefix, and the list names no temporal property")
+				if wrong == nil && len(names)+len(v.temporal)+len(observations) == 0 {
+					wrong = errors.New("it has no invariant and no observation without a prefix, and the list names no temporal property")
 				}
 				for _, inv := range others {
 					// A mutant can name one with its prefix.
@@ -425,7 +431,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			}
 		}
 		if m.Holds() {
-			add("holds", nil, v, nothing).unchecked = unchecked
+			add("holds", nil, v, wrong).unchecked = unchecked
 		}
 		breaking := v
 		breaking.noInvariant, breaking.noObservations = false, true

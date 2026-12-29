@@ -9,6 +9,8 @@
 // All that the search remembers is in tables of sorted rows: the states, and for branches of
 // the step that read only some variables, the values that they ran on. It does not note how it
 // found a state. If it needs the way to one, it goes back level by level, see trace.go.
+//
+// An [ok] for a temporal property counts on graph.go to have every state and every step, and on temporal.go to evaluate the conditions. Package temporal checks the rest.
 package check
 
 import (
@@ -73,7 +75,7 @@ type Result struct {
 	// Complete reports whether the search visited every state. Otherwise, an invariant
 	// that is not in Violated may still be false somewhere.
 	Complete bool
-	// Limit is what ended the search before it was complete, if it was not a violation or an observation.
+	// Limit is what ended the search, if it was not a violation or an observation. If Complete is true, all that it left open are temporal properties.
 	Limit Limit
 	// Stepped reports whether the step was possible after any state at all. Otherwise, only
 	// the initial states were checked.
@@ -85,7 +87,7 @@ type Result struct {
 	// Reached has a trace for each observation that a state reached. It is a shortest one if StopWhenReached is set, and
 	// empty otherwise.
 	Reached map[int]*Trace
-	// Mistake is nil, or a mistake that evaluating another invariant ran into, in the same level as
+	// Mistake is nil, or a mistake that evaluating another invariant or an observation ran into, in the same level as
 	// the violation.
 	Mistake *SpecError
 }
@@ -182,7 +184,7 @@ type search struct {
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
 	// unfair is temporalsearch.Unfair. A test has another one, since fairness that is too large needs GBs of memory.
-	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop func() error) ([]uint32, error)
+	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) ([]uint32, error)
 	// stop makes the workers stop.
 	stop atomic.Bool
 	// failed becomes true at the first mistake in a step that a worker runs into.
@@ -283,7 +285,7 @@ func runSearch(ctx context.Context, p *core.Program, o Options, then func(s *sea
 	r, err := s.run(ctx)
 	if err == nil && r.Complete && then != nil {
 		if err = then(s, r); err == errFull {
-			r.Limit, r.Complete, err = Limit(s.limit.Swap(int32(NoLimit))), false, nil
+			r.Limit, err = Limit(s.limit.Swap(int32(NoLimit))), nil
 			s.stop.Store(false)
 		}
 	}
@@ -628,18 +630,8 @@ func (s *search) end(l Limit) {
 // WatchHeap sets heavy when the heap has more than so many bytes. The result ends that, and waits for it: heavy can be part of something large, which would stay in
 // memory until then.
 func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
-	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-	over := func() bool {
-		metrics.Read(live)
-		return live[0].Value.Uint64() > most
-	}
 	look := func() bool {
-		if !over() {
-			return false
-		}
-		// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
-		// A second look is wrong less often, but still can be, since the program goes on.
-		if runtime.GC(); !over() {
+		if !tooMuch(most, 0) {
 			return false
 		}
 		heavy.Store(true)
@@ -670,6 +662,22 @@ func WatchHeap(most uint64, heavy *atomic.Bool) (stop func()) {
 	}
 }
 
+// tooMuch reports whether the heap would have more than most bytes with some more.
+func tooMuch(most, more uint64) bool {
+	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	over := func() bool {
+		metrics.Read(live)
+		return live[0].Value.Uint64()+more > most
+	}
+	if !over() {
+		return false
+	}
+	// This is what the last collection found. Some of it can be garbage now, and what the program allocated during the collection counts as well.
+	// A second look is wrong less often, but still can be, since the program goes on.
+	runtime.GC()
+	return over()
+}
+
 // stopWith makes the search stop when the context ends, and what follows it as well. The result
 // ends that.
 func (s *search) stopWith(ctx context.Context) func() bool {
@@ -685,6 +693,13 @@ func (s *search) halted() bool {
 		s.end(HeapLimit)
 	}
 	return s.stop.Load()
+}
+
+// noRoom ends the search if a large block of memory would be too much. Its size is 0 if there is none.
+func (s *search) noRoom(bytes int) {
+	if bytes > 0 && s.o.MaxHeap > 0 && tooMuch(s.o.MaxHeap, uint64(bytes)) {
+		s.end(HeapLimit)
+	}
 }
 
 // stopped returns why the workers had to stop, if they had to.

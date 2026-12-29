@@ -43,7 +43,7 @@ func TestDecide(t *testing.T) {
 		{name: "a step too many", f: is, proof: []temporal.Step{paths(is), {Rule: temporal.Never}}, want: bug + "there is nothing left to show"},
 		{name: "an error of the search", f: is, proof: []temporal.Step{paths(is)}, err: broken, want: "broken"},
 	} {
-		loop, err := temporal.Decide(g, c.f, never, func(_ *temporal.Graph, _ *temporal.Formula, _ func() error, prove func(temporal.Step) error) (*temporal.Loop, error) {
+		loop, err := temporal.Decide(g, c.f, never, func(_ *temporal.Graph, _ *temporal.Formula, _ temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
 			for _, s := range c.proof {
 				if err := prove(s); err != nil && !c.ignores {
 					return nil, err
@@ -62,15 +62,15 @@ func TestDecide(t *testing.T) {
 
 	// An error of stop is not a bug, and it stays an error if stop changes its mind.
 	first := true
-	_, err := temporal.Decide(g, is, func() error {
+	_, err := temporal.Decide(g, is, func(int) error {
 		if first {
 			first = false
 			return broken
 		}
 		return nil
-	}, func(_ *temporal.Graph, _ *temporal.Formula, stop func() error, prove func(temporal.Step) error) (*temporal.Loop, error) {
+	}, func(_ *temporal.Graph, _ *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
 		for range 2 {
-			if stop() == nil {
+			if stop(0) == nil {
 				t.Error("the error is gone")
 			}
 		}

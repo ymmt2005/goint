@@ -9,7 +9,7 @@ If you find a difference that is in neither list, please [report it](https://git
 
 ## What goint does not have
 
-- `guarantees`, and [some forms](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md#what-goint-refuses) of temporal properties that TLC refuses, too, or that are easy to misread.
+- [Some forms](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md#what-goint-refuses) of temporal properties that TLC or the manual of Quint refuses, too, or that are easy to misread.
 - Inductive invariants, `--inductive-invariant`.
 - `allLists` and `apalache::generate`.
 - Flags about Java, servers, proofs and the amount of output.

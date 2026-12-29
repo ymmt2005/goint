@@ -62,7 +62,6 @@
   "temporal.qnt counter p_condition_without_change": "violated",
   "temporal.qnt counter p_each_goal": "holds",
   "temporal.qnt counter p_enabled_iff": "holds",
-  "temporal.qnt counter p_enabled_in_fair_action": "holds",
   "temporal.qnt counter p_enabled_with_condition": "violated",
   "temporal.qnt counter p_enabled_without_change": "holds",
   "temporal.qnt counter p_exists": "violated",

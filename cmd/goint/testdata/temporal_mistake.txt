@@ -28,7 +28,7 @@ State 4 in full
 [failure] testdata/jobs.qnt:23:30: [QNT510] Out of bounds, nth(2)
     in the property mistaken, after 4 steps
 
-No answer because of a mistake (9 states, up to 6 steps, TIME)
+No answer (9 states, up to 6 steps, TIME)
 These hold: few, answered
 Reached observations: failed
 exit code 2

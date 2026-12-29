@@ -43,7 +43,7 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 		// The argument of enabled is an action by itself, also in a condition on a step.
 		outer := b.context
 		if name == "enabled" {
-			b.relation, b.inFormula = false, false
+			b.role = role{}
 		}
 		var r result
 		var locals []*core.Local
@@ -71,7 +71,7 @@ func (b *builder) builtin(name string, args []arg, at syntax.Span, from *syntax.
 				r = b.expr(a.expr, a.in)
 			}
 		}
-		b.relation, b.inFormula = outer.relation, outer.inFormula
+		b.role = outer.role
 		if name == "ite" && i == 0 || name == "matchVariant" && i == 0 {
 			start = b.epoch
 		}

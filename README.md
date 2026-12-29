@@ -155,17 +155,25 @@ that goint cannot. goint has a single job, which is to visit the states of a Qui
 
 Most of the memory in the charts is not for the states, but for the values and the work of 16 CPUs.
 
+**Temporal properties:**
+
+- **Strong fairness does not multiply.** `strongFair` leaves two cases for each action: it is possible only finitely often, or it is taken again and again. TLC writes out all combinations, so 20 such actions make a
+  million cases, and with 24, it ran out of memory. goint keeps them as conditions on a loop, and looks at all of them together: 1000 take 0.1 s.
+- **The property gets smaller before the search.** A temporal operator can double the number of states to look at. goint first takes the property apart and simplifies it, and many operators then double nothing.
+- **The answer is checked all the same.** For each `[ok]`, the search must deliver a proof, and a separate, simpler part of goint checks it. The time in the chart includes this. [How it works](docs/temporal.md).
+
 **What this costs:** all states must fit into memory, while TLC can use the disk. And goint is at its best if there are many states at each step from the start. It gains less if
-a model needs tens of thousands of steps in a row, with few states at each.
+a model needs tens of thousands of steps in a row, with few states at each. Many `p leadsTo q` as assumptions are still hard: goint can take 16 in our small model, and TLC 5.
 [The design](docs/design.md#states-in-little-memory) says what else was tried, and what it costs.
 
-## When to use Quint's own checkers
+## What if goint is not enough?
 
 | You need | Use |
 |---|---|
 | Symbolic checking, such as for integers without a bound | `quint verify --backend=apalache` |
 | A proof with an inductive invariant | `quint verify --backend=apalache` or `--backend=veil` |
-| A model that is too large for the memory | `quint verify --backend=tlc` |
+| A model that reaches the limit of 4 GB | `goint verify --max-memory=16`, or whatever your machine has |
+| A model that does not fit even then, such as one with a long log in its state | `quint verify --backend=tlc`, which can use the disk |
 | TLA+ as output | `quint compile --target=tlaplus` |
 
 All of this works on the same files, so you need not choose.

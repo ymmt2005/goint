@@ -33,7 +33,8 @@ Exit codes:
      reached. The search ends there, so an invariant may still be false in a later state, and goint does not check the
      temporal properties
   1  an invariant or a --temporal property is false, or no state reaches an --observation
-  2  there is no answer, since the arguments or the spec have a mistake, or since there is nothing to check
+  2  there is no answer, since the arguments or the spec have a mistake, since a temporal property is too large, or
+     since there is nothing to check
   3  the search stopped at a limit, and found nothing before
 
 The exit code and the word in brackets, such as [ok], stay the same in later versions. The rest of the output
@@ -204,7 +205,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	if err != nil && ctx.Err() != nil {
 		return fail(errors.New("interrupted"))
 	}
-	f := &findings{verification: v, question: q, w: stdout, names: report.NewNames(q.program)}
+	f := &findings{v: v, q: q, w: stdout, names: report.NewNames(q.program)}
 	if e := (*check.SpecError)(nil); errors.As(err, &e) {
 		f.mistake(e)
 		if err := f.write("failure", []*group{{trace: e.Trace}}); err != nil {
@@ -215,7 +216,7 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 	if err != nil {
 		return fail(err)
 	}
-	f.result = r
+	f.found = r
 	f.searched = fmt.Sprintf("%s, up to %s, %v", report.Count(r.States, "state"), report.Count(r.Depth, "step"), took)
 	v.states, v.stuck, v.full = r.States, r.Complete && !r.Stepped, r.Limit == check.HeapLimit
 	code, err := f.report()
@@ -227,11 +228,12 @@ func (v *verification) run(ctx context.Context, heap uint64, stdout, stderr io.W
 
 // findings writes what a search found.
 type findings struct {
-	*verification
-	*question
-	w        io.Writer
-	names    report.Names
-	result   *check.Result
+	v     *verification
+	q     *question
+	found *check.Result
+	w     io.Writer
+	names report.Names
+	// searched says how far the search came.
 	searched string
 }
 
@@ -245,34 +247,34 @@ func (f *findings) list(what string, ps []property) {
 }
 
 func (f *findings) mistake(e *check.SpecError, printed ...*check.Trace) {
-	report.Mistake(f.w, f.names, e, propertyOf(slices.Concat(f.question.invariants, f.question.observations, f.question.temporal)), printed...)
+	report.Mistake(f.w, f.names, e, propertyOf(slices.Concat(f.q.invariants, f.q.observations, f.q.temporal)), printed...)
 }
 
 // write writes the traces for --out-itf.
 func (f *findings) write(status string, gs []*group) error {
 	for i, g := range gs {
-		if err := f.out.write(f.file, status, f.out.path("", i, i > 0), g.trace); err != nil {
+		if err := f.v.out.write(f.v.file, status, f.v.out.path("", i, i > 0), g.trace); err != nil {
 			return err
 		}
 	}
-	f.out.say(f.w)
+	f.v.out.say(f.w)
 	return nil
 }
 
 // report writes everything, and returns the exit code.
 func (f *findings) report() (code int, err error) {
-	r, invs, obs := f.result, f.question.invariants, f.question.observations
+	r, invs, obs := f.found, f.q.invariants, f.q.observations
 	// A temporal property is false, has a mistake or holds, or the search stopped before it had an answer.
 	violated, mistakes := maps.Clone(r.Violated), []*check.SpecError(nil)
 	var holds, open []property
-	for _, p := range f.question.temporal {
+	for _, p := range f.q.temporal {
 		switch a := r.Temporal[p.condition]; {
 		case a == nil:
 			open = append(open, p)
 		case a.Mistake != nil:
 			mistakes = append(mistakes, a.Mistake)
 		case a.Violated != nil:
-			f.forever = true
+			f.v.forever = true
 			violated[p.condition] = a.Violated
 		default:
 			holds = append(holds, p)
@@ -283,14 +285,14 @@ func (f *findings) report() (code int, err error) {
 	}
 	undecided := "No answer for these temporal properties, since the search stopped "
 	if r.Limit != check.NoLimit {
-		undecided += "at " + f.limitText(r.Limit)
+		undecided += "at " + f.v.limitText(r.Limit)
 	} else {
 		undecided += "before"
 	}
 
 	if len(violated)+len(mistakes) > 0 {
 		code = exitNoAnswer
-		gs := byTrace(slices.Concat(invs, f.question.temporal), violated)
+		gs := byTrace(slices.Concat(invs, f.q.temporal), violated)
 		for _, g := range gs {
 			report.Trace(f.w, f.names, g.trace)
 			when := "false after " + report.Count(len(g.trace.States)-1, "step")
@@ -304,7 +306,7 @@ func (f *findings) report() (code int, err error) {
 			f.mistake(e, printed...)
 			printed = append(printed, e.Trace)
 		}
-		what, status := "No answer because of a mistake", "failure"
+		what, status := "No answer", "failure"
 		if len(violated) > 0 {
 			code, what, status = exitNo, "Found a violation", "violation"
 		} else {
@@ -321,11 +323,11 @@ func (f *findings) report() (code int, err error) {
 		f.list("These hold", holds)
 		f.list(undecided, open)
 		if r.Complete {
-			f.warnings()
+			f.warnings(true)
 		}
 		return code, f.write(status, gs)
 	}
-	if len(f.verification.observations) > 0 && len(r.Reached) > 0 {
+	if len(f.v.observations) > 0 && len(r.Reached) > 0 {
 		gs := byTrace(obs, r.Reached)
 		for _, g := range gs {
 			report.Trace(f.w, f.names, g.trace)
@@ -337,37 +339,41 @@ func (f *findings) report() (code int, err error) {
 		return 0, f.write("observed", gs)
 	}
 
-	switch {
-	case !r.Complete:
+	switch asked := len(f.v.observations) > 0; {
+	case asked && r.Complete:
+		code = exitNo
+		f.printf("[not observed] No reachable state satisfies %s (%s)\n", texts(obs), f.searched)
+	case r.Limit != check.NoLimit:
 		code = exitIncomplete
 		found := ""
 		if len(invs) > 0 {
 			found = ". No violation so far"
 		}
-		f.printf("[incomplete] The search stopped at %s%s (%s)\n", f.limitText(r.Limit), found, f.searched)
-		if r.Limit == check.HeapLimit {
+		f.printf("[incomplete] The search stopped at %s%s (%s)\n", f.v.limitText(r.Limit), found, f.searched)
+		if r.Limit == check.HeapLimit && !r.Complete {
 			f.printf("If a list or a set in the state grows without end, more memory does not help\n")
 		}
-	case len(f.verification.observations) > 0:
-		code = exitNo
-		f.printf("[not observed] No reachable state satisfies %s (%s)\n", texts(obs), f.searched)
 	default:
 		f.printf("[ok] No violation found (%s)\n", f.searched)
 	}
-	f.list("Checked invariants", invs)
-	f.list("Checked temporal properties", holds)
+	if r.Complete && r.Limit != check.NoLimit {
+		f.list("These hold", slices.Concat(invs, holds))
+	} else {
+		f.list("Checked invariants", invs)
+		f.list("Checked temporal properties", holds)
+	}
 	f.list(undecided, open)
-	f.warnings()
-	f.out.say(f.w)
+	f.warnings(!r.Complete)
+	f.v.out.say(f.w)
 	return code, nil
 }
 
-// warnings writes what the user should know although it is no violation.
-func (f *findings) warnings() {
-	r := f.result
-	if len(f.verification.observations) == 0 || !r.Complete {
+// warnings writes what the user should know although it is no violation. asked says whether to name those observations, too, that the user asked for.
+func (f *findings) warnings(asked bool) {
+	r := f.found
+	if len(f.v.observations) == 0 || asked {
 		var reached, missing []property
-		for _, p := range f.question.observations {
+		for _, p := range f.q.observations {
 			if r.Reached[p.condition] != nil {
 				reached = append(reached, p)
 			} else {
@@ -377,34 +383,34 @@ func (f *findings) warnings() {
 		f.list("Reached observations", reached)
 		if r.Complete {
 			for _, p := range missing {
-				f.unreached = append(f.unreached, p.text)
+				f.v.unreached = append(f.v.unreached, p.text)
 			}
 			f.list("[warning] No state reaches these observations", missing)
 		} else {
 			f.list("Observations not reached so far", missing)
 		}
 	}
-	f.question.warn(f.w)
+	f.q.warn(f.w)
 	paths := map[int]*check.Trace{}
 	var unclear []property
-	for _, p := range f.question.temporal {
+	for _, p := range f.q.temporal {
 		if a := r.Temporal[p.condition]; a != nil && a.Unfair != nil {
 			paths[p.condition] = a.Unfair
 		} else if a != nil && a.Unclear {
 			unclear = append(unclear, p)
 		}
 	}
-	for _, g := range byTrace(f.question.temporal, paths) {
-		f.unfair = append(f.unfair, texts(g.properties))
+	for _, g := range byTrace(f.q.temporal, paths) {
+		f.v.unfair = append(f.v.unfair, texts(g.properties))
 		f.printf("[warning] "+unfair+"\n\n", texts(g.properties))
 		report.Trace(f.w, f.names, g.trace)
 	}
 	if len(unclear) > 0 {
-		f.unclear = append(f.unclear, texts(unclear))
+		f.v.unclear = append(f.v.unclear, texts(unclear))
 		f.printf("[warning] "+tooLargeToSay+"\n", texts(unclear))
 	}
-	if f.stuck {
-		f.printf("[warning] The step is not possible in any state, so only the initial states were checked\n")
+	if f.v.stuck {
+		f.printf("[warning] " + neverSteps + "\n")
 	}
 }
 
@@ -413,6 +419,9 @@ const unfair = "%s assumes a fairness that is not possible any more after some s
 
 // tooLargeToSay says that goint does not know whether it is as with unfair.
 const tooLargeToSay = "%s assumes so much fairness that goint could not find out whether it is always possible. If it is not, the property says less than it seems"
+
+// neverSteps says that there is only little to check.
+const neverSteps = "The step is not possible in any state, so only the initial states were checked"
 
 // writeWarnings writes for goint check what an answer that is right does not say.
 func (r *result) writeWarnings(w io.Writer) {
@@ -423,7 +432,7 @@ func (r *result) writeWarnings(w io.Writer) {
 		fmt.Fprintf(w, "    [warning] "+tooLargeToSay+"\n", p)
 	}
 	if r.stuck {
-		fmt.Fprintln(w, "    [warning] The step is not possible in any state, so only the initial states were checked")
+		fmt.Fprintln(w, "    [warning] "+neverSteps)
 	}
 }
 

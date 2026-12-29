@@ -3,7 +3,6 @@ package conformance
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -13,7 +12,7 @@ import (
 
 // TestNamesRandom compares random properties with the same ones without any names. Most of the bugs in the translation could only show where several kinds of names come together.
 func TestNamesRandom(t *testing.T) {
-	var holds, violated, mistakes, refused atomic.Int64
+	var holds, violated, mistakes atomic.Int64
 	t.Run("specs", func(t *testing.T) {
 		for w := range uint64(8) {
 			t.Run(fmt.Sprint(w), func(t *testing.T) {
@@ -38,9 +37,6 @@ func TestNamesRandom(t *testing.T) {
 					case errors.As(err, &m) && partial:
 						// A condition evaluates the arguments of a call first, also if the written out text does not need them.
 						mistakes.Add(1)
-					case err != nil && (plainErr != nil || strings.Contains(err.Error(), "enabled is only possible")):
-						// An argument that nothing uses can have an enabled, too.
-						refused.Add(1)
 					case err != nil || plainErr != nil || got != want:
 						t.Errorf("goint says %s: %v, and without names %s: %v\n%s\n%s", got, err, want, plainErr, spec.Text(false), spec.Text(true))
 					case got == Holds:
@@ -52,8 +48,44 @@ func TestNamesRandom(t *testing.T) {
 			})
 		}
 	})
-	t.Logf("%d hold, %d are violated, %d have a mistake, and %d are refused", holds.Load(), violated.Load(), mistakes.Load(), refused.Load())
+	t.Logf("%d hold, %d are violated, and %d have a mistake", holds.Load(), violated.Load(), mistakes.Load())
 	if holds.Load() < 400 || violated.Load() < 200 || mistakes.Load() < 20 {
+		t.Error("this compares too little")
+	}
+}
+
+// TestSameRandom compares random conditions on a step with the same ones without any names, in every step at once. So it notices what the answer for a whole property would hide.
+func TestSameRandom(t *testing.T) {
+	var holds, mistakes atomic.Int64
+	t.Run("specs", func(t *testing.T) {
+		for w := range uint64(8) {
+			t.Run(fmt.Sprint(w), func(t *testing.T) {
+				t.Parallel()
+				for i := range uint64(600) {
+					partial := i%2 == 0
+					text := specgen.NewSame(w*10_000+i, 5, partial)
+					if len(text) > 8000 {
+						continue
+					}
+					p, main, err := specgen.Load(map[string]string{"main.qnt": text})
+					if err != nil {
+						t.Fatalf("%v\n%s", err, text)
+					}
+					got, err := decide(t.Context(), p, main, "step", "p")
+					switch m := (*exec.Mistake)(nil); {
+					case errors.As(err, &m) && partial:
+						mistakes.Add(1)
+					case err != nil || got != Holds:
+						t.Errorf("goint says %s: %v\n%s", got, err, text)
+					default:
+						holds.Add(1)
+					}
+				}
+			})
+		}
+	})
+	t.Logf("%d are the same, and %d have a mistake", holds.Load(), mistakes.Load())
+	if holds.Load() < 3000 || mistakes.Load() < 20 {
 		t.Error("this compares too little")
 	}
 }

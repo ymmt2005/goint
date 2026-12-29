@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -379,7 +380,7 @@ func TestTemporalUnclear(t *testing.T) {
 		want string
 	}{{nil, "holds"}, {fmt.Errorf("%w: it has many steps", temporal.ErrTooLarge), "holds, unclear"}} {
 		_, r, err := runSearch(t.Context(), p, Options{Workers: 2, Temporal: []int{2, 3}}, func(s *search, r *Result) error {
-			s.unfair = func(*temporal.Graph, *temporal.Formula, func() error) ([]uint32, error) { return nil, c.err }
+			s.unfair = func(*temporal.Graph, *temporal.Formula, temporal.Stop) ([]uint32, error) { return nil, c.err }
 			return s.temporal(t.Context(), r)
 		})
 		if err != nil || said(r.Temporal[2]) != c.want || !strings.HasPrefix(said(r.Temporal[3]), "violated ") {
@@ -393,7 +394,7 @@ func TestUnclearAndUnfair(t *testing.T) {
 	p := temporalProgram(t, counters+"temporal property = (fair implies always(x <= 3)) and (weakFair(note, vars) implies always(x >= 0))\n}", "property")
 	_, r, err := runSearch(t.Context(), p, Options{Workers: 2, Temporal: []int{2}}, func(s *search, r *Result) error {
 		calls := 0
-		s.unfair = func(*temporal.Graph, *temporal.Formula, func() error) ([]uint32, error) {
+		s.unfair = func(*temporal.Graph, *temporal.Formula, temporal.Stop) ([]uint32, error) {
 			if calls++; calls == 1 {
 				return nil, temporal.ErrTooLarge
 			}
@@ -433,7 +434,7 @@ func TestTemporalHalf(t *testing.T) {
 		s.heavy.Store(true)
 		return s.temporal(t.Context(), r)
 	})
-	if err != nil || r.Complete || r.Limit != HeapLimit || r.Temporal[2] == nil || r.Temporal[2].Mistake == nil || r.Temporal[3] != nil {
+	if err != nil || !r.Complete || r.Limit != HeapLimit || r.Temporal[2] == nil || r.Temporal[2].Mistake == nil || r.Temporal[3] != nil {
 		t.Errorf("%+v, %v", r, err)
 	}
 }
@@ -487,8 +488,35 @@ func TestTemporalMemory(t *testing.T) {
 		_, _, err = s.observe(t.Context(), g, property)
 		return err
 	})
-	if err != nil || r.Complete || r.Limit != HeapLimit {
+	if err != nil || !r.Complete || r.Limit != HeapLimit {
 		t.Errorf("%+v, %v", r, err)
+	}
+}
+
+// TestTemporalRoom has a property that needs one block of more memory than the limit. goint must not even ask the system for it, which could end the whole program.
+func TestTemporalRoom(t *testing.T) {
+	var assumed []string
+	for i := range 14 {
+		assumed = append(assumed, fmt.Sprintf("(old %% %d == 1 leadsTo old %% %d == 2)", 17+i, 17+i))
+	}
+	p := temporalProgram(t, `module main {
+  var n: int
+  var old: int
+  action init = all { n' = 0, old' = 0 }
+  action step = all { n < 32000, n' = n + 1, old' = (n + 1) % 97 }
+  temporal small = always(n <= 32000)
+  temporal large = `+strings.Join(assumed, " and ")+` implies always(n == 5 implies eventually(n == 32000))
+}`, "small", "large")
+	const most = 1 << 30
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	r, err := Run(t.Context(), p, Options{Temporal: []int{2, 3}, MaxHeap: most})
+	runtime.ReadMemStats(&after)
+	if err != nil || !r.Complete || r.Limit != HeapLimit || said(r.Temporal[2]) != "holds" || r.Temporal[3] != nil {
+		t.Errorf("%+v, %v", r, err)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > most {
+		t.Errorf("goint allocated %d MB", got>>20)
 	}
 }
 

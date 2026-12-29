@@ -1,9 +1,7 @@
 package conformance
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -112,11 +110,7 @@ func TestTemporalMeaning(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			step := c.Step
-			if step == "" {
-				step = "step"
-			}
-			s, err := meaning(p, main, "init", step, c.Property)
+			s, err := meaning(p, main, "init", c.StepName(), c.Property)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -173,15 +167,4 @@ func referenceTemporal(spec *specgen.Temporal, want []string) error {
 		}
 	}
 	return nil
-}
-
-func readJSON(t *testing.T, path string, to any) {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, to); err != nil {
-		t.Fatal(err)
-	}
 }

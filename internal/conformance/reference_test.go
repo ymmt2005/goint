@@ -1,11 +1,9 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -84,14 +82,8 @@ func behaviorsOf(s *reference.Spec) (*behaviors, error) {
 
 // TestReference compares the reference with the answers of Quint and TLC about random specs.
 func TestReference(t *testing.T) {
-	b, err := os.ReadFile("testdata/random.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var want Random
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/random.want.json", &want)
 	temporal := 0
 	for kind, batches := range want.Batches {
 		for _, number := range slices.Sorted(maps.Keys(batches)) {
@@ -210,14 +202,8 @@ func referenceAnswers(kind RandomKind, b *RandomBatch, want []string) error {
 
 // TestReferenceOfOperators compares the reference with Quint for every expression of operators.qnt.
 func TestReferenceOfOperators(t *testing.T) {
-	b, err := os.ReadFile("testdata/operators.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var suite Suite
-	if err := json.Unmarshal(b, &suite); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/operators.want.json", &suite)
 	p := load(t, "operators.qnt")
 	names := slices.Sorted(maps.Keys(suite.Cases))
 	var conditions []string
@@ -249,14 +235,8 @@ func TestReferenceOfOperators(t *testing.T) {
 
 // TestReferenceOfModels compares the reference with TLC for the smaller models of models.qnt.
 func TestReferenceOfModels(t *testing.T) {
-	b, err := os.ReadFile("testdata/models.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var models Models
-	if err := json.Unmarshal(b, &models); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/models.want.json", &models)
 	for name, want := range models.Models {
 		if want.States > 10000 {
 			continue

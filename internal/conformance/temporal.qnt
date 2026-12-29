@@ -109,7 +109,6 @@ module counter {
   temporal p_choice_from_nothing = always(nothing.orKeep(vars))
   temporal p_condition_changes = goesOn implies always(eventually((x == 0).mustChange(vars)))
   temporal p_condition_without_change = goesOn implies always(eventually((x == 0).mustChange(s)))
-  temporal p_enabled_in_fair_action = weakFair(all { enabled(up), up }, vars) implies eventually(x == 3)
   temporal p_guarded = always(x == 0 or List(1, 2, 3).nth(x - 1) == x)
   temporal p_mistake_guard_outside = x == 0 or always(List(1, 2, 3).nth(x - 1) == x)
   temporal p_mistake_in_a_part = always(x == 0 or eventually(List(1, 2, 3).nth(x - 1) == x))

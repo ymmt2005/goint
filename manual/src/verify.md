@@ -87,7 +87,7 @@ If no state is like that, goint says `[not observed]`, and the exit code is 1.
 | `[not observed]` | No state reaches the `--observation` | 1 |
 | `[violation]` | An invariant is false in some state, or a `--temporal` property for some behavior | 1 |
 | `[incomplete]` | The search stopped at a limit, and found nothing before. See [Large models](large-models.md) | 3 |
-| `[failure]` | The spec has a mistake, such as a missing key of a map | 2 |
+| `[failure]` | There is no answer: the spec has a mistake, such as a missing key of a map, or a `--temporal` property is [too large](troubleshooting.md#the-temporal-property-is-too-large) | 2 |
 
 The exit codes and the words in brackets stay the same in later versions.
 The rest of the output can change, so scripts should not read it.

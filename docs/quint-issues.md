@@ -89,6 +89,7 @@ Once a memo is reported, the column "Issue" has the link.
 | F | [65](#65-an-operator-can-give-an-operator-if-that-comes-from-a-parameter) | An operator can give an operator if that comes from a parameter | Effect checker | |
 | F | [66](#66-tlc-accepts-alllists) | TLC accepts `allLists` | `quint verify --backend=tlc` | |
 | F | [67](#67-the-two-evaluators-disagree) | The two evaluators disagree | Both evaluators | |
+| F | [69](#69-enabled-and-temporal-definitions-are-accepted-in-actions) | `enabled` and temporal definitions are accepted in actions | Effect checker | |
 
 Some have a cause in common, so one repair could solve both:
 
@@ -1077,6 +1078,31 @@ Probably worth one issue together, as a question of what is intended.
 
 On the first one: TypeScript evaluates the condition for every element, and Rust stops at the first hit. `forall` is the same.
 With `x == 1` in place of `x == 2`, Rust gives the error too, so its answer depends on the order in which it visits the set.
+
+### 69. `enabled` and temporal definitions are accepted in actions
+
+0.35.1.
+
+```quint
+module mode {
+  var x: int
+  temporal done = x == 3
+  temporal back = x' = 0
+  action init = x' = 0
+  action up = all { x < 3, x' = x + 1 }
+  val can = enabled(up)
+  action ifPossible = all { enabled(up), up }
+  action ifDone = all { done, x' = 0 }
+  action step = any { ifPossible, ifDone }
+  temporal goesOn = weakFair(ifPossible, x) and always(enabled(back))
+}
+```
+
+`quint typecheck` accepts all of it. The manual says that "`enabled(A)` is an expression in the Temporal mode" and that its argument "must be in the Action mode", as for `weakFair` and `strongFair`. A `temporal` definition has the Temporal mode, whatever is in it,
+and "action mode and temporal mode are incomparable". So `can`, `ifPossible`, `ifDone` and `goesOn` should be mistakes. The effect checker looks only at the effects of what is in a definition: that of `enabled` is only to read the state, and `done` and `back` have no temporal
+effect at all.
+
+With `enabled` in an action, `quint typecheck` finds nothing, but `quint run` stops with `Runtime error` (both evaluators). TLC can handle it. goint refuses these four.
 
 ## Not bugs
 

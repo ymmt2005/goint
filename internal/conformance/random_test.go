@@ -1,12 +1,10 @@
 package conformance
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,14 +35,8 @@ var valueDeviations = map[string]string{}
 
 // TestRandom compares goint with the answers of Quint and TLC about random specs.
 func TestRandom(t *testing.T) {
-	b, err := os.ReadFile("testdata/random.want.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var want Random
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, "testdata/random.want.json", &want)
 	for kind, n := range RandomBatches() {
 		batches := want.Batches[kind]
 		if len(batches) != n {

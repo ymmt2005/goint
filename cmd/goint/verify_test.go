@@ -18,6 +18,8 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/conformance"
+	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/value"
 )
 
 const recorded = "../../internal/conformance/"
@@ -347,19 +349,72 @@ func TestTemporalChart(t *testing.T) {
 func TestUnclear(t *testing.T) {
 	var out strings.Builder
 	f := &findings{
-		verification: &verification{},
-		question:     &question{temporal: []property{{condition: 2, text: "served"}, {condition: 3, text: "other"}}},
-		w:            &out,
-		result:       &check.Result{Temporal: map[int]*check.Answer{2: {Unclear: true}, 3: {}}},
+		v:     &verification{},
+		q:     &question{temporal: []property{{condition: 2, text: "served"}, {condition: 3, text: "other"}}},
+		found: &check.Result{Temporal: map[int]*check.Answer{2: {Unclear: true}, 3: {}}},
+		w:     &out,
 	}
-	f.warnings()
+	f.warnings(false)
 	if s := out.String(); !strings.HasPrefix(s, "[warning] served assumes so much fairness") || strings.Contains(s, "other") {
 		t.Errorf("goint verify: %s", s)
 	}
 	out.Reset()
-	f.writeWarnings(&out)
+	f.v.writeWarnings(&out)
 	if s := out.String(); !strings.HasPrefix(s, "    [warning] served assumes so much fairness") || strings.Count(s, "\n") != 1 {
 		t.Errorf("goint check: %s", s)
+	}
+}
+
+// TestLimitAfterAllStates has a search that found all states, and came to a limit with the temporal properties. What goint knows about the states stays true then.
+func TestLimitAfterAllStates(t *testing.T) {
+	report := func(change func(v *verification, r *check.Result)) (int, string) {
+		var out strings.Builder
+		v := &verification{maxMemory: 2 * gigabyte}
+		r := &check.Result{
+			Complete: true, Limit: check.HeapLimit, Stepped: true, Violated: map[int]*check.Trace{}, Reached: map[int]*check.Trace{},
+			Temporal: map[int]*check.Answer{4: {Unfair: &check.Trace{}}},
+		}
+		change(v, r)
+		f := &findings{v: v, found: r, w: &out, searched: "9 states", q: &question{
+			invariants: []property{{condition: 2, text: "few"}}, observations: []property{{condition: 3, text: "many"}},
+			temporal: []property{{condition: 4, text: "served"}, {condition: 5, text: "large"}},
+		}}
+		code, err := f.report()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code, out.String()
+	}
+	const stopped = "[incomplete] The search stopped at --max-memory=2. No violation so far (9 states)\n"
+	const open = "No answer for these temporal properties, since the search stopped at --max-memory=2: large\n"
+	const unreached = "[warning] No state reaches these observations: many\n"
+	const warning = "[warning] served assumes a fairness that is not possible any more"
+	for name, c := range map[string]struct {
+		change func(v *verification, r *check.Result)
+		code   int
+		want   string
+	}{
+		"holds": {
+			func(*verification, *check.Result) {}, exitIncomplete, stopped + "These hold: few, served\n" + open + unreached + warning,
+		},
+		"no state reaches an observation": {
+			func(v *verification, _ *check.Result) { v.observations = []string{"many"} }, exitNo,
+			"[not observed] No reachable state satisfies many (9 states)\nThese hold: few, served\n" + open + warning,
+		},
+		"a violation": {
+			func(v *verification, r *check.Result) {
+				v.observations = []string{"many"}
+				r.Temporal[5], r.Temporal[4] = &check.Answer{Violated: &check.Trace{Loop: &check.Loop{}, States: [][]value.Value{{}}, Steps: [][]exec.Event{nil}}}, nil
+			}, exitNo, "Found a violation (9 states)\nThese hold: few\n" + strings.ReplaceAll(open, "large", "served") + unreached,
+		},
+		"not all states": {
+			func(_ *verification, r *check.Result) { r.Complete, r.Temporal = false, nil }, exitIncomplete,
+			stopped + "If a list or a set in the state grows without end, more memory does not help\nChecked invariants: few\n" + strings.ReplaceAll(open, "large", "served, large") + "Observations not reached so far: many\n",
+		},
+	} {
+		if code, got := report(c.change); code != c.code || !strings.Contains(got, c.want) {
+			t.Errorf("%s: exit code %d and\n%s\nwant %d and\n%s", name, code, got, c.code, c.want)
+		}
 	}
 }
 

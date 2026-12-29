@@ -40,3 +40,11 @@ module missing {
   action step = stock' = stock
   invariant enough = stock.get("ink") >= 0
 }
+
+module large {
+  var n: int
+  action init = n' = 0
+  action step = n' = 1 - n
+  invariant small = n < 2
+  temporal steady = 0.to(2000).forall(i => always(n <= 1 + i))
+}

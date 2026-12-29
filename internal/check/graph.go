@@ -96,20 +96,17 @@ func (g *Graph) Value(state uint32, variable int) (v value.Value, number uint32)
 	return g.vars[variable].value(number), number
 }
 
-// Visit is Run, and also returns the graph if the search visited every state. It does not decide temporal properties.
+// Visit is Run, and also returns the graph, or nil after a limit. It does not decide temporal properties.
 func Visit(ctx context.Context, p *core.Program, o Options) (*Result, *Graph, error) {
 	var g *Graph
 	_, r, err := runSearch(ctx, p, o, func(s *search, _ *Result) (err error) {
 		g, err = s.graph(ctx)
 		return err
 	})
-	if err != nil || !r.Complete {
-		return r, nil, err
-	}
-	return r, g, nil
+	return r, g, err
 }
 
-// graph runs every step again, since the search does not note them, and leaves many out.
+// graph runs the initial action and every step again. The search does not note the steps, and leaves many out. A state that it did not find would be a bug, and makes this panic: a proof counts on all of them.
 func (s *search) graph(ctx context.Context) (*Graph, error) {
 	t := s.states
 	for len(t.runs) > 1 {
@@ -127,6 +124,9 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 	}
 	k, order := t.shape.words, byName(g.Vars)
 	g.Initial = s.initial
+	if s.noRoom(t.n * k * 8); s.halted() {
+		return nil, s.stopped(ctx)
+	}
 	g.keys = make([]uint64, t.n*k)
 	initial, others := g.keys[:g.Initial*k], g.keys[g.Initial*k:]
 	t.keysOf(t.runs, func(key []uint64, tag uint32) {
@@ -136,6 +136,26 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 			others = others[copy(others, key):]
 		}
 	})
+
+	first := s.workers[0]
+	key := make([]uint64, k)
+	for _, b := range s.init {
+		if err := first.Next(b, nil, func(st exec.State) {
+			known := s.vars.find(first.next, st, nil, nil)
+			if known {
+				g.shape.pack(key, first.next)
+				var at uint32
+				at, known = g.look(key)
+				known = known && int(at) < g.Initial
+			}
+			if !known {
+				panic("goint: the initial action leads to a state that the search did not find")
+			}
+			s.halted()
+		}); err != nil {
+			return nil, cmp.Or(s.stopped(ctx), err)
+		}
+	}
 
 	n := g.Len()
 	g.next, g.end = make([][]uint32, (n+graphChunk-1)/graphChunk), make([]uint32, n)

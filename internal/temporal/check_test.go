@@ -10,7 +10,7 @@ import (
 	"github.com/ymmt2005/goint/internal/temporal/judge"
 )
 
-func never() error { return nil }
+func never(int) error { return nil }
 
 // check gives a proof to the checker.
 func check(g *temporal.Graph, f *temporal.Formula, proof []temporal.Step) error {
@@ -108,6 +108,15 @@ func TestWrongProofs(t *testing.T) {
 			proof(
 				temporal.Step{Rule: temporal.Either, On: or(and(eventually(c1), always(c2)), always(c1))},
 				temporal.Step{Rule: temporal.Never}, temporal.Step{Rule: temporal.Never},
+			), "the problem is not done",
+		},
+		{
+			// Both parts of the "or" are true. The rest of the problem demands the second one, so there is no case before what is left.
+			"a part that the rest demands is shown by itself", graph([]int{one | two}), not(and(or(eventually(c1), eventually(c2)), eventually(c2), or(eventually(c1), always(c3)))),
+			proof(
+				temporal.Step{Rule: temporal.Either, On: or(eventually(c1), eventually(c2))},
+				temporal.Step{Rule: temporal.Either, On: or(eventually(c1), always(c3))},
+				temporal.Step{Rule: temporal.Never}, paths(temporal.Nodes{Parts: fs(eventually(c2)), Fixed: fs(always(c3))}, 0, 1),
 			), "the problem is not done",
 		},
 		{

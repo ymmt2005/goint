@@ -12,7 +12,7 @@ import (
 type Checker struct {
 	*terms
 	graph *Graph
-	stop  func() error
+	stop  Stop
 	// work is how much there was to do since the last question to stop.
 	work int
 	// open is what the proof must still show. The next step is for the last one.
@@ -30,7 +30,7 @@ type goal struct {
 }
 
 // NewChecker returns a checker that waits for the first step of the proof. If stop returns an error, the checker gives up with it.
-func NewChecker(g *Graph, property *Formula, stop func() error) *Checker {
+func NewChecker(g *Graph, property *Formula, stop Stop) *Checker {
 	c := &Checker{terms: newTerms(), graph: g, stop: stop}
 	c.open = []goal{{problem: c.flatten(want{c.of(property), false})}}
 	c.open[0].terms = len(c.list)
@@ -73,7 +73,7 @@ func (c *Checker) tick(work int) error {
 		return nil
 	}
 	c.work = 0
-	return c.stop()
+	return c.stop(0)
 }
 
 // step returns what is left to show after a step for a goal.

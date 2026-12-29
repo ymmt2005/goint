@@ -858,6 +858,162 @@ module main {
   val w = enabled(x' = 1)
 }
 
+--- enabled_in_temporal
+module main {
+  var x: int
+  temporal w = enabled(x' = 1)
+}
+
+--- enabled_in_action
+module main {
+  var x: int
+  action s = all { enabled(x' = 1), x' = 1 }
+}
+
+--- enabled_in_def_of_action
+module main {
+  var x: int
+  def can(a) = enabled(a)
+  temporal s = can(x' = 1)
+}
+
+--- enabled_of_enabled
+module main {
+  var x: int
+  temporal s = enabled(all { enabled(x' = 1), x' = 1 })
+}
+
+--- enabled_of_enabled_argument
+module main {
+  var x: int
+  temporal can(c) = enabled(if (c) x' = 1 else x' = 2)
+  temporal s = can(enabled(x' = 1))
+}
+
+--- enabled_of_enabled_element
+module main {
+  var x: int
+  temporal s = Set(enabled(x' = 1)).forall(c => enabled(if (c) x' = 1 else x' = 2))
+}
+
+--- enabled_of_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal s = enabled(t)
+}
+
+--- enabled_of_temporal_operator
+module main {
+  var x: int
+  temporal go(n) = x' = n
+  temporal s = enabled(go(1))
+}
+
+--- enabled_of_local_temporal_definition
+module main {
+  var x: int
+  temporal s = { temporal t = x' = 1  enabled(t) }
+}
+
+--- enabled_of_local_temporal_operator
+module main {
+  var x: int
+  temporal s = { temporal go(n) = x' = n  enabled(go(1)) }
+}
+
+--- enabled_of_action_argument
+module main {
+  var x: int
+  temporal can(a) = enabled(a)
+  temporal s = can(x' = 1)
+}
+
+--- enabled_of_temporal_argument
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal can(a) = enabled(a)
+  temporal s = can(t)
+}
+
+--- fairness_of_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal s = weakFair(t, x)
+}
+
+--- strong_fairness_of_enabled
+module main {
+  var x: int
+  temporal s = strongFair(if (enabled(x' = 1)) x' = 1 else x' = 2, x)
+}
+
+--- orkeep_of_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  temporal s = always(t.orKeep(x))
+}
+
+--- action_is_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  action s = t
+}
+
+--- all_with_temporal_definition
+module main {
+  var x: int
+  temporal t = x > 0
+  action s = all { t, x' = 1 }
+}
+
+--- any_with_temporal_definition
+module main {
+  var x: int
+  temporal t = x' = 1
+  action s = any { t, x' = 2 }
+}
+
+--- all_of_temporal
+module main {
+  var x: int
+  temporal s = all { always(x > 0), always(x < 5) }
+}
+
+--- any_of_temporal
+module main {
+  var x: int
+  temporal s = any { always(x > 0), always(x < 5) }
+}
+
+--- all_of_next
+module main {
+  var x: int
+  temporal s = always(all { next(x) > 0, x > 0 }.orKeep(x))
+}
+
+--- and_of_temporal
+module main {
+  var x: int
+  temporal s = and { always(x > 0), always(x < 5) }
+}
+
+--- or_of_temporal
+module main {
+  var x: int
+  temporal s = or { always(x > 0), always(x < 5) }
+}
+
+--- all_of_states_in_temporal
+module main {
+  var x: int
+  temporal s = always(all { x > 0, x < 5 })
+}
+
 --- setby_temporal
 module main {
   var x: int

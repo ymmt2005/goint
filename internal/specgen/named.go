@@ -28,6 +28,7 @@ const (
 	number    sort = iota // an integer in a state
 	condition             // a Boolean in a state
 	act                   // an action
+	possible              // a Boolean in a state that can have enabled in it, so it cannot be in an action
 	later                 // an integer that can read the next state, too
 	step                  // a Boolean about a step
 	formula               // a temporal formula
@@ -39,9 +40,11 @@ func (s sort) fits(where sort) bool {
 	case later:
 		return s == number || s == later
 	case step:
-		return s == condition || s == act || s == step
+		return s == condition || s == possible || s == act || s == step
 	case formula:
-		return s == condition || s == formula
+		return s == condition || s == possible || s == formula
+	case possible:
+		return s == condition || s == possible
 	}
 	return s == where
 }
@@ -81,9 +84,21 @@ const namedModule = `module main {
 // NewNamed writes a property. With partial, some of its conditions can have no value in some states.
 func NewNamed(seed uint64, depth int, partial bool) *Named {
 	g := &namer{Rand: rand.New(rand.NewPCG(seed, 7)), partial: partial}
-	p := g.write(formula, depth, nil, false)
-	text := func(module, p string) string { return namedModule + module + "  temporal p = " + p + "\n}\n" }
-	return &Named{named: text(strings.Join(g.module, ""), p.named), plain: text("", p.plain)}
+	// The first part makes it a temporal property in any case.
+	p := join("(always(x < 9) and %s)", g.write(formula, depth, nil, false))
+	return &Named{named: g.text(p.named), plain: (&namer{}).text(p.plain)}
+}
+
+// NewSame writes a spec with a condition on a step in both ways, and a property p that says that they are the same in every step. So it must hold.
+func NewSame(seed uint64, depth int, partial bool) string {
+	g := &namer{Rand: rand.New(rand.NewPCG(seed, 8)), partial: partial}
+	c := g.write(step, depth, nil, false)
+	return g.text(fmt.Sprintf("always((%s iff %s).orKeep(vars))", c.named, c.plain))
+}
+
+// text writes the spec with a property.
+func (g *namer) text(p string) string {
+	return namedModule + strings.Join(g.module, "") + "  temporal p = " + p + "\n}\n"
 }
 
 func (g *namer) name() string {
@@ -156,7 +171,7 @@ func (g *namer) write(s sort, depth int, around []known, inAction bool) twice {
 			}
 		}
 	case condition:
-		switch g.IntN(8) {
+		switch g.IntN(7) {
 		case 0:
 			return join("(%s < %s)", of(number), of(number))
 		case 1:
@@ -169,11 +184,19 @@ func (g *namer) write(s sort, depth int, around []known, inAction bool) twice {
 			return each("Set(0, 1, x).exists(@ => %s)", condition)
 		case 5:
 			return join("small(%s, %s)", of(number), of(number))
-		case 6:
-			if !inAction {
-				return join("enabled(%s)", of(act))
-			}
 		}
+	case possible:
+		switch g.IntN(8) {
+		case 0:
+			return join("(%s and %s)", of(possible), of(possible))
+		case 1:
+			return join("not(%s)", of(possible))
+		case 2:
+			return each("Set(0, 1, x).exists(@ => %s)", possible)
+		case 3:
+			return join("(%s == %s)", of(possible), of(condition))
+		}
+		return join("enabled(%s)", of(act))
 	case act:
 		switch g.IntN(8) {
 		case 0:
@@ -203,7 +226,7 @@ func (g *namer) write(s sort, depth int, around []known, inAction bool) twice {
 		}
 		return of(number)
 	case step:
-		switch g.IntN(9) {
+		switch g.IntN(10) {
 		case 0:
 			return join("(%s <= %s)", of(later), of(later))
 		case 1:
@@ -225,11 +248,13 @@ func (g *namer) write(s sort, depth int, around []known, inAction bool) twice {
 				part = func() twice { return of(act) }
 			}
 			return join("(if (%s) %s else %s)", of(step), part(), part())
+		case 8:
+			return of(possible)
 		}
 		return of(act)
 	case formula:
 		vars := []twice{both("x"), both("(x, y)"), {"vars", "(x, y)"}}[g.IntN(3)]
-		switch g.IntN(14) {
+		switch g.IntN(15) {
 		case 0, 1:
 			return join("always(%s)", of(formula))
 		case 2:
@@ -252,6 +277,8 @@ func (g *namer) write(s sort, depth int, around []known, inAction bool) twice {
 			return join("strongFair(%s, %s)", of(act), vars)
 		case 12:
 			return each("Set(0, 2)."+[]string{"forall", "exists"}[g.IntN(2)]+"(@ => %s)", formula)
+		case 13:
+			return of(possible)
 		}
 		return join("(if (%s) %s else %s)", of(formula), of(formula), of(formula))
 	}
@@ -275,6 +302,8 @@ func (g *namer) short(s sort) twice {
 		return one(both("up"), both("back"), both("step"))
 	case step:
 		return one(both("up"), both("(next(x) > x)"), both("(next(y) == y)"))
+	case possible:
+		return join("enabled(%s)", g.short(act))
 	}
 	return join("(x == %s)", both(fmt.Sprint(g.IntN(4))))
 }
@@ -283,15 +312,17 @@ func (g *namer) short(s sort) twice {
 func (g *namer) behindName(s sort, depth int, around []known, inAction bool) twice {
 	sorts := []sort{number, condition}
 	switch {
-	case inAction:
+	case inAction, s <= condition:
+	case s == possible:
+		sorts = append(sorts, act, possible)
 	case s == formula:
-		sorts = append(sorts, act, formula)
+		sorts = append(sorts, act, possible, formula)
 	case s == later, s == step:
-		sorts = append(sorts, act, later, step)
+		sorts = append(sorts, act, possible, later, step)
 	}
 	qualifier := "temporal"
 	switch {
-	case inAction && s <= condition:
+	case s <= condition:
 		qualifier = "def"
 	case inAction:
 		qualifier = "action"
@@ -311,12 +342,10 @@ func (g *namer) behindName(s sort, depth int, around []known, inAction bool) twi
 		p, is := argument()
 		how := "temporal"
 		switch {
-		case inAction:
+		case p.sort <= condition:
 			how = "val"
 		case p.sort == act:
 			how = "action"
-		case p.sort <= condition && !strings.Contains(is.named, "enabled") && g.IntN(2) == 0:
-			how = "val"
 		}
 		body := g.write(s, depth-1, with(around, known{p.sort, twice{p.named, is.plain}}), inAction)
 		return twice{fmt.Sprintf("{ %s %s = %s  %s }", how, p.named, is.named, body.named), body.plain}
@@ -326,7 +355,8 @@ func (g *namer) behindName(s sort, depth int, around []known, inAction bool) twi
 		p, is := argument()
 		body := g.write(s, depth-1, with(around, p), inAction)
 		return twice{fmt.Sprintf("{ %s %s(%s) = %s  %s(%s) }", qualifier, n, p.named, body.named, n, is.named), put(body.plain, p, is)}
-	case kind == 2 && !inAction:
+	case kind == 2 && !inAction && s > condition:
+		// apply is a temporal definition.
 		p, is := argument()
 		body := g.write(s, depth-1, with(around, p), inAction)
 		apply := []string{"apply", "applyAgain"}[g.IntN(2)]

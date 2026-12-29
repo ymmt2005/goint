@@ -76,11 +76,13 @@ type effect struct {
 	sets [kinds]set
 	// unknown is true for a definition with a mistake. It hides what follows from that.
 	unknown bool
+	// formula is true if there is something temporal for the manual of Quint that the sets do not show: enabled, or a use of a temporal definition.
+	formula bool
 }
 
 // change puts something else in the place of each atom.
 func (e effect) change(f func(atom) set) effect {
-	out := effect{unknown: e.unknown}
+	out := effect{unknown: e.unknown, formula: e.formula}
 	for k, s := range e.sets {
 		for _, a := range s {
 			out.sets[k] = union(out.sets[k], f(a))
@@ -189,6 +191,9 @@ func (b *builder) check(d *syntax.Decl, s signature) {
 	}
 	mode := s.mode(qualifier)
 	if fits(mode, qualifier) {
+		if s.formula && qualifier != "temporal" {
+			b.fail(d.Span, "QNT200", "%s %s uses enabled or a temporal definition, so its qualifier must be temporal", resolve.Kind(d), d.Name)
+		}
 		return
 	}
 	if at := b.asTemporal; mode == "temporal" && at != nil {
@@ -288,10 +293,18 @@ func rule(op string, i int) flow {
 // flows returns what a call of a built-in operator does, and checks its arguments. The effect of an operator as an argument is that of its result.
 func (b *builder) flows(op string, args []effect, at places) (out effect) {
 	symbol := syntax.Symbol(op)
+	out.formula = op == "enabled"
 	var branches, parts []set
 	for i, a := range args {
 		r := rule(op, i)
-		out.unknown = out.unknown || a.unknown
+		if op == "enabled" || i == 0 && (op == "weakFair" || op == "strongFair") {
+			if a.formula {
+				b.fail(at.arg(i), "QNT200", "%s needs an action, but this uses enabled or a temporal definition", symbol)
+			}
+			// The same goes for what a call gives to a parameter.
+			b.needs(a.sets[:]...)
+		}
+		out.unknown, out.formula = out.unknown || a.unknown, out.formula || a.formula
 		for k, s := range a.sets {
 			switch r.to[k] {
 			case 'r':

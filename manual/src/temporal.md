@@ -194,12 +194,16 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
 - **Read the warnings.** An assumption that nothing can meet makes every property true.
   If this is so after some state, goint says it, and shows the way there. Most often, the step does not have the action of the fairness.
   With thousands of fair actions, it can also say that it could not find this out.
-  goint looks at the fairness on the left side of an `implies` or a `leadsTo`, as in the examples above, and not at one that is part of an `if` or an `iff`.
+  goint looks at the fairness on the left side of an `implies` or a `leadsTo`, as in the examples above, alone or in an `and` or a `forall`. It does not look at one inside an `or`, an `exists`, an `if`, an `iff` or another `implies` there.
 - **goint needs all states** for an answer. If it stops at a limit, there is none.
 - **It needs more memory** than for invariants, since it also has to know the steps between the states.
 - **A mistake counts in every state.** `m.keys().contains(k) leadsTo m.get(k) > 0` is a mistake if some state does not have k, because goint looks at both sides in all states. Write `m.keys().contains(k) and m.get(k) > 0` for the right side.
+  Only `enabled(A)` ends with the first way in which A is possible, and finds no mistake in a later one.
 - **A property can be too large.** The set of a `forall` or an `exists` can have 1000 elements, and with all of them written out, a property can have 10,000 parts.
-  Many assumptions in one property can be too much as well, such as more than 16 `leadsTo`. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes. Hundreds of `weakFair` or `strongFair` are no problem.
+  Many assumptions in one property can be too much as well, such as more than 14 `leadsTo`. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes.
+  Hundreds of `weakFair` or `strongFair` are no problem if they stand alone, but a dozen can be one under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.
+  If a process that has crashed never comes back, write `eventually(always(up(p)))` there. It says the same then, and is no problem either.
+- **Name each goal alone.** In place of one property `fair implies (p and q)`, write `fair implies p` and `fair implies q`. Then one that is too large does not take the answer of the other one with it.
   Assumptions with many choices can take longer than anybody wants to wait, without being too large: for example, that each of 30 processes uses only one of its two doors in the end.
   [TLC has such limits, too](https://github.com/ymmt2005/goint/blob/main/docs/differences.md#what-each-checker-can-do), but others.
 

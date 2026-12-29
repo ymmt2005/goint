@@ -1,6 +1,6 @@
 # Temporal properties: what they mean, and why the answers are right
 
-A checker that says `[ok]` by mistake is worse than none, and for a temporal property such a mistake is easy to make and hard to see. So this document comes before the code: it says what a property means, how goint decides it, and why the decision is right.
+A checker that says `[ok]` by mistake is worse than none, and for a temporal property such a mistake is easy to make and hard to see. This document says what a property means, how goint decides it, and why the decision is right.
 `goint verify --temporal` and the key `temporal` of a `goint.yaml` check temporal properties. [The manual](https://ymmt2005.github.io/goint/temporal.html) shows how to use them.
 
 **The idea:** the search returns a loop that breaks the property, or a proof that there is none. Separate code checks either of them on every run. So the search can be fast and complicated, and only the small checks have to be right.
@@ -39,7 +39,7 @@ an "or", `all` is an "and", and `nondet` is an "exists". `next(e)` is the value 
 **Whether A can be taken is a question about A alone.** `step` need not allow it, and the state after it need not be one that can be reached. `enabled(A)` is the same without e.
 
 **A name stands for its expression**, as in TLA+. With `temporal reach(v) = eventually(v == 3)`, the formula `reach(x + 1)` is `eventually(x + 1 == 3)`, and not a comparison with the value of x at the start. This is also so for a `val` inside a temporal definition.
-Inside of a condition, a call works as in an invariant: its arguments get their values first, also those that the definition does not use. This matters only if there is a mistake in one of them.
+Inside of a condition, a call works as in an invariant: its arguments get their values first, also those that the definition does not use. If there is a `next` in the call, they get them only where the definition needs them. This matters only if there is a mistake in one of them.
 
 **e is a variable, or a tuple of variables.** A tuple can be in another one, and `Set(x)` with one variable is the same as x. e changes if one of the variables does. For a step that does not change e, the action or the condition is not looked at, so it need
 not have a value there.
@@ -50,15 +50,17 @@ not have a value there.
 |---|---|
 | `orKeep` anywhere but directly under `always`, and `mustChange` anywhere but directly under `eventually` | TLA+ has no such formulas. For `always(c implies A.orKeep(e))`, write `always((c implies A).orKeep(e))` |
 | `next` and actions, except inside `orKeep` and `mustChange`, and actions in `enabled` and fairness | As TLC. Such a formula could tell a step that changes nothing from no step |
-| `enabled` and fairness of something that is no action for the manual of Quint, such as `a or b`, `S.exists(x => a(x))`, or one with `next` or `enabled` in it | Write `any`, `all`, `if` and `nondet`, which say the same |
+| `enabled` and fairness of something that is no action for the manual of Quint, such as `a or b`, `S.exists(x => a(x))`, one with `next` or `enabled` in it, or a `temporal` definition | Write `any`, `all`, `if` and `nondet`, which say the same, and `action` in place of `temporal` |
+| `enabled` or a `temporal` definition in anything but another `temporal` definition | The manual of Quint says that these are for temporal formulas only |
 | A set of several variables as e | The manual of Quint does not allow it. A step that swaps x and y does not change `Set(x, y)` |
 | `weakFair(A, e)` and `strongFair(A, e)` if A leaves a variable of e open | TLC fails here, and it is most likely a mistake |
 | A quantifier with a temporal formula, over a set that reads a variable | TLC fails here, and it is easy to misread: S would be the set at one place, and p about later ones |
 | A property without any temporal operator, also `enabled(A)` alone | It would say something only about the first state. It is most likely meant as an invariant |
-| `guarantees` | Nobody needs it |
+| `guarantees` | The manual of Quint describes it, but Quint does not have it either |
 | A temporal formula in any other place, such as in `==` or in `orKeep` | It is a formula, and not a value |
 
 If a condition or an action has a mistake in some state that can be reached, such as a read of a missing key, goint reports the mistake and gives no answer.
+There is one exception: `enabled` ends with the first way in which its action is possible, as in TLC, and so finds no mistake in a later one.
 This counts for each **condition** alone. A condition is a part of the property without temporal operators that is as large as possible, and goint evaluates it in all states. So `m.keys().contains(0) leadsTo m.get(0) == 0` is a mistake if some state does not have the key, although the left side is false there.
 
 ## From a property to a search
@@ -257,7 +259,7 @@ everywhere. By 3 and 4, all nodes of the path have numbers. So let E be the allo
 
 **The checker of a loop** gets a path of states and the place to which it goes back. The first state must be an initial one, and each state and the next one must be a step, also from the last state back. Then it works out for each place whether each formula is true there, from the table at the top and without bits or marks. goint reports a violation only if the property is false at the first place.
 
-**That no step is missing** follows from how the steps are found: goint runs `step` again in every state, and each state that it leads to must be one of the known ones. So do the initial states. So the known states are all that can be reached.
+**That no step is missing** follows from how the steps are found: goint runs `step` again in every state, and each state that it leads to must be one of the known ones. It runs `init` again, too, and each state from there must be a known initial one. So the known states are all that can be reached.
 
 What has to be trusted is therefore:
 
@@ -274,7 +276,7 @@ The checker gets a proof piece by piece while the search goes on, and each piece
 | Limit | Why |
 |---|---|
 | 1,000 elements in a `forall` or `exists` over temporal formulas, and 10,000 elements and conditions in the whole property | The formula is written out for each element |
-| 10,000 problems | The rules "either" and "steady" can multiply them. A problem that is done at once does not count, but one that a rule turns into others does |
+| 10,000 problems | The rules "either" and "steady" can multiply them. A problem that is done at once does not count, but one that a rule turns into others does. This is for the whole property: if one part of `p and q` needs them all, goint does not come to the other one. So name them as two properties |
 | 16 free bits | Each of them doubles the number of nodes |
 | 2^31 nodes | A node has a number of 32 bits |
 | 2^26 different steps, times the number of ways to set the free bits. With 1000 marks, a quarter of this | There is a table of them with their marks. This is its size in memory |
@@ -286,20 +288,18 @@ Two parts of the limits are not as good as they could be:
 - goint takes a problem apart if it has too many free bits, but not if its table is too large. With a dozen assumed `leadsTo` and thousands of different steps, it can help to write several properties with one goal each.
 - The checker keeps two sets of marks for each number that nodes with different steps share. With many fair actions and about ten or more assumed `leadsTo`, this is most of the memory. `--max-memory` counts it as well.
 
-The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` must hold, it needs two free bits, but only in its own problem. If it is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes. 16 of them are the limit, or fewer if there are many states or many different steps.
+**Memory.** Some of the tables are one block for all nodes. Before goint asks the system for a large block, it checks that the block still fits into `--max-memory`, and stops at this limit otherwise.
+
+The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. If `p leadsTo q` is assumed, it needs one free bit in every problem. So each such assumption doubles the number of nodes.
+What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 of them are the limit, or fewer if there are many states or many different steps.
+
+**A fairness under a condition** needs a free bit as well, as in `P.forall(p => always(up(p)) implies weakFair(act(p), vars))`: only those that never crash are fair. With 12 or 13 processes, this is too large. If a process that has crashed never comes back,
+`eventually(always(up(p))) implies weakFair(act(p), vars)` says the same. It is steady, needs only marks, and takes milliseconds for 40 processes. If a process can come back, it says more: this one is fair, too.
 
 ### Many marks
 
-With many fair actions, almost every step has another set of marks, and there can be more sets than states. We have tried these ways to keep them, for up to 502 marks (the model `grid` of the [benchmark](../benchmark) with 2 processes and 250 places), and measured the time to add a set to that of a component:
-
-| Sets | Bytes for each | Time |
-|---|--:|--:|
-| A bit for each mark | 8 to 64 | 1 to 3 ns |
-| Only the marks that are unusual, as numbers | 8 to 12 | 1 to 4 ns |
-| Each different word only once | 10 to 32 | 1 to 4 ns |
-| Succinct, as Raman, Raman and Rao do it | 8 to 14 | 40 to 330 ns |
-
-A Bloom filter before the first of them did not make the question whether a step has one of some marks any faster. **goint takes a bit for each mark**: in that model, there are 63,500 different sets. They take 4 of the 417 MB that goint needs. Two other things matter more:
+With many fair actions, almost every step has another set of marks, and there can be more sets than states. goint keeps a bit for each mark all the same: in the model `grid` of the [benchmark](../benchmark) with 2 processes and 250 places, there are 63,500 different sets with 502 marks, and they
+take 4 of the 417 MB that goint needs. We have tried to keep only the unusual marks, to keep each different word once, a succinct form, and a Bloom filter in front. None was faster, and there is little memory to save. Two other things matter more:
 
 - A search does not look at the sets of each step, but at the number of the set. Each set remembers the last answer.
 - goint works out the marks of 64 different steps at once, with a word for each formula.
@@ -308,7 +308,7 @@ A Bloom filter before the first of them did not make the question whether a step
 
 With `fair implies p`, a behavior that is not fair says nothing about p. If the system can get into a state after which no behavior is fair, everything that leads through this state is not checked. In the worst case, no behavior is fair at all.
 
-So goint looks at the `weakFair` and `strongFair` that the property assumes: those that are the left side of an `implies`, or a part of an `and` or a `forall` there. If the right side is an `implies`, too, its left side counts as well.
+So goint looks at the `weakFair` and `strongFair` that the property assumes: those that are the left side of an `implies` or a `leadsTo`, or a part of an `and` or a `forall` there. It does not look at one in an `or`, an `exists`, an `if`, an `iff` or another `implies` on that side. If the right side is an `implies`, too, its left side counts as well.
 It warns if there is a state that can be reached and from which no path meets them all. If `step` allows everything that the actions of the fairness allow, this cannot happen: a behavior can always go on, and take each of them in turn whenever this is possible. So the warning means that an action of the fairness does something that `step` does not.
 
 The search for such a state is that of Theorem 3. It does not stop at the first component with a witness, and collects the states of all of them. A state is fine if a path leads from it to one of these. If one is left, goint asks once more whether a behavior from there can be fair, this time with a proof. So **a warning is always right**. But nothing checks that a warning

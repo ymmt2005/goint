@@ -195,7 +195,11 @@ func (s *searcher) nodes(l *layout) (*nodes, error) {
 	if err := n.compile(); err != nil {
 		return nil, err
 	}
-	n.at = make([]uint32, s.graph.Len()<<n.free)
+	all := s.graph.Len() << n.free
+	if err := s.stop.Room(4 * all); err != nil {
+		return nil, err
+	}
+	n.at = make([]uint32, all)
 	return n, nil
 }
 
@@ -364,12 +368,16 @@ func (n *nodes) compile() error {
 		}
 		n.class = append(n.class, class)
 	}
-	if (len(classes)<<n.free)*(ruleWords+n.words) > maxTable {
+	rules := len(classes) << n.free
+	if rules*(ruleWords+n.words) > maxTable {
 		return fmt.Errorf("%w: it has %d different steps and needs %d bits and %d marks", temporal.ErrTooLarge, len(classes), n.free, n.free+len(n.often))
 	}
 
-	n.rules = make([]rule, len(classes)<<n.free)
-	n.sets = make([]uint64, len(n.rules)*n.words)
+	if err := n.stop.Room(8 * rules * (ruleWords + n.words)); err != nil {
+		return err
+	}
+	n.rules = make([]rule, rules)
+	n.sets = make([]uint64, rules*n.words)
 	marks := make([]block, n.words)
 	for first := uint32(0); int(first) < len(classes); first += lanes {
 		some := classes[first:min(int(first)+lanes, len(classes))]

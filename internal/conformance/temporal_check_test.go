@@ -29,7 +29,7 @@ func decide(ctx context.Context, p *resolve.Program, main *resolve.Module, step,
 	if err != nil {
 		return "", err
 	}
-	if !r.Complete {
+	if !r.Complete || r.Limit != check.NoLimit {
 		return "", fmt.Errorf("the search is not complete")
 	}
 	answer := r.Temporal[2]
@@ -110,7 +110,6 @@ var temporalDifferences = map[string]string{
 	"temporal.qnt swap p_set":                        "a tuple of variables. A set does not change",
 	"temporal.qnt swap p_keep_set":                   "a tuple of variables. A set does not change",
 	"temporal.qnt counter p_expression":              "a variable or a tuple of variables",
-	"temporal.qnt counter p_enabled_in_fair_action":  "enabled is only possible in a condition",
 	"temporal.qnt swap p_mistake_open_variable":      "must say what the next value of y is",
 	"temporal.qnt swap p_enabled_though_never_taken": "no temporal operator",
 	"temporal.qnt counter p_first_state":             "no temporal operator",
@@ -137,11 +136,7 @@ func TestTemporal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			step := c.Step
-			if step == "" {
-				step = "step"
-			}
-			got, err := decide(t.Context(), p, main, step, c.Property)
+			got, err := decide(t.Context(), p, main, c.StepName(), c.Property)
 			difference, differs := temporalDifferences[c.String()]
 			switch {
 			case differs && got == "" && err != nil && strings.Contains(err.Error(), difference):

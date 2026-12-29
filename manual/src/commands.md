@@ -111,7 +111,8 @@ Exit codes:
      reached. The search ends there, so an invariant may still be false in a later state, and goint does not check the
      temporal properties
   1  an invariant or a --temporal property is false, or no state reaches an --observation
-  2  there is no answer, since the arguments or the spec have a mistake, or since there is nothing to check
+  2  there is no answer, since the arguments or the spec have a mistake, since a temporal property is too large, or
+     since there is nothing to check
   3  the search stopped at a limit, and found nothing before
 
 The exit code and the word in brackets, such as [ok], stay the same in later versions. The rest of the output

@@ -1,6 +1,7 @@
 {
  "quint": "0.35.1",
  "specs": {
+  "action_is_temporal_definition": [],
   "action_then": [],
   "alias_of_operator": [
    {
@@ -26,6 +27,9 @@
     "end": 26
    }
   ],
+  "all_of_next": [],
+  "all_of_states_in_temporal": [],
+  "all_of_temporal": [],
   "all_param_twice": [],
   "all_param_twice_called": [
    {
@@ -44,6 +48,7 @@
     "end": 26
    }
   ],
+  "all_with_temporal_definition": [],
   "and_action": [
    {
     "code": "QNT200",
@@ -52,6 +57,7 @@
     "end": 56
    }
   ],
+  "and_of_temporal": [],
   "any_differs": [
    {
     "code": "QNT000",
@@ -68,6 +74,7 @@
     "end": 61
    }
   ],
+  "any_of_temporal": [],
   "any_of_values": [],
   "any_param_known": [
    {
@@ -85,6 +92,7 @@
     "end": 26
    }
   ],
+  "any_with_temporal_definition": [],
   "assign_next_to_value": [],
   "assign_reads_action": [],
   "assign_to_parameter": [],
@@ -282,6 +290,18 @@
    }
   ],
   "enabled": [],
+  "enabled_in_action": [],
+  "enabled_in_def_of_action": [],
+  "enabled_in_temporal": [],
+  "enabled_of_action_argument": [],
+  "enabled_of_enabled": [],
+  "enabled_of_enabled_argument": [],
+  "enabled_of_enabled_element": [],
+  "enabled_of_local_temporal_definition": [],
+  "enabled_of_local_temporal_operator": [],
+  "enabled_of_temporal_argument": [],
+  "enabled_of_temporal_definition": [],
+  "enabled_of_temporal_operator": [],
   "eq_action": [
    {
     "code": "QNT200",
@@ -299,6 +319,7 @@
    }
   ],
   "fail": [],
+  "fairness_of_temporal_definition": [],
   "field_param": [
    {
     "code": "QNT000",
@@ -775,7 +796,9 @@
    }
   ],
   "option_unused": [],
+  "or_of_temporal": [],
   "order_of_sets": [],
+  "orkeep_of_temporal_definition": [],
   "override_assigns_parameter": [],
   "override_next_of_parameter": [],
   "override_reads": [
@@ -954,6 +977,7 @@
     "end": 76
    }
   ],
+  "strong_fairness_of_enabled": [],
   "temporal_action": [],
   "temporal_any": [
    {

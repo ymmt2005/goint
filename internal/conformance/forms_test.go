@@ -98,7 +98,8 @@ func TestFormsAgree(t *testing.T) {
 			}
 		}()
 		got, err := decide(t.Context(), p, m, "step", "s")
-		if err != nil && got != "" {
+		// A refusal has a code. Anything else is a bug of goint.
+		if err != nil && (got != "" || !strings.Contains(err.Error(), "[QNT")) {
 			t.Errorf("%s: %v\n%s", got, err, text)
 		}
 		return cmp.Or(got, "refused")
@@ -127,7 +128,7 @@ func TestFormsAgree(t *testing.T) {
 				switch name {
 				case "assign", "assign_to", "oneOf", "apalache_generate":
 					helper = "action"
-				case "always", "eventually", "next", "orKeep", "mustChange", "enabled", "weakFair", "strongFair", "leadsTo":
+				case "always", "eventually", "next", "orKeep", "mustChange", "enabled", "enabled_assign", "weakFair", "strongFair", "leadsTo":
 					helper = "temporal"
 				}
 				for i := range n {

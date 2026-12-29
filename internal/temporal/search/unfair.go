@@ -11,13 +11,16 @@ import (
 
 // Unfair returns a shortest path from an initial state to a state after which no behavior meets some fairness, or nil if there is no such state. The fairness is made of always(eventually(a)),
 // eventually(always(a)), and conditions in a. It has checked that no behavior from there meets it. If it returns nil, nobody has checked this. Each state of the graph must be one to which a path leads.
-func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop func() error) ([]uint32, error) {
+func Unfair(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) ([]uint32, error) {
 	s := &searcher{terms: newTerms(), graph: g, stop: stop}
 	p := s.problem(want{s.of(fairness), true})
 	for _, w := range p {
 		if !s.list[w.term].steady {
 			return nil, fmt.Errorf("%v is no fairness", fairness)
 		}
+	}
+	if err := stop.Room(4 * g.Len()); err != nil {
+		return nil, err
 	}
 	from := make([]uint32, g.Len())
 	fine := temporal.NewSet(g.Len())

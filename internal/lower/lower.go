@@ -71,8 +71,15 @@ type builder struct {
 type key struct {
 	copy any
 	decl *syntax.Decl
-	// relation and inFormula are those of context.
-	relation, inFormula bool
+	role
+}
+
+// role is what an expression is there for. The same one has another translation in another role.
+type role struct {
+	// relation is true in a condition on a step. There, an action is a condition on two states.
+	relation bool
+	// inFormula is true in the conditions of a temporal property, but not in the actions that it asks about.
+	inFormula bool
 }
 
 // use is an expression with a meaning for its names.
@@ -108,10 +115,7 @@ type context struct {
 	temporal bool
 	// byName is true where a name stands for its expression, and not for the value that this had. So a definition or an argument is translated again at each use.
 	byName bool
-	// relation is true in a condition on a step. There, an action is a condition on two states.
-	relation bool
-	// inFormula is true in the conditions of a temporal property, but not in the actions that it asks about.
-	inFormula bool
+	role
 	// asTemporal is the first call in the definition that makes something temporal of an action.
 	asTemporal *syntax.Expr
 	// depends are the parameters of which a check needs to know more, and assigns those that are assigned to.
@@ -275,15 +279,18 @@ type meaning struct {
 type byName struct {
 	// name is that of a definition. An argument has none.
 	name string
-	expr *syntax.Expr
-	in   scope
-	// first is the translation at the place of the definition. The first use can take it, and any other one needs locals of its own.
-	first result
+	// temporal is true if the definition has this qualifier.
+	temporal bool
+	expr     *syntax.Expr
+	in       scope
+	// first is the translation at the place of the definition, in the role that this has. The first use in the same role can take it, and any other one needs locals of its own.
+	first *result
+	role  role
 	used  bool
 	// moves is true if it goes on to another state.
 	moves bool
-	// formal is true for an argument in a temporal formula. It has no first translation.
-	formal bool
+	// untranslated is true for an argument in a temporal formula. It has no first translation.
+	untranslated bool
 }
 
 // binding is a local around an expression. It is only needed if local is there.
@@ -416,14 +423,15 @@ func (b *builder) use(m *meaning, at syntax.Span) result {
 		return result{value: &core.Get{Local: m.local}, effect: m.effect}
 	case m.expr != nil:
 		x := m.expr
-		r := x.first
-		if x.used || m.epoch != b.epoch {
+		var r result
+		if x.first == nil || x.used || x.role != b.role || m.epoch != b.epoch {
 			r = b.expr(x.expr, x.in)
-		} else if x.used = true; x.moves {
+		} else if r, x.used = *x.first, true; x.moves {
 			b.next()
 		}
 		if x.name != "" {
 			r = named(r, core.Written{Name: x.name, Pos: at.Pos})
+			r.effect.formula = r.effect.formula || x.temporal
 		}
 		return r
 	}
@@ -543,19 +551,20 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 			b.check(d, b.alone(o, t))
 		}
 		bindings := o.bindings
-		o.bindings = nil
+		o.bindings, o.temporal = nil, o.temporal || d.Qualifier == "temporal"
 		return &meaning{operator: o}, bindings
 	}
 	if b.byName {
-		return &meaning{expr: &byName{name: d.Name, expr: d.Expr, in: in, used: true}}, nil
+		return &meaning{expr: &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}}, nil
 	}
 	r := b.expr(d.Expr, in)
 	if first {
 		b.checkResult(d, r)
 	}
+	r.effect.formula = r.effect.formula || d.Qualifier == "temporal"
 	m := &meaning{effect: r.effect, live: r.live, epoch: epoch}
 	if isAction(d) || !r.isValue() {
-		m.expr = &byName{name: d.Name, expr: d.Expr, in: in, first: r, moves: b.epoch != epoch}
+		m.expr = &byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in, first: &r, role: b.role, moves: b.epoch != epoch}
 		return m, nil
 	}
 	m.local = &core.Local{Name: d.Name}

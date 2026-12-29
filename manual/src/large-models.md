@@ -79,4 +79,7 @@ How much it needs depends on the values of the variables more than on the number
 
 After a violation, goint looks for the way that leads to it. In a large model, this can take as long as the search before it, or a few times as long if the way has many thousands of steps.
 
-TLC also uses the disk, so `quint verify --backend=tlc` can check models that are too large for goint.
+If a model does not fit:
+
+1. Raise the limit of 4 GB, as in `goint verify --max-memory=16`. Most models need less memory with goint than with TLC.
+2. If it does not fit even then, such as one with a long log in its state, try `quint verify --backend=tlc`. TLC can put states on the disk.

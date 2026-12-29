@@ -9,6 +9,9 @@ import (
 
 // loop returns a short behavior that meets the condition. There are components in which a loop does so. A loop in the nearest one that the search knows is taken, or a state where the behavior stays, if that is shorter.
 func (n *nodes) loop() (*temporal.Loop, error) {
+	if err := n.stop.Room(4 * len(n.at)); err != nil {
+		return nil, err
+	}
 	n.inside = make([]uint32, len(n.at))
 	for i, c := range n.good {
 		for _, v := range c.nodes {
