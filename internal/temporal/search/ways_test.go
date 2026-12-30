@@ -1,6 +1,7 @@
 package search
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"math"
@@ -17,12 +18,13 @@ import (
 
 // firstWay is the first way as a temporal.Search, without rounds.
 func firstWay(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-	return usualLimits.search(ways[0], g, f, stop, prove)
+	loop, _, err := usualLimits.search(ways[0], g, f, stop, prove)
+	return loop, err
 }
 
 // tryWay decides a formula with only one way, and gives up after most questions to stop. work is how many it needed.
 func tryWay(l limits, w way, g *temporal.Graph, f *temporal.Formula, most int) (answer string, work int) {
-	loop, err := l.turn(w, g, f, func(int) error {
+	loop, _, err := l.turn(w, g, f, func(int) error {
 		if work++; work > most {
 			return errEnough
 		}
@@ -261,8 +263,10 @@ func TestRounds(t *testing.T) {
 		ways []way
 		want []int
 	}{
-		{"the first one is out", []way{{order: undecided}, settled, {order: settleLast}, cases}, []int{0, 2 + 0, 1, 14 + 8, 48 + 32}},
-		{"the first one stays", []way{settled, {order: undecided}, cases, cases}, []int{2 + 0, 1, 1, 14 + 8, 8, 48 + 32, 32}},
+		// The third one would do the same as the first one, so it has no turn.
+		{"the first one is out", []way{{order: undecided}, settled, {order: settleLast}, cases}, []int{0, 2 + 1, 14 + 8, 48 + 32}},
+		// The last one would also not end in these rounds.
+		{"the first one stays", []way{settled, {order: undecided}, cases, cases}, []int{2 + 0, 1, 14 + 8, 48 + 32}},
 	} {
 		var got []int
 		asked := 0
@@ -291,7 +295,7 @@ func TestRounds(t *testing.T) {
 		paused = paused || active() > 1
 		return nil
 	}
-	if _, err := usualLimits.turn(settled, g, f, count); err != nil || cost < asked+100 {
+	if _, _, err := usualLimits.turn(settled, g, f, count); err != nil || cost < asked+100 {
 		t.Fatalf("%v, with %d questions for a cost of %d", err, asked, cost)
 	}
 	if _, err := (rounds{first: (asked + cost) / 2, second: 1 << 20, share: 1}).decide(usualLimits, []way{settled, cases}, g, f, count, atLimits); err != nil || !paused {
@@ -307,7 +311,7 @@ func TestFirstLimit(t *testing.T) {
 	first, second := way{order: undecided}, way{order: casesFirst, plain: true}
 	alone := func(w way) (string, int) {
 		work := 0
-		_, err := usualLimits.turn(w, g, f, func(int) error { work++; return nil })
+		_, _, err := usualLimits.turn(w, g, f, func(int) error { work++; return nil })
 		return fmt.Sprint(err), work
 	}
 	long, more := alone(first)
@@ -447,61 +451,239 @@ func TestCountIsTheSame(t *testing.T) {
 	}
 }
 
-// TestAnswerOfOneWay checks Theorem 6 of docs/temporal.md with small limits: there is an answer whenever one of the ways alone has one, and it does not take too much work.
-func TestAnswerOfOneWay(t *testing.T) {
-	t.Parallel()
+// low are limits that many of someProperty come to.
+var low = limits{problems: 60, free: 5, table: 6000}
+
+// someProperty returns a random property, and a model for it.
+func someProperty(i int) (*temporal.Graph, *temporal.Formula) {
 	assumptions, goals := steered()
-	low := limits{problems: 60, free: 5, table: 6000}
-	const enough = 300
-	var mu sync.Mutex
-	found := map[string]int{}
+	r := rand.New(rand.NewPCG(5, uint64(i)))
+	n := 4 + r.IntN(4)
+	of := func(from []about, count int) *temporal.Formula {
+		return forAll(count, func(int) *temporal.Formula { return from[r.IntN(len(from))].of(n) })
+	}
+	f := forAll(1+r.IntN(4), func(int) *temporal.Formula {
+		if n > 4 && r.IntN(3) == 0 {
+			some := 3 + r.IntN(n-4)
+			return temporal.Implies(fewLarge(some, 1+r.IntN(some)))
+		}
+		return temporal.Implies(of(assumptions, 1+r.IntN(3)), of(goals, 1))
+	})
+	return crashRing(n, r.IntN(2) == 0), f
+}
+
+// eachProperty calls check with some of someProperty, several at the same time.
+func eachProperty(count int, check func(i int, g *temporal.Graph, f *temporal.Formula)) {
 	var wg sync.WaitGroup
 	free := make(chan struct{}, runtime.GOMAXPROCS(0))
-	for i := range 3000 {
-		r := rand.New(rand.NewPCG(5, uint64(i)))
-		n := 4 + r.IntN(4)
-		of := func(from []about, count int) *temporal.Formula {
-			return forAll(count, func(int) *temporal.Formula { return from[r.IntN(len(from))].of(n) })
-		}
-		f := forAll(1+r.IntN(4), func(int) *temporal.Formula {
-			if n > 4 && r.IntN(3) == 0 {
-				some := 3 + r.IntN(n-4)
-				return temporal.Implies(fewLarge(some, 1+r.IntN(some)))
-			}
-			return temporal.Implies(of(assumptions, 1+r.IntN(3)), of(goals, 1))
-		})
-		back := r.IntN(2) == 0
+	for i := range count {
 		free <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-free }()
-			g := crashRing(n, back)
-			want, least := "", enough
-			var with []way
-			for _, w := range ways {
-				if a, work := tryWay(low, w, g, f, enough); a == "true" || a == "false" {
-					if want != "" && a != want {
-						t.Errorf("property %d is %s and %s", i, want, a)
-					}
-					want, with, least = a, append(with, w), min(least, work)
-				}
-			}
-			if want == "" {
-				return
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			found[want]++
-			work := 0
-			loop, err := testRounds.decide(low, ways, g, f, func(int) error { work++; return nil }, atLimits)
-			if most := testRounds.most(least); work > most {
-				t.Errorf("property %d: %d questions, want at most %d, since one way needs only %d", i, work, most, least)
-			}
-			if err != nil || fmt.Sprint(loop == nil) != want {
-				t.Errorf("property %d: %v, %v, want %s as with %v", i, loop != nil, err, want, with)
-			}
+			g, f := someProperty(i)
+			check(i, g, f)
 		})
 	}
 	wg.Wait()
+}
+
+// TestCovers checks Theorem 7 of docs/temporal.md: if a turn says that another way would do the same, it does.
+func TestCovers(t *testing.T) {
+	t.Parallel()
+	const enough = 300
+	var mu sync.Mutex
+	// same has how many pairs did the same, and other how many did something else.
+	same, other := map[string]int{}, map[string]int{}
+	eachProperty(3000, func(i int, g *temporal.Graph, f *temporal.Formula) {
+		type turn struct {
+			ended
+			// steps are those of the proof, and all has everything that somebody can see of the search.
+			end, steps, all string
+			violated        bool
+		}
+		// With fewer bits, it also matters more often whether a way is plain.
+		l := low
+		if i%2 == 0 {
+			l = limits{problems: 60, free: 3, table: 2000}
+			if i%4 == 0 {
+				f = temporal.And(twoCases(3+i%3, 5+i%4), f)
+			}
+		}
+		turns := make([]turn, len(ways))
+		for k, w := range ways {
+			d, work := &turns[k], 0
+			d.way = w
+			steps, asked := sha256.New(), sha256.New()
+			loop, m, err := l.search(w, g, f, func(bytes int) error {
+				fmt.Fprintln(asked, bytes)
+				if work++; work > enough {
+					return errEnough
+				}
+				return nil
+			}, func(s temporal.Step) error {
+				// Everything counts, also what a step gets later. Inside of another value, a pointer would only be an address.
+				nodes := s.Nodes
+				s.Nodes = nil
+				fmt.Fprintf(steps, "%+v %+v\n", s, nodes)
+				return nil
+			})
+			d.mattered = m
+			d.end, d.violated = fmt.Sprint(loop, err), loop != nil
+			d.steps = fmt.Sprintf("%s %x", d.end, steps.Sum(nil))
+			d.all = fmt.Sprintf("%s %x", d.steps, asked.Sum(nil))
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range turns {
+			for _, b := range turns {
+				if a.way == b.way {
+					continue
+				}
+				pair := fmt.Sprintf("%+v and %+v", a.way, b.way)
+				equal := a.all == b.all
+				if a.way.order == undecided {
+					// The quick look can have found the violation. It also asks, so nothing says how far the search came.
+					if a.violated || strings.HasSuffix(a.end, errEnough.Error()) || strings.HasSuffix(b.end, errEnough.Error()) {
+						continue
+					}
+					equal = a.steps == b.steps
+				}
+				if !equal {
+					other[pair]++
+				}
+				if !a.way.covers(a.mattered, b.way) {
+					continue
+				}
+				if same[pair]++; !equal {
+					t.Errorf("property %d, %s: the first one covers the other one, but they differ: %s, %s", i, pair, a.end, b.end)
+				}
+			}
+		}
+	})
+	for _, a := range ways {
+		for _, b := range ways[1:] {
+			if pair := fmt.Sprintf("%+v and %+v", a, b); a != b && (same[pair] < 50 || other[pair] < 50) {
+				t.Errorf("not enough of these for %s: %d the same, %d not", pair, same[pair], other[pair])
+			}
+		}
+	}
+}
+
+// TestQuickLeavesSomething has a property for which the first way does something else than all others, although their settings do not matter: its quick look has already found out what the graph makes sure about the conditions.
+func TestQuickLeavesSomething(t *testing.T) {
+	t.Parallel()
+	// Condition 3 comes and goes, and the others are never true.
+	g := &temporal.Graph{Initial: []uint32{0}, True: judge.Kinds(4)}
+	judge.Add(g, 8, 1, 8)
+	judge.Add(g, 0, 0, 0)
+	always := func(c int) *temporal.Formula { return temporal.Always(temporal.Cond(c)) }
+	// The search tries both values of often. With the first one, there is one bit, and that alone is no reason to look at the graph. With the other one, there are cases, and they are.
+	often := temporal.Infinitely(temporal.Cond(3))
+	f := temporal.Not(temporal.Eventually(temporal.And(temporal.Or(often, always(1), always(2)), temporal.Or(temporal.Not(often), temporal.Cond(0)))))
+	run := func(w way) (m mattered, rules []temporal.Rule) {
+		loop, m, err := usualLimits.search(w, g, f, never, func(s temporal.Step) error { rules = append(rules, s.Rule); return nil })
+		if loop != nil || err != nil {
+			t.Fatal(loop, err)
+		}
+		return m, rules
+	}
+	m, first := run(ways[0])
+	_, second := run(ways[1])
+	if slices.Equal(first, second) || m.order || m.plain {
+		t.Fatalf("the first two ways: %v, %v, and %+v", first, second, m)
+	}
+	for _, w := range ways[1:] {
+		if ways[0].covers(m, w) {
+			t.Errorf("the first way covers %+v", w)
+		}
+	}
+}
+
+// TestOutWithoutATurn counts the turns for a property that is too large for all ways in the same way. If the first one ends at a limit of stop, this says nothing about the others, whatever its error is.
+func TestOutWithoutATurn(t *testing.T) {
+	t.Parallel()
+	g, f := ring(8), twoCases(1, 1)
+	for _, c := range []struct {
+		name  string
+		l     limits
+		stop  temporal.Stop
+		turns int
+	}{
+		{"a limit of the search", limits{problems: 0, free: 16, table: usualLimits.table}, never, 1},
+		{"a limit of stop", usualLimits, func(int) error { return fmt.Errorf("%w for the memory", temporal.ErrTooLarge) }, len(ways)},
+	} {
+		turns := 0
+		loop, err := usualRounds.decide(c.l, ways, g, f, c.stop, func(err error, out bool) bool { turns++; return isTooLarge(err) && out })
+		if loop != nil || !isTooLarge(err) || turns != c.turns {
+			t.Errorf("%s: %v, %v after %d turns, want %d", c.name, loop, err, turns, c.turns)
+		}
+	}
+}
+
+// TestShortAfterQuick has properties for which the quick look of a way that is undecided takes too much work for a round. Another one would do the same without it, and must get its turn.
+func TestShortAfterQuick(t *testing.T) {
+	t.Parallel()
+	found := 0
+	for i := range 1500 {
+		g, f := someProperty(i)
+		undecided, settled := ways[0], ways[1]
+		more := 0
+		loop, m, err := low.turn(undecided, g, f, func(int) error {
+			if more++; more > 300 {
+				return errEnough
+			}
+			return nil
+		})
+		if loop != nil || err != nil || !undecided.covers(m, settled) {
+			continue
+		}
+		_, least := tryWay(low, settled, g, f, more)
+		if more <= least {
+			continue
+		}
+		found++
+		ts := turns{rounds: rounds{share: 1}, limits: low, graph: g, formula: f, stop: never, again: atLimits, ways: []way{settled, undecided, settled}}
+		if ts.others(least); !ts.done || ts.loop != nil || ts.err != nil {
+			t.Errorf("property %d: no proof with a work of %d after a turn that needs %d", i, least, more)
+		}
+	}
+	if found < 3 {
+		t.Errorf("only %d of these", found)
+	}
+}
+
+// TestAnswerOfOneWay checks Theorem 6 of docs/temporal.md with small limits: there is an answer whenever one of the ways alone has one, and it does not take too much work.
+func TestAnswerOfOneWay(t *testing.T) {
+	t.Parallel()
+	const enough = 300
+	var mu sync.Mutex
+	found := map[string]int{}
+	eachProperty(3000, func(i int, g *temporal.Graph, f *temporal.Formula) {
+		want, least := "", enough
+		var with []way
+		for _, w := range ways {
+			if a, work := tryWay(low, w, g, f, enough); a == "true" || a == "false" {
+				if want != "" && a != want {
+					t.Errorf("property %d is %s and %s", i, want, a)
+				}
+				want, with, least = a, append(with, w), min(least, work)
+			}
+		}
+		if want == "" {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		found[want]++
+		work := 0
+		loop, err := testRounds.decide(low, ways, g, f, func(int) error { work++; return nil }, atLimits)
+		if most := testRounds.most(least); work > most {
+			t.Errorf("property %d: %d questions, want at most %d, since one way needs only %d", i, work, most, least)
+		}
+		if err != nil || fmt.Sprint(loop == nil) != want {
+			t.Errorf("property %d: %v, %v, want %s as with %v", i, loop != nil, err, want, with)
+		}
+	})
 	if found["true"] < 200 || found["false"] < 200 {
 		t.Errorf("not enough of these: %v", found)
 	}

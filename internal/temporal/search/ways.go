@@ -3,6 +3,7 @@ package search
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/ymmt2005/goint/internal/temporal"
 )
@@ -32,6 +33,28 @@ type way struct {
 	order order
 	// plain says that the search skips nothing: it splits a problem that is too large as long as there is a formula with cases, and solves all of them.
 	plain bool
+}
+
+// mattered says what made a difference in a turn: whether the search came to a place where it depends on this. See Theorem 7 in docs/temporal.md.
+type mattered struct {
+	// order and plain are those of the way.
+	order, plain bool
+	// looked is whether somebody has looked at the graph before. For the first way, this can be its quick look.
+	looked bool
+}
+
+// covers reports whether another way would do the same in a turn as w has done in one without a violation. For a w that is undecided, this is without its quick look.
+func (w way) covers(m mattered, other way) bool {
+	switch {
+	case w.plain != other.plain && m.plain:
+		return false
+	case w.order == other.order:
+		return true
+	case m.order || other.order == undecided:
+		// The quick look of the other one could find a violation.
+		return false
+	}
+	return w.order != undecided || !m.looked
 }
 
 // ways are the ways to search. The first one guesses which order of the cases is the better one, and the others always take the same. All that are not plain skip most cases of a problem that is too large, to come to the next goal.
@@ -70,8 +93,12 @@ func inRound(stop temporal.Stop, work int) temporal.Stop {
 func (r rounds) decide(l limits, ways []way, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again Again) (*temporal.Loop, error) {
 	t := turns{rounds: r, limits: l, graph: g, formula: f, stop: stop, again: again, ways: ways, pauses: true}
 	for work := r.first; len(t.ways) > 0; {
+		if covered(t.limited, t.ways[0]) {
+			t.ways = t.ways[1:]
+			continue
+		}
 		used := 0
-		loop, err := l.turn(t.ways[0], g, f, func(bytes int) error {
+		loop, _, err := t.turn(t.ways[0], func(bytes int) error {
 			used += costOf(bytes)
 			for used > work && len(t.ways) > 1 {
 				if !t.pauses || !t.others(work) {
@@ -122,9 +149,10 @@ type turns struct {
 	stop    temporal.Stop
 	again   Again
 
-	// ways are those that are not out, and limit is the error of the first one that is.
-	ways  []way
-	limit error
+	// ways are those that are not out, and limit is the error of the first one that is. limited has the turns that came to a limit of the search, but not those that came to one of stop. A way that would do the same as one of these is out without a turn.
+	ways    []way
+	limit   error
+	limited []ended
 	// pauses is true if the first way pauses while the others have their turns. Otherwise, it begins again after them.
 	pauses bool
 	// inPause is an error of stop, or a mistake, in a turn during a pause. again knows which one it is.
@@ -135,11 +163,46 @@ type turns struct {
 	err  error
 }
 
+// ended is a way after a turn.
+type ended struct {
+	way      way
+	mattered mattered
+}
+
+// covered reports whether a way would only repeat one of some turns.
+func covered(by []ended, w way) bool {
+	return slices.ContainsFunc(by, func(e ended) bool { return e.way.covers(e.mattered, w) })
+}
+
+// turn is that of limits, and adds to t.limited. An error of stop says nothing about the other ways, whatever it is.
+func (t *turns) turn(w way, stop temporal.Stop) (*temporal.Loop, ended, error) {
+	stopped := false
+	loop, m, err := t.limits.turn(w, t.graph, t.formula, func(bytes int) error {
+		err := stop(bytes)
+		stopped = stopped || err != nil
+		return err
+	})
+	e := ended{w, m}
+	if isTooLarge(err) && !stopped {
+		t.limited = append(t.limited, e)
+	}
+	return loop, e, err
+}
+
 // others gives all but the first way their turns in a round. It reports whether the first one goes on after that.
 func (t *turns) others(work int) bool {
 	left := t.ways[:1:1]
+	// more has those that need more work than they get in this round.
+	var more []ended
 	for _, w := range t.ways[1:] {
-		loop, err := t.limits.turn(w, t.graph, t.formula, inRound(t.stop, work/t.rounds.share))
+		if covered(t.limited, w) {
+			continue
+		}
+		if covered(more, w) {
+			left = append(left, w)
+			continue
+		}
+		loop, e, err := t.turn(w, inRound(t.stop, work/t.rounds.share))
 		out := !errors.Is(err, errRound)
 		switch {
 		case err == nil:
@@ -147,6 +210,10 @@ func (t *turns) others(work int) bool {
 			return false
 		case !out:
 			left, err = append(left, w), errWaits
+			// Another way could end in this round, since it has no quick look. This only matters if the undecided one is not the first in the list.
+			if w.order != undecided {
+				more = append(more, e)
+			}
 		case t.pauses && !isTooLarge(err):
 			t.inPause = err
 			return false
@@ -170,9 +237,12 @@ func (t *turns) goOn(err error, out bool) bool {
 	return !t.done
 }
 
-// turn decides a formula with only one way.
-func (l limits) turn(w way, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
-	return temporal.Decide(g, f, stop, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-		return l.search(w, g, f, stop, prove)
+// turn decides a formula with only one way. It also returns what mattered.
+func (l limits) turn(w way, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, mattered, error) {
+	var m mattered
+	loop, err := temporal.Decide(g, f, stop, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (loop *temporal.Loop, err error) {
+		loop, m, err = l.search(w, g, f, stop, prove)
+		return loop, err
 	})
+	return loop, m, err
 }
