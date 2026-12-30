@@ -68,7 +68,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/temporal/search` | Finds the loop or the proof, and also a state after which a fairness cannot be kept. Nobody has to trust it, unless it finds no such state |
 | `internal/temporal/judge` | Says what is right for small graphs, in the simplest ways. Only tests use it |
 | `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
-| `proofs` | The proofs of [temporal.md](temporal.md) for Lean |
+| `proofs` | The proofs of [temporal.md](temporal.md) for Lean, and a checker of proofs that is proved right. Only tests use it |
 | `cmd/goint` | Command line |
 | `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
 
@@ -181,7 +181,7 @@ A checker that misses a violation is worse than no checker. So:
 - **Random specs**, always the same for a seed, are compared with Quint, too. They find combinations of which nobody thought.
 - **Two ways to one result.** The reference against the evaluator, with every optimization on and off (`exec.Optimization`). The states of `goint run` against those of `goint verify`. One worker against many. Tiny limits against none: a wrong shortcut for
   large sets once hid a violation.
-- **Each answer about a temporal property is checked** while goint runs, by code that is much simpler than the search. The tests give that code wrong proofs of each kind, and for small graphs thousands of others, one after another. It must refuse them.
+- **Each answer about a temporal property is checked** while goint runs, by code that is much simpler than the search. The tests give that code wrong proofs of each kind, and for small graphs thousands of others, one after another. It must refuse them. Its checker of proofs is also compared with [one that is proved right](../proofs/README.md).
 - **Private specs** can be checked in the same way, with `GOINT_CORPUS`. They stay out of this repository.
 
 A test for a bug covers its construct in all positions, and not only the form in the report. A safety check is removed only if a test shows that the new code catches what it caught.

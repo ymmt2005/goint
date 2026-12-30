@@ -295,7 +295,7 @@ What has to be trusted is therefore:
 - that a property in Quint becomes the right formula, also after goint has replaced conditions that have the same value for all steps, and
 - the two checkers, and the few lines that give each answer to one of the checkers. They are the package `temporal` of goint. The search is not in it.
 
-The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these.
+The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these. The checker of a proof is compared with a program for which [Lean has checked Theorem 4](../proofs/README.md).
 
 The checker gets a proof piece by piece while the search goes on, and each piece can be forgotten after that. The checker itself remembers only what is still to be shown: some conditions, which nodes they are about, and the formulas in them.
 

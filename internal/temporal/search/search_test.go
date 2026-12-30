@@ -21,7 +21,7 @@ func never(int) error { return nil }
 
 // find returns the behavior that the search finds, or its proof.
 func find(g *temporal.Graph, f *temporal.Formula) (loop *temporal.Loop, proof []temporal.Step, err error) {
-	loop, err = firstWay(g, f, never, func(s temporal.Step) error {
+	loop, err = FirstWay(g, f, never, func(s temporal.Step) error {
 		s.Number, s.Marks = slices.Clone(s.Number), slices.Clone(s.Marks)
 		proof = append(proof, s)
 		return nil
@@ -105,27 +105,13 @@ func shortest(l temporal.Loop) int {
 	return len(l.States)
 }
 
-// small makes a small graph and a formula.
-func small(c judge.Choices) (*judge.Steps, *temporal.Formula) {
-	s := judge.RandomSteps(c, 1+c.IntN(4), 40)
-	switch c.IntN(5) {
-	case 0:
-		return s, judge.RandomOften(c, 1+c.IntN(3))
-	case 1:
-		// Some conditions never come back, so the rule "settle" has something to do.
-		s.Settle(c)
-		return s, judge.RandomCases(c)
-	}
-	return s, judge.RandomFormula(c, 1+c.IntN(4), false, new([]*temporal.Formula))
-}
-
 // TestSearch compares random formulas on small graphs with the judge.
 func TestSearch(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 1))
 	count := map[string]int{}
 	for range 70000 {
-		s, f := small(r)
+		s, f := judge.Small(r)
 		switch loop, proof := try(t, s, f, 4); {
 		case loop != nil:
 			count["false"]++
@@ -238,70 +224,6 @@ func TestLarge(t *testing.T) {
 	}
 }
 
-// damage changes one step of a proof a little. It shares nothing with the old one that it changes.
-func damage(c judge.Choices, proof []temporal.Step) []temporal.Step {
-	proof = slices.Clone(proof)
-	i := c.IntN(len(proof))
-	s := &proof[i]
-	switch what := c.IntN(12); {
-	case what == 0:
-		return slices.Delete(proof, i, i+1)
-	case what == 1:
-		return slices.Insert(proof, i, *s)
-	case what == 2:
-		j := c.IntN(len(proof))
-		proof[i], proof[j] = proof[j], proof[i]
-	case what == 3:
-		s.Rule = temporal.Rule(c.IntN(len(ruleNames) + 1))
-	case what == 4 && s.On != nil:
-		s.On = change(c, s.On)
-	case what == 5:
-		// This changes a mark, or the number of words.
-		s.Marks = append(slices.Clone(s.Marks), make(temporal.Set, max(0, 1+c.IntN(8)/7-len(s.Marks)))...)
-		s.Marks[c.IntN(len(s.Marks))] ^= 1 << c.IntN(6)
-	case what < 9 && s.Nodes != nil:
-		// This takes a formula away, adds one, or moves one to another list.
-		d := *s.Nodes
-		s.Nodes = &d
-		lists := []*[]*temporal.Formula{&d.Parts, &d.Fixed, &d.Often}
-		from, to := lists[c.IntN(3)], lists[c.IntN(3)]
-		if len(*from) == 0 {
-			break
-		}
-		j := c.IntN(len(*from))
-		f := (*from)[j]
-		if c.IntN(3) > 0 {
-			*from = slices.Delete(slices.Clone(*from), j, j+1)
-		}
-		if c.IntN(3) > 0 {
-			*to = slices.Insert(slices.Clone(*to), c.IntN(len(*to)+1), f)
-		}
-	default:
-		s.Number = damageNumber(c, s.Number)
-	}
-	return proof
-}
-
-func damageNumber(c judge.Choices, number []uint32) []uint32 {
-	number = slices.Clone(number)
-	if len(number) == 0 {
-		return number
-	}
-	switch i := c.IntN(len(number)); c.IntN(4) {
-	case 0:
-		number[i] = 0
-	case 1:
-		number[i]++
-	case 2:
-		number[i] = number[c.IntN(len(number))]
-	default:
-		for j := range number {
-			number[j] = min(number[j], uint32(1+c.IntN(4)))
-		}
-	}
-	return number
-}
-
 // tryWrong gives the checker a proof for another graph or another formula, or one that is damaged. It must not accept it if the property is false. It returns whether the checker accepts it.
 func tryWrong(t *testing.T, c judge.Choices, s *judge.Steps, f *temporal.Formula, p []temporal.Step) (accepted, isFalse bool) {
 	t.Helper()
@@ -316,9 +238,9 @@ func tryWrong(t *testing.T, c judge.Choices, s *judge.Steps, f *temporal.Formula
 		other.Kinds[from][to] = c.IntN(1<<(judge.Conditions-1))<<1 | s.Kinds[from][from]&1
 		s = other
 	case 1:
-		f = change(c, f)
+		f = judge.Change(c, f)
 	default:
-		p = damage(c, p)
+		p = judge.Damage(c, p)
 	}
 	g := s.Graph()
 	accepted = check(g, f, p) == nil
@@ -332,39 +254,13 @@ func tryWrong(t *testing.T, c judge.Choices, s *judge.Steps, f *temporal.Formula
 	return accepted, found
 }
 
-// change returns a formula with a change in one place.
-func change(c judge.Choices, f *temporal.Formula) *temporal.Formula {
-	n := *f
-	if len(f.Args) > 0 && c.IntN(3) > 0 {
-		n.Args = slices.Clone(f.Args)
-		i := c.IntN(len(n.Args))
-		n.Args[i] = change(c, n.Args[i])
-		return &n
-	}
-	switch f.Op {
-	case temporal.OpCond:
-		return temporal.Not(f)
-	case temporal.OpAnd:
-		n.Op = temporal.OpOr
-	case temporal.OpOr:
-		n.Op = temporal.OpAnd
-	case temporal.OpAlways:
-		n.Op = temporal.OpEventually
-	case temporal.OpEventually:
-		n.Op = temporal.OpAlways
-	case temporal.OpNot:
-		return f.Args[0]
-	}
-	return &n
-}
-
 // TestWrongProofs shows that the checker finds mistakes in proofs.
 func TestWrongProofs(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(4, 1))
 	count := map[string]int{}
 	for range 30000 {
-		s, f := small(r)
+		s, f := judge.Small(r)
 		_, proof, err := find(s.Graph(), f)
 		if err != nil || proof == nil {
 			continue
@@ -392,7 +288,7 @@ func FuzzSearch(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		c := (*judge.Bytes)(&b)
-		s, p := small(c)
+		s, p := judge.Small(c)
 		if _, proof := try(t, s, p, 4); proof != nil {
 			for range 4 {
 				tryWrong(t, c, s, p, proof)
@@ -562,7 +458,7 @@ func TestTooLarge(t *testing.T) {
 			return answers(cond(i%100), cond((i/100+i+1)%100), cond((i/100+i+2)%100), cond((i/100+i+3)%100))
 		})), "bits"},
 	} {
-		_, err := firstWay(c.g, c.f, few(), func(temporal.Step) error { return nil })
+		_, err := FirstWay(c.g, c.f, few(), func(temporal.Step) error { return nil })
 		if !errors.Is(err, temporal.ErrTooLarge) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want: %s", c.name, err, c.want)
 		}
@@ -584,7 +480,7 @@ func TestTooLarge(t *testing.T) {
 
 	// With many goals, the search gives up to count the cases of each.
 	goals := forAll(100, func(i int) *temporal.Formula { return temporal.LeadsTo(cond(i), cond(i+1)) })
-	if _, err := firstWay(ring(200), temporal.Implies(strong(25), goals), few(), func(temporal.Step) error { return nil }); !errors.Is(err, temporal.ErrTooLarge) {
+	if _, err := FirstWay(ring(200), temporal.Implies(strong(25), goals), few(), func(temporal.Step) error { return nil }); !errors.Is(err, temporal.ErrTooLarge) {
 		t.Errorf("many goals: %v", err)
 	}
 
@@ -725,7 +621,7 @@ func TestOrder(t *testing.T) {
 	} {
 		// The assumption is false here, but goint must look at each case for that.
 		steps := 0
-		loop, err := firstWay(g, temporal.Implies(c.assumed, temporal.False), few(), func(temporal.Step) error { steps++; return nil })
+		loop, err := FirstWay(g, temporal.Implies(c.assumed, temporal.False), few(), func(temporal.Step) error { steps++; return nil })
 		if loop != nil || err != nil {
 			t.Errorf("%s: %v, %v", c.name, loop, err)
 		}
@@ -798,7 +694,7 @@ func TestSplit(t *testing.T) {
 		// A behavior can stay in any state, so nothing is certain without fairness.
 		for _, f := range []*temporal.Formula{temporal.Implies(fair, c.f), c.f} {
 			steps, nodes := 0, 0
-			loop, err := firstWay(g, f, never, func(s temporal.Step) error {
+			loop, err := FirstWay(g, f, never, func(s temporal.Step) error {
 				steps, nodes = steps+1, nodes+len(s.Number)
 				return nil
 			})
@@ -1591,48 +1487,13 @@ func unfair(f *temporal.Formula) func(g *temporal.Graph, stop temporal.Stop) err
 	}
 }
 
-// wide returns a graph and a formula with the same answer, but with more marks: some of the new ones must occur infinitely often, some must not, and some are in an "or". So the marks of the formula come to any place in a word, or into several ones.
-func wide(c judge.Choices, s *judge.Steps, f *temporal.Formula, more int) (*temporal.Graph, *temporal.Formula) {
-	g := s.Graph()
-	conditions := judge.Conditions
-	// always returns a new condition that has the same value everywhere.
-	always := func(value bool) *temporal.Formula {
-		for i, set := range g.True {
-			if conditions%64 == 0 {
-				set = append(set, 0)
-				g.True[i] = set
-			}
-			if value {
-				set.Add(conditions)
-			}
-		}
-		conditions++
-		return temporal.Cond(conditions - 1)
-	}
-	var fair []*temporal.Formula
-	for len(fair) < more {
-		switch c.IntN(5) {
-		case 0:
-			fair = append(fair, temporal.Eventually(temporal.Always(always(true))))
-		case 1:
-			fair = append(fair, temporal.StrongFair(always(false), always(false)))
-		case 2:
-			fair = append(fair, temporal.StrongFair(temporal.Cond(c.IntN(judge.Conditions)), always(true)))
-		default:
-			fair = append(fair, temporal.Infinitely(always(true)))
-		}
-	}
-	at := c.IntN(more + 1)
-	return g, temporal.Implies(temporal.And(fair[:at]...), temporal.Implies(temporal.And(fair[at:]...), f))
-}
-
 // TestWide has the same random problems as other tests, but with many marks. The answer must stay the same, and wrong proofs must stay wrong.
 func TestWide(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(11, 1))
 	count := map[string]int{}
 	for range 6000 {
-		s, f := small(r)
+		s, f := judge.Small(r)
 		if r.IntN(2) == 0 {
 			var fair []*temporal.Formula
 			for range 2 + r.IntN(4) {
@@ -1644,7 +1505,7 @@ func TestWide(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		g, more := wide(r, s, f, []int{40, 60, 64, 125}[r.IntN(4)]+r.IntN(5))
+		g, more := judge.Wide(r, s, f, []int{40, 60, 64, 125}[r.IntN(4)]+r.IntN(5))
 		loop, proof, err := find(g, more)
 		if err != nil {
 			t.Fatalf("%v on %v: %v", more, *s, err)
@@ -1777,7 +1638,7 @@ func TestNested(t *testing.T) {
 	var proof []temporal.Rule
 	enough := errors.New("enough")
 	loop, err := temporal.Decide(g, f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-		return firstWay(g, f, stop, func(s temporal.Step) error {
+		return FirstWay(g, f, stop, func(s temporal.Step) error {
 			if proof = append(proof, s.Rule); len(proof) > 10 {
 				return enough
 			}
@@ -1961,7 +1822,7 @@ func TestShapes(t *testing.T) {
 				})
 				steps, orders := 0, 0
 				f := implies(fair, c.want)
-				loop, err := firstWay(g, f, never, func(s temporal.Step) error {
+				loop, err := FirstWay(g, f, never, func(s temporal.Step) error {
 					if steps++; s.Number != nil {
 						orders++
 					}
@@ -2017,7 +1878,7 @@ func TestCrashes(t *testing.T) {
 	} {
 		steps := 0
 		loop, err := temporal.Decide(g, c.f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-			return firstWay(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
+			return FirstWay(g, f, stop, func(s temporal.Step) error { steps++; return prove(s) })
 		})
 		if err != nil || (loop == nil) != c.holds {
 			t.Errorf("%s: %v, %v", c.name, loop, err)
@@ -2034,7 +1895,7 @@ func TestSame(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(8, 1))
 	for range 2000 {
-		s, f := small(r)
+		s, f := judge.Small(r)
 		one, _, err := find(s.Graph(), f)
 		if err != nil {
 			continue

@@ -41,22 +41,6 @@ def ofMarks (ok : Formula → Bool) : Formula → Bool
   | always (eventually a) | eventually (always a) => ok a
   | _ => false
 
-theorem ofMarks_of_plain {ok} {f : Formula} (h : f.steady) (h' : f.plain) : f.ofMarks ok := by
-  induction f using ind with
-  | cond => simp [steady] at h
-  | not a ih => rw [ofMarks]; exact ih (by simpa [steady] using h) (by simpa [plain] using h')
-  | and as ih | or as ih =>
-    simp only [steady, plain, List.all_eq_true] at h h'
-    simp only [ofMarks, List.all_eq_true]; exact fun a ha => ih a ha (h a ha) (h' a ha)
-  | _ => simp [plain] at h'
-
-theorem steady_of_ofMarks {ok} {f : Formula} (h : f.ofMarks ok) : f.steady := by
-  induction f using ind with
-  | cond => simp [ofMarks] at h
-  | not a ih => rw [steady]; exact ih (by simpa [ofMarks] using h)
-  | and as ih | or as ih => simp only [ofMarks, List.all_eq_true] at h; simp only [steady, List.all_eq_true]; exact fun a ha => ih a ha (h a ha)
-  | always a | eventually a => cases a <;> simp_all [steady, ofMarks]
-
 end Formula
 
 open Formula
@@ -65,6 +49,7 @@ open Formula
 inductive Mark where
   | part (f : Formula)
   | often (f : Formula)
+deriving DecidableEq
 
 /-- The parts of a problem. Those in `free` have a bit in each node. A fixed one has the same value in all nodes: true for `always(a)`, and false for `eventually(a)`. -/
 structure Parts where
@@ -118,19 +103,39 @@ def demand : Formula → Bool → Demand Mark
   | .eventually (.always a), v => .mark (.often (.eventually (.always a))) !v
   | _, _ => .and []
 
-/-- The condition of a problem: the mark of each free part, and the steady formulas that are no parts. -/
-def condition (ps : Parts) (p : Problem) : Condition Mark :=
-  (ps.free.map fun f => .mark (.part f) true) ++ (p.filter fun x => x.1.steady ∧ x.1 ∉ ps.all).flatMap fun x => (demand x.1 x.2).split
+/-- The marks that must occur infinitely often, and formulas made of marks that must have their values. -/
+def conditionOf (marks : List Formula) (wants : Problem) : Condition Mark :=
+  marks.map (fun f => .mark (.part f) true) ++ wants.map fun x => demand x.1 x.2
+
+theorem met_conditionOf {marks : List Formula} {wants : Problem} {often} :
+    (conditionOf marks wants).Met often ↔ (∀ f ∈ marks, often (.part f)) ∧ ∀ x ∈ wants, (demand x.1 x.2).holds often := by
+  simp [conditionOf, Condition.Met, or_imp, forall_and]
+
+/-- `split` changes nothing about what a formula demands. -/
+theorem met_split_wants (f : Formula) (v) (often) : (∀ x ∈ split f v, (demand x.1 x.2).holds often) ↔ (demand f v).holds often := by
+  induction f using Formula.ind generalizing v with
+  | not a ih => rw [split, demand]; exact ih _
+  | and as ih =>
+    cases v with
+    | true => simp only [split, demand, Demand.holds_and, List.mem_flatMap, forall_exists_index, and_imp, List.forall_mem_map]
+              exact ⟨fun h a ha => (ih a ha true).1 fun x hx => h x a ha hx, fun h x a ha hx => (ih a ha true).2 (h a ha) x hx⟩
+    | false => simp [split]
+  | or as ih =>
+    cases v with
+    | false => simp only [split, demand, Demand.holds_and, List.mem_flatMap, forall_exists_index, and_imp, List.forall_mem_map]
+               exact ⟨fun h a ha => (ih a ha false).1 fun x hx => h x a ha hx, fun h x a ha hx => (ih a ha false).2 (h a ha) x hx⟩
+    | true => simp [split]
+  | _ => simp [split]
+
+/-- The formulas of a problem about which a start says nothing. -/
+def Parts.rest (ps : Parts) (p : Problem) : Problem := p.filter fun x => !x.1.plain && x.1 ∉ ps.all
+
+/-- The condition of a problem. -/
+def condition (ps : Parts) (p : Problem) : Condition Mark := conditionOf ps.free (ps.rest p)
 
 theorem met_condition {ps : Parts} {p : Problem} {often} :
-    (condition ps p).Met often ↔ (∀ f ∈ ps.free, often (.part f)) ∧ ∀ x ∈ p, x.1.steady ∧ x.1 ∉ ps.all → (demand x.1 x.2).holds often := by
-  simp only [condition, Condition.Met, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_filter, decide_eq_true_eq]
-  constructor
-  · intro h
-    exact ⟨fun f hf => by simpa using h _ (.inl ⟨f, hf, rfl⟩), fun x hx c => (met_split _ _).1 fun d hd => h d (.inr ⟨x, ⟨hx, c⟩, hd⟩)⟩
-  · rintro ⟨h, h'⟩ d (⟨f, hf, rfl⟩ | ⟨x, ⟨hx, c⟩, hd⟩)
-    · simpa using h f hf
-    · exact (met_split _ _).2 (h' x hx c) d hd
+    (condition ps p).Met often ↔ (∀ f ∈ ps.free, often (.part f)) ∧ ∀ x ∈ p, ¬ x.1.plain ∧ x.1 ∉ ps.all → (demand x.1 x.2).holds often := by
+  simp [condition, Parts.rest, met_conditionOf]
 
 /-- If the marks in a formula say what they should, its demand is true if and only if it has the value. -/
 theorem holds_demand {ok often w} (always : ∀ a, ok a → (often (.often (.always (.eventually a))) ↔ (Formula.always (.eventually a)).holds w 0))
@@ -209,8 +214,8 @@ structure Parts.Enough (ps : Parts) (p : Problem) : Prop where
   /-- Each formula of the problem has no temporal operator, or is a part, or is made of marks. -/
   known : ∀ x ∈ p, x.1.plain ∨ x.1 ∈ ps.all ∨ x.1.ofMarks (covered ps.all)
 
-theorem Parts.Enough.ofMarks {ps : Parts} {p : Problem} (enough : ps.Enough p) (h : x ∈ p) (hs : x.1.steady ∧ x.1 ∉ ps.all) : x.1.ofMarks (covered ps.all) :=
-  (enough.known x h).elim (ofMarks_of_plain hs.1) fun h => h.resolve_left hs.2
+theorem Parts.Enough.ofMarks {ps : Parts} {p : Problem} (enough : ps.Enough p) (h : x ∈ p) (hs : ¬ x.1.plain ∧ x.1 ∉ ps.all) : x.1.ofMarks (covered ps.all) :=
+  ((enough.known x h).resolve_left hs.1).resolve_left hs.2
 
 section
 variable {parts : List Formula} {c : Nat → Prop} {now now' : Formula → Prop} (same : ∀ f ∈ parts, (now f ↔ now' f))
@@ -394,13 +399,12 @@ theorem solution_of_path {g : Graph} {ps : Parts} {p : Problem} (enough : ps.Eno
     have isPart : f.1.isPart := (List.mem_append.1 h).elim (enough.part _) fun h => (enough.fixable _ h).1
     refine .trans ?_ (π.eval_right enough often f.1 (by cases e : f.1 <;> simp_all [covered, Formula.isPart]) 0)
     cases e : f.1 <;> simp_all [Formula.isPart]
-  rcases enough.known f hf with h | h | h
-  · refine ((π.behavior initial).value_holds h 0).symm.trans (.trans ?_ (plains f hf h))
-    exact first f hf h _ _ _ initial ((π.behavior initial).step 0) step
-  · exact value h
-  · by_cases part : f.1 ∈ ps.all
-    · exact value part
-    · exact (π.demand_right enough often f.1 h f.2).1 (demands f hf ⟨steady_of_ofMarks h, part⟩)
+  by_cases part : f.1 ∈ ps.all
+  · exact value part
+  by_cases plain : f.1.plain
+  · refine ((π.behavior initial).value_holds plain 0).symm.trans (.trans ?_ (plains f hf plain))
+    exact first f hf plain _ _ _ initial ((π.behavior initial).step 0) step
+  · exact (π.demand_right enough often f.1 (enough.ofMarks hf ⟨plain, part⟩) f.2).1 (demands f hf ⟨plain, part⟩)
 
 /-- **Theorem 1.** A problem has a solution if and only if there is an infinite path of nodes from some start that meets the condition of the problem. -/
 theorem solution_iff_path {g : Graph} {ps : Parts} {p : Problem} (enough : ps.Enough p) (first : FirstKnown g p) :

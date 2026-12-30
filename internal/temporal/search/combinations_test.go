@@ -162,7 +162,7 @@ var errEnough = errors.New("enough")
 // workOf returns how many steps and nodes for each state the proof or the search for a violation of a property has, or most if there are more. "Either" does not count, since each formula that is true anyway needs one.
 func workOf(t *testing.T, g *temporal.Graph, f *temporal.Formula, most int) (work int) {
 	_, err := temporal.Decide(g, f, never, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-		return firstWay(g, f, stop, func(s temporal.Step) error {
+		return FirstWay(g, f, stop, func(s temporal.Step) error {
 			if s.Rule != temporal.Either {
 				work++
 			}

@@ -6,7 +6,7 @@
 //   - Often tries all sets of steps, for a property that only depends on what happens infinitely often. It has no limit on the length.
 //   - Exact has no limit either, and is for all formulas that are not too large. It sets a bit for each part of the formula, so it needs Lemmas 2 and 3 of docs/temporal.md, as the code that it judges does.
 //
-// The package also makes graphs and formulas for such tests, by hand and at random.
+// The package also makes graphs and formulas for such tests, by hand and at random, and damages proofs.
 package judge
 
 import (

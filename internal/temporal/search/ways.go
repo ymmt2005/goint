@@ -19,6 +19,12 @@ func atLimits(err error, _ bool) bool { return isTooLarge(err) }
 
 func isTooLarge(err error) bool { return errors.Is(err, temporal.ErrTooLarge) }
 
+// FirstWay is a temporal.Search that uses only the first way, and as much work as it needs. It is for tests of the checker: Decide gives the steps of a proof to nobody else.
+func FirstWay(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+	loop, _, err := usualLimits.search(ways[0], g, f, stop, prove)
+	return loop, err
+}
+
 // Again gets the error of each turn that ends without an answer. It returns true if this was a limit, and then stop must be ready to go on. This is also so for a temporal.ErrTooLarge, since the memory can have come to its limit just before.
 // If out is false, the way that had the turn gets another one, so the error says nothing about the property. The first way can be in a pause meanwhile, and hold memory.
 type Again func(err error, out bool) bool

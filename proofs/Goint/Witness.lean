@@ -53,6 +53,23 @@ variable (often : Mark → Prop)
 @[simp] theorem holds_or : (or ds).holds often ↔ ∃ d ∈ ds, d.holds often := by simp [holds]
 end
 
+/-- The marks in a demand. -/
+def marks : Demand Mark → List Mark
+  | mark i _ => [i]
+  | and ds => ds.flatMap fun d => d.marks
+  | or ds => ds.flatMap fun d => d.marks
+
+/-- Only the marks in a demand matter for its value. -/
+theorem holds_same {often often' : Mark → Prop} (d : Demand Mark) (h : ∀ i ∈ d.marks, (often i ↔ often' i)) : d.holds often ↔ d.holds often' := by
+  induction d using ind with
+  | mark i v => simp [h i (by simp [marks])]
+  | and ds ih =>
+    simp only [marks, List.mem_flatMap] at h
+    simp only [holds_and]; exact forall₂_congr fun d hd => ih d hd fun i hi => h i ⟨d, hd, hi⟩
+  | or ds ih =>
+    simp only [marks, List.mem_flatMap] at h
+    simp only [holds_or]; exact exists_congr fun d => and_congr_right fun hd => ih d hd fun i hi => h i ⟨d, hd, hi⟩
+
 /-- The demands that a demand is: `a and b` is the same as the two demands a and b. -/
 def split : Demand Mark → List (Demand Mark)
   | and ds => ds.flatMap fun d => d.split
@@ -170,39 +187,60 @@ theorem first {p : α → Prop} {l : List α} (h : ∃ a ∈ l, p a) : ∃ befor
     · obtain ⟨before, a, after, e, ha, no⟩ := ih (by simpa [hb] using h)
       exact ⟨b :: before, a, after, by simp [e], ha, by simpa [hb] using no⟩
 
+/-! Each rule is right: if there is no witness in the cases that it leaves, there is none. -/
+
+/-- E has no witness for φ that matters. -/
+def NoWitness (E : Step Node Mark → Prop) (φ : Condition Mark) (notes : List (Condition Mark)) : Prop :=
+  ∀ p : Path E, φ.Met p.Often → ¬ Condition.Matters notes p.Often
+
+theorem NoWitness.marks {E : Step Node Mark → Prop} (h : RulesOut E φ) : NoWitness E φ notes := fun p hφ _ => not_ruledOut p hφ h
+
+theorem NoWitness.elsewhere {E : Step Node Mark → Prop} (h : note ∈ notes) (sub : ∀ often, φ.Met often → note.Met often) : NoWitness E φ notes :=
+  fun _ hφ hm => hm _ h (sub _ hφ)
+
+theorem NoWitness.order {E : Step Node Mark → Prop} (number : Node → Nat) (down : ∀ s, E s → number s.dst ≤ number s.src)
+    (left : ∀ n, (∃ s, E s ∧ number s.src = n ∧ number s.dst = n) → NoWitness (fun s => E s ∧ number s.src = n ∧ number s.dst = n) φ notes) :
+    NoWitness E φ notes := by
+  intro p hφ hm
+  obtain ⟨k, hk⟩ := settles (fun n => number (p.step n).src) fun n => by
+    have := down _ (p.inside n); rwa [p.next n] at this
+  have hs : ∀ n, E (p.step (k + n)) ∧ number (p.step (k + n)).src = number (p.step k).src ∧ number (p.step (k + n)).dst = number (p.step k).src :=
+    fun n => ⟨p.inside _, hk n, by rw [p.next]; exact hk (n + 1)⟩
+  have e := p.often_drop (F := fun s => E s ∧ number s.src = number (p.step k).src ∧ number s.dst = number (p.step k).src) k hs
+  exact left _ ⟨_, hs 0⟩ (p.drop k hs) (e ▸ hφ) (e ▸ hm)
+
+theorem NoWitness.avoid {E : Step Node Mark → Prop} (H : List Mark) (out : ∀ i ∈ H, RulesOut E (.mark i true :: φ))
+    (left : NoWitness (fun s => E s ∧ ∀ i ∈ H, ¬ s.marks i) φ notes) : NoWitness E φ notes := by
+  intro p hφ hm
+  obtain ⟨k, hk⟩ := ends p H fun i hi c => not_ruledOut p (φ := .mark i true :: φ) (fun d hd => by
+    cases List.mem_cons.1 hd with
+    | inl e => simpa [e] using c
+    | inr m => exact hφ d m) (out i hi)
+  have hs : ∀ n, E (p.step (k + n)) ∧ ∀ i ∈ H, ¬ (p.step (k + n)).marks i := fun n => ⟨p.inside _, hk n⟩
+  have e := p.often_drop (F := fun s => E s ∧ ∀ i ∈ H, ¬ s.marks i) k hs
+  exact left (p.drop k hs) (e ▸ hφ) (e ▸ hm)
+
+/-- For the rule "choose": `new a` is φ with the part a in place of an `or`, and `part a` is a itself. -/
+theorem NoWitness.choose {E : Step Node Mark → Prop} {parts : List α} {new part : α → Condition Mark}
+    (some : ∀ often, φ.Met often → ∃ a ∈ parts, (part a).Met often) (right : ∀ a often, φ.Met often → (part a).Met often → (new a).Met often)
+    (left : ∀ before a after, parts = before ++ a :: after → NoWitness E (new a) (notes ++ before.map part)) : NoWitness E φ notes := by
+  intro p hφ hm
+  obtain ⟨before, a, after, e, ha, no⟩ := first (some _ hφ)
+  refine left before a after e p (right a _ hφ ha) fun note hnote => ?_
+  cases List.mem_append.1 hnote with
+  | inl x => exact hm note x
+  | inr x => obtain ⟨b, hb, rfl⟩ := List.mem_map.1 x; exact no b hb
+
 /-- **Theorem 2.** If the rules show that E has no witness for φ that matters, then this is so. -/
-theorem no_witness {E : Step Node Mark → Prop} {φ : Condition Mark} {notes} (h : Shown E φ notes) :
-    ∀ p : Path E, φ.Met p.Often → ¬ Condition.Matters notes p.Often := by
+theorem no_witness {E : Step Node Mark → Prop} {φ : Condition Mark} {notes} (h : Shown E φ notes) : NoWitness E φ notes := by
   induction h with
-  | marks h => exact fun p hφ _ => not_ruledOut p hφ h
-  | elsewhere hN sub => exact fun p hφ hm => hm _ hN fun d hd => hφ d (sub d hd)
-  | @order E φ notes number down _ ih =>
-    intro p hφ hm
-    obtain ⟨k, hk⟩ := settles (fun n => number (p.step n).src) fun n => by
-      have := down _ (p.inside n); rwa [p.next n] at this
-    have hs : ∀ n, E (p.step (k + n)) ∧ number (p.step (k + n)).src = number (p.step k).src ∧ number (p.step (k + n)).dst = number (p.step k).src :=
-      fun n => ⟨p.inside _, hk n, by rw [p.next]; exact hk (n + 1)⟩
-    have e := p.often_drop (F := fun s => E s ∧ number s.src = number (p.step k).src ∧ number s.dst = number (p.step k).src) k hs
-    exact ih _ ⟨_, hs 0⟩ (p.drop k hs) (e ▸ hφ) (e ▸ hm)
-  | @avoid E φ notes H out _ ih =>
-    intro p hφ hm
-    obtain ⟨k, hk⟩ := ends p H fun i hi c => not_ruledOut p (φ := .mark i true :: φ) (fun d hd => by
-      cases List.mem_cons.1 hd with
-      | inl e => simpa [e] using c
-      | inr m => exact hφ d m) (out i hi)
-    have hs : ∀ n, E (p.step (k + n)) ∧ ∀ i ∈ H, ¬ (p.step (k + n)).marks i := fun n => ⟨p.inside _, hk n⟩
-    have e := p.often_drop (F := fun s => E s ∧ ∀ i ∈ H, ¬ s.marks i) k hs
-    exact ih (p.drop k hs) (e ▸ hφ) (e ▸ hm)
+  | marks h => exact .marks h
+  | elsewhere hN sub => exact .elsewhere hN fun _ hφ d hd => hφ d (sub d hd)
+  | order number down _ ih => exact .order number down ih
+  | avoid H out _ ih => exact .avoid H out ih
   | @choose φ ds rest E notes mem _ ih =>
-    intro p hφ hm
-    obtain ⟨before, d, after, e, hd, no⟩ := first (by simpa using hφ _ ((mem _).2 (.inl rfl)))
-    refine ih before d after e p (fun x hx => ?_) fun note hnote => ?_
-    · cases List.mem_append.1 hx with
-      | inl x' => exact (met_split d _).2 hd x x'
-      | inr r => exact hφ x ((mem x).2 (.inr r))
-    · cases List.mem_append.1 hnote with
-      | inl x => exact hm note x
-      | inr x => obtain ⟨b, hb, rfl⟩ := List.mem_map.1 x; exact fun y => no b hb ((met_split b _).1 y)
+    refine .choose (part := Demand.split) (fun often hφ => by simpa [met_split] using hφ _ ((mem _).2 (.inl rfl))) (fun d often hφ hd x hx => ?_) ih
+    exact (List.mem_append.1 hx).elim (hd x) fun hx => hφ x ((mem x).2 (.inr hx))
 
 /-- **Theorem 2** for no notes: there is no witness at all. -/
 theorem no_witness_at_all {E : Step Node Mark → Prop} {φ : Condition Mark} (h : Shown E φ []) (p : Path E) : ¬ φ.Met p.Often :=

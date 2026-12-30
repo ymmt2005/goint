@@ -152,28 +152,4 @@ theorem settled (comes : g.NeverComes c) (goes : g.NeverGoes c) : c.holds b.trac
 
 end Formula
 
-/-- `Settled g f f'`: the steady formula f' can take the place of f. -/
-inductive Settled (g : Graph) : Formula → Formula → Prop where
-  | steady : f.steady → Settled g f f
-  | condition : c.plain → g.NeverComes c → g.NeverGoes c → Settled g c (.mkAlways (.mkEventually c))
-  | always : c.plain → g.NeverComes c → Settled g (.always c) (.mkEventually (.always c))
-  | eventually : c.plain → g.NeverGoes c → Settled g (.eventually c) (.mkAlways (.eventually c))
-  | not : Settled g a a' → Settled g (.not a) (.mkNot a')
-  | and (as : List (Formula × Formula)) : (∀ a ∈ as, Settled g a.1 a.2) → Settled g (.and (as.map (·.1))) (.mkAnd (as.map (·.2)))
-  | or (as : List (Formula × Formula)) : (∀ a ∈ as, Settled g a.1 a.2) → Settled g (.or (as.map (·.1))) (.mkOr (as.map (·.2)))
-
-theorem Settled.same {g : Graph} (b : Behavior g) (h : Settled g f f') (n) : f'.holds b.trace n ↔ f.holds b.trace n := by
-  induction h with
-  | steady => exact Iff.rfl
-  | condition h comes goes => rw [Formula.settled b h n comes goes]; simp
-  | always h never => rw [Formula.always_settled b h n never]; simp
-  | eventually h never => rw [Formula.eventually_settled b h n never]; simp
-  | not _ ih => simp [ih]
-  | and as _ ih =>
-    rw [Formula.holds_mkAnd, Formula.holds_and]
-    simp only [List.forall_mem_map]; exact forall₂_congr ih
-  | or as _ ih =>
-    rw [Formula.holds_mkOr, Formula.holds_or]
-    exact (Formula.exists_map ih).trans (Formula.exists_map fun _ _ => Iff.rfl).symm
-
 end Goint
