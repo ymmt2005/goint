@@ -289,3 +289,33 @@ func TestSyntaxErrorElsewhere(t *testing.T) {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
+
+// TestMistakeInMutant checks which commands look at the form of a mutant. Those that run a spec do not, so that one can try a change of a rule without its mutants.
+func TestMistakeInMutant(t *testing.T) {
+	const more = "run onceTest = init.then(step)\n  pure val cases = Set({ input: 1, answer: 2 })\n  var kind: int"
+	dir := tree(t, map[string]string{
+		"counter.qnt": strings.NewReplacer("init = n' = 0", "init = all { n' = 0, kind' = 0 }", "@- n < 2", "@- n < 4", "n' = n + 1", "n' = n + 1, kind' = 0", "other = n' = 1", "other = all { n' = 1, kind' = 0 }").
+			Replace(spec("//@breaks small", more)) + "module more { pure val N = 1 }\n",
+		"a.qnt": fmt.Sprintf(checker, "a"), "goint.yaml": "testdata:\n  - module: counter\n    out: a.json\n",
+	})
+	const mistake = "counter.qnt:4:3: [goint] the mutant \"it goes on\": line 8 does not have the code after //@-\n"
+	for _, c := range []struct {
+		args string
+		code int
+	}{
+		{"typecheck counter.qnt", exitNo}, {"typecheck a.qnt", exitNo}, {"typecheck a.qnt counter.qnt", exitNo}, {"generate --root . .", exitNo}, {"check .", exitNoAnswer},
+		{"verify counter.qnt", 0}, {"run counter.qnt --max-samples=1", 0}, {"test counter.qnt", 0},
+	} {
+		t.Run(c.args, func(t *testing.T) {
+			t.Chdir(dir)
+			code, stdout, stderr := goint(t, strings.Fields(c.args)...)
+			want := 1
+			if c.code == 0 {
+				want = 0
+			}
+			if code != c.code || strings.Count(stdout+stderr, mistake) != want {
+				t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package datafile
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,6 +75,20 @@ func TestMistakes(t *testing.T) {
 	}
 	if d, err := makeText(t, counter, true); err != nil || d.Summary != "1 history with 4 kinds of steps, from 4 states" {
 		t.Errorf("the module without a change: got %v, %v", d, err)
+	}
+}
+
+// TestMistakeInMutant checks that nobody makes data from a spec with a wrong mutant, also if it is in another file.
+func TestMistakeInMutant(t *testing.T) {
+	const wrong = "\n  //goint:mutant more\n  //@breaks small\n  //@- 7\n  pure val N = 3\n"
+	for name, files := range map[string]map[string]string{
+		"main.qnt": {"main.qnt": "module main {" + wrong + "  pure val cases = Set(N)\n}"},
+		"part.qnt": {"main.qnt": "module main {\n  import part.* from \"./part\"\n  pure val cases = Set(N)\n}", "part.qnt": "module part {" + wrong + "}"},
+	} {
+		_, err := Make(t.Context(), Options{File: "main.qnt", Read: func(path string) ([]byte, error) { return []byte(files[filepath.Base(path)]), nil }})
+		if err == nil || !strings.Contains(err.Error(), name+":2:3: [goint] the mutant \"more\": line 5 does not have the code") {
+			t.Errorf("%s: got %v", name, err)
+		}
 	}
 }
 

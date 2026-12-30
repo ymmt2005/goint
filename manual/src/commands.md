@@ -247,6 +247,7 @@ goint typecheck FILE...
 
 Looks for mistakes in the syntax, the names, the types and the effects of the files and of all that they import. It looks at
 every definition, also at those that nothing uses, and evaluates none. So a file needs no init, step or value for a constant.
+It also looks at the form of the mutants in comments. goint check looks at their names and types, too.
 
 It prints nothing if there is no mistake. Otherwise, each mistake is a line on the standard error, which starts with its place:
 FILE:LINE:COLUMN: [CODE] TEXT

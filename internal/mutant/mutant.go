@@ -80,7 +80,8 @@ func (m *Mutant) Missing(in *resolve.Module) string {
 func Read(f *syntax.File) ([]*Mutant, error) {
 	tokens, comments, err := syntax.Tokens(f.Src)
 	if err != nil {
-		return nil, err
+		// syntax.Parse has seen all tokens, so this is a fault of goint.
+		panic(err)
 	}
 	r := &reader{file: f, tokens: tokens}
 	for _, c := range comments {
@@ -92,6 +93,27 @@ func Read(f *syntax.File) ([]*Mutant, error) {
 		return nil, r.errs
 	}
 	return mutants, nil
+}
+
+// Check returns the mistakes in the mutants of all files of a spec, as a syntax.Errors.
+func Check(p *resolve.Program) error {
+	var errs syntax.Errors
+	seen := map[*syntax.File]bool{}
+	for _, m := range p.Modules {
+		f := m.Pos.File
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		var mistakes syntax.Errors
+		if _, err := Read(f); errors.As(err, &mistakes) {
+			errs = append(errs, mistakes...)
+		}
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	return nil
 }
 
 // block is a mutant as the comments have it.
