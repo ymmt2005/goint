@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/resolve"
-	"github.com/ymmt2005/goint/internal/suite"
+	"github.com/ymmt2005/goint/internal/syntax"
 )
 
 const examples = "../../examples/oauth"
@@ -29,11 +30,6 @@ func TestExamples(t *testing.T) {
 		t.Error("the examples have changed. Run go run ./internal/conformance/gen -only examples")
 	}
 
-	list, err := suite.Read(examples + "/goint.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	type invariant struct{ source, name string }
 	holds, broken := map[invariant]bool{}, map[invariant]bool{}
 	for _, c := range want.Checks {
@@ -48,7 +44,7 @@ func TestExamples(t *testing.T) {
 			if c.Violated != "" {
 				invariants = []string{c.Violated}
 			}
-			program, err := Program(sourceOf(t, list, &c), c.Module, slices.Concat(invariants, c.Reached)...)
+			program, err := Program(sourceOf(t, &c), c.Module, slices.Concat(invariants, c.Reached)...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,36 +90,35 @@ func TestExamples(t *testing.T) {
 }
 
 // sourceOf reads the source of a check, with the changes of the mutant.
-func sourceOf(t *testing.T, list *suite.Suite, c *Check) *resolve.Program {
+func sourceOf(t *testing.T, c *Check) *resolve.Program {
 	t.Helper()
 	path := filepath.Join(examples, c.Source)
 	if c.Mutant == "" {
 		return load(t, path)
 	}
-	for _, m := range list.Models {
-		for _, mu := range m.Mutants {
-			if m.Module != c.Module || mu.Name != c.Mutant {
-				continue
-			}
-			files, err := mu.Apply(path, func(name string) (string, error) {
-				b, err := os.ReadFile(name)
-				return string(b), err
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			p, err := resolve.LoadWith(path, func(name string) ([]byte, error) {
-				if text, ok := files[name]; ok {
-					return []byte(text), nil
-				}
-				return os.ReadFile(name)
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return p
-		}
+	f, err := syntax.ParseFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("goint.yaml has no mutant %q", c.Mutant)
+	mutants, err := mutant.Read(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range mutants {
+		if m.Name != c.Mutant {
+			continue
+		}
+		p, err := resolve.LoadWith(path, func(name string) ([]byte, error) {
+			if name == path {
+				return []byte(m.Source()), nil
+			}
+			return os.ReadFile(name)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	t.Fatalf("%s has no mutant %q", path, c.Mutant)
 	return nil
 }

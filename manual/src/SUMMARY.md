@@ -23,6 +23,7 @@
 
 - [Commands](commands.md)
 - [goint.yaml](goint-yaml.md)
+- [Mutants](mutants.md)
 - [Data files](data-files.md)
 - [Differences from Quint](differences.md)
 - [Troubleshooting](troubleshooting.md)

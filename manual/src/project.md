@@ -38,8 +38,14 @@ A model is a module that must hold:
 ## Mutants
 
 **A mutant is a small, deliberate mistake.**
-goint puts it into a copy of the spec, and an invariant or a temporal property must notice.
-`old` is a piece of the spec, and `new` takes its place.
+It is a comment above the code that it changes:
+
+```quint
+{{#include ../examples/tickets/tickets.qnt:pay}}
+```
+
+goint makes the change in a copy of the spec: it takes out the code after `//@-`, and puts in the code after `//@+`.
+The invariant or the temporal property after `//@breaks` must notice.
 
 Why is that worth it?
 An invariant that is always true looks the same as one that checks something.
@@ -49,8 +55,9 @@ A mutant shows that the invariant does its work.
 A good mutant takes away one protection: a check that somebody could forget in the real code, or a limit that is off by one.
 Write one for each rule that matters, and give it a name that says what is wrong.
 
-If the text in `old` is not in the spec exactly once, goint says so.
+If the code after `//@-` is not in the next line any more, goint says so.
 So a mutant cannot go stale without notice.
+[Mutants](mutants.md) has all the rules.
 
 ## Variants
 
@@ -73,6 +80,7 @@ models:
 
 - a module with an `init`, a `step` and something to check is not on the list. A temporal property alone does not count, since only the list says which ones must hold
 - no mutant and no variant breaks an invariant, or a temporal property that must hold
+- no model checks a mutant
 - with `./...`, a `.qnt` file is used by nothing
 
 So with `./...`, nobody can add a spec and forget to check it.

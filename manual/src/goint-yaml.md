@@ -39,6 +39,9 @@ At least one of the two keys must be there.
 
 ## A mutant
 
+[A comment in the spec](mutants.md) is the better place for a mutant, since it is right above the code that it changes.
+This is the older form.
+
 A mutant has either `old` and `new`, perhaps with `in`, or a list of `changes`.
 
 <!-- keys of mutant -->
@@ -51,26 +54,11 @@ A mutant has either `old` and `new`, perhaps with `in`, or a list of `changes`.
 | `new` |  | The text to put there. An empty one, as in '', deletes the old text. It cannot add a comment, since that could hide more than it shows. A comment of YAML, with #, can say more. |
 | `changes` |  | The changes, if there are several. goint makes them in this order. |
 
-The first of these changes two places, and the second replaces two lines:
-
-```yaml
-{{#include ../examples/tickets/more-mutants.yaml}}
-```
-
-<!-- in tickets -->
-```console
-$ goint check more-mutants.yaml
-[ok] tickets: holds (9 states)
-[ok] tickets: mutant "nobody looks for a seat" breaks neverOversold (9 states)
-[ok] tickets: mutant "a buyer pays again and again" breaks neverOversold (10 states)
-3 of 3 checks came out as they must
-```
-
 YAML gives a meaning to some characters.
 Put a text into quotes if it has a colon, a hash or a brace.
 For several lines, use `|-`.
 YAML then takes the spaces before the first line away from all lines.
-So give each further line the spaces that it has in the spec, as here, where the text begins in the middle of a line.
+So give each further line the spaces that it has in the spec.
 
 ## Test data
 

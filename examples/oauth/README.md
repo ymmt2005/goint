@@ -15,7 +15,7 @@ take the rule away, and the checker finds the attack.
 | `key_rotation.qnt` | Replacing the key that signs tokens | OpenID Connect Core 1.0 |
 
 `goint.yaml` lists what must hold in each variant of a model, and what must fail. For example, without PKCE a forged response signs the
-victim in to the account of the attacker. It also has mutants: each changes one rule of a design, and names the invariant that must notice.
+victim in to the account of the attacker. The specs also have mutants: each changes one rule of a design, and names the invariant that must notice.
 Every invariant has a variant or a mutant that breaks it, so none of them holds for no reason.
 
 The comments of the models use two words of Quint and TLA+. An *invariant* must be true in every state. A *ghost* is a variable that only

@@ -64,6 +64,10 @@ module refresh {
   }
 
   action endGrant = all {
+    //goint:mutant the end of a grant leaves its access tokens
+    //@breaks deadGrantHasNoTokens
+    //@- alive' = false, access' = Set()
+    //@+ alive' = false, access' = access
     alive' = false, access' = Set(),
     newest' = newest, spent' = spent, held' = held, twice' = twice,
   }
@@ -73,6 +77,10 @@ module refresh {
     newest' = newest, spent' = spent, held' = held, twice' = twice,
   }
 
+  //goint:mutant the server accepts an old refresh token
+  //@breaks tokenWorksOnce
+  //@- token.in(spent)
+  //@+ false
   def isReplay(token: int): bool = token.in(spent)
 
   /// Somebody sends a refresh token to the server. The client always takes its newest one.

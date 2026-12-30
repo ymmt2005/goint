@@ -63,7 +63,7 @@ So a script that expects a violation does not take a typing mistake for one.
 
 ## Before each commit
 
-`goint typecheck` only looks for mistakes in syntax, names, types and effects, and in the form of mutants.
+`goint typecheck` only looks for mistakes in syntax, names, types and effects, and in the form of [mutants](mutants.md).
 It takes milliseconds, also for a library without an `init`.
 As `.git/hooks/pre-commit`, which must be executable (`chmod +x`):
 

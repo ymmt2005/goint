@@ -221,14 +221,19 @@ For this, goint is [compared with Quint and TLC](https://github.com/ymmt2005/goi
 ## In a project
 
 The flag is good for trying things out. To check a property from then on, put its name into a [goint.yaml](project.md). Then `goint check` always checks it, and nobody has to remember the flag.
-`temporal` has the properties of a model that must hold.
-Mutants and variants can break them like an invariant:
+`temporal` has the properties of a model that must hold:
 
 ```yaml
-{{#include ../examples/temporal/goint.yaml}}
+{{#include ../examples/printer/goint.yaml}}
 ```
 
-<!-- in temporal -->
+[Mutants](mutants.md) and variants can break them like an invariant:
+
+```quint
+{{#include ../examples/printer/printer.qnt:print}}
+```
+
+<!-- in printer -->
 ```console
 $ goint check
 [ok] printer: holds (4 states)

@@ -27,6 +27,11 @@ module tickets {
   /// The payment arrives. Without a seat, the buyer gets the money back.
   action pay(b) = all {
     page.get(b) == Paying,
+
+    //goint:mutant a payment does not look for a seat
+    //@breaks neverOversold
+    //@- if (sold < SEATS) sold + 1 else sold
+    //@+ sold + 1
     sold' = if (sold < SEATS) sold + 1 else sold,
     page' = page.set(b, Done),
   }

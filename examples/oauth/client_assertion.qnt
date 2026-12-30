@@ -88,8 +88,23 @@ module client_assertion {
 
   def accepts(jwt: Jwt): bool = and {
     isForUs(jwt),
+
+    //goint:mutant a signed authorization request is good as a login
+    //@breaks attackerIsRefused
+    //@- jwt.purpose == Login
+    //@+ true
     jwt.purpose == Login,
+
+    //goint:mutant the server accepts an expired assertion of a client
+    //@breaks assertionWorksOnce
+    //@- not(jwt.id.in(expired))
+    //@+ true
     not(jwt.id.in(expired)),
+
+    //goint:mutant the server does not remember the assertions of clients
+    //@breaks assertionWorksOnce
+    //@- not(jwt.in(remembered))
+    //@+ true
     not(jwt.in(remembered)),
   }
 

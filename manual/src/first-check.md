@@ -85,10 +85,10 @@ The shop must look again when the payment arrives.
 Change `pay`:
 
 ```quint
-{{#include ../examples/tickets/tickets.qnt:pay}}
+{{#include ../examples/fixed/tickets.qnt:pay}}
 ```
 
-<!-- in tickets -->
+<!-- in fixed -->
 ```console
 $ goint verify tickets.qnt
 [ok] No violation found (9 states, up to 4 steps, 1.3ms)
@@ -103,10 +103,18 @@ The observation `soldOut` is reached, so the shop does sell the ticket.
 
 An invariant can be true for a bad reason, such as a typing mistake in the invariant itself.
 So let goint put the mistake back, and see whether the invariant notices.
-Save this as `goint.yaml`, beside the spec:
+Such a deliberate mistake is a *mutant*, and it is a comment above the code that it changes:
+
+```quint
+{{#include ../examples/tickets/tickets.qnt:pay}}
+```
+
+goint takes out the code after `//@-`, and puts in the code after `//@+`. Then `neverOversold` must break.
+
+Save this as `goint.yaml`, beside the spec, so that goint knows what to check:
 
 ```yaml
-{{#include ../examples/tickets/goint.yaml:2:8}}
+{{#include ../examples/tickets/goint.yaml:2:3}}
 ```
 
 <!-- in tickets -->
