@@ -1,7 +1,7 @@
-import Goint.Checker
+import Goint.Conditions
 
 /-!
-The checker as a program, for the test that compares it with the checker of goint. Each line of the input is a case: a graph, a property and the steps of a proof. The answer is one line, too. For each step, it says what is left to show, or that the step is wrong. Then nothing changes.
+The checker as a program, for the test that compares it with the checker of goint. Each line of the input is a case: a graph, a property and the steps of a proof. The answer is one line, too. It begins with the property after goint has merged its conditions. The steps are for the property as it is. For each step, it says what is left to show, or that the step is wrong. Then nothing changes.
 
 internal/temporal/lean_test.go writes the input, and reads the answer. Nothing is proved about this file, but the last word comes from `accepts`, to which Theorem 4 applies.
 -/
@@ -89,7 +89,7 @@ def answer (line : String) : Option String := do
   let ((g, property, steps), rest) ← (do return (← graph, ← formula, ← listOf step) : Read _).run (line.splitToList (· = ' '))
   guard rest.isEmpty
   let (says, right) := run g property.asked [firstGoal property] steps
-  return " # ".intercalate (says ++ [if accepts g property right then "accepted" else "not complete"])
+  return " # ".intercalate (s!"property {text (g.merge property)}" :: says ++ [if accepts g property right then "accepted" else "not complete"])
 
 def main : IO UInt32 := do
   let input ← IO.getStdin

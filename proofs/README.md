@@ -13,6 +13,7 @@
 | Theorem 4 | `property_holds` | [Checker.lean](Goint/Checker.lean) |
 | Theorem 5 | `Formula.always_settled`, `Formula.eventually_settled`, `Formula.settled` | [Graph.lean](Goint/Graph.lean) |
 | Theorem 6 | `goint_answers`, see [below](#the-turns) | [Turns.lean](Goint/Turns.lean) |
+| Theorem 8 | `Finite.merge_right` | [Conditions.lean](Goint/Conditions.lean) |
 
 Theorem 7 is not here, since it is about the code of the search. A test in Go checks it.
 
@@ -24,7 +25,9 @@ For Theorem 4, [Checker.lean](Goint/Checker.lean) has the checker of a proof as 
 - `Graph`, `Behavior` and `Holds` in [Graph.lean](Goint/Graph.lean): what a behavior is, and when a property holds.
 - `Finite.graph` in [Checker.lean](Goint/Checker.lean): the graph that some data stands for.
 
-**The proofs are about this program, and not about the Go code.** But a [test](../internal/temporal/lean_test.go) gives the same proofs to both, right and wrong ones, through [Main.lean](Main.lean). After each step, both must say the same about what is left to show, or that the step is wrong. What comes before the checker, such as the way from a property in Quint to a formula, is not here. The end of the section "The checks" in the document has a list.
+goint gives its checker the property after it has put [conditions with the same value](Goint/Conditions.lean) together. By Theorem 8 and `merged_property_holds`, the property that was there before holds as well.
+
+**The proofs are about this program, and not about the Go code.** But a [test](../internal/temporal/lean_test.go) gives the same properties and proofs to both, right and wrong ones, through [Main.lean](Main.lean). Both must put the same conditions together. After each step, both must say the same about what is left to show, or that the step is wrong. What comes before the checker, such as the way from a property in Quint to a formula, is not here. The end of the section "The checks" in the document has a list.
 
 ## The turns
 

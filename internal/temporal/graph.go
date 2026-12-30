@@ -1,5 +1,7 @@
 package temporal
 
+import "encoding/binary"
+
 // Graph has the states and the steps of a spec. From each state there is also the step that stays there, whatever Steps says.
 //
 // It has a number for each step, its kind, and not the conditions. There are few kinds even in a large graph, and most of the work happens once for each kind.
@@ -71,6 +73,14 @@ func (s Set) Meets(o Set) bool {
 		}
 	}
 	return false
+}
+
+// AppendTo appends the bytes of the set to a key.
+func (s Set) AppendTo(key []byte) []byte {
+	for _, w := range s {
+		key = binary.LittleEndian.AppendUint64(key, w)
+	}
+	return key
 }
 
 // IsEmpty reports whether no number is in the set.

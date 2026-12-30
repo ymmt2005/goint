@@ -156,7 +156,15 @@ func (c *comparison) add(g *temporal.Graph, f *temporal.Formula, next func(o tem
 	names := []string{"never", "either", "steady", "settle", "paths", "avoid", "choose", "no rule"}
 	var all, texts words
 	n := 0
-	var says []string
+	merge, err := temporal.MergeConditions(g, 64*len(g.True[0]), never)
+	if err != nil {
+		panic(err)
+	}
+	merged := merge(f).String()
+	if merged != f.String() {
+		c.count["merged"]++
+	}
+	says := []string{"property " + merged}
 	for o := checker.Open(); ; o = checker.Open() {
 		s := next(o)
 		if s == nil {
@@ -333,7 +341,7 @@ func find(g *temporal.Graph, f *temporal.Formula) (steps []temporal.Step) {
 	return steps
 }
 
-// TestLean compares the checker with the one in proofs/, which Lean has proved to be right. Both must say the same after each step of a proof, whether the property is true or not. The proofs/README.md says how to run it.
+// TestLean compares the checker, and MergeConditions, with those in proofs/, which Lean has proved to be right. Both must say the same after each step of a proof, whether the property is true or not. The proofs/README.md says how to run it.
 func TestLean(t *testing.T) {
 	program := os.Getenv("GOINT_LEAN")
 	if program == "" {
@@ -348,6 +356,10 @@ func TestLean(t *testing.T) {
 			for i := range tries {
 				s, f := judge.Small(r)
 				g := s.Graph()
+				if i%4 < 2 {
+					// This also makes some conditions the same.
+					g = usedKinds(g)
+				}
 				if i%3 == 0 {
 					if i%2 == 0 {
 						// Such a condition can be about a step. The checker must refuse to show anything about it.
@@ -381,11 +393,11 @@ func TestLean(t *testing.T) {
 				cond := func() *temporal.Formula { return temporal.Cond(r.IntN(judge.Conditions)) }
 				// All that remains of this problem says what happens infinitely often.
 				c.add(g, temporal.Not(temporal.And(temporal.StrongFair(cond(), cond()), temporal.WeakFair(cond(), cond()), temporal.Eventually(temporal.Always(temporal.Or(cond(), cond()))))), next)
-				if last := c.want[len(c.want)-1]; !strings.HasPrefix(last, "left") {
+				if last := c.want[len(c.want)-1]; !strings.Contains(last, " # left ") {
 					t.Fatalf("the checker has a problem with the pairs: %s", last)
 				}
 			}
-			for _, what := range []string{"never", "either", "steady", "settle", "paths", "avoid", "choose", "wrong never", "wrong either", "wrong steady", "wrong paths", "wrong avoid", "wrong choose", "accepted", "not complete"} {
+			for _, what := range []string{"never", "either", "steady", "settle", "paths", "avoid", "choose", "wrong never", "wrong either", "wrong steady", "wrong paths", "wrong avoid", "wrong choose", "merged", "accepted", "not complete"} {
 				if c.count[what] < 20 {
 					t.Errorf("only %d times %q", c.count[what], what)
 				}
@@ -421,12 +433,12 @@ func (c *comparison) compare(t *testing.T, program string) {
 			continue
 		}
 		lean, goint := strings.Split(answers[i], " # "), strings.Split(want, " # ")
-		// Both have an answer for each step, and the last word.
+		// Both begin with the new property. Then they have an answer for each step, and the last word.
 		n := 0
 		for n < min(len(lean), len(goint))-1 && lean[n] == goint[n] {
 			n++
 		}
-		t.Errorf("after step %d of %s\ngoint: %s\nLean:  %s", n+1, short(c.cases[i]), short(goint[n]), short(lean[n]))
+		t.Errorf("after step %d of %s\ngoint: %s\nLean:  %s", n, short(c.cases[i]), short(goint[n]), short(lean[n]))
 	}
 	if wrong > 0 {
 		t.Errorf("%d of %d cases differ", wrong, len(c.want))
