@@ -3,6 +3,7 @@ import Goint.Checker
 import Goint.Search
 import Goint.Turns
 import Goint.Conditions
+import Goint.Covers
 
 /-!
 The theorems of docs/temporal.md. README.md has a list.

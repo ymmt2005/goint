@@ -1,9 +1,12 @@
 import Goint.Conditions
+import Goint.Covers
 
 /-!
 The checker as a program, for the test that compares it with the checker of goint. Each line of the input is a case: a graph, a property and the steps of a proof. The answer is one line, too. It begins with the property after goint has merged its conditions. The steps are for the property as it is. For each step, it says what is left to show, or that the step is wrong. Then nothing changes.
 
-internal/temporal/lean_test.go writes the input, and reads the answer. Nothing is proved about this file, but the last word comes from `accepts`, to which Theorem 4 applies.
+The line "covers" asks for all values of `Way.covers` instead.
+
+internal/temporal/lean_test.go and TestLeanCovers in internal/temporal/search write the input, and read the answer. Nothing is proved about this file, but the last word comes from `accepts`, to which Theorem 4 applies.
 -/
 
 open Goint
@@ -85,7 +88,15 @@ def run (g : Finite) (asked : List Formula) : List Goal → List (Option ProofSt
   | goals, _ :: steps => let (says, right) := run g asked goals steps; ("wrong" :: says, right)
   | _, [] => ([], [])
 
+/-- A digit for each two ways and what mattered. The last one changes first. -/
+def covers : String :=
+  let bools := [false, true]
+  let ways : List Covers.Way := [.undecided, .settleLast, .casesFirst].flatMap fun o => bools.map (⟨o, ·⟩)
+  let mattered : List Covers.Mattered := bools.flatMap fun o => bools.flatMap fun p => bools.map (⟨o, p, ·⟩)
+  String.join (ways.flatMap fun w => mattered.flatMap fun m => ways.map fun other => if w.covers m other then "1" else "0")
+
 def answer (line : String) : Option String := do
+  if line = "covers" then return covers
   let ((g, property, steps), rest) ← (do return (← graph, ← formula, ← listOf step) : Read _).run (line.splitToList (· = ' '))
   guard rest.isEmpty
   let (says, right) := run g property.asked [firstGoal property] steps
