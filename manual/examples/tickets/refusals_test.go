@@ -9,11 +9,7 @@ import (
 
 func TestRefusals(t *testing.T) {
 	type state struct {
-		Did struct {
-			Step    string `json:"step"`
-			Buyer   string `json:"buyer"`
-			Refused bool   `json:"refused"`
-		} `json:"did"`
+		Why  []string               `json:"why"`
 		Sold int                    `json:"sold"`
 		Page map[string]mbt.Variant `json:"page"`
 	}
@@ -21,22 +17,26 @@ func TestRefusals(t *testing.T) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			shop := &Shop{Seats: 1}
 			step := func(n int) error {
-				did := h.States[n].Did
+				var by buyer
+				if err := h.Steps[n].With(&by); err != nil {
+					return err
+				}
 				var ok bool
 				var err error
-				switch did.Step {
-				case "choose":
-					err = shop.Choose(did.Buyer)
-				case "pay":
-					ok, err = shop.Pay(did.Buyer)
+				switch h.Steps[n].Action {
+				case "tryToChoose":
+					err = shop.Choose(by.Name)
+				case "tryToPay":
+					ok, err = shop.Pay(by.Name)
 				default:
-					return fmt.Errorf("there is no step %q", did.Step)
+					return fmt.Errorf("there is no step %v", h.Steps[n])
 				}
-				if refused := err != nil; refused != did.Refused {
-					return fmt.Errorf("%s by %s is refused: %v, want %v", did.Step, did.Buyer, refused, did.Refused)
+				why := h.States[n].Why
+				if refused := err != nil; refused != (len(why) > 0) {
+					return fmt.Errorf("the shop refuses %v: %v, and the reasons for it are %v", h.Steps[n], refused, why)
 				}
 				if want := h.States[n].Sold > h.States[n-1].Sold; ok != want {
-					return fmt.Errorf("a ticket for %s: %v, want %v", did.Buyer, ok, want)
+					return fmt.Errorf("a ticket for %s: %v, want %v", by.Name, ok, want)
 				}
 				return nil
 			}

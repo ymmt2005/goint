@@ -57,18 +57,13 @@ This is the first one in `tickets_histories.qnt`:
 {{#include ../examples/tickets/tickets_histories.qnt:runs}}
 ```
 
-goint looks for these things in it:
+`historyInit` and `historyStep` are like `init` and `step`, and here they are the same.
 
-- **`historyInit` and `historyStep`** are like `init` and `step`.
-- **`kind`** says what makes two steps different.
-  goint chooses few and short runs that together have each value of `kind` at least once.
-
-Here, a payment while there is a seat and a payment when all are sold are of two kinds.
-So some history has the second one, and that is the dangerous case.
-
-The other variable, `did`, is for the test.
-It says what the step was.
-In short, `kind` is for goint, to choose the runs, and `did` is for your test, to repeat them.
+goint chooses few and short runs, and you need not say which.
+Together, they have **each pair of facts with each action**, if the shop can get there.
+For example, a payment is an action, that all tickets are sold is one fact, and that Bob is on the page to pay is another.
+So some run has a payment of Bob when all tickets are sold, and that is the dangerous case.
+[Data files](data-files.md#histories) has the exact rule.
 
 The code of the shop, `shop.go`:
 
@@ -83,21 +78,23 @@ This is `shop_test.go`:
 {{#include ../examples/tickets/shop_test.go}}
 ```
 
-`mbt.Variant` is a value of a type like `Page`, as text.
+- **`h.States`** has the states of a run, and **`h.Steps`** the steps between them: the name of the action, such as `pay`, and its data.
+- **`With`** puts the data into a struct. The field has the name of the parameter in the spec, which is `b`.
+- **`mbt.Variant`** is a value of a type like `Page`, as text.
 
 ## When the code is wrong
 
 Suppose that `Pay` does not look for a seat:
 
 ```text
---- FAIL: TestShop/1 (0.00s)
-    shop_test.go:41: state 4: a ticket for bob: true, want false
+--- FAIL: TestShop/3 (0.00s)
+    shop_test.go:45: state 4: a ticket for bob: true, want false
         The spec up to there, with what each step changed:
-          0: did = {"buyer": "", "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
-          1: did = {"buyer": "ann", "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
-          2: did = {"buyer": "bob", "step": "choose"}, page = {"ann": "Paying", "bob": "Paying"}
-          3: did = {"buyer": "ann", "step": "pay"}, page = {"ann": "Done", "bob": "Paying"}, sold = 1
-          4: did = {"buyer": "bob", "step": "pay"}, page = {"ann": "Done", "bob": "Done"}
+          0: page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
+          1: choose {"b": "bob"}: page = {"ann": "Choosing", "bob": "Paying"}
+          2: choose {"b": "ann"}: page = {"ann": "Paying", "bob": "Paying"}
+          3: pay {"b": "ann"}: page = {"ann": "Done", "bob": "Paying"}, sold = 1
+          4: pay {"b": "bob"}: page = {"ann": "Done", "bob": "Done"}
 ```
 
 It is the same story that `goint verify` told about the first spec, now for the real code.
@@ -119,31 +116,31 @@ The runs above have only steps that the design allows.
 Nobody pays twice in them, so a shop that lets people do that would pass.
 
 So let a module also try what is not allowed.
-Such a step changes nothing in the shop, and `did` says that the shop must refuse it.
-This one stands below the first module in `tickets_histories.qnt`:
+Such a step changes nothing in the shop, and the variable `why` says why the shop must refuse it.
+This module stands below the first one in `tickets_histories.qnt`:
 
 ```quint
 {{#include ../examples/tickets/tickets_histories.qnt:refusals}}
 ```
 
 `whyNotChoose` and `whyNotPay` turn the conditions of `choose` and `pay` into reasons.
-`why` has **all** reasons that are true, and it is a part of `kind`, so there is a step for each reason alone.
+`why` has **all** reasons that are true, and not only the first one.
+No step reads `why`, so its value after the step is a fact, and the runs have a step for each reason alone.
 That matters: if Ann has her ticket and the show is sold out, there are two reasons why she cannot choose again.
 A shop that forgets to look at her page still refuses, since there is no seat.
 Only a run in which she chooses again while there is a seat finds the mistake.
 
-[The test](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets/refusals_test.go) is like the one above, and also compares `refused` with what the shop answers.
-If `Pay` only looks whether a buyer has chosen before, Ann can pay twice:
+[The test](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets/refusals_test.go) is like the one above, and also compares whether the shop refuses with `why`.
+If `Pay` only looks whether a buyer has chosen before, Bob can pay twice:
 
 ```text
---- FAIL: TestRefusals/0 (0.00s)
-    refusals_test.go:43: state 4: pay by ann is refused: false, want true
+--- FAIL: TestRefusals/6 (0.00s)
+    refusals_test.go:43: state 3: the shop refuses tryToPay {"b": "bob"}: false, and the reasons for it are [wrong page]
         The spec up to there, with what each step changed:
-          0: did = {"buyer": "", "refused": false, "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
-          1: did = {"buyer": "ann", "refused": false, "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
-          2: did = {"buyer": "ann", "refused": false, "step": "pay"}, page = {"ann": "Done", "bob": "Choosing"}, sold = 1
-          3: did = {"buyer": "ann", "refused": true, "step": "choose"}
-          4: did = {"buyer": "ann", "refused": true, "step": "pay"}
+          0: page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0, why = []
+          1: tryToChoose {"b": "bob"}: page = {"ann": "Choosing", "bob": "Paying"}
+          2: tryToPay {"b": "bob"}: page = {"ann": "Choosing", "bob": "Done"}, sold = 1
+          3: tryToPay {"b": "bob"}: why = ["wrong page"]
 ```
 
 ## Good to know

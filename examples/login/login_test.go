@@ -69,13 +69,10 @@ func answer(err error) string {
 
 // state has the variables of the spec.
 type state struct {
-	Did struct {
-		Step   string `json:"step"`
-		Answer string `json:"answer"`
-	} `json:"did"`
-	Code specCode `json:"code"`
-	Sent int      `json:"sent"`
-	Uses int      `json:"uses"`
+	Code   specCode `json:"code"`
+	Sent   int      `json:"sent"`
+	Uses   int      `json:"uses"`
+	Answer string   `json:"answer"`
 }
 
 // driver makes the steps of the spec happen in the server.
@@ -101,37 +98,51 @@ func newDriver() *driver {
 	return d
 }
 
-func (d *driver) step(name string) error {
+func (d *driver) step(s mbt.Step) error {
 	d.answer = ""
-	last := len(d.mailed) - 1
-	enter := func(text string) {
-		err := d.server.Enter(person, text)
-		if err == nil {
-			d.uses++
-		}
-		d.answer = answer(err)
-	}
-	switch name {
+	switch s.Action {
 	case "send":
 		d.server.Send(person)
 		d.uses = 0
 	case "expire":
 		d.now = d.now.Add(validFor)
-	case "last":
-		enter(d.mailed[last])
-	case "old":
-		enter(d.mailed[last-1])
-	case "guess":
-		enter("guess")
+	case "enter":
+		var in struct {
+			What string `json:"what"`
+		}
+		if err := s.With(&in); err != nil {
+			return err
+		}
+		return d.enter(in.What)
 	default:
-		return fmt.Errorf("there is no step %q", name)
+		return fmt.Errorf("there is no step %v", s)
 	}
+	// The others have no data.
+	return s.With(&struct{}{})
+}
+
+func (d *driver) enter(what string) error {
+	last := len(d.mailed) - 1
+	text := what
+	switch what {
+	case "last":
+		text = d.mailed[last]
+	case "old":
+		text = d.mailed[last-1]
+	case "guess":
+	default:
+		return fmt.Errorf("there is no entry %q", what)
+	}
+	err := d.server.Enter(person, text)
+	if err == nil {
+		d.uses++
+	}
+	d.answer = answer(err)
 	return nil
 }
 
 func (d *driver) compare(want state) error {
-	got := state{Did: want.Did, Code: view(d.server.codes[person], d.now), Sent: len(d.mailed), Uses: d.uses}
-	got.Did.Answer = d.answer
+	got := state{Code: view(d.server.codes[person], d.now), Sent: len(d.mailed), Uses: d.uses, Answer: d.answer}
 	if got != want {
 		return fmt.Errorf("the server has %+v, want %+v", got, want)
 	}
@@ -143,7 +154,7 @@ func TestHistories(t *testing.T) {
 	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login_histories.qnt"}) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			d := newDriver()
-			h.Replay(t, func(n int) error { return d.step(h.States[n].Did.Step) }, d.compare)
+			h.Replay(t, func(n int) error { return d.step(h.Steps[n]) }, d.compare)
 		})
 	}
 }

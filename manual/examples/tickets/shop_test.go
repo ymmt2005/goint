@@ -10,12 +10,13 @@ import (
 
 // state has the variables of the spec.
 type state struct {
-	Did struct {
-		Step  string `json:"step"`
-		Buyer string `json:"buyer"`
-	} `json:"did"`
 	Sold int                    `json:"sold"`
 	Page map[string]mbt.Variant `json:"page"`
+}
+
+// buyer is what each action of the spec gets.
+type buyer struct {
+	Name string `json:"b"`
 }
 
 func TestShop(t *testing.T) {
@@ -24,19 +25,22 @@ func TestShop(t *testing.T) {
 			shop := &Shop{Seats: 1}
 			// step makes step n of the history happen in the shop.
 			step := func(n int) error {
-				did := h.States[n].Did
-				switch did.Step {
+				var by buyer
+				if err := h.Steps[n].With(&by); err != nil {
+					return err
+				}
+				switch h.Steps[n].Action {
 				case "choose":
-					return shop.Choose(did.Buyer)
+					return shop.Choose(by.Name)
 				case "pay":
-					ok, err := shop.Pay(did.Buyer)
+					ok, err := shop.Pay(by.Name)
 					// The buyer has got a ticket if the shop of the spec has sold one.
 					if want := h.States[n].Sold > h.States[n-1].Sold; ok != want {
-						return fmt.Errorf("a ticket for %s: %v, want %v", did.Buyer, ok, want)
+						return fmt.Errorf("a ticket for %s: %v, want %v", by.Name, ok, want)
 					}
 					return err
 				}
-				return fmt.Errorf("there is no step %q", did.Step)
+				return fmt.Errorf("there is no step %v", h.Steps[n])
 			}
 			h.Replay(t, step, func(want state) error { return compare(shop, want.Sold, want.Page) })
 		})

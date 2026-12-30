@@ -3,15 +3,8 @@ module login_histories {
   import login.* from "./login"
   import login_design.* from "./login"
 
-  /// The last step, and the answer to an entry.
-  var did: { step: str, answer: str }
-  /// The histories have a step for each value of this.
-  var kind: { step: str, code: Code }
-
-  action does(name: str, answer: str): bool = all {
-    did' = { step: name, answer: answer },
-    kind' = { step: name, code: code },
-  }
+  /// What the server says to the person after an entry.
+  var answer: str
 
   val NO_ENTRY = ""
 
@@ -20,12 +13,12 @@ module login_histories {
     | Refused(why) => why
   }
 
-  action historyInit = all { init, did' = { step: "init", answer: NO_ENTRY }, kind' = { step: "init", code: NEW } }
+  action historyInit = all { init, answer' = NO_ENTRY }
 
   action historyStep = any {
-    all { send, does("send", NO_ENTRY) },
-    all { expire, does("expire", NO_ENTRY) },
+    all { send, answer' = NO_ENTRY },
+    all { expire, answer' = NO_ENTRY },
     nondet what = Set("last", "old", "guess").oneOf()
-    all { enter(what), does(what, says(what)) },
+    all { enter(what), answer' = says(what) },
   }
 }

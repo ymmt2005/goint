@@ -90,6 +90,7 @@ A mutant that does nothing would look like one that is fine. So these are errors
 `goint check` looks at the specs next to each list. A mutant in a file that they import from another directory belongs to a list there.
 With `./...`, goint looks at all directories, also those without a list.
 `goint typecheck`, `goint generate` and `mbt.Spec` look at the form of the mutants, so an editor or a hook that calls `goint typecheck` finds most mistakes at once.
+[Histories](data-files.md#which-steps-they-have) for a test have a step that notices each mutant, if the design has such a step.
 `goint verify`, `goint run` and `goint test` ignore them, so that you can try a change without repairing its mutants first.
 
 To turn a mutant off for a while, put it between `/*` and `*/`.
@@ -98,6 +99,7 @@ To turn a mutant off for a while, put it between `/*` and `*/`.
 
 Before goint 0.4.0, mutants were in the `goint.yaml`, below `mutants`.
 goint 0.4.0 still reads them there, and prints a warning. goint 0.5.0 will refuse them.
+Only `goint check` uses them there. The [histories](data-files.md#which-steps-they-have) for a test do not.
 
 This program writes the mutants of the lists that you name as comments into the specs:
 
