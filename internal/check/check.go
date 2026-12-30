@@ -194,7 +194,7 @@ type search struct {
 	// limit is the Limit that ended the search.
 	limit atomic.Int32
 	// broken and unfair are DecideAgain and Unfair of temporalsearch. A test can have others, since fairness that is too large needs GBs of memory.
-	broken func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again func(error) bool) (*temporal.Loop, error)
+	broken func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again temporalsearch.Again) (*temporal.Loop, error)
 	unfair func(g *temporal.Graph, fairness *temporal.Formula, stop temporal.Stop) ([]uint32, error)
 	// stop makes the workers stop.
 	stop atomic.Bool

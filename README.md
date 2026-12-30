@@ -113,7 +113,7 @@ xychart-beta
     line "Quint with TLC" [3.7, 4.4, 21, 120]
 ```
 
-With 12 processes, TLC had no answer after two minutes, and we stopped it. goint needs 0.9 s, and 6 s for 14 processes. This model, too, is our choice. The difference is in properties with many
+With 12 processes, TLC had no answer after two minutes, and we stopped it. goint needs 0.9 s, and 5 s for 14 processes. This model, too, is our choice. The difference is in properties with many
 `strongFair` or `leadsTo`. With only `weakFair`, both are fast: with 64 fair actions and 65,536 states, the search takes each of them about a second.
 
 [benchmark](benchmark) has all numbers, how they were measured, and how to repeat them.

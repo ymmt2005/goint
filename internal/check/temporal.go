@@ -560,13 +560,14 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 	}
 	formula := write(p.formula)
 	full := false
-	loop, err := s.broken(g, formula, stop, func(err error) bool {
+	loop, err := s.broken(g, formula, stop, func(err error, out bool) bool {
 		switch {
 		case errors.Is(err, temporal.ErrTooLarge):
-			// The way is out, or waits for its next turn.
 		case s.stopped(ctx) == errFull:
-			if full = true; s.o.SharedHeap {
-				return false
+			if out {
+				if full = true; s.o.SharedHeap {
+					return false
+				}
 			}
 		default:
 			// This is a mistake, and more memory does not change it.
@@ -593,6 +594,10 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 			return nil, err
 		}
 		return &Answer{Violated: violated}, nil
+	}
+	// The last look at the memory can have seen that of another way that was in a pause.
+	if err := s.goOn(ctx); err != nil {
+		return nil, err
 	}
 	answer := &Answer{}
 	for _, fair := range p.assumed() {
