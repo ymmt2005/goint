@@ -301,7 +301,7 @@ The checker gets a proof piece by piece while the search goes on, and each piece
 
 The search takes shortcuts that nobody has proved. For example, it guesses the better order of the rules, and it skips most cases of a problem that is too large, to come to the next goal. These cannot make an answer wrong, since the checkers look at each one. But they can use up a limit, or skip the only case with a solution. Then there would be no answer, although there could be one.
 
-So there is more than one way to search. Some of them guess, some do not, and some skip nothing. The code of the package [search](../internal/temporal/search/ways.go) has the list. Each way gets turns, always from the start. Nobody can tell before which one has an answer, or how long it takes. So there are rounds, with more and more work for each turn. A way that comes to a limit is out. The first one that is not out gets the most work, and each other one a fixed part of this. goint gives up when all of them are out.
+So there is more than one way to search. Some of them guess, some do not, and some skip nothing. The code of the package [search](../internal/temporal/search/ways.go) has the list. Each way gets turns. Nobody can tell before which one has an answer, or how long it takes. So there are rounds, with more and more work for each turn. A way that comes to a limit is out. The first one that is not out gets the most work, and each other one a fixed part of this. The first one does not begin again in each round, but pauses while the others have their turns. All other turns are from the start. goint gives up when all of them are out.
 
 **Theorem 6.** If one of these ways alone has an answer within the limits, goint has the same answer. The work until then is at most a constant, or a constant times the work of the fastest way that has one, whatever the others do. Work is what goint counts, and not time.
 
@@ -309,12 +309,16 @@ So there is more than one way to search. Some of them guess, some do not, and so
 
 Let k be the number of ways and w the work of the fastest way that has an answer. In the first round, a turn can do at most the work b. In each later round, this is at least twice and at most r times as much as in the one before. Each turn can do at least a part 1/s of it. No limit takes the fastest way out. So goint has an answer at the latest in the first round in which each turn can do w. In this round, a turn can do at most max(b, rsw). The rounds before it have at most as much together. So all of them need at most 2 · k · max(b, rsw).
 
+The first way does the same with its pauses as it does in one long turn. What it does depends on the graph, the property, the limits, and whether it may go on. The turns in a pause change none of these. So it has done as much after a round as in a turn from the start with all the work until then, and the proof above counts it like that.
+
+But it holds its memory in a pause. So if the memory is not enough for the turn of another way, this says nothing about that way, and it is not out. Then goint begins this round again and does without pauses from there on. This happens at most once each time goint decides the property, so it at most doubles the work. If the memory is not enough for the first way itself, no other one is active, and this is the limit that it has alone.
+
 Each answer has gone through a checker. So by Theorem 4 and the checker of a loop, it is right, and all ways with an answer have the same one.
 
 Some notes:
 
 - **The behavior can differ:** two ways can show different behaviors for the same violation. The clock is of no matter for this, since goint counts the work. But the limit for the memory, which is 4 GB without `--max-memory`, can take one way out by chance, and then another one answers.
-- **The limit for the memory** takes out only the way that comes to it. If no way has an answer, the property stays open, and goint goes on with the next one. In `goint check`, models that run at the same time share the memory. If it is not enough for one of them, goint checks this one again alone, and only then it tries the other ways.
+- **The limit for the memory** takes out only the way that comes to it, and none if another one is in a pause. If no way has an answer, the property stays open, and goint goes on with the next one. In `goint check`, models that run at the same time share the memory. If it is not enough for one of them, goint checks this one again alone, and only then it tries the other ways.
 - **It can take long until goint says that a property is too large,** since all ways have to come to a limit first.
 
 ## Limits
@@ -332,7 +336,7 @@ A property that needs more is an error, and gets no answer. There is one excepti
 - **Name each goal alone:** `fair implies p` and `fair implies q` in place of `fair implies (p and q)`. Together they can be too large, although each of them alone is not.
 - **Avoid long chains of definitions that use the one before twice.** Outside of a condition, a name stands for its expression, so goint writes it out, and the size doubles with each of them, as in `{ val a = x + x  val b = a + a  val c = b + b  always(c >= 0) }`. More than about 20 are too much. The same goes for definitions with both parameters and a `next`. With one of these, only the time doubles, and from much less. Inside of a condition, a `val` has a value, and nothing doubles.
 
-**Memory.** goint checks that a large block still fits into `--max-memory` before it asks the system for it. If it does not, this way to search is out, see [Turns](#turns). If only the question is left whether the fairness can be kept, the property holds, with a warning that names the limit.
+**Memory.** goint checks that a large block still fits into `--max-memory` before it asks the system for it. If it does not, the turn ends, see [Turns](#turns). If only the question is left whether the fairness can be kept, the property holds, with a warning that names the limit.
 
 **Fairness and `leadsTo`.** The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. An assumed `p leadsTo q` needs one free bit in every problem.
 What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 assumed `leadsTo` are the limit, or fewer if there are many states or many different steps.

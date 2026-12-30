@@ -237,7 +237,7 @@ func TestSlowWays(t *testing.T) {
 				return errEnough
 			}
 			return nil
-		}, isTooLarge)
+		}, atLimits)
 		if loop != nil || err != nil {
 			t.Errorf("%s: %v, %v after %d questions, want a proof, since one way needs only %d", name, loop, err, work, least)
 		}
@@ -249,7 +249,7 @@ func TestSlowWays(t *testing.T) {
 	proves("usual rounds", usualRounds, ways, 2*usualRounds.first)
 }
 
-// TestRounds writes down the work of each turn.
+// TestRounds writes down the work of each turn. The one of the first way counts together with that of the next one, since it only pauses.
 func TestRounds(t *testing.T) {
 	t.Parallel()
 	settled, cases := way{order: settleLast, plain: true}, way{order: casesFirst, plain: true}
@@ -261,12 +261,12 @@ func TestRounds(t *testing.T) {
 		ways []way
 		want []int
 	}{
-		{"the first one is out", []way{{order: undecided}, settled, {order: settleLast}, cases}, []int{0, 2, 0, 1, 16, 8, 64, 32}},
-		{"the first one stays", []way{settled, {order: undecided}, cases, cases}, []int{2, 0, 1, 1, 16, 8, 8, 64, 32, 32}},
+		{"the first one is out", []way{{order: undecided}, settled, {order: settleLast}, cases}, []int{0, 2 + 0, 1, 14 + 8, 48 + 32}},
+		{"the first one stays", []way{settled, {order: undecided}, cases, cases}, []int{2 + 0, 1, 1, 14 + 8, 8, 48 + 32, 32}},
 	} {
 		var got []int
 		asked := 0
-		_, err := r.decide(low, c.ways, g, f, func(int) error { asked++; return nil }, func(error) bool {
+		_, err := r.decide(low, c.ways, g, f, func(int) error { asked++; return nil }, func(error, bool) bool {
 			got, asked = append(got, asked), 0
 			return len(got) < len(c.want)
 		})
@@ -276,12 +276,140 @@ func TestRounds(t *testing.T) {
 	}
 	// Nobody waits for the last one.
 	turns := 0
-	if loop, err := r.decide(low, []way{{order: undecided}, settled}, g, f, never, func(error) bool { turns++; return true }); loop == nil || err != nil || turns != 1 {
+	if loop, err := r.decide(low, []way{{order: undecided}, settled}, g, f, never, func(error, bool) bool { turns++; return true }); loop == nil || err != nil || turns != 1 {
 		t.Errorf("the last one: %v, %v, and %d turns before it, want a violation after 1", loop, err, turns)
 	}
-	// A large block is work, too.
+	// A large block is work, too, for the first way as well as for the others.
 	if err := inRound(never, 100)(1 << 30); err != errRound {
 		t.Errorf("a large block: %v", err)
+	}
+	asked, cost, paused := 0, 0, false
+	g, f = ring(1000), skippedCase()
+	count := func(bytes int) error {
+		asked++
+		cost += costOf(bytes)
+		paused = paused || active() > 1
+		return nil
+	}
+	if _, err := usualLimits.turn(settled, g, f, count); err != nil || cost < asked+100 {
+		t.Fatalf("%v, with %d questions for a cost of %d", err, asked, cost)
+	}
+	if _, err := (rounds{first: (asked + cost) / 2, second: 1 << 20, share: 1}).decide(usualLimits, []way{settled, cases}, g, f, count, atLimits); err != nil || !paused {
+		t.Errorf("the first way with large blocks: %v, and it pauses: %v", err, paused)
+	}
+}
+
+// TestFirstLimit checks that the error is that of the way that came to a limit first, also if another one is the first in the list, and if there was not enough memory for both at once.
+func TestFirstLimit(t *testing.T) {
+	t.Parallel()
+	g, _ := lostRing(17, 100)
+	f := twoCases(16, 3)
+	first, second := way{order: undecided}, way{order: casesFirst, plain: true}
+	alone := func(w way) (string, int) {
+		work := 0
+		_, err := usualLimits.turn(w, g, f, func(int) error { work++; return nil })
+		return fmt.Sprint(err), work
+	}
+	long, more := alone(first)
+	short, less := alone(second)
+	// The second one is out in the third round, and the first one has only had 128 by then.
+	if long == short || less > 64 || more <= 128 {
+		t.Fatalf("%q after %d questions, and %q after %d", long, more, short, less)
+	}
+	full := errors.New("full")
+	for _, most := range []int{1, 2} {
+		limits := 0
+		_, err := testRounds.decide(usualLimits, []way{first, second}, g, f, func(int) error {
+			if active() > most {
+				limits++
+				return full
+			}
+			return nil
+		}, func(err error, _ bool) bool { return err == full || isTooLarge(err) })
+		if fmt.Sprint(err) != short || limits != 2-most {
+			t.Errorf("memory for %d: %v after %d limits, want %s", most, err, limits, short)
+		}
+	}
+}
+
+// active counts the searches that called stop, one in a pause of the other.
+func active() (n int) {
+	pc := make([]uintptr, 200)
+	frames := runtime.CallersFrames(pc[:runtime.Callers(1, pc)])
+	for {
+		at, more := frames.Next()
+		if strings.HasSuffix(at.Function, "limits.search") {
+			n++
+		}
+		if !more {
+			return n
+		}
+	}
+}
+
+// TestMemoryInAPause does not have enough memory for two ways at once. This must take out none of them, wherever the only one with an answer is.
+func TestMemoryInAPause(t *testing.T) {
+	t.Parallel()
+	g, f := slowRing(12, 20)
+	slow, fast, least := ways[0], way{}, math.MaxInt
+	for _, w := range ways {
+		if a, work := tryWay(usualLimits, w, g, f, 5000); a == "true" && work < least {
+			fast, least = w, work
+		}
+	}
+	// There are at most three ways in this test, and each of them needs at most this in a round with enough work.
+	enough := 2 * 3 * 4 * testRounds.share * least
+	if a, _ := tryWay(usualLimits, slow, g, f, enough); a != "too much work" {
+		t.Fatalf("the first way says %q", a)
+	}
+	full := errors.New("full")
+	for _, ways := range [][]way{{slow, fast}, {fast, slow}, {slow, slow, fast}} {
+		asked, limits := 0, 0
+		loop, err := testRounds.decide(usualLimits, ways, g, f, func(int) error {
+			if asked++; asked > 2*enough {
+				return errEnough
+			}
+			if active() > 1 {
+				return full
+			}
+			return nil
+		}, func(err error, out bool) bool {
+			if err == full {
+				limits++
+			}
+			if out {
+				t.Errorf("%+v: a way is out: %v", ways, err)
+			}
+			return err == full || isTooLarge(err)
+		})
+		if loop != nil || err != nil || limits != 1 {
+			t.Errorf("%+v: %v, %v after %d questions and %d limits, want a proof after one limit", ways, loop, err, asked, limits)
+		}
+	}
+	// The limit comes in the third round, in which the first way has 128. This one begins again, and not another one. If it was no limit, the search ends.
+	for _, goesOn := range []bool{true, false} {
+		cost, inPause := 0, false
+		_, err := testRounds.decide(usualLimits, []way{slow, fast}, g, f, func(bytes int) error {
+			if cost > 60 && active() > 1 {
+				return full
+			}
+			cost += costOf(bytes)
+			return nil
+		}, func(err error, _ bool) bool {
+			if err == full {
+				inPause, cost = true, 0
+				return goesOn
+			}
+			return !inPause
+		})
+		switch {
+		case !inPause:
+			t.Error("there is no limit in a pause")
+		case goesOn && (!isTooLarge(err) || cost <= 32 || cost > 128):
+			t.Errorf("%v after %d more, want the end of the round of 128", err, cost)
+		case !goesOn && (err != full || cost != 0):
+			t.Errorf("%v after %d more, want the error of the pause", err, cost)
+		}
 	}
 }
 
@@ -364,7 +492,7 @@ func TestAnswerOfOneWay(t *testing.T) {
 			defer mu.Unlock()
 			found[want]++
 			work := 0
-			loop, err := testRounds.decide(low, ways, g, f, func(int) error { work++; return nil }, isTooLarge)
+			loop, err := testRounds.decide(low, ways, g, f, func(int) error { work++; return nil }, atLimits)
 			if most := testRounds.most(least); work > most {
 				t.Errorf("property %d: %d questions, want at most %d, since one way needs only %d", i, work, most, least)
 			}
@@ -444,7 +572,7 @@ func TestOnlyThisWay(t *testing.T) {
 				t.Errorf("%s, %+v: %s, want %s", c.name, w, a, want)
 			}
 		}
-		if loop, err := testRounds.decide(c.low, ways, c.g, c.f, never, isTooLarge); err != nil || fmt.Sprint(loop == nil) != c.answer {
+		if loop, err := testRounds.decide(c.low, ways, c.g, c.f, never, atLimits); err != nil || fmt.Sprint(loop == nil) != c.answer {
 			t.Errorf("%s: %v, %v, want %s", c.name, loop, err, c.answer)
 		}
 	}
@@ -469,7 +597,10 @@ func TestTurnsAfterTheMemory(t *testing.T) {
 				return fmt.Errorf("turn %d: %w", over, c.err)
 			}
 			return nil
-		}, func(err error) bool {
+		}, func(err error, out bool) bool {
+			if !out {
+				t.Errorf("%v takes no way out", err)
+			}
 			if !stopped || !errors.Is(err, c.err) {
 				t.Errorf("again for %v", err)
 			}

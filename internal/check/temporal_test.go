@@ -17,6 +17,7 @@ import (
 	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/specgen"
 	"github.com/ymmt2005/goint/internal/temporal"
+	temporalsearch "github.com/ymmt2005/goint/internal/temporal/search"
 )
 
 // temporalProgram compiles the module main of a text with temporal properties.
@@ -421,6 +422,81 @@ func TestFairnessNeedsTooMuch(t *testing.T) {
 	}
 }
 
+// TestLimitInAPause does not have enough memory for two ways to search at once. This says nothing about a property, so everything must be as with enough memory, also if goint could check again without the others that share it.
+func TestLimitInAPause(t *testing.T) {
+	p := temporalProgram(t, `module main {
+  pure val N = 12
+  pure val T = 20
+  pure val P = 0.to(N - 1)
+  // This is who has the token, who is down (N is nobody), a clock, and whether no step is possible any more.
+  var s: (int, int, int, bool)
+  action init = s' = (0, N, 0, false)
+  action step = any {
+    all { not(s._4), s._3 > 0, s' = ((s._1 + 1) % N, s._2, 0, false) },
+    all { not(s._4), s._1 != s._2, s' = (s._1, s._2, (s._3 + 1) % T, false) },
+    all { not(s._4), s._2 == N, nondet p = P.oneOf() s' = (s._1, p, s._3, false) },
+    all { s == (0, N, 1, false), s' = (0, N, 0, true) },
+  }
+  action out = all { s._4, s' = (1, N, 0, true) }
+  def late(p) = s._1 == p and s._3 == T - 1 and not(s._4)
+  def crash(p) = s._2 == p
+  // The first way takes long. The assumed fairness is not possible, since step has no such action.
+  temporal holds = and {
+    weakFair(out, s),
+    P.forall(p => 0.to(p - 1).forall(q => not(eventually(crash(p))) or not(eventually(crash(q))))),
+    P.forall(p => late(p) leadsTo crash(p)),
+  } implies (always(eventually(s._2 == N)) implies not(always(eventually(late(0)))))
+}`, "holds")
+	// two reports whether the search calls this in a pause of another one.
+	two := func() bool {
+		pc := make([]uintptr, 200)
+		n := 0
+		for frames := runtime.CallersFrames(pc[:runtime.Callers(1, pc)]); ; {
+			at, more := frames.Next()
+			if strings.HasSuffix(at.Function, "limits.search") {
+				n++
+			}
+			if !more {
+				return n > 1
+			}
+		}
+	}
+	for _, shared := range []bool{false, true} {
+		t.Run(fmt.Sprint("shared ", shared), func(t *testing.T) {
+			t.Parallel()
+			limits := 0
+			_, r, err := runSearch(t.Context(), p, Options{Workers: 1, MaxHeap: 1 << 40, SharedHeap: shared, Temporal: []int{2}}, func(s *search, r *Result) error {
+				broken := s.broken
+				s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again temporalsearch.Again) (*temporal.Loop, error) {
+					full := false
+					loop, err := broken(g, f, func(bytes int) error {
+						// There are no more pauses after the first limit.
+						if !full && two() {
+							full = true
+							limits++
+							s.heavy.Store(true)
+						}
+						return stop(bytes)
+					}, again)
+					// The watch can still see this memory after the answer.
+					s.heavy.Store(true)
+					return loop, err
+				}
+				return s.temporal(t.Context(), r)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := said(r.Temporal[2]); !strings.HasPrefix(got, "holds, unfair ") {
+				t.Errorf("%s, want that it holds with an impossible fairness", got)
+			}
+			if limits != 1 || r.Limit != NoLimit {
+				t.Errorf("%d limits in pauses, want one, and the limit %v", limits, r.Limit)
+			}
+		})
+	}
+}
+
 // TestUnclearAndUnfair has two assumptions, and only the first of them is too large. goint still has to look at the other one.
 func TestUnclearAndUnfair(t *testing.T) {
 	p := temporalProgram(t, counters+"temporal property = (fair implies always(x <= 3)) and (weakFair(note, vars) implies always(x >= 0))\n}", "property")
@@ -448,6 +524,9 @@ func TestLimitsOfTurns(t *testing.T) {
 	full := func(s *search, _ func(), stop temporal.Stop) error { s.heavy.Store(true); return stop(0) }
 	// The memory comes to its limit, but the search ends for another reason before it asks.
 	fullToo := func(s *search, _ func(), _ temporal.Stop) error { s.heavy.Store(true); return tooLarge }
+	// pause comes to the limit in a pause of another way, so no way is out.
+	type inPause struct{ error }
+	pause := func(s *search, _ func(), stop temporal.Stop) error { s.heavy.Store(true); return inPause{stop(0)} }
 	canceled := func(_ *search, cancel func(), stop temporal.Stop) error {
 		cancel()
 		for stop(0) == nil {
@@ -471,6 +550,12 @@ func TestLimitsOfTurns(t *testing.T) {
 		{"full", []end{full, full}, 2, nil, HeapLimit, nil},
 		{"full, and too large", []end{full, fails(tooLarge)}, 2, nil, HeapLimit, nil},
 		{"too large, and full", []end{fails(tooLarge), full, fails(tooLarge)}, 3, nil, HeapLimit, nil},
+		{"full in a pause, and an answer", []end{pause, nil}, 2, nil, NoLimit, nil},
+		{"full in a pause, and too large", []end{pause, fails(tooLarge)}, 2, tooLarge, NoLimit, nil},
+		{"full in a pause, and full", []end{pause, full}, 2, nil, HeapLimit, nil},
+		{"full in a pause, and an answer, and shared", []end{pause, nil}, 2, nil, NoLimit, nil},
+		{"full in a pause, and too large, and shared", []end{pause, fails(tooLarge)}, 2, tooLarge, NoLimit, nil},
+		{"broken in a pause", []end{func(*search, func(), temporal.Stop) error { return inPause{broken} }, nil}, 1, broken, NoLimit, nil},
 		{"broken", []end{fails(broken), nil}, 1, broken, NoLimit, nil},
 		{"too large, and broken", []end{fails(tooLarge), fails(broken), nil}, 2, broken, NoLimit, nil},
 		{"full, and broken", []end{full, fails(broken), nil}, 2, broken, NoLimit, nil},
@@ -487,12 +572,12 @@ func TestLimitsOfTurns(t *testing.T) {
 				property, turns := 0, 0
 				shared := strings.HasSuffix(c.name, "shared")
 				other := "violated "
-				if shared && order[0] == 2 {
+				if shared && c.limit == HeapLimit && order[0] == 2 {
 					other = "none"
 				}
 				_, r, err := runSearch(ctx, p, Options{Workers: 1, MaxHeap: 1 << 40, SharedHeap: shared, Temporal: order}, func(s *search, r *Result) error {
 					decide := s.broken
-					s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again func(error) bool) (*temporal.Loop, error) {
+					s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again temporalsearch.Again) (*temporal.Loop, error) {
 						if property++; order[property-1] != 2 {
 							return decide(g, f, stop, again)
 						}
@@ -506,10 +591,13 @@ func TestLimitsOfTurns(t *testing.T) {
 								return nil, nil
 							}
 							err := end(s, cancel, stop)
-							if first == nil {
+							way, paused := err.(inPause)
+							if paused {
+								err = way.error
+							} else if first == nil {
 								first = err
 							}
-							if !again(err) {
+							if !again(err, !paused) {
 								return nil, err
 							}
 						}
@@ -622,7 +710,7 @@ func limitAtAnyMoment(t *testing.T, p *core.Program, order []int, names []string
 			}
 			defer func() { s.ask = nil }()
 			first, broken, unfair := false, s.broken, s.unfair
-			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again func(error) bool) (*temporal.Loop, error) {
+			s.broken = func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, again temporalsearch.Again) (*temporal.Loop, error) {
 				first = true
 				deciding = true
 				loop, err := broken(g, f, stop, again)

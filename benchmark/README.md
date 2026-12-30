@@ -51,11 +51,11 @@ The models are in [temporal.qnt](temporal.qnt). The times are for the search onl
 | `lock8` | | 1280 | 35 ms | 1 s |
 | `lock10` | | 6144 | 0.1 s | 17 s |
 | `lock12` | | 28672 | 0.8 s | no answer |
-| `lock14` | | 131072 | 6.0 s | no answer |
+| `lock14` | | 131072 | 5.2 s | no answer |
 | `crash4` | If those of 4 processes that never crash are fair, the token goes on, or one has crashed | 20 | 2 ms | < 1 s |
 | `crash8` | | 72 | 2 ms | 23 s |
 | `crash12` | | 156 | 3 ms | no answer |
-| `crash300` | | 90300 | 4.5 s | not tried |
+| `crash300` | | 90300 | 4.2 s | not tried |
 | `grid8` | 32 actions, all of them fair, take 4 processes round and round | 4096 | 57 ms | < 1 s |
 | `grid16` | The same with 64 actions | 65536 | 1.1 s | 1 s |
 | `grid100` | 200 actions and 2 processes | 10000 | 0.3 s | < 1 s |
