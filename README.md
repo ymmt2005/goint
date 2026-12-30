@@ -38,8 +38,8 @@ go install github.com/ymmt2005/goint/cmd/goint@latest
 | `goint generate` | Test data from a spec, for code in any language |
 | `goint typecheck` | Looks for mistakes in syntax, names, types and effects, for editors and hooks |
 
-For more than a toy, see [examples/oauth](examples/oauth), models of OAuth 2.1 and OpenID Connect with an attacker, and [examples/login](examples/login), a small server that is
-tested against its spec.
+For more than a toy, see [examples/oauth](examples/oauth), models of OAuth 2.1 and OpenID Connect with an attacker, and two that test
+Go code against a spec: [examples/login](examples/login), a small server, and [examples/codeflow](examples/codeflow), an OAuth server and its client, with an attacker.
 
 ## Benchmark
 

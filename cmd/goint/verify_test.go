@@ -419,7 +419,7 @@ func TestLimitAfterAllStates(t *testing.T) {
 // TestCheckExamples runs the checks of the examples as a user would. TLC gives the same results: see package conformance.
 func TestCheckExamples(t *testing.T) {
 	code, stdout, stderr := goint(t, "check", "../../examples/...")
-	if code != 0 || strings.Count(stdout, "[ok] ") < 63 || !strings.Contains(stdout, "login_design: mutant") || strings.Contains(stdout, "[warning]") {
+	if code != 0 || strings.Count(stdout, "[ok] ") < 64 || !strings.Contains(stdout, "login_design: mutant") || strings.Contains(stdout, "[warning]") {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }

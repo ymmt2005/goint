@@ -112,6 +112,10 @@ It is the same story that `goint verify` told about the first spec, now for the 
 - **The test visits all states of the module**, so keep the module small.
 - **Compare what the code really has.** In the example, that is the number of sold tickets and the pages.
   A history can only find a mistake that `compare` can see.
+- **Test what the code must refuse, too.** A step that the design does not allow is in no run, so code that refuses nothing would pass.
+  Add such a step to the module for histories: it changes nothing but `did` and `kind`, and `did` says that the code must refuse it.
+  Put every reason to refuse it into `kind`, so that there is a step for each reason alone.
 
 [Data files](data-files.md) has the exact rules for cases and histories.
 [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login) is a larger example: signing in with a code that comes by mail.
+[examples/codeflow](https://github.com/ymmt2005/goint/tree/main/examples/codeflow) tests an OAuth server and its client over HTTPS, with an attacker.
