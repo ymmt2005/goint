@@ -7,6 +7,7 @@ package core
 
 import (
 	"github.com/ymmt2005/goint/internal/syntax"
+	"github.com/ymmt2005/goint/internal/types"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -28,6 +29,7 @@ type Var struct {
 	Index int
 	// Short is the name in a message about the source: with the names of the instances, but not those of the modules.
 	Short string
+	Type  *types.Type
 }
 
 // Local is a parameter, or a definition inside an expression. It belongs to one Func, and has one place there that sets it.

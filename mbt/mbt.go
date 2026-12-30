@@ -29,6 +29,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -72,6 +73,11 @@ type Spec struct {
 	File string
 	// Module is the name of a module in it. It can be empty if there is only one, or if it has the name of the file.
 	Module string
+	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many.
+	//
+	// If you set it, also to 100,000, the test runs with what fits. Then the log says what is missing, which go test shows with -v.
+	// The test still fails if there is no room for each fact and each mutant once, or if the module has a variable kind, since that has no such limit.
+	MaxSteps int
 }
 
 func (s Spec) name() string {
@@ -87,6 +93,7 @@ var limits = datafile.Options{MaxStates: 100_000_000, MaxHeap: 2_800_000_000}
 func (s Spec) read(t testing.TB, histories bool) ([]byte, error) {
 	o := limits
 	o.File, o.Module, o.Histories = s.File, s.Module, histories
+	o.MaxSteps = s.MaxSteps
 	o.Read = func(path string) ([]byte, error) {
 		if err := inModule(path); err != nil {
 			return nil, fmt.Errorf("%w. Let goint generate write a file into the module, and use mbt.File", err)
@@ -99,6 +106,9 @@ func (s Spec) read(t testing.TB, histories bool) ([]byte, error) {
 	}
 	if len(d.Unchecked) > 0 {
 		t.Logf("%s: not checked for these histories, since an import hides them or gives them a prefix: %s", s.name(), strings.Join(d.Unchecked, ", "))
+	}
+	for _, note := range d.Notes {
+		t.Logf("%s: %s", s.name(), note)
 	}
 	return d.JSON, nil
 }
@@ -175,10 +185,7 @@ func Cases[T any](t testing.TB, s Source) T {
 		err = errors.New("it has no cases, so the test would test nothing")
 	}
 	if err == nil {
-		err = decode(v, &out)
-	}
-	if err == nil {
-		err = complete(v, out)
+		err = decodeAll(v, &out)
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", s.name(), err)
@@ -190,11 +197,38 @@ func Cases[T any](t testing.TB, s Source) T {
 type History[S any] struct {
 	// States has the initial state, and then the state after each step.
 	States []S
+	// Steps has the step to each state, so Steps[n] leads from States[n-1] to States[n]. Steps[0] is empty. Steps is nil for a module with a variable kind.
+	Steps []Step
 	// changes has what each step changed, for messages.
 	changes []string
 }
 
-// Histories returns the histories of a module. Together they have every kind of step that the spec tells apart.
+// Step is what a step of a spec does.
+type Step struct {
+	// Action is the name of the action.
+	Action string
+	// with has its data.
+	with jsontext.Value
+}
+
+// With sets a struct to the data of the step: the arguments of the action, and the choices that it makes with nondet. to is a pointer to it.
+// First, it sets the whole struct to its zero value, so that nothing of another step stays.
+//
+// The struct needs a field for each of them, and no other one, as for [Cases].
+func (s Step) With(to any) error {
+	if p := reflect.ValueOf(to); p.Kind() == reflect.Pointer && !p.IsNil() {
+		p.Elem().SetZero()
+	}
+	if err := decodeAll(s.with, to); err != nil {
+		return fmt.Errorf("the data of the action %s: %w", s.Action, err)
+	}
+	return nil
+}
+
+func (s Step) String() string { return s.Action + " " + string(s.with) }
+
+// Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
+// https://ymmt2005.github.io/goint/data-files.html#histories. For a module with a variable kind, they have each value of that instead.
 //
 // With a [Spec], the test fails if an invariant of the module is false in any state, not only in the histories. An invariant that an import hides or gives a prefix, as in import design as d, is not
 // checked. The log of the test names it, which go test shows with -v. goint check should check it, in a model of its own.
@@ -228,17 +262,33 @@ func histories[S any](t testing.TB, s Source) ([]History[S], error) {
 			return nil, fmt.Errorf("history %d has no state, so the test would test nothing", i)
 		}
 		state := map[string]jsontext.Value{}
+		// A variable can have this name only in a module with a variable kind, and then the first state has it, too.
+		_, isVariable := run[0][stepKey]
 		for n, changed := range run {
+			var step Step
+			if text, ok := changed[stepKey]; ok && !isVariable {
+				var err error
+				if step, err = readStep(text); err != nil {
+					return nil, fmt.Errorf("history %d, state %d: the step: %w", i, n, err)
+				}
+				delete(changed, stepKey)
+				if n == 1 {
+					out[i].Steps = append(out[i].Steps, Step{})
+				}
+			}
+			if n > 0 && (step.Action != "") != (out[i].Steps != nil) {
+				return nil, fmt.Errorf("history %d, state %d: only some of the states have a step", i, n)
+			}
+			if step.Action != "" {
+				out[i].Steps = append(out[i].Steps, step)
+			}
 			maps.Copy(state, changed)
 			b, err := json.Marshal(state)
 			if err != nil {
 				return nil, err
 			}
 			var to S
-			if err := decode(b, &to); err != nil {
-				return nil, fmt.Errorf("history %d, state %d: %w", i, n, err)
-			}
-			if err := complete(b, to); err != nil {
+			if err := decodeAll(b, &to); err != nil {
 				return nil, fmt.Errorf("history %d, state %d: %w", i, n, err)
 			}
 			out[i].States = append(out[i].States, to)
@@ -246,10 +296,31 @@ func histories[S any](t testing.TB, s Source) ([]History[S], error) {
 			for _, name := range slices.Sorted(maps.Keys(changed)) {
 				parts = append(parts, name+" = "+string(changed[name]))
 			}
-			out[i].changes = append(out[i].changes, cmp.Or(strings.Join(parts, ", "), "nothing"))
+			text := cmp.Or(strings.Join(parts, ", "), "nothing")
+			if step.Action != "" {
+				text = step.String() + ": " + text
+			}
+			out[i].changes = append(out[i].changes, text)
 		}
 	}
 	return out, nil
+}
+
+// stepKey is the key of a step.
+const stepKey = "step"
+
+func readStep(text jsontext.Value) (Step, error) {
+	var in struct {
+		Action string         `json:"action"`
+		With   jsontext.Value `json:"with"`
+	}
+	if err := decode(text, &in); err != nil {
+		return Step{}, err
+	}
+	if in.Action == "" || in.With.Kind() != '{' {
+		return Step{}, fmt.Errorf("%s has no action or no object with its data", text)
+	}
+	return Step{in.Action, in.With}, nil
 }
 
 // Replay makes each step of the history happen in the code, and compares the code with the state after it.

@@ -112,12 +112,17 @@
       "required": ["module", "out"],
       "properties": {
         "module": {
-          "description": "The Quint module. For cases, it defines pure val cases. For histories, it has the actions historyInit and historyStep and a variable kind.",
+          "description": "The Quint module. For cases, it defines pure val cases. For histories, it has the actions historyInit and historyStep.",
           "$ref": "#/$defs/name"
         },
         "histories": {
           "description": "true for histories, which are runs with the state after each step. The default is cases, which are inputs with their answers.",
           "type": "boolean"
+        },
+        "maxSteps": {
+          "description": "How many steps all histories of the module together can have. Without it, more than 100000 are an error. With it, also with 100000, goint writes what fits and says what is missing. It is still an error if there is no room for each fact and each mutant once. A module with a variable kind cannot have this key.",
+          "type": "integer",
+          "minimum": 1
         },
         "out": {
           "description": "The path of the file to write, from the root of the repository and with slashes. It ends in .json. A name in it has only the characters A-Z a-z 0-9 . _ - and does not end in a dot. No other entry has the same one, or one that differs only in the case of letters.",

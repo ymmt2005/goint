@@ -40,6 +40,7 @@ func matches(root, schema object, v any) bool {
 		return -1
 	}
 	text, isText := v.(string)
+	number, isNumber := v.(uint64)
 	fields, isObject := v.(object)
 	is := func(s any) bool { return matches(root, s.(object), v) }
 	count := func(list any) (n int) {
@@ -58,7 +59,7 @@ func matches(root, schema object, v any) bool {
 			ok = is(root["$defs"].(object)[strings.TrimPrefix(arg.(string), "#/$defs/")])
 		case "type":
 			_, isBool := v.(bool)
-			ok = map[string]bool{"object": isObject, "array": length() >= 0, "string": isText, "boolean": isBool}[arg.(string)]
+			ok = map[string]bool{"object": isObject, "array": length() >= 0, "string": isText, "boolean": isBool, "integer": isNumber}[arg.(string)]
 		case "required":
 			for _, name := range arg.([]any) {
 				_, has := fields[name.(string)]
@@ -83,6 +84,8 @@ func matches(root, schema object, v any) bool {
 			ok = length() < 0 || length() >= int(arg.(float64))
 		case "minLength":
 			ok = !isText || len(text) >= int(arg.(float64))
+		case "minimum":
+			ok = !isNumber || number >= uint64(arg.(float64))
 		case "pattern":
 			ok = !isText || regexp.MustCompile(arg.(string)).MatchString(text)
 		case "allOf":

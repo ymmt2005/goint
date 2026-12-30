@@ -27,7 +27,8 @@ goint check. The default is the current directory.
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
   - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have every value that the variable kind can get.
+    historyStep, and have each pair of facts about a state and a step. For a module with a variable kind, they
+    have each value that it can get.
 
 https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system.
 
@@ -131,9 +132,17 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 				return fail(putErr)
 			}
 			if ok {
-				fmt.Fprintf(stdout, "[ok] %s: %s, %s\n", j.out, a.data.Summary, is)
+				size := ""
+				if n := len(a.data.JSON) / 1_000_000; n > 0 {
+					// Somebody may not want such a file in a repository.
+					size = fmt.Sprintf("%d MB, ", n)
+				}
+				fmt.Fprintf(stdout, "[ok] %s: %s, %s%s\n", j.out, a.data.Summary, size, is)
 				if len(a.data.Unchecked) > 0 {
 					fmt.Fprintf(stdout, notChecked, strings.Join(a.data.Unchecked, ", "))
+				}
+				for _, note := range a.data.Notes {
+					fmt.Fprintf(stdout, "  %s\n", note)
 				}
 				continue
 			}
@@ -199,7 +208,8 @@ func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
 	var jobs []*dataJob
 	for _, t := range s.Testdata {
 		j := &dataJob{root: root, out: t.Out, path: filepath.Join(root, filepath.FromSlash(t.Out))}
-		j.Module, j.Histories, j.Read = t.Module, t.Histories, os.ReadFile
+		j.Module, j.Histories, j.Read, j.MaxStepsKey = t.Module, t.Histories, os.ReadFile, "maxSteps"
+		j.MaxSteps = t.MaxSteps
 		if f := d.home[t.Module]; wrong != nil {
 			j.err = wrong
 		} else if f == nil {

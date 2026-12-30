@@ -55,7 +55,8 @@ func typecheck(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		p, err := resolve.Load(f)
 		var inMutants syntax.Errors
 		if err == nil {
-			_ = errors.As(mutant.Check(p), &inMutants)
+			_, wrong := mutant.ReadAll(p)
+			_ = errors.As(wrong, &inMutants)
 			_, err = compile.Check(p)
 		}
 		var mistakes syntax.Errors

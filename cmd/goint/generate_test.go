@@ -447,6 +447,38 @@ func TestSameFile(t *testing.T) {
 	}
 }
 
+// TestGenerateSteps checks the limit on the steps of histories, and what goint says about it.
+func TestGenerateSteps(t *testing.T) {
+	const list = "testdata:\n  - module: m\n    histories: true\n    out: m.json\n"
+	dir := tree(t, map[string]string{"m.qnt": `module m {
+  var a: int
+  var b: int
+  action historyInit = all { a' = 0, b' = 0 }
+  action more = all { a < 5, a' = a + 1, b' = b }
+  action other = all { b < 5, a' = a, b' = b + 1 }
+  action historyStep = any { more, other }
+}`, "all.yaml": list, "some.yaml": list + "    maxSteps: 40\n", "few.yaml": list + "    maxSteps: 4\n", "large.yaml": strings.Replace(list, "module: m", "module: large", 1), "large.qnt": `module large {
+  var text: List[int]
+  action historyInit = text' = []
+  action historyStep = all { text.length() < 1, text' = range(0, 200000) }
+}`})
+	for _, c := range []struct {
+		list string
+		code int
+		want string
+	}{
+		{"all", 0, "from 36 states, written\n"},
+		{"some", 0, "% of the pairs of facts do not fit into 40 steps. "},
+		{"few", exitNo, "Set maxSteps to 40 or more"},
+		{"large", 0, "1 MB, written\n"},
+	} {
+		code, stdout, stderr := goint(t, "generate", filepath.Join(dir, c.list+".yaml"), "--root", dir)
+		if code != c.code || !strings.Contains(stdout, c.want) {
+			t.Errorf("%s: exit code %d, want %d with %q\n%s%s", c.list, code, c.code, c.want, stdout, stderr)
+		}
+	}
+}
+
 // TestGenerateMemory checks that a module gets a second try if the memory is not enough, and only then. The output is the same after both, so this counts how often goint reads the spec.
 func TestGenerateMemory(t *testing.T) {
 	dir := tree(t, map[string]string{"m.qnt": `module m {

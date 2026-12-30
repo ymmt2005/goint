@@ -95,8 +95,8 @@ func Read(f *syntax.File) ([]*Mutant, error) {
 	return mutants, nil
 }
 
-// Check returns the mistakes in the mutants of all files of a spec, as a syntax.Errors.
-func Check(p *resolve.Program) error {
+// ReadAll returns the mutants of all files of a spec. The error is a syntax.Errors with all mistakes.
+func ReadAll(p *resolve.Program) (out []*Mutant, err error) {
 	var errs syntax.Errors
 	seen := map[*syntax.File]bool{}
 	for _, m := range p.Modules {
@@ -105,15 +105,17 @@ func Check(p *resolve.Program) error {
 			continue
 		}
 		seen[f] = true
+		ms, err := Read(f)
 		var mistakes syntax.Errors
-		if _, err := Read(f); errors.As(err, &mistakes) {
+		if errors.As(err, &mistakes) {
 			errs = append(errs, mistakes...)
 		}
+		out = append(out, ms...)
 	}
 	if len(errs) > 0 {
-		return errs
+		return nil, errs
 	}
-	return nil
+	return out, nil
 }
 
 // block is a mutant as the comments have it.

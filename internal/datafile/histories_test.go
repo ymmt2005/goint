@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -386,8 +387,12 @@ func TestLongHistories(t *testing.T) {
 		t.Errorf("choose: got %v", err)
 	}
 	looks = 0
+	var histories []run
+	for _, r := range runs {
+		histories = append(histories, run{states: r})
+	}
 	w := &writer{stop: stop}
-	if _, err := w.file("histories", "", func() { w.runs(g, g.Vars, kind, runs) }); err != context.Canceled {
+	if _, err := w.file("histories", "", func() { w.runs(g, g.Vars, kind, histories) }); err != context.Canceled {
 		t.Errorf("the writer: got %v", err)
 	}
 }
@@ -419,7 +424,7 @@ func TestLongText(t *testing.T) {
 	n, _ := v.Value(0, slices.Index(v.Vars, "n"))
 	for name, write := range map[string]func(w *writer){
 		"a value": func(w *writer) { w.value(n) },
-		"runs":    func(w *writer) { w.runs(v, v.Vars, slices.Index(v.Vars, kindName), [][]uint32{{0, 1}}) },
+		"runs":    func(w *writer) { w.runs(v, v.Vars, slices.Index(v.Vars, kindName), []run{{states: []uint32{0, 1}}}) },
 	} {
 		w := &writer{stop: func() error { return nil }, most: most}
 		var before, after runtime.MemStats
@@ -502,30 +507,36 @@ func (c *countdown) Err() error {
 
 // TestInterrupted ends the context at each point where goint looks at it, up to the last one. No point may give data.
 func TestInterrupted(t *testing.T) {
-	const most = 1 << 40
-	text := longHistories(200)
-	o := Options{File: "main.qnt", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }}
-	after := func(looks int64) (*Data, int64, error) {
-		c := &countdown{Context: t.Context()}
-		c.left.Store(looks)
-		d, err := Make(c, o)
-		return d, looks - c.left.Load(), err
-	}
-	d, looks, err := after(most)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// It looks at each part of the text.
-	if parts := int64(len(d.JSON) / partSize); parts < 3 || looks < parts {
-		t.Errorf("only %d looks for %d parts", looks, parts)
-	}
-	for n := range looks {
-		if d, _, err := after(n); err != context.Canceled {
-			t.Errorf("at look %d of %d: got %v, %v", n, looks, d, err)
-		}
-	}
-	if _, _, err := after(looks); err != nil {
-		t.Errorf("after the last look: got %v", err)
+	// With several workers, the number of looks depends on chance.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	for name, text := range map[string]string{"kind": longHistories(200), "pairs": strings.Replace(longPairs(200), "  action go", "  //goint:mutant never\n  //@breaks small\n  //@- n + 1\n  //@+ 1 + n\n  action go", 1)} {
+		t.Run(name, func(t *testing.T) {
+			const most = 1 << 40
+			o := Options{File: "main.qnt", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }}
+			after := func(looks int64) (*Data, int64, error) {
+				c := &countdown{Context: t.Context()}
+				c.left.Store(looks)
+				d, err := Make(c, o)
+				return d, looks - c.left.Load(), err
+			}
+			d, looks, err := after(most)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// It looks at each part of the text.
+			if parts := int64(len(d.JSON) / partSize); parts < 3 || looks < parts {
+				t.Errorf("only %d looks for %d parts", looks, parts)
+			}
+			for n := range looks {
+				if d, _, err := after(n); err != context.Canceled {
+					t.Errorf("at look %d of %d: got %v, %v", n, looks, d != nil, err)
+				}
+			}
+			if _, _, err := after(looks); err != nil {
+				t.Errorf("after the last look: got %v", err)
+			}
+			t.Logf("%d looks", looks)
+		})
 	}
 }
 
@@ -541,20 +552,23 @@ func TestSameHistories(t *testing.T) {
     all { at.get(i) + n <= 5, at' = at.setBy(i, x => x + n), kind' = (at.keys().fold(n, (s, k) => s + at.get(k)), i > 2) }
   }
 }`
-	var want string
-	for i, workers := range []int{1, 2, 3, 8, 16} {
-		t.Run(strconv.Itoa(workers), func(t *testing.T) {
-			defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(workers))
-			d, err := makeText(t, text, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if i == 0 {
-				want = string(d.JSON)
-			}
-			if string(d.JSON) != want {
-				t.Error("the histories differ from those with one worker")
-			}
-		})
+	pairs := strings.ReplaceAll(regexp.MustCompile(`, kind' = .*\n`).ReplaceAllString(text, " }\n"), "  var kind: (int, bool)\n", "")
+	for name, text := range map[string]string{"kind": text, "pairs": pairs} {
+		var want string
+		for i, workers := range []int{1, 2, 3, 8, 16} {
+			t.Run(name+"/"+strconv.Itoa(workers), func(t *testing.T) {
+				defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(workers))
+				d, err := makeText(t, text, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i == 0 {
+					want = string(d.JSON)
+				}
+				if string(d.JSON) != want {
+					t.Error("the histories differ from those with one worker")
+				}
+			})
+		}
 	}
 }

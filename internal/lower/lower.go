@@ -359,7 +359,7 @@ func (b *builder) variable(at resolve.Place, d *syntax.Decl) *core.Var {
 		name = fmt.Sprintf("%s#%d", base, i)
 	}
 	b.names[name] = true
-	v := &core.Var{Name: name, Short: at.Short(d.Name), Index: len(b.order)}
+	v := &core.Var{Name: name, Short: at.Short(d.Name), Index: len(b.order), Type: b.info.Decls[d]}
 	b.order = append(b.order, v)
 	b.vars[k], b.home[v] = v, home{at, d}
 	return v

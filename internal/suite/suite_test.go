@@ -52,6 +52,7 @@ models:
     out: cases.json
   - module: runs
     histories: true
+    maxSteps: 7
     out: a.b/c..d/..runs.json
     program: ./gen
 `
@@ -69,7 +70,7 @@ func TestParse(t *testing.T) {
 		{Module: "variant", Init: "init", Step: "step", Breaks: Names{"safe"}, Keeps: Names{"live"}},
 		{Module: "variant", Init: "start", Step: "another", Keeps: Names{"live"}},
 	}
-	data := []Data{{Module: "cases", Out: "cases.json"}, {Module: "runs", Histories: true, Out: "a.b/c..d/..runs.json", Program: &gen}}
+	data := []Data{{Module: "cases", Out: "cases.json"}, {Module: "runs", Histories: true, MaxSteps: 7, Out: "a.b/c..d/..runs.json", Program: &gen}}
 	got, err := parse([]byte(good))
 	if err != nil || !reflect.DeepEqual(got.Models, want) || !reflect.DeepEqual(got.Testdata, data) {
 		t.Fatalf("got %+v, %v", got, err)
@@ -246,6 +247,13 @@ var mistakes = []struct {
 	{"out: cases.json", "out: a/.json", `"a/.json" is no path of a .json file`, true},
 	{"out: cases.json", "out: cases.JSON", `"cases.JSON" is no path of a .json file`, true},
 	{"out: cases.json", "out: ' '", `" " is no path of a .json file`, true},
+	{"maxSteps: 7", "maxSteps: 0", "testdata[1].maxSteps must be a whole number greater than 0", true},
+	{"maxSteps: 7", "maxSteps: many", "cannot unmarshal", true},
+	{"maxSteps: 7", "maxSteps: '7'", "maxSteps", true},
+	{"maxSteps: 7", "maxSteps: 7.5", "maxSteps", true},
+	{"maxSteps: 7", "maxSteps: -7", "testdata[1].maxSteps must be a whole number", true},
+	{"maxSteps: 7", "maxSteps:", "testdata[1].maxSteps must be a whole number", true},
+	{"    out: cases.json", "    maxSteps: 7\n    out: cases.json", "the testdata of cases has maxSteps, which is only for histories", false},
 	{"histories: true", "histories: 'true'", "cannot unmarshal string", true},
 	{"histories: true", "histories:", "testdata[1].histories must be true or false", true},
 	{"histories: true", "history: true", `unknown field "history"`, true},

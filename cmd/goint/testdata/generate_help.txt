@@ -8,7 +8,8 @@ goint check. The default is the current directory.
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
   - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have every value that the variable kind can get.
+    historyStep, and have each pair of facts about a state and a step. For a module with a variable kind, they
+    have each value that it can get.
 
 https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system.
 

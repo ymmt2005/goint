@@ -19,6 +19,7 @@ import (
 type recorder struct {
 	testing.TB
 	text, log string
+	logs      []string
 	failed    bool
 }
 
@@ -26,7 +27,10 @@ func (r *recorder) Helper() {}
 
 func (r *recorder) Failed() bool { return r.failed }
 
-func (r *recorder) Logf(format string, args ...any) { r.log = fmt.Sprintf(format, args...) }
+func (r *recorder) Logf(format string, args ...any) {
+	r.log = fmt.Sprintf(format, args...)
+	r.logs = append(r.logs, r.log)
+}
 
 func (r *recorder) Fatalf(format string, args ...any) {
 	r.text = fmt.Sprintf(format, args...)
@@ -489,6 +493,91 @@ func TestUnchecked(t *testing.T) {
 	Histories[map[string]any](r, Spec{File: "testdata/prefix.qnt", Module: "runs"})
 	if want := "testdata/prefix.qnt, module runs: not checked for these histories, since an import hides them or gives them a prefix: d::small"; r.log != want {
 		t.Errorf("got %q, want %q", r.log, want)
+	}
+}
+
+// TestSteps checks the steps of a module without a variable kind, from a spec and from a file.
+func TestSteps(t *testing.T) {
+	type state struct {
+		N   int     `json:"n"`
+		Who Variant `json:"who"`
+	}
+	type add struct {
+		By int     `json:"by"`
+		Of Variant `json:"of"`
+	}
+	h := Histories[state](t, File("testdata/v1_steps.json"))[0]
+	var in add
+	if err := h.Steps[1].With(&in); err != nil || in != (add{2, `Holds(["ann",2])`}) {
+		t.Errorf("got %+v, %v", in, err)
+	}
+	if len(h.Steps) != len(h.States) || h.Steps[0].Action != "" || h.Steps[1].Action != "add" || h.Steps[2].Action != "wait" {
+		t.Errorf("got the steps %v", h.Steps)
+	}
+	if err := h.Steps[2].With(&struct{}{}); err != nil {
+		t.Errorf("no data: %v", err)
+	}
+	// Nothing of another step stays.
+	old := map[string]string{"a": "x"}
+	if err := h.Steps[2].With(&old); err != nil || len(old) != 0 {
+		t.Errorf("got %v, %v", old, err)
+	}
+	if err := errors.Join(h.Steps[1].With(add{}), h.Steps[1].With((*add)(nil))); err == nil || strings.Count(err.Error(), "\n") != 1 {
+		t.Errorf("the pointers lead nowhere: got %v", err)
+	}
+	for want, to := range map[string]any{
+		"the data of the action add: ": &struct {
+			By int `json:"by"`
+		}{},
+		"the data of the action add: the type has a field for /left, and the spec has nothing there": &struct {
+			add
+			Left int `json:"left"`
+		}{},
+	} {
+		if err := h.Steps[1].With(to); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%T: got %v, want %s", to, err, want)
+		}
+	}
+	const last = "\n  1: add {\"by\": 2, \"of\": {\"Holds\": [\"ann\", 2]}}: n = 2\n  2: wait {}: nothing"
+	if got := failure(t, func(t testing.TB) {
+		h.Replay(t, func(n int) error {
+			if n == 2 {
+				return errors.New("wrong")
+			}
+			return nil
+		}, func(state) error { return nil })
+	}); !strings.HasSuffix(got, last) {
+		t.Errorf("got %q, want the end %q", got, last)
+	}
+
+	// With a limit, the log says what is missing. Without one, there is room for everything.
+	type counter struct {
+		N int `json:"n"`
+	}
+	for _, c := range []struct {
+		limit int
+		// fatal is how the test ends, and log is what it says before.
+		fatal, log string
+	}{
+		{0, "", "no step can notice these mutants: it counts too far"},
+		{62, "", "no step can notice these mutants: it counts too far"},
+		{40, "", "testdata/steps.qnt: 12% of the pairs of facts do not fit into 40 steps. 62 have room for all of them"},
+		{38, "testdata/steps.qnt: the histories need 39 steps to have each mutant and each fact once, and the limit is 38. Set MaxSteps to 39 or more.", ""},
+	} {
+		var logs string
+		steps := 0
+		got := failure(t, func(r testing.TB) {
+			defer func() { logs = strings.Join(r.(*recorder).logs, "\n") }()
+			for _, h := range Histories[counter](r, Spec{File: "testdata/steps.qnt", MaxSteps: c.limit}) {
+				steps += len(h.Steps) - 1
+			}
+		})
+		if !strings.HasPrefix(got, c.fatal) || (got == "") != (c.fatal == "") || !strings.Contains(logs, c.log) || strings.Contains(logs, "do not fit") != (c.limit == 40) {
+			t.Errorf("limit %d: got %q, and the log %q", c.limit, got, logs)
+		}
+		if got == "" && (steps == 0 || c.limit > 0 && steps > c.limit) {
+			t.Errorf("limit %d: got %d steps", c.limit, steps)
+		}
 	}
 }
 
