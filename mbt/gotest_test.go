@@ -130,7 +130,7 @@ func TestWithGo(t *testing.T) {
 	run(passed, false)
 }
 
-// TestManual puts the bug of the manual into its shop. The test of the shop must fail as the manual says.
+// TestManual puts the bugs of the manual into its shop. The tests of the shop must fail as the manual says.
 func TestManual(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("there is no go command")
@@ -151,36 +151,50 @@ func TestManual(t *testing.T) {
 		return string(b)
 	}
 	dir := t.TempDir()
-	const example, check = "../manual/examples/tickets/", "	if s.sold >= s.Seats {\n		return errSoldOut\n	}\n	s.sold++"
+	const example = "../manual/examples/tickets/"
 	files := map[string]string{
 		"go.mod": "module example.com/tickets\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => " + filepath.ToSlash(repo) + "\n",
 		"go.sum": read("../go.sum"),
 	}
-	for _, name := range []string{"shop.go", "shop_test.go", "tickets.qnt", "tickets_histories.qnt"} {
+	for _, name := range []string{"shop.go", "shop_test.go", "refusals_test.go", "tickets.qnt", "tickets_histories.qnt"} {
 		files[name] = read(example + name)
 	}
-	if !strings.Contains(files["shop.go"], check) {
-		t.Fatalf("the shop has no\n%s", check)
-	}
-	files["shop.go"] = strings.Replace(files["shop.go"], check, "	s.sold++", 1)
-	for name, text := range files {
+	write := func(name, text string) {
+		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("go", "test", ".")
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "GOWORK=off")
-	out, err := cmd.CombinedOutput()
-	_, shown, _ := strings.Cut(read("../manual/src/go.md"), "```text\n")
-	shown, _, ok := strings.Cut(shown, "```")
-	if err == nil || !ok {
-		t.Fatalf("there is no failure, or the manual shows none\n%s", out)
+	for name, text := range files {
+		write(name, text)
 	}
-	for line := range strings.Lines(shown) {
-		line, _, _ = strings.Cut(strings.TrimSpace(line), " (0.")
-		if !strings.Contains(string(out), line) {
-			t.Errorf("go test does not say %q:\n%s", line, out)
+	// The failures of the page, in its order.
+	failures := strings.Split(read("../manual/src/go.md"), "```text\n")[1:]
+	bugs := []struct{ old, new string }{
+		{"	if s.sold >= s.Seats {\n		return false, nil\n	}\n", ""},
+		{`s.page[buyer] != "Paying"`, `s.page[buyer] == ""`},
+	}
+	if len(failures) != len(bugs) {
+		t.Fatalf("the manual shows %d failures, want %d", len(failures), len(bugs))
+	}
+	for i, bug := range bugs {
+		if strings.Count(files["shop.go"], bug.old) != 1 {
+			t.Fatalf("the shop does not have this once:\n%s", bug.old)
+		}
+		write("shop.go", strings.Replace(files["shop.go"], bug.old, bug.new, 1))
+		cmd := exec.Command("go", "test", ".")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "GOWORK=off")
+		out, err := cmd.CombinedOutput()
+		shown, _, ok := strings.Cut(failures[i], "```")
+		if err == nil || !ok {
+			t.Fatalf("there is no failure, or the manual shows none\n%s", out)
+		}
+		for line := range strings.Lines(shown) {
+			line, _, _ = strings.Cut(strings.TrimSpace(line), " (0.")
+			if !strings.Contains(string(out), line) {
+				t.Errorf("go test does not say %q:\n%s", line, out)
+			}
 		}
 	}
 }

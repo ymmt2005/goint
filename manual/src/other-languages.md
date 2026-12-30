@@ -48,6 +48,7 @@ These things matter in any language:
 - **Check `version`.** The format can only change with another number.
 - **Keep the state, and put the changes of each step into it.** Here, `want.update(changes)` does that.
 - **Fail for a step or a field that you do not know.** Otherwise a new one in the spec would go untested.
+- **Test [what the code must refuse](go.md#what-the-code-must-refuse), too.** [Good histories](go.md#good-histories) find more mistakes.
 
 ## Keep them up to date
 

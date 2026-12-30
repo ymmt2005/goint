@@ -51,10 +51,10 @@ So a change of the spec cannot go unnoticed.
 
 The mistake with the last seat needs four steps, and no table of cases would find it.
 For that, a module describes runs.
-This is `tickets_histories.qnt`:
+This is the first one in `tickets_histories.qnt`:
 
 ```quint
-{{#include ../examples/tickets/tickets_histories.qnt}}
+{{#include ../examples/tickets/tickets_histories.qnt:runs}}
 ```
 
 goint looks for these things in it:
@@ -91,7 +91,7 @@ Suppose that `Pay` does not look for a seat:
 
 ```text
 --- FAIL: TestShop/1 (0.00s)
-    shop_test.go:49: state 4: the shop has sold 2, map[ann:Done bob:Done], want 1, map[ann:Done bob:Done]
+    shop_test.go:41: state 4: a ticket for bob: true, want false
         The spec up to there, with what each step changed:
           0: did = {"buyer": "", "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
           1: did = {"buyer": "ann", "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
@@ -102,6 +102,50 @@ Suppose that `Pay` does not look for a seat:
 
 It is the same story that `goint verify` told about the first spec, now for the real code.
 
+## Good histories
+
+This does not depend on the language of your code.
+
+**Keep the module small**, since goint visits all its states.
+Two buyers and one seat are enough to sell a seat twice.
+
+**Compare what the code really has.**
+In the example, that is the number of sold tickets and the pages.
+A history can only find a mistake that the test can see.
+
+### What the code must refuse
+
+The runs above have only steps that the design allows.
+Nobody pays twice in them, so a shop that lets people do that would pass.
+
+So let a module also try what is not allowed.
+Such a step changes nothing in the shop, and `did` says that the shop must refuse it.
+This one stands below the first module in `tickets_histories.qnt`:
+
+```quint
+{{#include ../examples/tickets/tickets_histories.qnt:refusals}}
+```
+
+`whyNotChoose` and `whyNotPay` turn the conditions of `choose` and `pay` into reasons.
+`why` has **all** reasons that are true, and it is a part of `kind`, so there is a step for each reason alone.
+That matters: if Ann has her ticket and the show is sold out, there are two reasons why she cannot choose again.
+A shop that forgets to look at her page still refuses, since there is no seat.
+Only a run in which she chooses again while there is a seat finds the mistake.
+
+[The test](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets/refusals_test.go) is like the one above, and also compares `refused` with what the shop answers.
+If `Pay` only looks whether a buyer has chosen before, Ann can pay twice:
+
+```text
+--- FAIL: TestRefusals/0 (0.00s)
+    refusals_test.go:43: state 4: pay by ann is refused: false, want true
+        The spec up to there, with what each step changed:
+          0: did = {"buyer": "", "refused": false, "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
+          1: did = {"buyer": "ann", "refused": false, "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
+          2: did = {"buyer": "ann", "refused": false, "step": "pay"}, page = {"ann": "Done", "bob": "Choosing"}, sold = 1
+          3: did = {"buyer": "ann", "refused": true, "step": "choose"}
+          4: did = {"buyer": "ann", "refused": true, "step": "pay"}
+```
+
 ## Good to know
 
 - **The spec must be in the same Go module as the test.** Otherwise, `go test` would not notice a change of it, and show an old result.
@@ -109,9 +153,7 @@ It is the same story that `goint verify` told about the first spec, now for the 
 - **List the specs in `goint.yaml`, too**, under [`testdata`](goint-yaml.md#test-data).
   `goint check ./...` does not know what a Go test reads, and fails for a `.qnt` file that no list has.
   You need not run `goint generate` for that.
-- **The test visits all states of the module**, so keep the module small.
-- **Compare what the code really has.** In the example, that is the number of sold tickets and the pages.
-  A history can only find a mistake that `compare` can see.
 
 [Data files](data-files.md) has the exact rules for cases and histories.
 [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login) is a larger example: signing in with a code that comes by mail.
+[examples/codeflow](https://github.com/ymmt2005/goint/tree/main/examples/codeflow) tests an OAuth server and its client over HTTPS, with an attacker.

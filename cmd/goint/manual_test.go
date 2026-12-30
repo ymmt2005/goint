@@ -152,7 +152,7 @@ func TestRelativeLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	links := 0
-	for _, page := range append(pages, "../../README.md", "../../benchmark/README.md", "../../examples/login/README.md", "../../examples/oauth/README.md") {
+	for _, page := range append(pages, "../../README.md", "../../benchmark/README.md", "../../examples/codeflow/README.md", "../../examples/login/README.md", "../../examples/oauth/README.md") {
 		for _, m := range regexp.MustCompile(`\]\(([^)\s]+)\)`).FindAllStringSubmatch(read(page), -1) {
 			if strings.Contains(m[1], "://") {
 				continue
