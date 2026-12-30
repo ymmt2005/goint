@@ -521,7 +521,10 @@ func TestCovers(t *testing.T) {
 				}
 				return nil
 			}, func(s temporal.Step) error {
-				fmt.Fprintln(steps, s.Rule, s.On, s.Marks, s.Nodes)
+				// Everything counts, also what a step gets later. Inside of another value, a pointer would only be an address.
+				nodes := s.Nodes
+				s.Nodes = nil
+				fmt.Fprintf(steps, "%+v %+v\n", s, nodes)
 				return nil
 			})
 			d.mattered = m
