@@ -16,12 +16,6 @@ import (
 	"github.com/ymmt2005/goint/internal/temporal/judge"
 )
 
-// firstWay is the first way as a temporal.Search, without rounds.
-func firstWay(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-	loop, _, err := usualLimits.search(ways[0], g, f, stop, prove)
-	return loop, err
-}
-
 // tryWay decides a formula with only one way, and gives up after most questions to stop. work is how many it needed.
 func tryWay(l limits, w way, g *temporal.Graph, f *temporal.Formula, most int) (answer string, work int) {
 	loop, _, err := l.turn(w, g, f, func(int) error {

@@ -14,15 +14,15 @@
 
 Theorems 3, 6 and 7 are not here.
 
-## What this shows, and what it does not
+## The checker
 
-Lean checks each step of a proof. It cannot know whether the definitions say what the document means. For Theorem 4, these are to be read with care, and everything else follows from them:
+For Theorem 4, [Checker.lean](Goint/Checker.lean) has the checker of a proof as a program, `accepts`. The theorem says that a property holds if this program accepts a proof. So nobody has to compare its rules with the document. Only these are to be read with care:
 
 - `Formula.holds` in [Formula.lean](Goint/Formula.lean): when a formula is true.
 - `Graph`, `Behavior` and `Holds` in [Graph.lean](Goint/Graph.lean): what a behavior is, and when a property holds.
-- `Accepted` and `Numbered` in [Checker.lean](Goint/Checker.lean), and what they use: do they allow all that the checker of goint accepts? They are the section "The checks" of the document.
+- `Finite.graph` in [Checker.lean](Goint/Checker.lean): the graph that some data stands for.
 
-**The proofs are about the rules, and not about the Go code.** The checker in `internal/temporal` could still differ from the rules by mistake. Its tests look for that. What comes before the checker is not here either. The end of the section "The checks" says what that is, such as the way from a property in Quint to a formula.
+**The proofs are about this program, and not about the Go code.** But a [test](../internal/temporal/lean_test.go) gives the same proofs to both, right and wrong ones, through [Main.lean](Main.lean). After each step, both must say the same about what is left to show, or that the step is wrong. What comes before the checker, such as the way from a property in Quint to a formula, is not here. The end of the section "The checks" in the document has a list.
 
 ## Working on the proofs
 
@@ -35,4 +35,13 @@ aqua install
 lake build --wfail
 ```
 
-The build fails if a proof has a gap or a mistake, or if a theorem uses an unusual axiom. [Goint.lean](Goint.lean) imports all other files, also a new one.
+The build fails if a proof has a gap or a mistake, or if a theorem uses an unusual axiom. It also fails if [Goint.lean](Goint.lean) does not import a new file in `Goint`, directly or through another one.
+
+This compares the two checkers. Without the variable, the test does nothing:
+
+```sh
+cd ..
+GOINT_LEAN=$PWD/proofs/.lake/build/bin/checker go test -count=1 -run TestLean ./internal/temporal
+```
+
+To change a rule of the checker, begin with the document and its proof here. Then change the Go code. Until both are the same again, the comparison fails, even if only the order of what is left to show differs.

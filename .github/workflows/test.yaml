@@ -57,6 +57,7 @@ jobs:
               - proofs/**/*.lean
             proofs:
               - proofs/**
+              - internal/temporal/**
               - '!**/*.md'
               - .github/workflows/test.yaml
 
@@ -147,7 +148,7 @@ jobs:
           go-version-file: go.mod
       - run: go test ./cmd/goint ./internal/conformance ./mbt
 
-  # Lean checks the proofs of docs/temporal.md.
+  # Lean checks the proofs of docs/temporal.md. Then a checker that is proved right is compared with that of goint.
   proofs:
     needs: changes
     if: needs.changes.outputs.proofs == 'true'
@@ -165,6 +166,12 @@ jobs:
           working_directory: proofs
       - run: lake build --wfail
         working-directory: proofs
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -run TestLean ./internal/temporal
+        env:
+          GOINT_LEAN: ${{ github.workspace }}/proofs/.lake/build/bin/checker
 
   # The one check for the ruleset of main to require. It is skipped if all others passed or were skipped, and GitHub takes that as a pass.
   # A new job must be in this list, or nothing stops a merge when it fails.

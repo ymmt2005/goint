@@ -1,6 +1,10 @@
 package judge
 
-import "github.com/ymmt2005/goint/internal/temporal"
+import (
+	"slices"
+
+	"github.com/ymmt2005/goint/internal/temporal"
+)
 
 // Conditions is how many conditions there are. The first one is about the state, so it is the same for all steps from a state. Only this one can be outside of all temporal operators.
 const Conditions = 4
@@ -278,4 +282,150 @@ func RandomCases(c Choices) *temporal.Formula {
 		f = temporal.And(f, temporal.Implies(all[0], part(0)))
 	}
 	return f
+}
+
+// Small makes a small graph and a formula.
+func Small(c Choices) (*Steps, *temporal.Formula) {
+	s := RandomSteps(c, 1+c.IntN(4), 40)
+	switch c.IntN(5) {
+	case 0:
+		return s, RandomOften(c, 1+c.IntN(3))
+	case 1:
+		// Some conditions never come back, so the rule "settle" has something to do.
+		s.Settle(c)
+		return s, RandomCases(c)
+	}
+	return s, RandomFormula(c, 1+c.IntN(4), false, new([]*temporal.Formula))
+}
+
+// Damage changes one step of a proof a little. It shares nothing with the old one that it changes.
+func Damage(c Choices, proof []temporal.Step) []temporal.Step {
+	proof = slices.Clone(proof)
+	i := c.IntN(len(proof))
+	s := &proof[i]
+	switch what := c.IntN(12); {
+	case what == 0:
+		return slices.Delete(proof, i, i+1)
+	case what == 1:
+		return slices.Insert(proof, i, *s)
+	case what == 2:
+		j := c.IntN(len(proof))
+		proof[i], proof[j] = proof[j], proof[i]
+	case what == 3:
+		s.Rule = temporal.Rule(c.IntN(int(temporal.Choose) + 2))
+	case what == 4 && s.On != nil:
+		s.On = Change(c, s.On)
+	case what == 5:
+		// This changes a mark, or the number of words, or takes all marks away.
+		if c.IntN(4) == 0 {
+			s.Marks = make(temporal.Set, len(s.Marks))
+			break
+		}
+		s.Marks = append(slices.Clone(s.Marks), make(temporal.Set, max(0, 1+c.IntN(8)/7-len(s.Marks)))...)
+		s.Marks[c.IntN(len(s.Marks))] ^= 1 << c.IntN(6)
+	case what < 9 && s.Nodes != nil:
+		// This takes a formula away, adds one, or moves one to another list.
+		d := *s.Nodes
+		s.Nodes = &d
+		lists := []*[]*temporal.Formula{&d.Parts, &d.Fixed, &d.Often}
+		from, to := lists[c.IntN(3)], lists[c.IntN(3)]
+		if len(*from) == 0 {
+			break
+		}
+		j := c.IntN(len(*from))
+		f := (*from)[j]
+		if c.IntN(3) > 0 {
+			*from = slices.Delete(slices.Clone(*from), j, j+1)
+		}
+		if c.IntN(3) > 0 {
+			*to = slices.Insert(slices.Clone(*to), c.IntN(len(*to)+1), f)
+		}
+	default:
+		s.Number = damageNumber(c, s.Number)
+	}
+	return proof
+}
+
+func damageNumber(c Choices, number []uint32) []uint32 {
+	number = slices.Clone(number)
+	if len(number) == 0 {
+		return number
+	}
+	switch i := c.IntN(len(number)); c.IntN(5) {
+	case 4:
+		// This is one too many, or one too few.
+		return slices.Concat(number, number[:1])[:len(number)+1-2*c.IntN(2)]
+	case 0:
+		number[i] = 0
+	case 1:
+		number[i]++
+	case 2:
+		number[i] = number[c.IntN(len(number))]
+	default:
+		for j := range number {
+			number[j] = min(number[j], uint32(1+c.IntN(4)))
+		}
+	}
+	return number
+}
+
+// Change returns a formula with a change in one place.
+func Change(c Choices, f *temporal.Formula) *temporal.Formula {
+	n := *f
+	if len(f.Args) > 0 && c.IntN(3) > 0 {
+		n.Args = slices.Clone(f.Args)
+		i := c.IntN(len(n.Args))
+		n.Args[i] = Change(c, n.Args[i])
+		return &n
+	}
+	switch f.Op {
+	case temporal.OpCond:
+		return temporal.Not(f)
+	case temporal.OpAnd:
+		n.Op = temporal.OpOr
+	case temporal.OpOr:
+		n.Op = temporal.OpAnd
+	case temporal.OpAlways:
+		n.Op = temporal.OpEventually
+	case temporal.OpEventually:
+		n.Op = temporal.OpAlways
+	case temporal.OpNot:
+		return f.Args[0]
+	}
+	return &n
+}
+
+// Wide returns a graph and a formula with the same answer, but with more marks: some of the new ones must occur infinitely often, some must not, and some are in an "or". So the marks of the formula come to any place in a word, or into several ones.
+func Wide(c Choices, s *Steps, f *temporal.Formula, more int) (*temporal.Graph, *temporal.Formula) {
+	g := s.Graph()
+	conditions := Conditions
+	// always returns a new condition that has the same value everywhere.
+	always := func(value bool) *temporal.Formula {
+		for i, set := range g.True {
+			if conditions%64 == 0 {
+				set = append(set, 0)
+				g.True[i] = set
+			}
+			if value {
+				set.Add(conditions)
+			}
+		}
+		conditions++
+		return temporal.Cond(conditions - 1)
+	}
+	var fair []*temporal.Formula
+	for len(fair) < more {
+		switch c.IntN(5) {
+		case 0:
+			fair = append(fair, temporal.Eventually(temporal.Always(always(true))))
+		case 1:
+			fair = append(fair, temporal.StrongFair(always(false), always(false)))
+		case 2:
+			fair = append(fair, temporal.StrongFair(temporal.Cond(c.IntN(Conditions)), always(true)))
+		default:
+			fair = append(fair, temporal.Infinitely(always(true)))
+		}
+	}
+	at := c.IntN(more + 1)
+	return g, temporal.Implies(temporal.And(fair[:at]...), temporal.Implies(temporal.And(fair[at:]...), f))
 }

@@ -189,6 +189,14 @@ func TestWrongProofs(t *testing.T) {
 			proof(paths(temporal.Nodes{Parts: fs(eventually(c1))}, 1)), "each node needs a number",
 		},
 		{
+			"too many numbers", still, not(eventually(c1)),
+			proof(paths(temporal.Nodes{Parts: fs(eventually(c1))}, 1, 1, 1)), "each node needs a number",
+		},
+		{
+			"another first step after one that is the same", graph([]int{one, one, none}, []int{-1, one}, []int{-1, -1, one}), c1,
+			proof(paths(temporal.Nodes{}, 0, 0, 0)), "a condition outside of all temporal operators is not about the state",
+		},
+		{
 			"a number that is too high", still, not(eventually(c1)),
 			proof(paths(temporal.Nodes{Parts: fs(eventually(c1))}, 1, 3)), "a number is too high",
 		},
@@ -244,6 +252,10 @@ func TestWrongProofs(t *testing.T) {
 		{
 			"too few numbers without a mark", graph([]int{one, one}, []int{two, two}), implies(infinitely(c1), infinitely(c2)),
 			proof(paths(temporal.Nodes{Often: both}, 1, 1), avoid(1<<1, 1)), "each node needs a number",
+		},
+		{
+			"too many numbers without a mark", graph([]int{one, one}, []int{two, two}), implies(infinitely(c1), infinitely(c2)),
+			proof(paths(temporal.Nodes{Often: both}, 1, 1), avoid(1<<1, 1, 1, 1)), "each node needs a number",
 		},
 		{
 			"a number without a mark that is too high", graph([]int{one, one}, []int{two, two}), implies(infinitely(c1), infinitely(c2)),
