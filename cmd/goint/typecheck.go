@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/syntax"
 )
@@ -16,6 +17,7 @@ const typecheckUsage = `goint typecheck FILE...
 
 Looks for mistakes in the syntax, the names, the types and the effects of the files and of all that they import. It looks at
 every definition, also at those that nothing uses, and evaluates none. So a file needs no init, step or value for a constant.
+It also looks at the form of the mutants in comments. goint check looks at their names and types, too.
 
 It prints nothing if there is no mistake. Otherwise, each mistake is a line on the standard error, which starts with its place:
 FILE:LINE:COLUMN: [CODE] TEXT
@@ -51,7 +53,9 @@ func typecheck(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			return exitNoAnswer
 		}
 		p, err := resolve.Load(f)
+		var inMutants syntax.Errors
 		if err == nil {
+			_ = errors.As(mutant.Check(p), &inMutants)
 			_, err = compile.Check(p)
 		}
 		var mistakes syntax.Errors
@@ -60,6 +64,7 @@ func typecheck(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			code = exitNoAnswer
 			continue
 		}
+		mistakes = append(mistakes, inMutants...)
 		for _, m := range mistakes {
 			code = max(code, exitNo)
 			if text := m.Error(); !seen[text] {

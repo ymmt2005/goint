@@ -14,6 +14,7 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/report"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/value"
@@ -67,6 +68,9 @@ func (e *LimitError) Error() string {
 func Make(ctx context.Context, o Options) (*Data, error) {
 	p, err := resolve.LoadWith(o.File, o.Read)
 	if err != nil {
+		return nil, err
+	}
+	if err := mutant.Check(p); err != nil {
 		return nil, err
 	}
 	m, err := p.Main(o.Module)

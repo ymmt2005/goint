@@ -65,6 +65,8 @@ func (f File) read(testing.TB, bool) ([]byte, error) {
 // Spec is a module of a spec. The test evaluates it, so there is nothing to generate. For histories, it visits every state that the module can reach.
 //
 // The spec and all that it imports must be in the Go module of the test. go test does not notice a change of another file, and would show an old result from its cache.
+//
+// A mistake in the form of a mutant in one of these files is an error, as for goint typecheck.
 type Spec struct {
 	// File is the path of a .qnt file.
 	File string
