@@ -319,3 +319,25 @@ func TestMistakeInMutant(t *testing.T) {
 		})
 	}
 }
+
+// TestMutantsInList checks that a list with mutants still works, and that goint says once that this will end.
+func TestMutantsInList(t *testing.T) {
+	const old = "models:\n  - module: m\n    mutants:\n      - {name: a, breaks: small, old: n < 9, new: n < 10}\n      - {name: b, breaks: small, old: n < 9, new: n < 11}\n"
+	const data = "  - module: data\ntestdata:\n  - module: data\n    out: data.json\n"
+	dir := tree(t, map[string]string{
+		"m.qnt":    tiny,
+		"data.qnt": "module data {\n  import m.* from \"./m\"\n  export m.*\n  observation done = n == 9\n  pure val cases = Set({ input: 1, answer: 2 })\n}\n",
+		"old.yaml": old + data, "new.yaml": "models:\n  - module: m\n" + data,
+	})
+	for _, args := range [][]string{{"check"}, {"check", "--run=holds"}, {"generate", "--root", dir}} {
+		for list, want := range map[string]int{"old": 1, "new": 0} {
+			_, stdout, stderr := goint(t, slices.Concat(args, []string{dir + "/" + list + ".yaml"})...)
+			if strings.Count(stderr, "[warning] ") != want || strings.Contains(stdout, "[warning] ") || want == 1 && !strings.Contains(stderr, "old.yaml: goint 0.5.0 will not read mutants from a list") {
+				t.Errorf("%v %s:\n%s%s", args, list, stdout, stderr)
+			}
+		}
+	}
+	if code, stdout, _ := goint(t, "check", dir+"/old.yaml"); code != 0 || strings.Count(stdout, "[ok] m: mutant") != 2 {
+		t.Errorf("exit code %d\n%s", code, stdout)
+	}
+}

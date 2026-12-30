@@ -50,4 +50,5 @@ $ goint check testdata/temporal/bad.yaml
 [failure] testdata/temporal/jobs.qnt:14:3: no variant and no mutant breaks the invariant few
 [failure] testdata/temporal/jobs.qnt:18:3: no variant and no mutant breaks the temporal property may_stop
 1 of 4 checks came out as they must, but the list has 2 gaps
+[warning] testdata/temporal/bad.yaml: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml
 exit code 1
