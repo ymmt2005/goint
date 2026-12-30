@@ -244,6 +244,8 @@ type evaluator struct {
 	value []uint64
 	// conditions has the places of the conditions, by the words of a set.
 	conditions map[int][]int
+	// loaded is how many of these places there are.
+	loaded int
 }
 
 func (n *nodes) evaluator(in []id) *evaluator {
@@ -254,6 +256,7 @@ func (n *nodes) evaluator(in []id) *evaluator {
 		e.place[i] = at
 		if t := &n.list[i]; t.op == temporal.OpCond {
 			e.conditions[t.cond/64] = append(e.conditions[t.cond/64], at)
+			e.loaded++
 		}
 		var args []int
 		bit := -1
@@ -279,10 +282,11 @@ func everywhere(v bool) uint64 {
 
 // load finds the values of the conditions for some kinds of steps, not more than lanes. A turn is the same work for one kind as for all lanes, so give it as many as you can.
 func (e *evaluator) load(kinds ...uint32) error {
+	// All at once, since the words come in any order, and the count must always be the same.
+	if err := e.tick(lanes*len(e.conditions) + e.loaded); err != nil {
+		return err
+	}
 	for word, places := range e.conditions {
-		if err := e.tick(lanes + len(places)); err != nil {
-			return err
-		}
 		var b block
 		for lane, kind := range kinds {
 			b[lane] = e.graph.True[kind][word]
@@ -377,7 +381,7 @@ func (n *nodes) compile() error {
 		n.class = append(n.class, class)
 	}
 	rules := len(classes) << n.free
-	if rules*(ruleWords+n.words) > maxTable {
+	if rules*(ruleWords+n.words) > n.limits.table {
 		return fmt.Errorf("%w: it has %d different steps and needs %d bits and %d marks", temporal.ErrTooLarge, len(classes), n.free, n.free+len(n.often))
 	}
 

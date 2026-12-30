@@ -12,36 +12,36 @@ import (
 	"github.com/ymmt2005/goint/internal/temporal"
 )
 
-// docs/temporal.md has these limits, too.
+// limits are those of a search.
+type limits struct {
+	// problems is how many of them the search tries to solve. It counts up to four times as many in vain, before it counts no more.
+	problems int
+	// free is how many bits a node can have. Each one doubles the number of nodes.
+	free int
+	// table is the size of the table of rules and their marks, in words of 8 bytes. There is a rule for each different step and each way to set the bits.
+	table int
+}
+
+// usualLimits are also in docs/temporal.md, and so is maxNodes. With a word of marks for each rule, there can be 2^26 rules.
+var usualLimits = limits{problems: 10_000, free: 16, table: 1 << 26 * (ruleWords + 1)}
+
 const (
-	maxProblems = 10000
-	// maxWasted is how many problems the search counts in vain, before it counts no more.
-	maxWasted = 4 * maxProblems
-	// maxFree is how many bits a node can have. Each one doubles the number of nodes.
-	maxFree  = 16
 	maxNodes = 1 << 31
-	// maxTable is the size of the table of rules and their marks, in words of 8 bytes. There is a rule for each different step and each way to set the bits, so with a word of marks for each, there can be 2^26 of them.
-	maxTable = 1 << 26 * (ruleWords + 1)
 	// ruleWords is the size of a rule without its marks.
 	ruleWords = 4
 )
 
-// Decide returns a behavior for which a formula is false, or nil if it is true for all behaviors of the graph. It has checked the answer. If stop returns an error, it gives up with it. The error is a temporal.ErrTooLarge if there is no answer because of a limit.
-func Decide(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop) (*temporal.Loop, error) {
-	return temporal.Decide(g, f, stop, search)
+func newSearcher(g *temporal.Graph, stop temporal.Stop) *searcher {
+	return &searcher{terms: newTerms(), graph: g, stop: stop, limits: usualLimits}
 }
 
-// search is a temporal.Search.
-func search(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-	return searchIn(undecided, g, f, stop, prove)
-}
-
-// searchIn is search with an order of the cases.
-func searchIn(o order, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-	s := &searcher{terms: newTerms(), graph: g, stop: stop, prove: prove, order: o}
+// search is a temporal.Search with one way.
+func (l limits) search(w way, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+	s := newSearcher(g, stop)
+	s.prove, s.limits, s.order, s.plain = prove, l, w.order, w.plain
 	first := s.problem(want{s.of(f), false})
 	s.property = len(s.list)
-	if o == undecided {
+	if w.order == undecided {
 		if loop, err := s.quick(first); loop != nil || err != nil {
 			return loop, err
 		}
@@ -98,6 +98,7 @@ type searcher struct {
 	// small is how many nodes a problem can have for quick, or 0 without a limit. skipped says that one had more.
 	small   float64
 	skipped bool
+	limits  limits
 	// problems is how many of them there were.
 	problems int
 	// order says which cases come first in the current problem and all that it falls into, once this makes a difference.
@@ -105,6 +106,8 @@ type searcher struct {
 	// counting says that this searcher only counts problems, and counted that somebody has counted those that it solves now. wasted is how many there were in problems that did not fit.
 	counting, counted bool
 	wasted            int
+	// plain is that of the way.
+	plain bool
 	// goals are the cases of the last formula that did not fit, if this is one of them.
 	goals []id
 	// tooLarge is the error of a problem that is too large. The others can still have a solution, but there is no proof any more.
@@ -150,8 +153,8 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.problems++; s.problems > maxProblems {
-		return nil, fmt.Errorf("%w: it falls into more than %d problems", temporal.ErrTooLarge, maxProblems)
+	if s.problems++; s.problems > s.limits.problems {
+		return nil, fmt.Errorf("%w: it falls into more than %d problems", temporal.ErrTooLarge, s.limits.problems)
 	}
 	// For a steady formula, cases are not necessary.
 	i, settles, differs, err := s.fewest(p, in, notes)
@@ -198,12 +201,23 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 	case limit != nil && i < 0:
 		s.tooLarge = limit
 		return nil, nil
-	case limit != nil && !s.counted:
+	case limit != nil && !s.counted && !s.plain:
 		return s.large(p, i, notes, limit)
 	case i >= 0:
 		return s.either(p, i, notes)
 	}
-	return s.paths(l)
+	loop, err := s.paths(l)
+	if !errors.Is(err, temporal.ErrTooLarge) {
+		return loop, err
+	}
+	if s.plain {
+		// Only now it is known how many different steps there are.
+		if i := s.split(l, true); i >= 0 {
+			return s.either(p, i, notes)
+		}
+	}
+	s.tooLarge = err
+	return nil, nil
 }
 
 // large solves a problem that is too large without "either" for the formula at some place.
@@ -411,7 +425,8 @@ func (s *searcher) shorter(p problem, in map[want]bool) (problem, error) {
 
 // count reports whether a part of the search stays below the limit on problems, until each of them is small enough or cannot be split. This usually takes far less time than to look for their solutions.
 func (s *searcher) count(run func(c *searcher) error) (fits bool, err error) {
-	if s.wasted > maxWasted {
+	// Counting has to end, too.
+	if s.wasted > 4*s.limits.problems {
 		return false, nil
 	}
 	c := *s
@@ -426,7 +441,7 @@ func (s *searcher) count(run func(c *searcher) error) (fits bool, err error) {
 
 // limit returns an error if a problem needs too many bits.
 func (s *searcher) limit(l *layout) error {
-	if free := len(l.parts); free > maxFree || s.size(free) >= maxNodes {
+	if free := len(l.parts); free > s.limits.free || s.size(free) >= maxNodes {
 		return fmt.Errorf("%w: it needs %d bits for each state", temporal.ErrTooLarge, free)
 	}
 	return nil
@@ -454,7 +469,7 @@ func (s *searcher) either(p problem, at int, notes [][]want) (*temporal.Loop, er
 // split returns the place of a steady formula for which "either" is better than "choose", or -1. "Choose" does the work before the cases only once, but the cases can need fewer bits, as in S.forall(p => eventually(always(asks(p) implies eventually(gets(p))))), in which each p has a bit of its own. If the problem is too large, this is the one with which the fewest problems will be left, by a rough estimate.
 func (s *searcher) split(l *layout, tooLarge bool) int {
 	free := len(l.parts)
-	if free == 0 {
+	if free == 0 && !tooLarge {
 		return -1
 	}
 
@@ -504,10 +519,14 @@ func (s *searcher) split(l *layout, tooLarge bool) int {
 		case cases == nil:
 		case tooLarge:
 			if less == 0 {
-				continue
+				if !s.plain {
+					continue
+				}
+				// None of these cases is smaller, but one of their own cases can be.
+				less = 1
 			}
 			// If all cases and all splits were like the average, there would be e^all problems.
-			splits := math.Ceil(float64(max(free-maxFree, 1)*len(cases)) / float64(less))
+			splits := math.Ceil(float64(max(free-s.limits.free, 1)*len(cases)) / float64(less))
 			if all := splits * math.Log(float64(len(cases))); all < fewest {
 				best, fewest = i, all
 			}
@@ -518,7 +537,7 @@ func (s *searcher) split(l *layout, tooLarge bool) int {
 	return best
 }
 
-// paths looks for a behavior that solves a problem, with the nodes.
+// paths looks for a behavior that solves a problem, with the nodes. It returns a temporal.ErrTooLarge if they need too large a table.
 func (s *searcher) paths(l *layout) (*temporal.Loop, error) {
 	size := s.size(len(l.parts))
 	switch {
@@ -537,10 +556,6 @@ func (s *searcher) paths(l *layout) (*temporal.Loop, error) {
 		return nil, errSpent
 	}
 	n, err := s.nodes(l)
-	if errors.Is(err, temporal.ErrTooLarge) {
-		s.tooLarge = err
-		return nil, nil
-	}
 	if err == nil {
 		err = n.search()
 	}

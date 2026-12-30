@@ -68,7 +68,7 @@ TLC and `quint run` do not find every mistake like this, so a spec that worked w
 ## The search stopped at a limit
 
 `[incomplete]` means that there are more states than `--max-states`, `--max-memory` or `--max-steps` allow.
-With `--temporal`, a property can also need more memory than all states together. Then goint still says what it knows about the states.
+With `--temporal`, a property can also need more memory than all states together. Then goint still says what it knows about the states, and the other properties still get their answers.
 See [Large models](large-models.md).
 
 ## A set has too many elements

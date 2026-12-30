@@ -168,8 +168,8 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	heap, end := limitMemory(common.maxMemory)
 	defer end()
 	failed := 0
-	for i, a := range inOrder(len(jobs), func(i int) (answer, bool) {
-		a := jobs[i].run(ctx, heap)
+	for i, a := range inOrder(len(jobs), func(i int, shared bool) (answer, bool) {
+		a := jobs[i].run(ctx, heap, shared)
 		return a, a.full
 	}) {
 		j := jobs[i]
@@ -216,12 +216,13 @@ func indent(w io.Writer, text string) {
 const notChecked = "    not checked by these names, since an import hides them or gives them a prefix: %s\n"
 
 // run does what goint verify does, once for each invariant that must be false.
-func (j *job) run(ctx context.Context, heap uint64) answer {
+func (j *job) run(ctx context.Context, heap uint64, shared bool) answer {
 	if j.err != nil {
 		return answer{problem: j.err.Error()}
 	}
 	verify := func(v verification) (answer, int) {
 		var out bytes.Buffer
+		v.shared = shared
 		code := v.run(ctx, heap, &out, &out)
 		a := answer{output: out.String(), result: v.result}
 		if code == 0 && len(v.unreached) > 0 {

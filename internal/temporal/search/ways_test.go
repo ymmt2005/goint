@@ -1,0 +1,483 @@
+package search
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/ymmt2005/goint/internal/temporal"
+	"github.com/ymmt2005/goint/internal/temporal/judge"
+)
+
+// firstWay is the first way as a temporal.Search, without rounds.
+func firstWay(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+	return usualLimits.search(ways[0], g, f, stop, prove)
+}
+
+// tryWay decides a formula with only one way, and gives up after most questions to stop. work is how many it needed.
+func tryWay(l limits, w way, g *temporal.Graph, f *temporal.Formula, most int) (answer string, work int) {
+	loop, err := l.turn(w, g, f, func(int) error {
+		if work++; work > most {
+			return errEnough
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, errEnough):
+		return "too much work", work
+	case errors.Is(err, temporal.ErrTooLarge):
+		return "too large", work
+	case err != nil:
+		return err.Error(), work
+	case loop != nil:
+		return "false", work
+	}
+	return "true", work
+}
+
+// slowRing has n processes that pass a token around, and one of them can crash for ever. The one that has the token is late after some ticks of a clock. The property says that the first one is not late again and again if nobody crashes. It assumes that at most one process crashes, and that each one that is late crashes. If all formulas are settled, they fall into one problem with a bit for each process, and the cases leave one small problem for each.
+func slowRing(n, ticks int) (*temporal.Graph, *temporal.Formula) {
+	g := &temporal.Graph{Initial: []uint32{0}}
+	// down is n if all are up.
+	state := func(token, down, clock int) uint32 { return uint32((token*(n+1)+(down+1)%(n+1))*ticks + clock) }
+	for token := range n {
+		for d := range n + 1 {
+			for clock := range ticks {
+				down := (d + n) % (n + 1)
+				set := temporal.NewSet(2*n + 1)
+				if clock == ticks-1 {
+					set.Add(lateIn(token))
+				}
+				if down == n {
+					set.Add(noCrash(n))
+				} else {
+					set.Add(crashIn(down))
+				}
+				kind := uint32(len(g.True))
+				g.True = append(g.True, set)
+				var steps []uint32
+				if clock > 0 {
+					steps = append(steps, state((token+1)%n, down, 0), kind)
+				}
+				if token != down {
+					steps = append(steps, state(token, down, (clock+1)%ticks), kind)
+				}
+				if down == n {
+					for p := range n {
+						steps = append(steps, state(token, p, clock), kind)
+					}
+				}
+				judge.Add(g, kind, steps...)
+			}
+		}
+	}
+	return g, temporal.Implies(temporal.And(oneOf(0, n), reacts(n)), notLate(n, 0))
+}
+
+// lateIn, crashIn and noCrash are the conditions of slowRing with n processes.
+func lateIn(p int) int  { return 2 * p }
+func crashIn(p int) int { return 2*p + 1 }
+func noCrash(n int) int { return 2 * n }
+
+// oneOf says that at most one of the processes from one to below another one crashes.
+func oneOf(from, to int) *temporal.Formula {
+	up := func(p int) *temporal.Formula { return temporal.Always(temporal.Not(temporal.Cond(crashIn(p)))) }
+	return forAll(to-from, func(p int) *temporal.Formula {
+		return forAll(p, func(q int) *temporal.Formula { return temporal.Or(up(from+p), up(from+q)) })
+	})
+}
+
+// reacts says that each of the first processes crashes if it is late.
+func reacts(some int) *temporal.Formula {
+	return forAll(some, func(p int) *temporal.Formula {
+		return temporal.LeadsTo(temporal.Cond(lateIn(p)), temporal.Cond(crashIn(p)))
+	})
+}
+
+// notLate says that a process is not late again and again if none of all n crashes.
+func notLate(n, p int) *temporal.Formula {
+	return temporal.Implies(temporal.Infinitely(temporal.Cond(noCrash(n))), temporal.Eventually(temporal.Always(temporal.Not(temporal.Cond(lateIn(p))))))
+}
+
+// lostRing has n processes that pass a token around. The one that has it can crash for ever, and then it is late again and again. Another variable makes more states. The property is false. With settleLast, it is one problem with a bit for each process. With casesFirst, there is also a small one, and that has the violation.
+func lostRing(n, values int) (*temporal.Graph, *temporal.Formula) {
+	const what = 3
+	token, down, late := func(p int) int { return what * p }, func(p int) int { return what*p + 1 }, func(p int) int { return what*p + 2 }
+	g := &temporal.Graph{Initial: []uint32{0}}
+	// crashed is 0 if all are up, and then p + 1.
+	state := func(at, crashed, isLate, value int) uint32 {
+		return uint32(((at*(n+1)+crashed)*2+isLate)*values + value%values)
+	}
+	for at := range n {
+		for crashed := range n + 1 {
+			for isLate := range 2 {
+				for value := range values {
+					set := temporal.NewSet(what * n)
+					set.Add(token(at))
+					if crashed > 0 {
+						set.Add(down(crashed - 1))
+						if isLate == 1 {
+							set.Add(late(crashed - 1))
+						}
+					}
+					kind := uint32(len(g.True))
+					g.True = append(g.True, set)
+					var steps []uint32
+					if crashed != at+1 {
+						steps = append(steps, state((at+1)%n, crashed, isLate, value+1), kind)
+					}
+					if crashed == 0 {
+						steps = append(steps, state(at, at+1, 0, value+1), kind)
+					} else {
+						steps = append(steps, state(at, crashed, 1-isLate, value+1), kind)
+					}
+					judge.Add(g, kind, steps...)
+				}
+			}
+		}
+	}
+	and, or, not, c := temporal.And, temporal.Or, temporal.Not, temporal.Cond
+	up := func(p int) *temporal.Formula { return temporal.Always(not(c(down(p)))) }
+	// again says that a process gets the token again and again, and p is down and late after that.
+	again := func(at, p int) *temporal.Formula {
+		return temporal.Infinitely(and(c(token(at%n)), temporal.Eventually(and(c(down(p)), c(late(p))))))
+	}
+	return g, temporal.Implies(and(
+		or(forAll(n, up), forAll(n, func(p int) *temporal.Formula { return not(up(p)) })),
+		forAll(n, func(p int) *temporal.Formula { return and(or(up(p), again(p, p)), or(up(p), again(p+1, p))) }),
+	), not(temporal.Infinitely(c(token(0)))))
+}
+
+// manyGoals has four goals for which the search chooses the order with less work but more problems, and one that needs more than what is left of these.
+func manyGoals() (*temporal.Graph, *temporal.Formula) {
+	const n = 17
+	assumptions, goals := steered()
+	large := temporal.Implies(temporal.And(assumptions[1].of(n), assumptions[4].of(n), assumptions[0].of(n), assumptions[3].of(n)), goals[3].of(n))
+	first := temporal.Implies(fewLarge(7, 8))
+	return crashRing(n, false), temporal.And(forAll(4, func(k int) *temporal.Formula {
+		return temporal.Implies(temporal.Infinitely(temporal.Cond(perProcess*(k+8)+holds)), first)
+	}), large)
+}
+
+// TestAnswerOfOneOrder has properties for which only one order has an answer, and the search does not come to it by itself.
+func TestAnswerOfOneOrder(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		of     func() (*temporal.Graph, *temporal.Formula)
+		answer string
+	}{
+		{"a violation, and no proof is possible", func() (*temporal.Graph, *temporal.Formula) { return lostRing(17, 100) }, "false"},
+		{"a violation, with more states", func() (*temporal.Graph, *temporal.Formula) { return lostRing(17, 300) }, "false"},
+		{"too many problems together", manyGoals, "true"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			g, f := c.of()
+			answers := map[string]int{}
+			for _, o := range []order{settleLast, casesFirst} {
+				a, _ := decideIn(g, f, o, 20_000)
+				answers[a]++
+			}
+			if answers[c.answer] != 1 || answers["too large"] != 1 {
+				t.Fatalf("with one order: %v, want %s once, and too large", answers, c.answer)
+			}
+			loop, err := Decide(g, f, never)
+			if err != nil || (loop != nil) != (c.answer == "false") {
+				t.Errorf("a violation: %v, error: %v, want %s", loop != nil, err, c.answer)
+			}
+		})
+	}
+}
+
+// testRounds are short, so that small properties need several.
+var testRounds = rounds{first: 8, second: 32, share: 2}
+
+// most is the most work until there is an answer by Theorem 6, if one way alone has it after the given work.
+func (r rounds) most(work int) int {
+	growth := max(4, (r.second+r.first-1)/r.first)
+	return 2 * len(ways) * max(r.first, growth*r.share*work)
+}
+
+// TestWays has the ways once more, so that none gets lost by mistake.
+func TestWays(t *testing.T) {
+	want := []way{{order: undecided}, {order: settleLast}, {order: casesFirst}, {order: settleLast, plain: true}, {order: casesFirst, plain: true}}
+	if !slices.Equal(ways, want) {
+		t.Errorf("%+v, want %+v", ways, want)
+	}
+}
+
+// TestSlowWays checks that a way that takes very long is of no matter, wherever it is in the list.
+func TestSlowWays(t *testing.T) {
+	t.Parallel()
+	g, f := slowRing(12, 20)
+	least, slow := math.MaxInt, 0
+	for _, w := range ways {
+		if a, work := tryWay(usualLimits, w, g, f, 20_000); a == "true" {
+			least = min(least, work)
+		} else {
+			slow++
+		}
+	}
+	most := testRounds.most(least)
+	// The first way is one of the slow ones.
+	if a, _ := tryWay(usualLimits, ways[0], g, f, most); slow == 0 || a != "too much work" {
+		t.Errorf("%d ways take long, and the first one says %q", slow, a)
+	}
+	proves := func(name string, r rounds, ways []way, most int) {
+		work := 0
+		loop, err := r.decide(usualLimits, ways, g, f, func(int) error {
+			if work++; work > most {
+				return errEnough
+			}
+			return nil
+		}, isTooLarge)
+		if loop != nil || err != nil {
+			t.Errorf("%s: %v, %v after %d questions, want a proof, since one way needs only %d", name, loop, err, work, least)
+		}
+	}
+	for i := range ways {
+		proves(fmt.Sprintf("%+v first", ways[i]), testRounds, slices.Concat(ways[i:], ways[:i]), most)
+	}
+	// The usual first round is long enough for a small part of a way like this one, and short enough for the user.
+	proves("usual rounds", usualRounds, ways, 2*usualRounds.first)
+}
+
+// TestRounds writes down the work of each turn.
+func TestRounds(t *testing.T) {
+	t.Parallel()
+	settled, cases := way{order: settleLast, plain: true}, way{order: casesFirst, plain: true}
+	// Only the plain ways can answer this, and the others end at once.
+	low, g, f := limits{problems: 50, free: 6, table: usualLimits.table}, ring(300), skippedCase()
+	r := rounds{first: 2, second: 16, share: 2}
+	for _, c := range []struct {
+		name string
+		ways []way
+		want []int
+	}{
+		{"the first one is out", []way{{order: undecided}, settled, {order: settleLast}, cases}, []int{0, 2, 0, 1, 16, 8, 64, 32}},
+		{"the first one stays", []way{settled, {order: undecided}, cases, cases}, []int{2, 0, 1, 1, 16, 8, 8, 64, 32, 32}},
+	} {
+		var got []int
+		asked := 0
+		_, err := r.decide(low, c.ways, g, f, func(int) error { asked++; return nil }, func(error) bool {
+			got, asked = append(got, asked), 0
+			return len(got) < len(c.want)
+		})
+		if !slices.Equal(got, c.want) || !isTooLarge(err) {
+			t.Errorf("%s: %v, %v, want %v", c.name, got, err, c.want)
+		}
+	}
+	// Nobody waits for the last one.
+	turns := 0
+	if loop, err := r.decide(low, []way{{order: undecided}, settled}, g, f, never, func(error) bool { turns++; return true }); loop == nil || err != nil || turns != 1 {
+		t.Errorf("the last one: %v, %v, and %d turns before it, want a violation after 1", loop, err, turns)
+	}
+	// A large block is work, too.
+	if err := inRound(never, 100)(1 << 30); err != errRound {
+		t.Errorf("a large block: %v", err)
+	}
+}
+
+// TestCountIsTheSame checks that the work does not depend on the order of a map. Otherwise, a turn could end at another place in each run, and goint could show another behavior.
+func TestCountIsTheSame(t *testing.T) {
+	t.Parallel()
+	const words = 60
+	set := temporal.NewSet(64 * words)
+	g := &temporal.Graph{Initial: []uint32{0}, True: []temporal.Set{set}}
+	judge.Add(g, 0, 0, 0)
+	// The words have different numbers of conditions.
+	f := forAll(words, func(i int) *temporal.Formula {
+		return forAll(1+i, func(k int) *temporal.Formula { return temporal.Infinitely(temporal.Cond(64*i + k)) })
+	})
+	first := 0
+	for range 5 {
+		asked := 0
+		s := newSearcher(g, func(int) error { asked++; return nil })
+		n, err := s.nodes(s.layout(s.problem(want{s.of(f), true})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := n.evaluator(n.often)
+		for range 20_000 {
+			if err := e.load(0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if first == 0 {
+			first = asked
+		}
+		if asked != first || asked < 1000 {
+			t.Errorf("%d questions, and %d the first time", asked, first)
+		}
+	}
+}
+
+// TestAnswerOfOneWay checks Theorem 6 of docs/temporal.md with small limits: there is an answer whenever one of the ways alone has one, and it does not take too much work.
+func TestAnswerOfOneWay(t *testing.T) {
+	t.Parallel()
+	assumptions, goals := steered()
+	low := limits{problems: 60, free: 5, table: 6000}
+	const enough = 300
+	var mu sync.Mutex
+	found := map[string]int{}
+	var wg sync.WaitGroup
+	free := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for i := range 3000 {
+		r := rand.New(rand.NewPCG(5, uint64(i)))
+		n := 4 + r.IntN(4)
+		of := func(from []about, count int) *temporal.Formula {
+			return forAll(count, func(int) *temporal.Formula { return from[r.IntN(len(from))].of(n) })
+		}
+		f := forAll(1+r.IntN(4), func(int) *temporal.Formula {
+			if n > 4 && r.IntN(3) == 0 {
+				some := 3 + r.IntN(n-4)
+				return temporal.Implies(fewLarge(some, 1+r.IntN(some)))
+			}
+			return temporal.Implies(of(assumptions, 1+r.IntN(3)), of(goals, 1))
+		})
+		back := r.IntN(2) == 0
+		free <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-free }()
+			g := crashRing(n, back)
+			want, least := "", enough
+			var with []way
+			for _, w := range ways {
+				if a, work := tryWay(low, w, g, f, enough); a == "true" || a == "false" {
+					if want != "" && a != want {
+						t.Errorf("property %d is %s and %s", i, want, a)
+					}
+					want, with, least = a, append(with, w), min(least, work)
+				}
+			}
+			if want == "" {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			found[want]++
+			work := 0
+			loop, err := testRounds.decide(low, ways, g, f, func(int) error { work++; return nil }, isTooLarge)
+			if most := testRounds.most(least); work > most {
+				t.Errorf("property %d: %d questions, want at most %d, since one way needs only %d", i, work, most, least)
+			}
+			if err != nil || fmt.Sprint(loop == nil) != want {
+				t.Errorf("property %d: %v, %v, want %s as with %v", i, loop != nil, err, want, with)
+			}
+		})
+	}
+	wg.Wait()
+	if found["true"] < 200 || found["false"] < 200 {
+		t.Errorf("not enough of these: %v", found)
+	}
+}
+
+// manySmallGoals has properties of slowRing with n processes. The first nine are about three groups of three, and the last one is about all processes. Each of the first ones takes less work with the cases first, but more problems.
+func manySmallGoals(n int) *temporal.Formula {
+	return temporal.And(forAll(9, func(p int) *temporal.Formula {
+		return temporal.Implies(temporal.And(oneOf(0, 3), oneOf(3, 6), oneOf(6, 9), reacts(9)), notLate(n, p))
+	}), temporal.Implies(temporal.And(oneOf(0, n), reacts(n)), notLate(n, 0)))
+}
+
+// twoCases has a violation if nothing is too large. Each of its assumptions has two bits, or two cases with one.
+func twoCases(count, far int) *temporal.Formula {
+	return temporal.Not(forAll(count, func(i int) *temporal.Formula {
+		return answers(temporal.Cond(far*i), temporal.Cond(far*i+1), temporal.Cond(far*i+2), temporal.Cond(far*i+3))
+	}))
+}
+
+// skippedCase needs 11 bits. With 6 bits, it has too many cases for 50 problems, so only a way that skips nothing comes to the one with the violation.
+func skippedCase() *temporal.Formula { return twoCases(6, 5) }
+
+// TestOnlyThisWay has properties that only some ways can answer, and one for each way that no other one can. Only for settleLast that is not plain, nobody has found one yet.
+func TestOnlyThisWay(t *testing.T) {
+	t.Parallel()
+	cond := temporal.Cond
+	// Both have the same two cases, and each case has bits of its own. So a case of one alone saves nothing, since the other one still needs all of them.
+	both := func(goals func(i int) *temporal.Formula) *temporal.Formula {
+		return temporal.Or(forAll(4, goals), forAll(4, func(i int) *temporal.Formula { return goals(i + 4) }))
+	}
+	often := func(far int) func(i int) *temporal.Formula {
+		return func(i int) *temporal.Formula {
+			return temporal.Infinitely(temporal.And(cond((i+far)%8), temporal.Eventually(cond(i))))
+		}
+	}
+	oftenIn := func(from, to int) *temporal.Formula {
+		return forAll(to-from, func(i int) *temporal.Formula { return temporal.Infinitely(cond(from + i)) })
+	}
+	const processes = 11
+	slow, _ := slowRing(processes, 2)
+	lost, violated := lostRing(17, 100)
+	assumptions, goals := steered()
+	only := func(this way) func(way) bool { return func(w way) bool { return w == this } }
+	for _, c := range []struct {
+		name string
+		low  limits
+		g    *temporal.Graph
+		f    *temporal.Formula
+		// is says which ways have the answer.
+		is     func(way) bool
+		answer string
+	}{
+		{"a case that is skipped", limits{problems: 50, free: 6, table: usualLimits.table}, ring(30), skippedCase(), func(w way) bool { return w.plain }, "false"},
+		{"no case is smaller", limits{problems: 50, free: 7, table: usualLimits.table}, ring(8), temporal.Not(temporal.And(both(often(2)), both(often(3)))), func(w way) bool { return w.plain }, "false"},
+		{"only the table is too large", limits{problems: 50, free: 16, table: 13 << 5 * (ruleWords + 1)}, ring(1024), twoCases(3, 9), func(w way) bool { return w.plain }, "false"},
+		{"the table is too large without any bits", limits{problems: 50, free: 16, table: 40 * (ruleWords + 1)}, ring(64), temporal.Not(temporal.Or(oftenIn(0, 30), oftenIn(30, 60))), func(w way) bool { return w.plain }, "false"},
+		{"a guess that saves problems for the last goal", limits{problems: 80, free: 9, table: usualLimits.table}, slow, manySmallGoals(processes), only(way{order: undecided}), "true"},
+		{"the plain ways spend all on the first goal", usualLimits, lost, temporal.And(twoCases(16, 3), violated), only(way{order: casesFirst}), "false"},
+		{"few problems, all settled", limits{problems: 17, free: 7, table: 1000}, crashRing(5, false), temporal.Implies(temporal.And(assumptions[1].of(5), assumptions[3].of(5)), goals[1].of(5)), only(way{order: settleLast, plain: true}), "true"},
+		{"few bits, all cases", limits{problems: 41, free: 3, table: 2000}, crashRing(4, false), temporal.And(temporal.Implies(temporal.And(assumptions[2].of(4), assumptions[9].of(4)), goals[3].of(4)), twoCases(3, 8)), only(way{order: casesFirst, plain: true}), "false"},
+	} {
+		for _, w := range ways {
+			want := "too large"
+			if c.is(w) {
+				want = c.answer
+			}
+			if a, _ := tryWay(c.low, w, c.g, c.f, math.MaxInt); a != want {
+				t.Errorf("%s, %+v: %s, want %s", c.name, w, a, want)
+			}
+		}
+		if loop, err := testRounds.decide(c.low, ways, c.g, c.f, never, isTooLarge); err != nil || fmt.Sprint(loop == nil) != c.answer {
+			t.Errorf("%s: %v, %v, want %s", c.name, loop, err, c.answer)
+		}
+	}
+}
+
+// TestTurnsAfterTheMemory checks that a turn that comes to the limit for the memory does not end the others, and that any other error does.
+func TestTurnsAfterTheMemory(t *testing.T) {
+	t.Parallel()
+	g, f := slowRing(5, 20)
+	full, broken := errors.New("full"), errors.New("broken")
+	for _, c := range []struct {
+		err  error
+		ends int
+		want error
+	}{{full, 1, nil}, {full, len(ways) - 1, nil}, {full, len(ways), full}, {broken, 1, broken}} {
+		// Each turn has an error of its own. The first one is what counts.
+		over := 0
+		stopped := false
+		_, err := DecideAgain(g, f, func(int) error {
+			if over < c.ends {
+				stopped = true
+				return fmt.Errorf("turn %d: %w", over, c.err)
+			}
+			return nil
+		}, func(err error) bool {
+			if !stopped || !errors.Is(err, c.err) {
+				t.Errorf("again for %v", err)
+			}
+			over, stopped = over+1, false
+			return errors.Is(err, full)
+		})
+		if !errors.Is(err, c.want) || err != nil && !strings.HasPrefix(err.Error(), "turn 0") {
+			t.Errorf("%v in %d turns: %v, want %v", c.err, c.ends, err, c.want)
+		}
+	}
+}

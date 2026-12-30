@@ -195,12 +195,12 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
   If this is so after some state, goint says it, and shows the way there. Most often, the step does not have the action of the fairness.
   With a very large model, it can also say that it could not find this out, and at which limit.
   goint looks at the fairness on the left side of an `implies` or a `leadsTo`, as in the examples above, alone or in an `and` or a `forall`. It does not look at one inside an `or`, an `exists`, an `if`, an `iff` or another `implies` there.
-- **goint needs all states** for an answer. If it stops at a limit before it has seen them, there is none. If the memory ends later, the answers that goint has found until then stay.
+- **goint needs all states** for an answer. If it stops at a limit before it has seen them, there is none. If the memory is not enough for one property, the others still get their answers.
 - **It needs more memory** than for invariants, since it also has to know the steps between the states.
 - **A mistake counts in every state.** `m.keys().contains(k) leadsTo m.get(k) > 0` is a mistake if some state does not have k, because goint looks at both sides in all states. Write `m.keys().contains(k) and m.get(k) > 0` for the right side.
   `enabled(A)` ends with the first way in which A is possible, and finds no mistake in a later one.
 - **A property can be too large.** The set of a `forall` or an `exists` can have 1000 elements, and with all of them written out, a property can have 10,000 parts.
-  Many assumptions in one property can be too much as well, such as more than 14 `leadsTo`. goint then ends with `[failure]` and the exit code 2, and never with a wrong answer. Smaller sets most often show the same mistakes.
+  Many assumptions in one property can be too much as well, such as more than 14 `leadsTo`. goint then ends with `[failure]` and the exit code 2, or with `[incomplete]` and 3 at `--max-memory`, and never with a wrong answer. Before that, it tries several ways to find an answer, which can take long and need much memory. Smaller sets most often show the same mistakes.
   Hundreds of `weakFair` or `strongFair` are no problem, also under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.
   Only if a process that has crashed can come back, a dozen of these can be too many.
   Assumptions with many choices that depend on each other can take longer than anybody wants to wait, without being too large: for example, that each of 30 processes uses only one of its two doors in the end, and never the same one as the process next to it.

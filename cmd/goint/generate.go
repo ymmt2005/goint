@@ -119,7 +119,7 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	heap, end := limitMemory(common.maxMemory)
 	defer end()
 	failed := 0
-	for i, a := range inOrder(len(jobs), func(i int) (dataAnswer, bool) {
+	for i, a := range inOrder(len(jobs), func(i int, _ bool) (dataAnswer, bool) {
 		j := jobs[i]
 		if j.err != nil {
 			return dataAnswer{err: j.err}, false

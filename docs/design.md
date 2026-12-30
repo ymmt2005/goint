@@ -75,7 +75,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 
 - **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [a few exceptions](differences.md#effects), since Quint's own examples use most of them.
 - **Strict where Quint is silent.** goint reports what would make a check pass without checking anything, such as an invariant that an import hides, or a step that is never possible. A search that stopped at a limit is "incomplete", and never "ok".
-- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way. There is one exception, `hiddenIntTest` in [differences.md](differences.md#tests), and its result is still right.
+- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way, with these exceptions, whose results are still right: `hiddenIntTest` in [differences.md](differences.md#tests), and temporal properties, which goint [tries to decide in more than one way](temporal.md#turns).
 - **The same on Linux, Windows and macOS**, with the same defaults. So goint uses only what the standard library has on all three.
 - **Few dependencies.** goint needs only the standard library, and one package to read YAML.
 - **goint does not copy the rules of others.** It asks the JSON package, the go command or the system, or it takes only input for which there is no doubt. Its own versions of such rules were the source of most bugs in the data files.

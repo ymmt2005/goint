@@ -1,7 +1,6 @@
 package search
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"testing"
@@ -61,27 +60,9 @@ func steered() (assumptions, goals []about) {
 	return assumptions, goals
 }
 
-// decideIn is Decide with an order, and with a limit for the work. work is the number of questions to stop.
+// decideIn is tryWay with the usual limits and only an order.
 func decideIn(g *temporal.Graph, f *temporal.Formula, o order, most int) (answer string, work int) {
-	loop, err := temporal.Decide(g, f, func(int) error {
-		if work++; work > most {
-			return errEnough
-		}
-		return nil
-	}, func(g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
-		return searchIn(o, g, f, stop, prove)
-	})
-	switch {
-	case errors.Is(err, errEnough):
-		return "too much work", work
-	case errors.Is(err, temporal.ErrTooLarge):
-		return "too large", work
-	case err != nil:
-		return err.Error(), work
-	case loop != nil:
-		return "false", work
-	}
-	return "true", work
+	return tryWay(usualLimits, way{order: o}, g, f, most)
 }
 
 // TestBetterOrder compares the search with one that is told which cases come first. Nobody can know this in advance, but the search must not need much more work than with the better order, and must have an answer if there is one with either of them.
@@ -134,26 +115,28 @@ func compare(t *testing.T, g *temporal.Graph, name string, f *temporal.Formula, 
 	return best
 }
 
-// TestFewLargeProblems has a property that falls into some dozens of problems with very many nodes, or into thousands of small ones. With some more bits, the large ones are too large.
-func TestFewLargeProblems(t *testing.T) {
-	t.Parallel()
-	const n, some = 18, 8
+// fewLarge returns assumptions and a goal for a property that falls into some dozens of problems with very many nodes, or into thousands of small ones. The large ones have the given number of bits. The other assumptions are about some of the processes. Their order matters, since the search begins with the first ones.
+func fewLarge(some, bits int) (assumed, goal *temporal.Formula) {
 	and, or, not, implies := temporal.And, temporal.Or, temporal.Not, temporal.Implies
 	c := func(p, what int) *temporal.Formula { return temporal.Cond(perProcess*p + what) }
 	each := func(f func(p int) *temporal.Formula) *temporal.Formula {
 		return forAll(some, func(p int) *temporal.Formula { return f(p + 1) })
 	}
-	g := crashRing(n, false)
+	assumed = temporal.And(
+		or(not(stays(0)), not(inTime(0))),
+		or(each(stays), each(func(p int) *temporal.Formula { return not(stays(p)) })),
+		each(func(p int) *temporal.Formula { return implies(stays(p), served(p)) }),
+		each(func(p int) *temporal.Formula { return or(inTime(p), served(p)) }),
+		or(and(inTime(0), forAll(bits, func(k int) *temporal.Formula { return temporal.LeadsTo(c(k, holds), c(k+1, holds)) })), not(stays(0))),
+	)
+	return assumed, each(func(p int) *temporal.Formula { return implies(stays(p), inTime(p)) })
+}
+
+// TestFewLargeProblems compares the orders for these properties. With some more bits, the large problems are too large.
+func TestFewLargeProblems(t *testing.T) {
+	t.Parallel()
 	for _, bits := range []int{14, 17} {
-		assumed := and(
-			or(not(stays(0)), not(inTime(0))),
-			or(each(stays), each(func(p int) *temporal.Formula { return not(stays(p)) })),
-			each(func(p int) *temporal.Formula { return implies(stays(p), served(p)) }),
-			each(func(p int) *temporal.Formula { return or(inTime(p), served(p)) }),
-			or(and(inTime(0), forAll(bits, func(k int) *temporal.Formula { return temporal.LeadsTo(c(k, holds), c(k+1, holds)) })), not(stays(0))),
-		)
-		goal := implies(assumed, each(func(p int) *temporal.Formula { return implies(stays(p), inTime(p)) }))
-		if a := compare(t, g, fmt.Sprint(bits, " bits"), goal, 10_000); a != "true" {
+		if a := compare(t, crashRing(18, false), fmt.Sprint(bits, " bits"), temporal.Implies(fewLarge(8, bits)), 10_000); a != "true" {
 			t.Errorf("%d bits: %q", bits, a)
 		}
 	}
@@ -209,7 +192,7 @@ func TestLookIsLinear(t *testing.T) {
 			g.True = append(g.True, set)
 			judge.Add(g, i, (i+1)%states, i)
 		}
-		s := &searcher{terms: newTerms(), graph: g, stop: func(int) error { n++; return nil }}
+		s := newSearcher(g, func(int) error { n++; return nil })
 		s.of(forAll(conditions, func(c int) *temporal.Formula { return temporal.Always(temporal.Cond(c)) }))
 		s.property = len(s.list)
 		if err := s.look(); err != nil {
@@ -231,7 +214,7 @@ func TestQuickForgets(t *testing.T) {
 	t.Parallel()
 	g, f := steadyOnly(13)
 	asked := 0
-	s := &searcher{terms: newTerms(), graph: g, stop: func(int) error { asked++; return nil }}
+	s := newSearcher(g, func(int) error { asked++; return nil })
 	p := s.problem(want{s.of(f), false})
 	s.property = len(s.list)
 	if loop, err := s.quick(p); loop != nil || err != nil {

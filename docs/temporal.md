@@ -191,7 +191,7 @@ So there is one more rule for problems:
 
 All formulas have the same values as before, so a behavior solves the new problem and matters for it if and only if this is so for the old one. An `always(c)` that should be true and an `eventually(c)` that should be false stay as they are, since a fixed bit is better than a mark. The other two would need a free bit. With this rule, too, the rules come to an end: take the two numbers from above first for the formulas of the problem that are not steady, and then for the steady ones, and compare them in this order. With each rule, the first number that changes gets smaller. "Settle" takes something from the formulas that are not steady, and adds something only to the steady ones. "Either" and "steady" can also move something there, but nothing goes the other way, since no rule makes a formula that is not steady from a steady one.
 
-**The order of the rules** makes no difference for the answer: they are right in any order. But the number of problems can depend on it very much, and nobody can tell the best one without trying. So the search tries more than one, and takes a quick look at the small problems first, since a violation is often in one of them. How it chooses is in the code of the package [search](../internal/temporal/search), and the [benchmark](../benchmark/README.md#two-versions-of-goint) compares the effects.
+**The order of the rules** makes no difference for the answer: they are right in any order. But the number of problems can depend on it very much, and nobody can tell the best one without trying. So the search tries more than one, and takes a quick look at the small problems first, since a violation is often in one of them. A guess must never cost an answer, so there is more than one turn, see [Turns](#turns). How it chooses is in the code of the package [search](../internal/temporal/search), and the [benchmark](../benchmark/README.md#two-versions-of-goint) compares the effects.
 
 To see which conditions never come back, the search looks at each step of the graph. The checker does the same with code of its own, so a mistake in one of the two cannot give a wrong answer. Both do this only for the conditions in the property itself, and not for those that simplifying can make. An example is `eventually(c or always(r))`, in which `not(c)` never comes back, such as "a process has crashed, or r is true from here on". Its steady form would need `c or r` as a condition, so goint gives it a free bit or cases. `eventually(c) or eventually(always(r))` means the same, and becomes steady.
 
@@ -297,6 +297,26 @@ The first two are compared with a second implementation that reads the source, a
 
 The checker gets a proof piece by piece while the search goes on, and each piece can be forgotten after that. The checker itself remembers only what is still to be shown: some conditions, which nodes they are about, and the formulas in them.
 
+## Turns
+
+The search takes shortcuts that nobody has proved. For example, it guesses the better order of the rules, and it skips most cases of a problem that is too large, to come to the next goal. These cannot make an answer wrong, since the checkers look at each one. But they can use up a limit, or skip the only case with a solution. Then there would be no answer, although there could be one.
+
+So there is more than one way to search. Some of them guess, some do not, and some skip nothing. The code of the package [search](../internal/temporal/search/ways.go) has the list. Each way gets turns, always from the start. Nobody can tell before which one has an answer, or how long it takes. So there are rounds, with more and more work for each turn. A way that comes to a limit is out. The first one that is not out gets the most work, and each other one a fixed part of this. goint gives up when all of them are out.
+
+**Theorem 6.** If one of these ways alone has an answer within the limits, goint has the same answer. The work until then is at most a constant, or a constant times the work of the fastest way that has one, whatever the others do. Work is what goint counts, and not time.
+
+*Proof.* A turn gets nothing but the graph, the property and the limits. No turn changes these, and no turn sees what another one has done. So in a round with enough work for it, each way does the same as it does alone.
+
+Let k be the number of ways and w the work of the fastest way that has an answer. In the first round, a turn can do at most the work b. In each later round, this is at least twice and at most r times as much as in the one before. Each turn can do at least a part 1/s of it. No limit takes the fastest way out. So goint has an answer at the latest in the first round in which each turn can do w. In this round, a turn can do at most max(b, rsw). The rounds before it have at most as much together. So all of them need at most 2 · k · max(b, rsw).
+
+Each answer has gone through a checker. So by Theorem 4 and the checker of a loop, it is right, and all ways with an answer have the same one.
+
+Some notes:
+
+- **The behavior can differ:** two ways can show different behaviors for the same violation. The clock is of no matter for this, since goint counts the work. But the limit for the memory, which is 4 GB without `--max-memory`, can take one way out by chance, and then another one answers.
+- **The limit for the memory** takes out only the way that comes to it. If no way has an answer, the property stays open, and goint goes on with the next one. In `goint check`, models that run at the same time share the memory. If it is not enough for one of them, goint checks this one again alone, and only then it tries the other ways.
+- **It can take long until goint says that a property is too large,** since all ways have to come to a limit first.
+
 ## Limits
 
 | Limit | Why |
@@ -307,12 +327,12 @@ The checker gets a proof piece by piece while the search goes on, and each piece
 | 2^31 nodes | A node has a number of 32 bits |
 | 2^26 different steps, times the number of ways to set the free bits. With 1000 marks, a quarter of this | There is a table of them with their marks. This is its size in memory |
 
-A property that needs more is an error, and gets no answer. There is one exception: if only the question whether [the fairness can be kept](#fairness-that-cannot-be-kept) is too large, the answer stays, with a warning. But if one of its problems is too large and another one has a solution, goint often reports this violation. Not always, since it does not try all cases of a problem that is too large. Then the answer is an error as well.
+A property that needs more is an error, and gets no answer. There is one exception: if only the question whether [the fairness can be kept](#fairness-that-cannot-be-kept) is too large, the answer stays, with a warning. But if one of its problems is too large and another one has a solution, goint reports this violation if one of its [ways to search](#turns) comes to it. Otherwise, the answer is an error as well.
 
 - **Name each goal alone:** `fair implies p` and `fair implies q` in place of `fair implies (p and q)`. Together they can be too large, although each of them alone is not.
 - **Avoid long chains of definitions that use the one before twice.** Outside of a condition, a name stands for its expression, so goint writes it out, and the size doubles with each of them, as in `{ val a = x + x  val b = a + a  val c = b + b  always(c >= 0) }`. More than about 20 are too much. The same goes for definitions with both parameters and a `next`. With one of these, only the time doubles, and from much less. Inside of a condition, a `val` has a value, and nothing doubles.
 
-**Memory.** goint checks that a large block still fits into `--max-memory` before it asks the system for it, and stops at this limit otherwise. All answers that it has until then stay. If only the question is left whether the fairness can be kept, the property holds, with a warning that names the limit.
+**Memory.** goint checks that a large block still fits into `--max-memory` before it asks the system for it. If it does not, this way to search is out, see [Turns](#turns). If only the question is left whether the fairness can be kept, the property holds, with a warning that names the limit.
 
 **Fairness and `leadsTo`.** The number of marks has no limit of its own: `weakFair` needs one, and `strongFair` two, so there can be hundreds of actions that are fair. An assumed `p leadsTo q` needs one free bit in every problem.
 What must hold needs its bits, too, but only in its own problem: none for `always(eventually(q))`, one for `always(p)`, and two for another `p leadsTo q`. So 16, 15 or 14 assumed `leadsTo` are the limit, or fewer if there are many states or many different steps.
