@@ -2,6 +2,16 @@ module core {
   const MAX: int
   var n: int
   action init = n' = 0
+
+  //goint:mutant nothing changes
+  //@breaks tiny
+  //@- n + 1
+  //@+ (n + 1)
+
+  //goint:mutant nothing changes here either
+  //@breaks c::small
+  //@- n + 1
+  //@+ (n + 1)
   action step = n' = if (n < MAX) n + 1 else n
   invariant small = n < 3
 }

@@ -50,7 +50,8 @@
           "$ref": "#/$defs/names"
         },
         "mutants": {
-          "description": "Changes that each break a rule of the model. An invariant or a temporal property must notice that, or else the model does not check the rule at all.",
+          "description": "goint 0.5.0 will not read these. Write mutants as comments in the specs: https://ymmt2005.github.io/goint/mutants.html",
+          "deprecated": true,
           "type": "array",
           "items": { "$ref": "#/$defs/mutant" }
         }

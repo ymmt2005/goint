@@ -79,4 +79,5 @@ $ goint check testdata/bad --max-states=100
 [failure] testdata/bad/a.qnt:40:3: no model that must hold has the invariant lonely
 [failure] testdata/bad/a.qnt:40:3: no variant and no mutant breaks the invariant lonely
 0 of 16 checks came out as they must, but the list has 6 gaps
+[warning] testdata/bad/goint.yaml: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml
 exit code 1

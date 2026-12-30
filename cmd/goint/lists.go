@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"io"
 	"io/fs"
 	"iter"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/paths"
 	"github.com/ymmt2005/goint/internal/resolve"
+	"github.com/ymmt2005/goint/internal/suite"
 	"github.com/ymmt2005/goint/internal/syntax"
 )
 
@@ -302,8 +304,29 @@ type directories struct {
 	order   []*directory
 	// checked are the invariants and the temporal properties that a model must hold or keep, and broken those that a variant or a mutant must break. A list can do so for the definitions of another directory.
 	checked, broken map[declared]bool
+	// old are the lists that have mutants.
+	old []string
 	// asked are the temporal properties for which goint has looked whether something breaks them.
 	asked map[declared]bool
+}
+
+// read reads a list.
+func (ds *directories) read(path string) (*suite.Suite, error) {
+	s, err := suite.Read(path)
+	if err != nil {
+		return nil, noFile(path, err)
+	}
+	if slices.ContainsFunc(s.Models, func(m suite.Model) bool { return len(m.Mutants) > 0 }) {
+		ds.old = append(ds.old, path)
+	}
+	return s, nil
+}
+
+// warn says which lists must change before goint 0.5.0.
+func (ds *directories) warn(w io.Writer) {
+	for _, path := range ds.old {
+		fmt.Fprintf(w, "[warning] %s: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml\n", path)
+	}
 }
 
 // declared is where a definition is: a file, and the offset in it.

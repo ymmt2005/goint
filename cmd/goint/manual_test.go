@@ -101,7 +101,7 @@ func TestManual(t *testing.T) {
 			t.Errorf("SUMMARY.md does not have %s", page)
 		}
 	}
-	if ran < 15 || tables < 4 {
+	if ran < 15 || tables < 3 {
 		t.Errorf("only %d calls and %d tables", ran, tables)
 	}
 }

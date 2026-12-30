@@ -16,7 +16,6 @@ import (
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/datafile"
 	"github.com/ymmt2005/goint/internal/paths"
-	"github.com/ymmt2005/goint/internal/suite"
 )
 
 const generateUsage = `goint generate [PATH...] [flags]
@@ -96,6 +95,7 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		jobs = append(jobs, js...)
 	}
+	dirs.warn(stderr)
 	// Windows and macOS have one file for two names that differ only in the case of letters.
 	type output struct {
 		root int
@@ -175,9 +175,9 @@ func makeAll(ctx context.Context, jobs []*dataJob, common verification, heap uin
 
 // dataJobs returns the jobs of a list.
 func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
-	s, err := suite.Read(list)
+	s, err := dirs.read(list)
 	if err != nil {
-		return nil, noFile(list, err)
+		return nil, err
 	}
 	if len(s.Testdata) == 0 {
 		return nil, nil

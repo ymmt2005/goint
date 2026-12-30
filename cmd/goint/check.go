@@ -134,6 +134,7 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 		jobs = append(jobs, js...)
 	}
+	dirs.warn(stderr)
 	// These are the mutants that nothing checks, also if a spec has a mistake.
 	idle, unread, err := found.strays(&dirs)
 	if err != nil {
@@ -366,9 +367,9 @@ func (d *directory) noModule(name string) error {
 
 // jobs returns the jobs of a list.
 func (d *directory) jobs(path string, common verification) ([]*job, error) {
-	s, err := suite.Read(path)
+	s, err := d.all.read(path)
 	if err != nil {
-		return nil, noFile(path, err)
+		return nil, err
 	}
 	if err := d.read(); err != nil {
 		return nil, err

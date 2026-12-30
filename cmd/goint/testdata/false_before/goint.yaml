@@ -1,15 +1,5 @@
 models:
   - module: a
-    mutants:
-      - name: nothing changes
-        breaks: tiny
-        old: n + 1
-        new: (n + 1)
   - module: b
     init: init2
     step: step2
-    mutants:
-      - name: nothing changes here either
-        breaks: c::small
-        old: n + 1
-        new: (n + 1)

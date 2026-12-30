@@ -12,6 +12,9 @@ For help in your editor, start the file with this line, which most plugins for Y
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ymmt2005/goint/main/goint.schema.json
 ```
 
+This is the schema of the newest goint, also of one that is not released yet.
+For that of your version, write its tag in place of `main`, such as `v0.4.0`.
+
 ## The file
 
 At least one of the two keys must be there.
@@ -33,32 +36,11 @@ At least one of the two keys must be there.
 | `temporal` |  | One or more temporal properties that must hold, too. goint checks no others, since many definitions with this name are only assumptions. |
 | `breaks` |  | One or more invariants that must each be false in some state, or temporal properties that must be false. This is for a variant of a design, such as one without a defense, to show what the defense is for. |
 | `keeps` |  | One or more invariants that must be true in every state, or temporal properties that must hold, although this is a variant of a design. The other invariants of the module do not matter. |
-| `mutants` |  | Changes that each break a rule of the model. An invariant or a temporal property must notice that, or else the model does not check the rule at all. |
 
-`breaks` and `keeps` cannot be together with `temporal` or `mutants`: a mutant proves something only if everything holds without it. A variant names the temporal properties that must hold in `keeps`.
+`breaks` and `keeps` cannot be together with `temporal`. A variant names the temporal properties that must hold in `keeps`.
 
-## A mutant
-
-[A comment in the spec](mutants.md) is the better place for a mutant, since it is right above the code that it changes.
-This is the older form.
-
-A mutant has either `old` and `new`, perhaps with `in`, or a list of `changes`.
-
-<!-- keys of mutant -->
-| Key | | Meaning |
-|---|---|---|
-| `name` | Required | What is wrong in the mutant, in plain words. No other mutant of the model has the same name. |
-| `breaks` | Required | One or more invariants that must each be false in some state, or temporal properties that must be false. |
-| `in` |  | The file to change, in the same directory. The default is the file with the module. |
-| `old` |  | The text to replace. It must occur exactly once in the file. Use quotes or \|- for a text with a colon, a hash or a brace. |
-| `new` |  | The text to put there. An empty one, as in '', deletes the old text. It cannot add a comment, since that could hide more than it shows. A comment of YAML, with #, can say more. |
-| `changes` |  | The changes, if there are several. goint makes them in this order. |
-
-YAML gives a meaning to some characters.
-Put a text into quotes if it has a colon, a hash or a brace.
-For several lines, use `|-`.
-YAML then takes the spaces before the first line away from all lines.
-So give each further line the spaces that it has in the spec.
+[Mutants](mutants.md) are not in this file, but in comments of the specs.
+Older versions of goint had [a key for them](mutants.md#mutants-in-gointyaml).
 
 ## Test data
 
