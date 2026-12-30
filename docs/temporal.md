@@ -328,6 +328,7 @@ So a way that would come to the same limit is out without a turn. A way that wou
 Some notes:
 
 - **The behavior can differ:** two ways can show different behaviors for the same violation. The clock is of no matter for this, since goint counts the work. But the limit for the memory, which is 4 GB without `--max-memory`, can take one way out by chance, and then another one answers.
+- **A mistake ends all turns.** If a checker refuses what a way has found, this is a bug of goint. Then goint reports it, and does not ask the other ways.
 - **The limit for the memory** takes out only the way that comes to it, and none if another one is in a pause. If no way has an answer, the property stays open, and goint goes on with the next one. In `goint check`, models that run at the same time share the memory. If it is not enough for one of them, goint checks this one again alone, and only then it tries the other ways.
 - **It can take long until goint says that a property is too large,** since all ways have to come to a limit first, except those that would only repeat another one.
 

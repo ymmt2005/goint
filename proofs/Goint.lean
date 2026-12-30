@@ -1,5 +1,7 @@
 import Lean
 import Goint.Checker
+import Goint.Search
+import Goint.Turns
 
 /-!
 The theorems of docs/temporal.md. README.md has a list.
