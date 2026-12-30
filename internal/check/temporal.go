@@ -2,7 +2,6 @@ package check
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"slices"
@@ -350,14 +349,6 @@ func (k *kinds) add(key string, set temporal.Set) uint32 {
 	return n
 }
 
-// appendKey appends the bytes of a set.
-func appendKey(key []byte, set temporal.Set) []byte {
-	for _, word := range set {
-		key = binary.LittleEndian.AppendUint64(key, word)
-	}
-	return key
-}
-
 // known is what a goroutine knows of kinds.
 type known struct {
 	all *kinds
@@ -366,7 +357,7 @@ type known struct {
 }
 
 func (k *known) number(set temporal.Set) uint32 {
-	k.key = appendKey(k.key[:0], set)
+	k.key = set.AppendTo(k.key[:0])
 	n, ok := k.of[string(k.key)]
 	if !ok {
 		key := string(k.key)
@@ -413,55 +404,6 @@ func (s *search) observe(ctx context.Context, g *Graph, p *property) (*temporal.
 	}
 	out.True = all.sets
 	return out, slices.Concat(wrong...), nil
-}
-
-// simplify returns a function that writes conditions with fewer different ones: one that is the same as another one for all steps, or always true or false, goes away. This happens often, since a property can
-// have the same definition in several places, and it saves a lot of cases.
-func simplify(g *temporal.Graph, conditions int, stop temporal.Stop) (func(*temporal.Formula) *temporal.Formula, error) {
-	by := make([]*temporal.Formula, conditions)
-	first := map[string]*temporal.Formula{}
-	for i := range by {
-		if err := stop(0); err != nil {
-			return nil, err
-		}
-		column := temporal.NewSet(len(g.True))
-		trues := 0
-		for k, set := range g.True {
-			if set.Has(i) {
-				column.Add(k)
-				trues++
-			}
-		}
-		key := string(appendKey(nil, column))
-		same := first[key]
-		switch {
-		case trues == 0:
-			same = temporal.False
-		case trues == len(g.True):
-			same = temporal.True
-		case same == nil:
-			same = temporal.Cond(i)
-			first[key] = same
-		}
-		by[i] = same
-	}
-	done := map[*temporal.Formula]*temporal.Formula{}
-	var write func(f *temporal.Formula) *temporal.Formula
-	write = func(f *temporal.Formula) *temporal.Formula {
-		if f.Op == temporal.OpCond {
-			return by[f.Cond]
-		}
-		out := done[f]
-		if out == nil {
-			out = &temporal.Formula{Op: f.Op}
-			for _, a := range f.Args {
-				out.Args = append(out.Args, write(a))
-			}
-			done[f] = out
-		}
-		return out
-	}
-	return write, nil
 }
 
 // temporal decides the temporal properties.
@@ -554,7 +496,7 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 		return nil, s.temporalMistake(graph, p, wrong)
 	}
 	g.Initial = initial
-	write, err := simplify(g, p.conditions, stop)
+	write, err := temporal.MergeConditions(g, p.conditions, stop)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +528,11 @@ func (s *search) decide(ctx context.Context, graph *Graph, initial []uint32, sto
 	if loop != nil {
 		// This is an answer, so what shows it must not end at a limit.
 		loop = withoutStays(loop)
-		if err := loop.Check(g, formula, s.canceled); err != nil {
+		// This is the loop that the user sees, and the property from before MergeConditions. If that took two conditions for the same that differ in some step, such as x == 3 and x >= 3 where x can be 4, the new property could be false for a loop
+		// for which the old one is true. This would be a false violation. With many conditions and a very long loop, the old property takes some times as long to check, but only if there is a violation.
+		//
+		// It does not help against a false [ok] for the same reason, since the checker of a proof gets the new property. For that, there are Theorem 8 in docs/temporal.md, TestLean and TestMergeConditions.
+		if err := loop.Check(g, p.formula, s.canceled); err != nil {
 			return nil, fmt.Errorf("goint has found an answer that is wrong. This is a bug of goint: %w", err)
 		}
 		violated, err := s.follow(graph, loop.States, loop)

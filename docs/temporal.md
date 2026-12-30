@@ -72,6 +72,17 @@ first place, only conditions on the state occur.
 
 A behavior is **bad** if the property is false at its first place. goint looks for a bad behavior.
 
+### Conditions with the same value
+
+A property can have the same definition in several places, or a condition that is always true. This would only make more cases. So before the search, goint looks at the values that the conditions have for each step:
+
+- A condition that is false for all steps becomes `false`, and one that is true for all steps becomes `true`.
+- Of conditions that have the same value as each other for all steps, only the first one stays.
+
+**Theorem 8.** The new property has the same value as the old one at each place of each behavior.
+
+*Proof.* A condition at a place is about the step from there. This is one of the steps that goint has looked at, so what takes the place of the condition has the same value. The value of any other formula depends only on the values of its parts at some places. So it stays the same, too.
+
 ### Steady formulas
 
 A formula is **steady** if it is
@@ -292,10 +303,10 @@ everywhere. By 3 and 4, all nodes of the path have numbers. So let E be the allo
 What has to be trusted is therefore:
 
 - that `step`, the conditions and the actions of fairness are evaluated correctly,
-- that a property in Quint becomes the right formula, also after goint has replaced conditions that have the same value for all steps, and
-- the two checkers, and the few lines that give each answer to one of the checkers. They are the package `temporal` of goint. The search is not in it.
+- that a property in Quint becomes the right formula, and
+- the two checkers, what puts [conditions with the same value](#conditions-with-the-same-value) together, and the few lines that give the property and each answer to one of the checkers. Nearly all of this is in the package `temporal` of goint. The search is not in it.
 
-The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these. The checker of a proof is compared with a program for which [Lean has checked Theorem 4](../proofs/README.md).
+The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these. The checker of a proof and what puts conditions together are compared with programs for which [Lean has checked Theorems 4 and 8](../proofs/README.md). A loop has to go through its checker with the old property, too.
 
 The checker gets a proof piece by piece while the search goes on, and each piece can be forgotten after that. The checker itself remembers only what is still to be shown: some conditions, which nodes they are about, and the formulas in them.
 
