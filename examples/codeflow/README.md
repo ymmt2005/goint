@@ -11,7 +11,7 @@ go test ./examples/codeflow     # do the server and the client follow it?
 | File | What it is for |
 |---|---|
 | `../oauth/code_flow.qnt` | The design, with an attacker. It knows nothing about this test |
-| `codeflow.qnt` | Runs of the design, and [what the server and the client must refuse](https://ymmt2005.github.io/goint/go.html#what-the-code-must-refuse) |
+| `code_flow_histories.qnt` | Runs of the design, and [what the server and the client must refuse](https://ymmt2005.github.io/goint/go.html#what-the-code-must-refuse) |
 | `codeflow_test.go` | Makes each step happen, and compares |
 
 The test plays the part of the world around the code: the browsers of the victim and of the attacker, and a server of the attacker, which keeps everything that it gets. After each step, it compares with the
@@ -35,7 +35,7 @@ With 16 CPUs of an Intel Core Ultra 9 285, on Linux (WSL 2):
 | Command | Time |
 |---|---|
 | `goint check examples/oauth`, all models with their mutants | 0.4 s |
-| `goint check examples/codeflow`, which visits all 78,901 states of `codeflow.qnt` | 0.04 s |
+| `goint check examples/codeflow`, which visits all 78,901 states of `code_flow_histories.qnt` | 0.04 s |
 | The same with `quint verify --backend=tlc`, Quint 0.35.1 | 11 s |
 | `go test ./examples/codeflow`, which also chooses the histories and replays them | 0.8 s |
 

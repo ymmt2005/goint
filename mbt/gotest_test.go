@@ -48,18 +48,20 @@ func TestWithGo(t *testing.T) {
 		return string(b)
 	}
 	const example = "../examples/login/"
-	code, tests, spec := read(example+"login.go"), read(example+"login_test.go"), read(example+"login.qnt")
-	// The rules are in a file of their own here, so that an import can change.
+	code, tests, spec, histories := read(example+"login.go"), read(example+"login_test.go"), read(example+"login.qnt"), read(example+"login_histories.qnt")
+	// The rules are in a file of their own here, which the tests only import, so that an import can change.
 	const rules = "module login {"
 	rest := strings.Index(spec, "/// Every order of the steps")
 	design := strings.ReplaceAll(spec[rest:], "import login.*", `import login.* from "./rules"`)
-	tests = strings.ReplaceAll(tests, `File: "login.qnt"`, `File: "testdata/login.qnt"`)
+	histories = strings.ReplaceAll(histories, `import login.* from "./login"`, `import login.* from "./rules"`)
+	tests = strings.ReplaceAll(tests, `File: "login`, `File: "testdata/login`)
 
 	write("go.mod", "module example.com/login\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => "+filepath.ToSlash(repo)+"\n")
 	write("go.sum", read("../go.sum"))
 	write("login.go", code)
 	write("login_test.go", tests)
 	write("testdata/login.qnt", design)
+	write("testdata/login_histories.qnt", histories)
 	write("testdata/rules.qnt", spec[strings.Index(spec, rules):rest])
 
 	const passed, failed = "ok  \texample.com/login", "FAIL\texample.com/login"
@@ -103,9 +105,9 @@ func TestWithGo(t *testing.T) {
 	change("testdata/rules.qnt", rulesText, "MAX_WRONG = 3", "MAX_WRONG = 4")
 	run(failed, false, "--- FAIL: TestCases", "--- FAIL: TestHistories")
 	write("testdata/rules.qnt", rulesText)
-	change("testdata/login.qnt", design, `does("send", NO_ENTRY)`, `does("resend", NO_ENTRY)`)
+	change("testdata/login_histories.qnt", histories, `does("send", NO_ENTRY)`, `does("resend", NO_ENTRY)`)
 	run(failed, false, `there is no step "resend"`)
-	write("testdata/login.qnt", design)
+	write("testdata/login_histories.qnt", histories)
 
 	// A test must not depend on a file that go test does not watch.
 	write("login_test.go", strings.ReplaceAll(tests, `File: "testdata/login.qnt"`, `File: "`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`"`))

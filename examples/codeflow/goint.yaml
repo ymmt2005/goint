@@ -2,6 +2,6 @@
 #
 # The Go test reads the spec itself, so there is no testdata. ../oauth/goint.yaml has the checks and mutants of the design.
 models:
-  - module: codeflow
+  - module: code_flow_histories
     init: historyInit
     step: historyStep

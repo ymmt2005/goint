@@ -2,7 +2,7 @@
 ///
 /// The rules are in code_flow.qnt. It only has steps that succeed, since a refusal changes nothing in the design. But a server that refuses nothing would also do all of them. So this
 /// module adds what the server and the client must refuse.
-module codeflow {
+module code_flow_histories {
   // These are the constants of code_flow_design.
   import code_flow(PKCE = true, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).* from "../oauth/code_flow"
 

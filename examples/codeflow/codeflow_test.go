@@ -132,7 +132,7 @@ func (w *world) open(person, to string, q url.Values) (page, next string, params
 	return string(b), "", nil, nil
 }
 
-// The steps have the names of the variants in codeflow.qnt.
+// The steps have the names of the variants in code_flow_histories.qnt.
 
 type start struct {
 	Flow    string `json:"flow"`
@@ -317,7 +317,7 @@ func same[K, V comparable](what string, got, want map[K]V) error {
 
 // TestHistories makes the runs of the model happen with real requests, and compares the server and the client with the model after each step.
 func TestHistories(t *testing.T) {
-	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "codeflow.qnt"}) {
+	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "code_flow_histories.qnt"}) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			w := newWorld(t)
 			h.Replay(t, func(n int) error { return w.take(h.States[n].Did.Step) }, w.compare)

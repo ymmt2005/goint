@@ -389,7 +389,9 @@ func TestSpec(t *testing.T) {
 	var cases [2]any
 	var states [2][]History[map[string]any]
 	for i, s := range []func(module, file string) Source{
-		func(module, _ string) Source { return Spec{File: dir + "login.qnt", Module: module} },
+		func(module, _ string) Source {
+			return Spec{File: dir + map[string]string{"login_cases": "login.qnt", "login_histories": "login_histories.qnt"}[module], Module: module}
+		},
 		func(_, file string) Source { return File(dir + "testdata/quint/" + file) },
 	} {
 		cases[i] = Cases[any](t, s("login_cases", "cases.json"))
@@ -474,7 +476,7 @@ func TestSpecLimits(t *testing.T) {
 		t.Errorf("there is no limit: %+v", old)
 	}
 	runs := func(t testing.TB) {
-		Histories[map[string]any](t, Spec{File: "../examples/login/login.qnt", Module: "login_histories"})
+		Histories[map[string]any](t, Spec{File: "../examples/login/login_histories.qnt"})
 	}
 	for want, change := range map[string]func(){
 		"":                              func() {},
