@@ -315,11 +315,19 @@ But it holds its memory in a pause. So if the memory is not enough for the turn 
 
 Each answer has gone through a checker. So by Theorem 4 and the checker of a loop, it is right, and all ways with an answer have the same one.
 
+A turn that would only repeat another one is left out. The ways differ in two settings: the order of the rules, and whether the search skips anything. The search notes when it comes to a place where a setting makes a difference. Only the first way has a quick look before the search. This leaves nothing behind but what it has found out about the graph, and the search also notes when it comes to a place where that makes a difference.
+
+**Theorem 7.** Let a turn of one way end without a violation, and let another way, which is not the first one, differ from it only in what the search has not noted. If the turn came to a limit of the search, the other way alone comes to the same one. If it used up its work, and it is not one of the first way, the other one uses up the same work, too.
+
+*Proof.* Compare the searches of both ways step by step, that of the first way after its quick look. At the start, both have the same problem and the same limits. What a step does depends only on the state of the search, the graph and the limits, on the settings, and after a quick look on what that has found out. The search notes each place at which one of the last two makes a difference, before it goes on. There was no such place, or only for something in which the two do not differ. So by induction, each step does the same in both, and they end in the same way after the same work. The other way has no quick look.
+
+So a way that would come to the same limit is out without a turn. A way that would use up its work in the same way waits for the next round. This takes no answer away: the first kind has none, and the second one would have none in this round. So Theorem 6 still holds. A turn that ended because of the limit for the memory says nothing about any other way, since that limit is not one of the search.
+
 Some notes:
 
 - **The behavior can differ:** two ways can show different behaviors for the same violation. The clock is of no matter for this, since goint counts the work. But the limit for the memory, which is 4 GB without `--max-memory`, can take one way out by chance, and then another one answers.
 - **The limit for the memory** takes out only the way that comes to it, and none if another one is in a pause. If no way has an answer, the property stays open, and goint goes on with the next one. In `goint check`, models that run at the same time share the memory. If it is not enough for one of them, goint checks this one again alone, and only then it tries the other ways.
-- **It can take long until goint says that a property is too large,** since all ways have to come to a limit first.
+- **It can take long until goint says that a property is too large,** since all ways have to come to a limit first, except those that would only repeat another one.
 
 ## Limits
 

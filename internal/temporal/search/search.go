@@ -32,25 +32,25 @@ const (
 )
 
 func newSearcher(g *temporal.Graph, stop temporal.Stop) *searcher {
-	return &searcher{terms: newTerms(), graph: g, stop: stop, limits: usualLimits}
+	return &searcher{terms: newTerms(), graph: g, stop: stop, limits: usualLimits, mattered: &mattered{}}
 }
 
-// search is a temporal.Search with one way.
-func (l limits) search(w way, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, error) {
+// search is a temporal.Search with one way. It also returns what mattered.
+func (l limits) search(w way, g *temporal.Graph, f *temporal.Formula, stop temporal.Stop, prove func(temporal.Step) error) (*temporal.Loop, mattered, error) {
 	s := newSearcher(g, stop)
 	s.prove, s.limits, s.order, s.plain = prove, l, w.order, w.plain
 	first := s.problem(want{s.of(f), false})
 	s.property = len(s.list)
 	if w.order == undecided {
 		if loop, err := s.quick(first); loop != nil || err != nil {
-			return loop, err
+			return loop, *s.mattered, err
 		}
 	}
 	loop, err := s.solve(first, nil)
 	if loop == nil && err == nil {
 		err = s.tooLarge
 	}
-	return loop, err
+	return loop, *s.mattered, err
 }
 
 const (
@@ -101,17 +101,25 @@ type searcher struct {
 	limits  limits
 	// problems is how many of them there were.
 	problems int
-	// order says which cases come first in the current problem and all that it falls into, once this makes a difference.
+	// order says which cases come first in the current problem and all that it falls into, once this makes a difference. fewest notes when it does.
 	order order
 	// counting says that this searcher only counts problems, and counted that somebody has counted those that it solves now. wasted is how many there were in problems that did not fit.
 	counting, counted bool
 	wasted            int
-	// plain is that of the way.
+	// plain is that of the way. Only skipsNothing reads it.
 	plain bool
+	// mattered is the same one in all copies of a searcher.
+	mattered *mattered
 	// goals are the cases of the last formula that did not fit, if this is one of them.
 	goals []id
 	// tooLarge is the error of a problem that is too large. The others can still have a solution, but there is no proof any more.
 	tooLarge error
+}
+
+// skipsNothing reports whether the way is plain, and notes that this matters.
+func (s *searcher) skipsNothing() bool {
+	s.mattered.plain = true
+	return s.plain
 }
 
 // tick counts work, and asks now and then whether to stop.
@@ -197,7 +205,7 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 	case limit != nil && i < 0:
 		s.tooLarge = limit
 		return nil, nil
-	case limit != nil && !s.counted && !s.plain:
+	case limit != nil && !s.counted && !s.skipsNothing():
 		return s.large(p, i, notes, limit)
 	case i >= 0:
 		return s.either(p, i, notes)
@@ -206,7 +214,7 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 	if !errors.Is(err, temporal.ErrTooLarge) {
 		return loop, err
 	}
-	if s.plain {
+	if s.skipsNothing() {
 		// Only now it is known how many different steps there are.
 		if i := s.split(l, true); i >= 0 {
 			return s.either(p, i, notes)
@@ -292,6 +300,9 @@ func (s *searcher) fewest(p problem, notes [][]want) (at int, settles, differs b
 			bits++
 		}
 	}
+	if at < 0 && bits == 1 {
+		s.mattered.looked = true
+	}
 	if at >= 0 && left[at] < 2 || at < 0 && (bits == 0 || bits == 1 && s.lasting == nil) {
 		return at, false, false, nil
 	}
@@ -312,7 +323,9 @@ func (s *searcher) fewest(p problem, notes [][]want) (at int, settles, differs b
 		}
 	}
 	at = least(others)
-	differs = at != most
+	if differs = at != most; differs {
+		s.mattered.order = true
+	}
 	if s.order == casesFirst {
 		at = most
 	}
@@ -517,7 +530,7 @@ func (s *searcher) split(l *layout, tooLarge bool) int {
 		case cases == nil:
 		case tooLarge:
 			if less == 0 {
-				if !s.plain {
+				if !s.skipsNothing() {
 					continue
 				}
 				// None of these cases is smaller, but one of their own cases can be.
