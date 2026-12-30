@@ -187,13 +187,16 @@ A test for a bug covers its construct in all positions, and not only the form in
 
 What the README says about correctness must be something a reader can check. It does not say that goint is more correct than Quint. The [benchmark](../benchmark/README.md) is only about Quint with TLC, and fails if the two find another number of states.
 
-## Manual and releases
+## Manual, releases and dependencies
 
 The manual explains goint and not the language, for which it links to Quint's documentation. A test runs each command in it and compares the output. `UPDATE=1 go test -run TestManual ./cmd/goint` writes what is right.
 
 Every week, a workflow looks for a release of Quint that the records are not from, and records the conformance suite again with it. If it fails, look at the differences, follow the ones that are right, and commit the new records.
 
 **A pull request that changes `cmd/goint/version.go` makes a release**, and has its notes in `docs/releases`. Nobody makes a tag or a release by hand, and a release cannot change later.
+
+On the first day of each month, a workflow opens an issue with the text of `.github/DEPENDENCY_PASS.md`. The updates in it are made with skills of Claude Code. `.claude/dependency-updates.md` has the rules for choosing and reviewing a release. An update
+by hand follows them, too.
 
 ## Risks
 

@@ -1,0 +1,40 @@
+name: Monthly dependency pass
+
+# Opens an issue on the first day of each month, with the text of .github/DEPENDENCY_PASS.md.
+# GitHub turns the schedule off after 60 days without activity in the repository. `gh workflow enable` turns it on again.
+
+on:
+  schedule:
+    - cron: "17 0 1 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Two runs at once could both find no issue, and open one each.
+concurrency:
+  group: dependencies
+  cancel-in-progress: false
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="[$(date +%Y-%m)] Monthly dependency pass"
+          export TITLE
+          gh label create dependencies --force --color 0366d6 --description "Updates of what goint uses"
+          # Anybody can open an issue with this title, but not with the label. `gh issue list` would search, and not find an issue that is only seconds old.
+          url=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=all&labels=dependencies&per_page=100" --jq 'map(select(.title == env.TITLE))[0].html_url // ""')
+          if [ -z "$url" ]; then
+            url=$(gh issue create --title "$TITLE" --label dependencies --body-file .github/DEPENDENCY_PASS.md)
+          fi
+          echo "$TITLE: $url" | tee -a "$GITHUB_STEP_SUMMARY"

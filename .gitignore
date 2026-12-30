@@ -2,3 +2,5 @@
 /THIRD_PARTY_LICENSES
 /manual/book/
 __pycache__/
+/.claude/worktrees/
+/.claude/settings.local.json

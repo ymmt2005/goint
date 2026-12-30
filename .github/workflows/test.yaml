@@ -21,9 +21,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: read # without a checkout, the action asks the API for the files
+    # If the action ever gives no answer, everything runs.
     outputs:
-      code: ${{ github.event_name != 'pull_request' || steps.files.outputs.code_any_modified == 'true' }}
-      documents: ${{ steps.files.outputs.documents_any_modified == 'true' }}
+      code: ${{ github.event_name != 'pull_request' || steps.files.outputs.code_any_modified != 'false' }}
+      documents: ${{ steps.files.outputs.documents_any_modified != 'false' }}
     steps:
       - id: files
         if: github.event_name == 'pull_request'
@@ -36,6 +37,7 @@ jobs:
             code:
               - '**'
               - '!**/*.md'
+              - '!.claude/**'
               - '!.github/**'
               - .github/workflows/test.yaml
               - '!.gitignore'
@@ -47,6 +49,8 @@ jobs:
               - '!scripts/**'
             documents:
               - '**/*.md'
+              - '!.claude/**'
+              - '!.github/**'
 
   test:
     needs: changes
