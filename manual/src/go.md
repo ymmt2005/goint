@@ -51,10 +51,10 @@ So a change of the spec cannot go unnoticed.
 
 The mistake with the last seat needs four steps, and no table of cases would find it.
 For that, a module describes runs.
-This is `tickets_histories.qnt`:
+This is the first one in `tickets_histories.qnt`:
 
 ```quint
-{{#include ../examples/tickets/tickets_histories.qnt}}
+{{#include ../examples/tickets/tickets_histories.qnt:runs}}
 ```
 
 goint looks for these things in it:
@@ -91,7 +91,7 @@ Suppose that `Pay` does not look for a seat:
 
 ```text
 --- FAIL: TestShop/1 (0.00s)
-    shop_test.go:49: state 4: the shop has sold 2, map[ann:Done bob:Done], want 1, map[ann:Done bob:Done]
+    shop_test.go:38: state 4: the shop has sold 2, map[ann:Done bob:Done], want 1, map[ann:Done bob:Done]
         The spec up to there, with what each step changed:
           0: did = {"buyer": "", "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
           1: did = {"buyer": "ann", "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
@@ -106,13 +106,45 @@ It is the same story that `goint verify` told about the first spec, now for the 
 
 This does not depend on the language of your code.
 
-- **Keep the module small**, since goint visits all its states.
-- **Compare what the code really has.** In the example, that is the number of sold tickets and the pages.
-  A history can only find a mistake that the test can see.
-- **Test what the code must refuse, too.** A step that the design does not allow is in no run, so code that refuses nothing would pass.
-  Add such a step to the module for histories: it changes nothing but `did` and `kind`, and `did` says that the code must refuse it.
-  Put every reason to refuse it into `kind`, so that there is a step for each reason alone.
-  [codeflow.qnt](https://github.com/ymmt2005/goint/blob/main/examples/codeflow/codeflow.qnt) does this for an OAuth server.
+**Keep the module small**, since goint visits all its states.
+Two buyers and one seat are enough to sell a seat twice.
+
+**Compare what the code really has.**
+In the example, that is the number of sold tickets and the pages.
+A history can only find a mistake that the test can see.
+
+### What the code must refuse
+
+The runs above have only steps that the design allows.
+Nobody pays twice in them, so a shop that lets people do that would pass.
+
+So let a module also try what is not allowed.
+Such a step changes nothing in the shop, and `did` says that the shop must refuse it.
+This one stands below the first module in `tickets_histories.qnt`:
+
+```quint
+{{#include ../examples/tickets/tickets_histories.qnt:refusals}}
+```
+
+`whyNotChoose` and `whyNotPay` turn the conditions of `choose` and `pay` into reasons.
+`why` has **all** reasons that are true, and it is a part of `kind`, so there is a step for each reason alone.
+That matters: if Ann has her ticket and the show is sold out, there are two reasons why she cannot choose again.
+A shop that forgets to look at her page still refuses, since there is no seat.
+Only a run in which she chooses again while there is a seat finds the mistake.
+
+[The test](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets/refusals_test.go) is like the one above, and also compares `refused` with what the shop answers.
+If `Pay` only looks whether a buyer has chosen before, Ann can pay twice:
+
+```text
+--- FAIL: TestRefusals/0 (0.00s)
+    refusals_test.go:39: state 4: pay by ann is refused: false, want true
+        The spec up to there, with what each step changed:
+          0: did = {"buyer": "", "refused": false, "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
+          1: did = {"buyer": "ann", "refused": false, "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
+          2: did = {"buyer": "ann", "refused": false, "step": "pay"}, page = {"ann": "Done", "bob": "Choosing"}, sold = 1
+          3: did = {"buyer": "ann", "refused": true, "step": "choose"}
+          4: did = {"buyer": "ann", "refused": true, "step": "pay"}
+```
 
 ## Good to know
 

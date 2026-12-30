@@ -30,23 +30,24 @@ func TestShop(t *testing.T) {
 					return shop.Choose(did.Buyer)
 				case "pay":
 					// The spec says whether there was a seat, so compare finds a wrong answer.
-					_ = shop.Pay(did.Buyer)
-					return nil
+					_, err := shop.Pay(did.Buyer)
+					return err
 				}
 				return fmt.Errorf("there is no step %q", did.Step)
 			}
-			// compare compares the shop with a state of the spec.
-			compare := func(want state) error {
-				page := map[string]mbt.Variant{"ann": "Choosing", "bob": "Choosing"}
-				for buyer, p := range shop.page {
-					page[buyer] = mbt.Variant(p)
-				}
-				if shop.sold != want.Sold || !maps.Equal(page, want.Page) {
-					return fmt.Errorf("the shop has sold %d, %v, want %d, %v", shop.sold, page, want.Sold, want.Page)
-				}
-				return nil
-			}
-			h.Replay(t, step, compare)
+			h.Replay(t, step, func(want state) error { return compare(shop, want.Sold, want.Page) })
 		})
 	}
+}
+
+// compare compares the shop with a state of the spec.
+func compare(shop *Shop, sold int, want map[string]mbt.Variant) error {
+	page := map[string]mbt.Variant{"ann": "Choosing", "bob": "Choosing"}
+	for buyer, p := range shop.page {
+		page[buyer] = mbt.Variant(p)
+	}
+	if shop.sold != sold || !maps.Equal(page, want) {
+		return fmt.Errorf("the shop has sold %d, %v, want %d, %v", shop.sold, page, sold, want)
+	}
+	return nil
 }

@@ -11,7 +11,7 @@ go test ./examples/codeflow     # do the server and the client follow it?
 | File | What it is for |
 |---|---|
 | `../oauth/code_flow.qnt` | The design, with an attacker. It knows nothing about this test |
-| `codeflow.qnt` | Runs of the design, and [what the server and the client must refuse](https://ymmt2005.github.io/goint/go.html#good-histories) |
+| `codeflow.qnt` | Runs of the design, and [what the server and the client must refuse](https://ymmt2005.github.io/goint/go.html#what-the-code-must-refuse) |
 | `codeflow_test.go` | Makes each step happen, and compares |
 
 The test plays the part of the world around the code: the browsers of the victim and of the attacker, and a server of the attacker, which keeps everything that it gets. After each step, it compares with the

@@ -16,11 +16,15 @@ class Shop:
         self.page = {"ann": "Choosing", "bob": "Choosing"}
 
     def choose(self, buyer):
+        if self.page[buyer] != "Choosing":
+            raise ValueError("not on this page")
         if self.sold >= self.seats:
             raise ValueError("sold out")
         self.page[buyer] = "Paying"
 
     def pay(self, buyer):
+        if self.page[buyer] != "Paying":
+            raise ValueError("not on this page")
         self.page[buyer] = "Done"
         if self.sold < self.seats:
             self.sold += 1
