@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -138,11 +139,19 @@ func (c *Client) redeem(ctx context.Context, server string, form url.Values) (us
 	if err := c.call(ctx, "POST", server+"/token", "", form, &token); err != nil {
 		return "", err
 	}
+	if token.AccessToken == "" {
+		return "", errors.New("the server gives no access token")
+	}
 	var info struct {
 		Sub string `json:"sub"`
 	}
-	err = c.call(ctx, "GET", server+"/userinfo", token.AccessToken, nil, &info)
-	return info.Sub, err
+	if err := c.call(ctx, "GET", server+"/userinfo", token.AccessToken, nil, &info); err != nil {
+		return "", err
+	}
+	if info.Sub == "" {
+		return "", errors.New("the server does not say whose account it is")
+	}
+	return info.Sub, nil
 }
 
 // call sends a request to a server, and reads the answer into to.
@@ -157,7 +166,7 @@ func (c *Client) call(ctx context.Context, method, endpoint, token string, form 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	// The certificate says who the server is, but not that it is honest. So it must not keep the app waiting, or send it somewhere else.
+	// The certificate says who the server is, but not that it is honest. So it must not keep the app waiting, send it somewhere else, or fill its memory.
 	client := http.Client{
 		Transport:     c.Transport,
 		Timeout:       10 * time.Second,
@@ -171,5 +180,5 @@ func (c *Client) call(ctx context.Context, method, endpoint, token string, form 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w: %s", errRefused, resp.Status)
 	}
-	return json.UnmarshalRead(resp.Body, to)
+	return json.UnmarshalRead(io.LimitReader(resp.Body, 1<<20), to)
 }

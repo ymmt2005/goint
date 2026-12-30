@@ -29,8 +29,11 @@ func TestShop(t *testing.T) {
 				case "choose":
 					return shop.Choose(did.Buyer)
 				case "pay":
-					// The spec says whether there was a seat, so compare finds a wrong answer.
-					_, err := shop.Pay(did.Buyer)
+					ok, err := shop.Pay(did.Buyer)
+					// The buyer has got a ticket if the shop of the spec has sold one.
+					if want := h.States[n].Sold > h.States[n-1].Sold; ok != want {
+						return fmt.Errorf("a ticket for %s: %v, want %v", did.Buyer, ok, want)
+					}
 					return err
 				}
 				return fmt.Errorf("there is no step %q", did.Step)

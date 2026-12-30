@@ -91,7 +91,7 @@ Suppose that `Pay` does not look for a seat:
 
 ```text
 --- FAIL: TestShop/1 (0.00s)
-    shop_test.go:38: state 4: the shop has sold 2, map[ann:Done bob:Done], want 1, map[ann:Done bob:Done]
+    shop_test.go:41: state 4: a ticket for bob: true, want false
         The spec up to there, with what each step changed:
           0: did = {"buyer": "", "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
           1: did = {"buyer": "ann", "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}
@@ -137,7 +137,7 @@ If `Pay` only looks whether a buyer has chosen before, Ann can pay twice:
 
 ```text
 --- FAIL: TestRefusals/0 (0.00s)
-    refusals_test.go:39: state 4: pay by ann is refused: false, want true
+    refusals_test.go:43: state 4: pay by ann is refused: false, want true
         The spec up to there, with what each step changed:
           0: did = {"buyer": "", "refused": false, "step": "init"}, page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
           1: did = {"buyer": "ann", "refused": false, "step": "choose"}, page = {"ann": "Paying", "bob": "Choosing"}

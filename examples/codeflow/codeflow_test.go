@@ -124,7 +124,8 @@ func (w *world) open(person, to string, q url.Values) (page, next string, params
 	if err != nil {
 		return "", "", nil, err
 	}
-	if next, query, ok := strings.Cut(resp.Header.Get("Location"), "?"); ok || next != "" {
+	if resp.StatusCode == http.StatusFound {
+		next, query, _ := strings.Cut(resp.Header.Get("Location"), "?")
 		params, err := url.ParseQuery(query)
 		return string(b), next, params, err
 	}
@@ -425,6 +426,24 @@ func TestClientAlone(t *testing.T) {
 		}
 		if (next != "") != c.accepted {
 			t.Errorf("a response %s is accepted: %v", c.what, next != "")
+		}
+	}
+}
+
+// TestBadAnswers has servers whose answers lack what the client needs, or are too long.
+func TestBadAnswers(t *testing.T) {
+	for _, c := range []struct{ token, userinfo, user string }{
+		{`{"access_token": "a"}`, `{"sub": "ann"}`, "ann"},
+		{`{}`, `{"sub": "ann"}`, ""},
+		{`{"access_token": "a"}`, `{}`, ""},
+		{`{"access_token": "a"}`, strings.Repeat(" ", 1<<20) + `{"sub": "ann"}`, ""},
+	} {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, c.token) })
+		mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, c.userinfo) })
+		client := &Client{Transport: httptest.NewTestServer(t, mux).Client().Transport}
+		if user, err := client.redeem(t.Context(), servers["honest"], url.Values{}); user != c.user || (err == nil) != (c.user != "") {
+			t.Errorf("%s and %.20s: got %q, %v", c.token, c.userinfo, user, err)
 		}
 	}
 }
