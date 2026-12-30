@@ -14,6 +14,7 @@ So it finds the mistakes that tests miss, such as two people who buy the last ti
 - **Fast.** A small model takes a few milliseconds, so you can check it whenever you save a file.
   The [benchmark](https://github.com/ymmt2005/goint#benchmark) has numbers.
 - **It reads the same `.qnt` files as Quint.** The editor plugins and the other tools of Quint still work on your specs.
+- **You can trust an `[ok]`.** goint compares states in full, checks each answer about a [temporal property](temporal.md#why-you-can-trust-the-answer) a second time, and is tested against Quint. [More about this](https://github.com/ymmt2005/goint#can-you-trust-an-ok).
 - **It checks the checks.** With [mutants](project.md#mutants), goint shows that each rule in your spec can really fail.
 - **It tests code.** A spec can produce the test data for your real code, [in Go](go.md) or [in any other language](other-languages.md).
 
@@ -30,7 +31,7 @@ If you use Quint already, start with [Moving from Quint](moving-from-quint.md).
 
 ## What it does not do
 
-- **Symbolic checking and proofs.** `quint verify --backend=apalache` works on the same files.
+- **Symbolic checking**, such as for integers without a bound. `quint verify --backend=apalache` works on the same files.
 - **Inductive invariants.** goint looks at all states that can be reached, and has no `--inductive-invariant`.
 - **TLA+**, as input or output.
 

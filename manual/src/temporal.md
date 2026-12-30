@@ -207,8 +207,16 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
   [TLC has such limits, too](https://github.com/ymmt2005/goint/blob/main/docs/differences.md#what-each-checker-can-do), but others.
 - **Name each goal alone.** In place of one property `fair implies (p and q)`, write `fair implies p` and `fair implies q`. Then one that is too large does not take the answer of the other one with it.
 
+## Why you can trust the answer
+
 goint checks each of its answers before it shows it: a behavior against the property, and an `[ok]` by a proof.
-[How it works](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md) is a document of its own.
+A small part of goint does this, and it does not depend on the search.
+[Lean](https://lean-lang.org), a proof assistant, has checked that a property holds if there is such a proof, and tests compare the code of goint with a program for which Lean has checked this.
+You do not need Lean for any of it.
+
+The proof in Lean is not about the code of goint itself, and it says nothing about whether goint reads your spec as Quint does.
+For this, goint is [compared with Quint and TLC](https://github.com/ymmt2005/goint#does-it-give-the-same-results-as-quint).
+[How it works](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md) is a document of its own, and also lists [what is still to be trusted](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md#the-checks).
 
 ## In a project
 
