@@ -10,52 +10,41 @@ import (
 	"time"
 )
 
-// TestCheckSharesMemory checks that models that fit into the memory only one by one do not stop each other.
-func TestCheckSharesMemory(t *testing.T) {
-	const models = 6
-	// Only as many as there are processors run at once, and a few of them do not need too much.
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(models))
-	var src, list strings.Builder
-	list.WriteString("models:\n")
-	for i := range models {
-		// The states of each need about 65 MB.
-		fmt.Fprintf(&src, `module m%d {
-  var log: List[int]
-  action init = log' = []
-  action step = all { log.length() < 2800, log' = log.append(%d) }
-  invariant short = log.length() < %d
-}
-`, i, i, 2801+i)
-		fmt.Fprintf(&list, "  - module: m%d\n", i)
-	}
-	dir := tree(t, map[string]string{"m.qnt": src.String(), "goint.yaml": list.String()})
-	// That is too much for all of them at once. On a busy computer, the garbage collector also counts some of the garbage, so there is room for that.
-	code, stdout, stderr := goint(t, "check", dir, "--max-memory=0.3", "--run=holds")
-	if code != 0 || strings.Count(stdout, "(2801 states)") != models {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-	// With far too little for a single one, all have to say so. goint notices this only when the garbage collector runs.
-	code, stdout, stderr = goint(t, "check", dir, "--max-memory=0.02", "--run=holds")
-	if code != exitNo || strings.Count(stdout, "[incomplete] The search stopped at --max-memory=0.02.") != models {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-}
-
-// TestFirstTryEndsAtOnce checks that a model leaves all to its second try if the memory it shares is not enough. Alone, a property with too little costs the others nothing.
-func TestFirstTryEndsAtOnce(t *testing.T) {
+// tooLarge returns a module with two temporal properties. The table for large needs a single block of more than 2 GB, so with 1 GB it comes to the limit each time, no matter when the garbage
+// collector runs. small needs nearly nothing.
+func tooLarge(name string) string {
 	var assumed []string
 	for i := range 14 {
 		assumed = append(assumed, fmt.Sprintf("(old %% %d == 1 leadsTo old %% %d == 2)", 17+i, 17+i))
 	}
-	// The table for large needs a single block of more than 2 GB, so it comes to the limit each time.
-	dir := tree(t, map[string]string{"m.qnt": `module m {
+	return "module " + name + ` {
   var n: int
   var old: int
   action init = all { n' = 0, old' = 0 }
   action step = all { n < 32000, n' = n + 1, old' = (n + 1) % 97 }
   temporal large = ` + strings.Join(assumed, " and ") + ` implies always(n == 5 implies eventually(n == 32000))
   temporal small = always(n <= 32000)
-}`})
+}
+`
+}
+
+// TestCheckTriesAgain checks that a model with too little memory gets a second try. Only that one has an answer for small: see TestFirstTryEndsAtOnce.
+func TestCheckTriesAgain(t *testing.T) {
+	dir := tree(t, map[string]string{"a.qnt": tooLarge("a"), "b.qnt": tooLarge("b"), "goint.yaml": `models:
+  - module: a
+    temporal: [large, small]
+  - module: b
+    temporal: [large, small]
+`})
+	code, stdout, stderr := goint(t, "check", dir, "--max-memory=1", "--run=holds")
+	if code != exitNo || strings.Count(stdout, "stopped at --max-memory=1: large\n") != 2 {
+		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
+	}
+}
+
+// TestFirstTryEndsAtOnce checks that a model leaves all to its second try if the memory it shares is not enough. Alone, a property with too little costs the others nothing.
+func TestFirstTryEndsAtOnce(t *testing.T) {
+	dir := tree(t, map[string]string{"m.qnt": tooLarge("m")})
 	for shared, want := range map[bool]string{true: "--max-memory=1: large, small\n", false: "--max-memory=1: large\n"} {
 		j := &job{v: verification{maxMemory: gigabyte, quiet: true}}
 		j.v.target = target{file: filepath.Join(dir, "m.qnt"), main: "m", init: "init", step: "step", properties: []string{"large", "small"}}

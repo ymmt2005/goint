@@ -119,21 +119,7 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	heap, end := limitMemory(common.maxMemory)
 	defer end()
 	failed := 0
-	for i, a := range inOrder(len(jobs), func(i int, _ bool) (dataAnswer, bool) {
-		j := jobs[i]
-		if j.err != nil {
-			return dataAnswer{err: j.err}, false
-		}
-		o := j.Options
-		o.MaxStates, o.MaxHeap = common.maxStates, heap
-		d, err := datafile.Make(ctx, o)
-		full := false
-		if l := (*datafile.LimitError)(nil); errors.As(err, &l) {
-			full = l.Limit == check.HeapLimit
-			err = fmt.Errorf("goint stopped at %s, so there is no data", common.limitText(l.Limit))
-		}
-		return dataAnswer{d, err}, full
-	}) {
+	for i, a := range inOrder(len(jobs), func(i int, _ bool) (dataAnswer, bool) { return jobs[i].run(ctx, common, heap) }) {
 		if ctx.Err() != nil {
 			return fail(errors.New("interrupted"))
 		}
@@ -165,6 +151,21 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return exitNo
 	}
 	return 0
+}
+
+// run makes the data. full says that the memory was not enough.
+func (j *dataJob) run(ctx context.Context, common verification, heap uint64) (a dataAnswer, full bool) {
+	if j.err != nil {
+		return dataAnswer{err: j.err}, false
+	}
+	o := j.Options
+	o.MaxStates, o.MaxHeap = common.maxStates, heap
+	d, err := datafile.Make(ctx, o)
+	if l := (*datafile.LimitError)(nil); errors.As(err, &l) {
+		full = l.Limit == check.HeapLimit
+		err = fmt.Errorf("goint stopped at %s, so there is no data", common.limitText(l.Limit))
+	}
+	return dataAnswer{d, err}, full
 }
 
 // dataJobs returns the jobs of a list.
