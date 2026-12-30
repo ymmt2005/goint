@@ -308,8 +308,14 @@ func TestShop(t *testing.T) {
 goint finds the runs, with the answer of the model and its state after each call. The test makes the same calls in the real code. After each call, the answer must be that of the model, and `Same` must find no difference. After a call that the model refuses, its state is the one before, also if the action has assigned something before its
 `Require`.
 
-**What a test tries.** For each reachable state, take all calls that `Step` makes, also those that are not possible. The runs of a test together have **every call in every reachable state**. If these are too many, that is an error, and the author has to say what to cover, with a method of the model. The test
-never leaves out some of them by itself. With such a method, Theorem 3 says nothing any more.
+**What a test tries.** For each reachable state, take all calls that `Step` makes, also those that are not possible. The runs of a test together have **every call in every reachable state**. If these are too many, that is an error. The test never leaves out some of them by itself, but the author can ask for less:
+
+- **What the action reads.** A call comes again only if a field of the state has changed that the action reads. goint sees this in the source. It is for real code with slow calls, such as a database.
+- **A method of the model** that says what to cover.
+
+Theorem 3 needs every call in every state. With what the action reads, one more assumption takes its place: the real code reads no more than the model does. Real code that depends on something it should not is a mistake that such a test can miss.
+
+**How the runs run.** They do not depend on each other, so they run in parallel. A test can use a part of the real system again for the next run, such as a server with its connections, if nothing of the last run stays in it.
 
 **What the model must look like for this.** `Init` has exactly one end. `Step` has only `OneOf`, `Any`, `Require`, `if`, `switch`, local variables, and calls of actions. Each way through it has at most one call, and nothing after it. The actions are exported, and do not choose. What chance decides is an argument, so that the test can
 make it happen.
@@ -484,7 +490,7 @@ But running the compiled model is the only way to find out whether goint agrees 
 | What an invariant is | Each exported pure method `func (s *S) Name() bool` | Nobody has to list them, but one with a small letter is not checked, without a word. A type `spec.Invariant` in place of `bool` would say it, but needs conversions |
 | Lists | There are none | Slices share memory, as maps do. A type `spec.List[T]` that never changes would be like `spec.Set`. Models with queues need it, so it should come before a release |
 | Choices inside an action | Allowed in a model, but not for a test | A test could follow what the real code did instead |
-| Where the runs of a test get too many | An error, and the author says what to cover | See [below](#what-a-prototype-has-shown) for weaker rules that need no author |
+| Where the runs of a test get too many | An error, and the author asks for less | goint could change to a weaker rule by itself, but then nobody would know what a passing test says. See [below](#what-a-prototype-has-shown) for what weaker rules miss |
 | Constants, such as the number of buyers | Go constants, so there is one size of a model | A small model for the test of real code and a larger one for the search need two sizes. Mutants and variants need more. This should be settled before anything is built |
 
 ## Left out
@@ -516,7 +522,18 @@ about as many lines as a spec.
 
 Both ways miss the same bug, in which a buyer who is done can choose again. In a shop with one seat, that seat is sold by then. So the code still refuses the call, but as "sold out" and not as "not on this page", and neither test compares the reasons. With two seats, the test with the model in Go finds it. We have not tried this with Quint. A `kind` in Quint can also have the whole state in it. So the rule is not better because of Go, but nobody has to think of it.
 
-**This gets expensive for larger models.** [examples/codeflow](../examples/codeflow) tests a server and a client that talk over HTTP. Its spec has 5,208 states without what is only for the test. With the whole state in its `kind`, it has 6,444 runs in 34 s, and 51 runs in 0.6 s as it is. With a database, this would be too slow.
+**Every call in every state is a lot of work, but it can be fast.** [examples/codeflow](../examples/codeflow) tests a server and a client that talk over HTTP and TLS. Its design has 5,208 states. We changed its `kind` in Quint, to try three rules, and planted 11 bugs in the server and the client. Two of them need something that never happens in this
+small model, so no rule can find them. These are the others:
+
+| The test covers | Runs | Steps | Time | Found, of 9 |
+|---|--:|--:|--:|--:|
+| What `kind` says today | 51 | 880 | 0.4 s | 8 |
+| What the action reads | 1,060 | 12,466 | 0.7 s | 8 |
+| Every call in every state | 6,444 | 118,996 | 3.7 s | 9 |
+
+Only the last rule found a server that gives no code after three tokens. In the model, a new code has nothing to do with tokens, so the other rules do not try this.
+
+The times are for 16 cores, with runs in parallel that share a few servers. With the test as it is, one run after the other and new servers for each, the last rule takes 34 s. Of the time of the processor, 44% was for TLS handshakes then. In the 3.7 s, 2.3 s are for computing and reading the data of the test.
 
 ### A shop with a lock
 
