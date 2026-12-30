@@ -64,6 +64,12 @@ module key_rotation {
   action switch = all {
     signer == Old,
     publishedAt != NEVER,
+
+    //goint:mutant the server signs with a new key too early
+    //@model key_rotation_design
+    //@breaks goodTokensAreAccepted
+    //@- WAITS implies now >= publishedAt + COPY_LIFETIME
+    //@+ WAITS implies now > publishedAt
     WAITS implies now >= publishedAt + COPY_LIFETIME,
     signer' = New, switchedAt' = now,
     now' = now, published' = published, tokens' = tokens, publishedAt' = publishedAt,
@@ -72,6 +78,12 @@ module key_rotation {
 
   action withdraw = all {
     signer == New, withdrawnAt == NEVER,
+
+    //goint:mutant the server withdraws the old key while its last token is good
+    //@model key_rotation_design
+    //@breaks goodTokensAreAccepted
+    //@- KEEPS_OLD implies now > switchedAt + LIFETIME
+    //@+ KEEPS_OLD implies now >= switchedAt + LIFETIME
     KEEPS_OLD implies now > switchedAt + LIFETIME,
     published' = published.exclude(Set(Old)), withdrawnAt' = now,
     now' = now, signer' = signer, tokens' = tokens, publishedAt' = publishedAt,
@@ -88,6 +100,12 @@ module key_rotation {
   action verify(token: Token): bool = {
     val isStale = now >= copied + COPY_LIFETIME
     val fetches = isStale or (FETCHES_UNKNOWN and not(token.key.in(copy)))
+
+    //goint:mutant a verifier never forgets a key
+    //@model key_rotation_design
+    //@breaks oldKeyEnds
+    //@- if (fetches) published else copy
+    //@+ if (fetches) copy.union(published) else copy
     val current = if (fetches) published else copy
     val isGood = token.in(tokens)
     all {

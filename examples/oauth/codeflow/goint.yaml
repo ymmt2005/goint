@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../goint.schema.json
 #
-# The Go test reads the spec itself, so there is no testdata. ../goint.yaml has the checks and mutants of the design.
+# The Go test reads the spec itself, so there is no testdata. ../goint.yaml has the checks of the design.
 models:
   - module: code_flow_histories
     init: historyInit

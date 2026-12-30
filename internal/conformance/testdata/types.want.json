@@ -402,10 +402,11 @@
      "NO_CHALLENGE: str[] ; str[]",
      "PEOPLE: set[str[]] ; set[str[]] ; str[] ; str[]",
      "PKCE: bool[]",
+     "PKCE_OPTIONAL: bool[]",
      "SERVERS: set[str[]] ; set[str[]] ; str[] ; str[]",
      "accepts: (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; code: rec{challenge: str[], user: str[]} ; verifier: str[] ; bool[] ; bool[] ; rec{challenge: str[], user: str[]} ; str[] ; bool[] ; bool[] ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}]",
      "attackerCanAsk: (str[]) =\u003e bool[] ; (str[]) =\u003e bool[] ; challenge: str[] ; bool[] ; bool[] ; str[] ; set[str[]] ; str[] ; str[] ; bool[] ; bool[] ; str[] ; set[str[]] ; fun[str[], rec{browser: str[], server: str[]}] ; bool[] ; bool[] ; str[] ; rec{browser: str[], server: str[]} ; fun[str[], rec{browser: str[], server: str[]}] ; str[] ; str[] ; str[] ; bool[] ; str[] ; rec{browser: str[], server: str[]} ; fun[str[], rec{browser: str[], server: str[]}] ; str[] ; str[] ; str[]",
-     "authorize: (str[], str[]) =\u003e bool[] ; (str[], str[]) =\u003e bool[] ; user: str[] ; challenge: str[] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; str[] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; str[] ; bool[] ; code: rec{challenge: str[], user: str[]} ; rec{challenge: str[], user: str[]} ; str[] ; str[] ; str[] ; str[] ; bool[] ; bool[] ; bool[] ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; rec{challenge: str[], user: str[]} ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; fun[str[], rec{browser: str[], server: str[]}] ; fun[str[], rec{browser: str[], server: str[]}] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; bool[] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}] ; bool[] ; set[str[]] ; set[str[]] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}]",
+     "authorize: (str[], str[]) =\u003e bool[] ; (str[], str[]) =\u003e bool[] ; user: str[] ; challenge: str[] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; str[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; str[] ; bool[] ; code: rec{challenge: str[], user: str[]} ; rec{challenge: str[], user: str[]} ; str[] ; str[] ; str[] ; str[] ; bool[] ; bool[] ; bool[] ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; rec{challenge: str[], user: str[]} ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; bool[] ; bool[] ; bool[] ; str[] ; str[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; fun[str[], rec{browser: str[], server: str[]}] ; fun[str[], rec{browser: str[], server: str[]}] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; bool[] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}] ; bool[] ; set[str[]] ; set[str[]] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}]",
      "bothSignIn: bool[] ; bool[] ; set[str[]] ; (str[]) =\u003e bool[] ; p: str[] ; bool[] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}] ; (rec{code: rec{challenge: str[], user: str[]}, holder: str[]}) =\u003e bool[] ; t: rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; bool[] ; bool[] ; str[] ; rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; str[] ; str[] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; str[] ; str[] ; str[]",
      "codeWorksOnce: bool[] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}]",
      "evilServerGetsVerifier: bool[] ; bool[] ; set[str[]] ; (str[]) =\u003e bool[] ; v: str[] ; bool[] ; str[] ; str[]",
@@ -426,31 +427,34 @@
      "steal: (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; code: rec{challenge: str[], user: str[]} ; verifier: str[] ; bool[] ; bool[] ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; rec{challenge: str[], user: str[]} ; str[] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; bool[] ; fun[str[], rec{browser: str[], server: str[]}] ; fun[str[], rec{browser: str[], server: str[]}] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; bool[] ; set[rec{challenge: str[], user: str[]}] ; set[rec{challenge: str[], user: str[]}] ; bool[] ; set[str[]] ; set[str[]]",
      "step: bool[] ; bool[] ; bool[] ; flow: str[] ; str[] ; set[str[]] ; bool[] ; browser: str[] ; str[] ; set[str[]] ; bool[] ; server: str[] ; str[] ; set[str[]] ; bool[] ; str[] ; str[] ; str[] ; bool[] ; user: str[] ; str[] ; set[str[]] ; bool[] ; challenge: str[] ; str[] ; set[str[]] ; set[str[]] ; set[str[]] ; str[] ; str[] ; bool[] ; str[] ; str[] ; bool[] ; flow: str[] ; str[] ; set[str[]] ; bool[] ; code: rec{challenge: str[], user: str[]} ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; iss: str[] ; str[] ; set[str[]] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; str[] ; bool[] ; code: rec{challenge: str[], user: str[]} ; rec{challenge: str[], user: str[]} ; set[rec{challenge: str[], user: str[]}] ; bool[] ; verifier: str[] ; str[] ; set[str[]] ; bool[] ; rec{challenge: str[], user: str[]} ; str[]",
      "tokens: set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}]",
-     "verifies: (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; code: rec{challenge: str[], user: str[]} ; verifier: str[] ; bool[] ; bool[] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; str[] ; str[]",
+     "verifies: (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; (rec{challenge: str[], user: str[]}, str[]) =\u003e bool[] ; code: rec{challenge: str[], user: str[]} ; verifier: str[] ; bool[] ; bool[] ; bool[] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; str[] ; str[] ; bool[] ; bool[] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; str[] ; str[]",
      "victimAgrees: (str[]) =\u003e bool[] ; (str[]) =\u003e bool[] ; challenge: str[] ; bool[] ; bool[] ; str[] ; str[] ; bool[] ; bool[] ; bool[] ; bool[] ; set[str[]] ; (str[]) =\u003e bool[] ; f: str[] ; bool[] ; str[] ; str[]",
      "victimIsSafe: bool[] ; bool[] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}] ; (rec{code: rec{challenge: str[], user: str[]}, holder: str[]}) =\u003e bool[] ; t: rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; bool[] ; bool[] ; str[] ; rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; str[] ; str[] ; bool[] ; str[] ; rec{challenge: str[], user: str[]} ; rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; str[] ; str[] ; str[]",
      "victimSignsIn: bool[] ; bool[] ; rec{code: rec{challenge: str[], user: str[]}, holder: str[]} ; str[] ; str[] ; str[] ; rec{challenge: str[], user: str[]} ; str[] ; str[] ; str[] ; str[] ; set[rec{code: rec{challenge: str[], user: str[]}, holder: str[]}]"
     ],
     "code_flow_design": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ],
     "code_flow_leak": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ],
     "code_flow_leak_mistaken": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ],
     "code_flow_leak_silent": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ],
     "code_flow_no_iss": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ],
     "code_flow_no_pkce": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ],
     "code_flow_no_pkce_leak": [
-     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
+    ],
+    "code_flow_pkce_optional": [
+     "instance code_flow ; bool[] ; bool[] ; bool[] ; bool[] ; bool[] ; bool[]"
     ]
    }
   },

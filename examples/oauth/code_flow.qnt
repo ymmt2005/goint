@@ -24,6 +24,9 @@
 module code_flow {
   /// The server wants a code challenge, and compares it with the verifier.
   const PKCE: bool
+  /// The server also takes requests without a code challenge, as from old clients. Then it has
+  /// nothing to compare the verifier with, and ignores it.
+  const PKCE_OPTIONAL: bool
   /// The response names the server that sent it, and the client compares that.
   const ISS: bool
   /// Others can read the responses to the client: another app has the same URI scheme, or
@@ -99,7 +102,13 @@ module code_flow {
   /// The honest server gets a request from the browser of a user, and issues a code.
   action authorize(user: str, challenge: str): bool = all {
     isOwnRequest(user, challenge) or attackerCanAsk(challenge),
-    PKCE implies challenge != NO_CHALLENGE,
+    PKCE implies (PKCE_OPTIONAL or challenge != NO_CHALLENGE),
+
+    //goint:mutant the victim agrees to a request that the client made for somebody else
+    //@model code_flow_leak
+    //@breaks victimIsSafe
+    //@- (CONSENT and user == "victim") implies victimAgrees(challenge)
+    //@+ (CONSENT and user == "victim") implies challenge.in(flows.keys())
     (CONSENT and user == "victim") implies victimAgrees(challenge),
     val code = { user: user, challenge: challenge }
     all {
@@ -111,11 +120,18 @@ module code_flow {
     knownVerifiers' = knownVerifiers, reused' = reused,
   }
 
-  def verifies(code: Code, verifier: str): bool = PKCE implies code.challenge == verifier
+  def verifies(code: Code, verifier: str): bool =
+    PKCE implies (code.challenge == verifier or (PKCE_OPTIONAL and code.challenge == NO_CHALLENGE))
 
   /// The token endpoint of the honest server accepts the code.
   def accepts(code: Code, verifier: str): bool = and {
     verifies(code, verifier),
+
+    //goint:mutant a code works more than once
+    //@model code_flow_design
+    //@breaks codeWorksOnce
+    //@- not(code.in(redeemed))
+    //@+ true
     not(code.in(redeemed)),
   }
 
@@ -142,6 +158,11 @@ module code_flow {
     isGenuine(flow, code, iss) or code.in(knownCodes),
     val server = flows.get(flow).server
     all {
+      //goint:mutant the client accepts the name of any server that it knows
+      //@model code_flow_design
+      //@breaks victimIsSafe
+      //@- ISS implies iss == server
+      //@+ ISS implies iss.in(SERVERS)
       ISS implies iss == server,
       if (server == "evil") all {
         knownCodes' = knownCodes.union(Set(code)),
@@ -207,34 +228,39 @@ module code_flow {
 /// Nobody else can read the responses. The invariants then hold even if the server does not ask.
 /// OAuth 2.1, 7.3.1 still wants it to ask, unless it can be sure who the client is.
 module code_flow_design {
-  import code_flow(PKCE = true, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).*
+  import code_flow(PKCE = true, PKCE_OPTIONAL = false, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).*
 }
 /// Others can read the responses. Even with PKCE, this needs a victim who recognizes each
 /// request of the attacker.
 module code_flow_leak {
-  import code_flow(PKCE = true, ISS = true, LEAK = true, CONSENT = true, ATTENTIVE = true).*
+  import code_flow(PKCE = true, PKCE_OPTIONAL = false, ISS = true, LEAK = true, CONSENT = true, ATTENTIVE = true).*
 }
 /// The victim is signing in, and agrees to the request of the attacker by mistake. So the
 /// responses still need protection. This is the limitation of RFC 9700, 4.5.4.
 module code_flow_leak_mistaken {
-  import code_flow(PKCE = true, ISS = true, LEAK = true, CONSENT = true, ATTENTIVE = false).*
+  import code_flow(PKCE = true, PKCE_OPTIONAL = false, ISS = true, LEAK = true, CONSENT = true, ATTENTIVE = false).*
 }
 /// The attacker sends the victim to the server with a challenge of its own, reads the code,
 /// and has the verifier.
 module code_flow_leak_silent {
-  import code_flow(PKCE = true, ISS = true, LEAK = true, CONSENT = false, ATTENTIVE = true).*
+  import code_flow(PKCE = true, PKCE_OPTIONAL = false, ISS = true, LEAK = true, CONSENT = false, ATTENTIVE = true).*
 }
 /// Without `iss`, the client does not see which server sent the response. It takes the code of
 /// the honest server to the evil one. This is the mix-up attack of RFC 9700, 4.4.
 module code_flow_no_iss {
-  import code_flow(PKCE = true, ISS = false, LEAK = false, CONSENT = false, ATTENTIVE = true).*
+  import code_flow(PKCE = true, PKCE_OPTIONAL = false, ISS = false, LEAK = false, CONSENT = false, ATTENTIVE = true).*
 }
 /// Without PKCE, a forged response signs the victim in to the account of the attacker. This is
 /// the request forgery of RFC 9700, 4.7.
 module code_flow_no_pkce {
-  import code_flow(PKCE = false, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).*
+  import code_flow(PKCE = false, PKCE_OPTIONAL = false, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).*
 }
 /// If the responses can also be read, the code is enough to get in.
 module code_flow_no_pkce_leak {
-  import code_flow(PKCE = false, ISS = true, LEAK = true, CONSENT = true, ATTENTIVE = true).*
+  import code_flow(PKCE = false, PKCE_OPTIONAL = false, ISS = true, LEAK = true, CONSENT = true, ATTENTIVE = true).*
+}
+/// The attacker leaves the challenge out of its own request, and the code works with every verifier.
+/// So PKCE in the client is not enough. This is the downgrade attack of RFC 9700, 4.8.
+module code_flow_pkce_optional {
+  import code_flow(PKCE = true, PKCE_OPTIONAL = true, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).*
 }

@@ -10,7 +10,7 @@ If you have not seen what these are, read [Cases](go.md#cases) and [Histories](g
 The paths start at the root of the repository:
 
 ```yaml
-{{#include ../examples/tickets/goint.yaml:10:}}
+{{#include ../examples/tickets/goint.yaml:5:}}
 ```
 
 This example is in the directory [`manual/examples/tickets`](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets) of goint's own repository.

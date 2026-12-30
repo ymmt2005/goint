@@ -50,13 +50,31 @@ module dpop {
     used' = Set(), gotIn' = Set(), twice' = Set(),
   }
 
+  //goint:mutant a proof for another URL is good
+  //@breaks stolenTokenIsUseless
+  //@- p.url == "honest-api"
+  //@+ true
   def isRightUrl(p: Proof): bool = p.url == "honest-api"
+
+  //goint:mutant a proof with an old nonce is good
+  //@breaks stolenTokenIsUseless
+  //@- p.time == now
+  //@+ p.time <= now
   def isFresh(p: Proof): bool = p.time == now
 
   def accepts(p: Proof): bool = BOUND implies and {
+    //goint:mutant a proof with another key is good
+    //@breaks stolenTokenIsUseless
+    //@- p.key == "client"
+    //@+ true
     p.key == "client",
     isRightUrl(p),
     isFresh(p),
+
+    //goint:mutant the server does not remember proofs
+    //@breaks proofWorksOnce
+    //@- not(p.in(used))
+    //@+ true
     not(p.in(used)),
   }
 

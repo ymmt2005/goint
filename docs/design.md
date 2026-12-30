@@ -62,6 +62,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/sim` | Random runs, and `run` tests |
 | `internal/datafile` | The data for tests |
 | `internal/suite` | Reads `goint.yaml` |
+| `internal/mutant` | Reads the mutants in the comments of a spec |
 | `internal/paths` | Which file or directory a path stands for |
 | `internal/itf`, `internal/report` | Traces for other tools, and for people |
 | `internal/temporal` | [Temporal properties](temporal.md) as formulas on a graph, the checkers of a loop and of a proof, and what puts conditions with the same value together. Small, since an `[ok]` depends on it |
@@ -145,6 +146,9 @@ that we found.
 - **The exit codes tell apart** a violation, a mistake in the spec or the arguments, and a search that stopped at a limit. Otherwise, a script that expects a violation would take a misspelled name for one.
 - **A search has limits by default**, because an endless spec would fill the memory. The one on the memory is for states that grow, as with a log without a bound.
 - **An invariant that no mutant and no variant breaks is an error in `goint check`**, since it could hold for no good reason. So is one that no model checks. Otherwise a design could get lost, and its mutants still break.
+- **A mutant is a comment above the code that it changes**, and not an entry in a list. Whoever changes a rule sees its mutants, and the change of both is one piece of a review.
+- **A mutant repeats the code that it takes out**, although it stands right above it. Otherwise, one that takes out a line would take out more without a word as soon as somebody joins two rules in it.
+- **goint does not guess what a mutant means.** An unknown word, a line that belongs to no mutant, and several models that could check it are errors. A mutant that goint skips looks the same as one that is fine.
 - **goint checks only the temporal properties that somebody names**, on the command line or in `temporal`. Most `temporal` definitions are parts of others, such as a fairness, or false without one. So one that nobody names is no gap in the list.
 - **Each temporal property has its own answer.** So a mistake in one hides nothing about another, and the user knows which one to look at.
 - **The random numbers are part of goint**, so that a seed gives the same run on every system and with every version of Go.

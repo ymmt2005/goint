@@ -4,7 +4,7 @@
 /// module adds what the server and the client must refuse.
 module code_flow_histories {
   // These are the constants of code_flow_design.
-  import code_flow(PKCE = true, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).* from "../code_flow"
+  import code_flow(PKCE = true, PKCE_OPTIONAL = false, ISS = true, LEAK = false, CONSENT = false, ATTENTIVE = true).* from "../code_flow"
 
   type Step =
     | Init

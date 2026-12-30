@@ -12,8 +12,18 @@ module login {
 
   /// What the server does with an entry. right says whether it is the code.
   pure def decide(code: Code, right: bool): { answer: Answer, code: Code } =
+
+    //goint:mutant a code works again
+    //@breaks codeWorksOnce
+    //@- if (code.state == Used) { answer: Refused("used"), code: code }
+    //@+ if (false) { answer: Refused("used"), code: code }
     if (code.state == Used) { answer: Refused("used"), code: code }
     else if (code.state == Expired) { answer: Refused("expired"), code: code }
+
+    //goint:mutant a code never locks
+    //@breaks fewGuesses
+    //@- code.wrong >= MAX_WRONG
+    //@+ code.wrong > MAX_WRONG
     else if (code.wrong >= MAX_WRONG) { answer: Refused("locked"), code: code }
     else if (not(right)) { answer: Refused("wrong"), code: { ...code, wrong: code.wrong + 1 } }
     else { answer: SignedIn, code: { ...code, state: Used } }

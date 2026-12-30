@@ -3,6 +3,7 @@ package mutant
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -203,6 +204,8 @@ func TestEachPlace(t *testing.T) {
 				t.Fatal(err)
 			}
 			src := strings.ReplaceAll(string(b), "\r\n", "\n")
+			// The mutants of the spec itself would only take time.
+			src = regexp.MustCompile(`(?m)^ *//(goint:|@).*\n`).ReplaceAllString(src, "")
 			f, err := syntax.Parse("m.qnt", src)
 			if err != nil {
 				t.Fatal(err)

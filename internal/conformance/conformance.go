@@ -58,7 +58,7 @@ type Check struct {
 	// Source is the file with the module.
 	Source string `json:"source"`
 	Module string `json:"module"`
-	// Mutant is the name of a mutant of the module in goint.yaml. It is empty for the module as it is.
+	// Mutant is the name of a mutant in a comment of the file. It is empty for the module as it is.
 	Mutant string `json:"mutant,omitempty"`
 	// Holds are invariants that are true in every state.
 	Holds []string `json:"holds,omitempty"`

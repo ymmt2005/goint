@@ -78,9 +78,23 @@ module jwt_grant {
   }
 
   def accepts(a: Assertion): bool = and {
+    //goint:mutant the key of any trusted provider is good for each issuer
+    //@breaks victimIsSafe
+    //@- a.signer == a.issuer
+    //@+ a.signer.in(PROVIDERS)
     a.signer == a.issuer,
     AUDIENCE implies a.audience == "server",
+
+    //goint:mutant the server accepts an expired assertion of a provider
+    //@breaks assertionWorksOnce
+    //@- not(a.id.in(expired))
+    //@+ true
     not(a.id.in(expired)),
+
+    //goint:mutant the server does not remember the assertions of providers
+    //@breaks assertionWorksOnce
+    //@- not(a.in(remembered))
+    //@+ true
     not(a.in(remembered)),
   }
 
