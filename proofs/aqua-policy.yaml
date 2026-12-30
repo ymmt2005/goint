@@ -1,0 +1,11 @@
+# Lets aqua use the registry in this folder. AQUA_POLICY_CONFIG must have the path of this file.
+registries:
+  - type: standard
+    ref: semver(">= 3.0.0")
+  - name: local
+    type: local
+    path: aqua-registry.yaml
+packages:
+  - registry: standard
+  - registry: local
+    name: leanprover/lean4

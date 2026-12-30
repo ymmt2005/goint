@@ -25,6 +25,7 @@ jobs:
     outputs:
       code: ${{ github.event_name != 'pull_request' || steps.files.outputs.code_any_modified != 'false' }}
       documents: ${{ steps.files.outputs.documents_any_modified != 'false' }}
+      proofs: ${{ github.event_name != 'pull_request' || steps.files.outputs.proofs_any_modified != 'false' }}
     steps:
       - id: files
         if: github.event_name == 'pull_request'
@@ -32,7 +33,7 @@ jobs:
         with:
           # Or else a file of Go that becomes a document would not count as code.
           output_renamed_files_as_deleted_and_added: true
-          # The last pattern that matches a file decides. No test reads the files that code leaves out, except for the documents.
+          # The last pattern that matches a file decides. No test reads the files that code leaves out, except for those in documents.
           files_yaml: |
             code:
               - '**'
@@ -44,6 +45,7 @@ jobs:
               - '!.goreleaser.yaml'
               - '!aqua.yaml'
               - '!aqua-checksums.json'
+              - '!proofs/**'
               - '!manual/book.toml'
               - '!manual/theme/**'
               - '!scripts/**'
@@ -51,6 +53,12 @@ jobs:
               - '**/*.md'
               - '!.claude/**'
               - '!.github/**'
+              # README.md there has links to them.
+              - proofs/**/*.lean
+            proofs:
+              - proofs/**
+              - '!**/*.md'
+              - .github/workflows/test.yaml
 
   test:
     needs: changes
@@ -139,12 +147,31 @@ jobs:
           go-version-file: go.mod
       - run: go test ./cmd/goint ./internal/conformance ./mbt
 
+  # Lean checks the proofs of docs/temporal.md.
+  proofs:
+    needs: changes
+    if: needs.changes.outputs.proofs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AQUA_POLICY_CONFIG: ${{ github.workspace }}/proofs/aqua-policy.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@611554c6f0137ba41c8dd15aca8bee82504ea461 # v4.1.1
+        with:
+          aqua_version: v2.66.1
+          working_directory: proofs
+      - run: lake build --wfail
+        working-directory: proofs
+
   # The one check for the ruleset of main to require. It is skipped if all others passed or were skipped, and GitHub takes that as a pass.
   # A new job must be in this list, or nothing stops a merge when it fails.
   all-passed:
     name: All tests passed
     if: cancelled() || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'failure')
-    needs: [changes, test, static, race, documents]
+    needs: [changes, test, static, race, documents, proofs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,0 +1,11 @@
+# Lean, for the proofs in this folder. It is not in the aqua.yaml above, since it is a large download that nothing else needs.
+checksum:
+  enabled: true
+  require_checksum: true
+registries:
+  - name: local
+    type: local
+    path: aqua-registry.yaml
+packages:
+  - name: leanprover/lean4@v4.37.1
+    registry: local

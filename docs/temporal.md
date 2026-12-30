@@ -5,6 +5,8 @@ A checker that says `[ok]` by mistake is worse than none, and for a temporal pro
 
 **The idea:** the search returns a loop that breaks the property, or a proof that there is none. Separate code checks either of them on every run. So the search can be fast and complicated, and only the small checks have to be right.
 
+Lean, a proof checker, has checked [most of the proofs](../proofs/README.md) in this document.
+
 ## Behaviors
 
 A spec has finitely many states that can be reached, some of them initial. A **step** is a pair of states (s, t), where `step` can lead from s to t. For each state s, the pair (s, s) is a step too, even if `step` does not allow it: nothing happens, or something that the spec does not talk about.
@@ -290,7 +292,7 @@ everywhere. By 3 and 4, all nodes of the path have numbers. So let E be the allo
 What has to be trusted is therefore:
 
 - that `step`, the conditions and the actions of fairness are evaluated correctly,
-- that a property in Quint becomes the right formula, and
+- that a property in Quint becomes the right formula, also after goint has replaced conditions that have the same value for all steps, and
 - the two checkers, and the few lines that give each answer to one of the checkers. They are the package `temporal` of goint. The search is not in it.
 
 The first two are compared with a second implementation that reads the source, and with TLC. TLC has no answer for some formulas that goint accepts, such as `eventually(A.mustChange(e))` without an `always` around it. Only the second implementation looks at these.

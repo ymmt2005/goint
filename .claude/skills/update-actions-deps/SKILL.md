@@ -12,15 +12,16 @@ First read `.claude/dependency-updates.md`. Its rules hold here.
 ```bash
 grep -rhoE 'uses: .*' .github/workflows | sort | uniq -c
 grep -rnE 'aqua_version|^ +version: v' .github/workflows
-cat aqua.yaml
+cat aqua.yaml proofs/aqua.yaml
 ```
 
 | What | Where | Releases |
 |---|---|---|
 | Actions | `uses:` in the workflows | their own repositories |
-| aqua | `aqua_version` in `manual.yaml` | `aquaproj/aqua` |
+| aqua | `aqua_version` in `manual.yaml` and `test.yaml` | `aquaproj/aqua` |
 | The registry of aqua | `ref` in `aqua.yaml` | `aquaproj/aqua-registry` |
 | mdBook, lychee | `aqua.yaml` | `rust-lang/mdBook`, `lycheeverse/lychee`: only the tags `lychee-v...` |
+| Lean | `proofs/aqua.yaml`: `proofs/README.md` says how to install it and check the proofs | `leanprover/lean4` |
 | GoReleaser | `version` in `release.yaml`, at each use of its action | `goreleaser/goreleaser` |
 
 The version of Quint in `quint.yaml` is not for this skill. The workflow always takes the newest one.
@@ -72,7 +73,7 @@ For a new major version, read the notes of each major version between, and compa
 
 Their diffs are mostly too large to read as a whole. The shared rules say what to read then. The registry of aqua needs no review of its diff, but the check below.
 
-After changing `aqua.yaml`, run this. The checksums are what makes the versions safe, so only those of the updated packages and of the registry may change. The names there have the repository of each program. It must stay the same, since the registry could point to another one:
+After changing an `aqua.yaml`, run this in its folder. The checksums are what makes the versions safe, so only those of the updated packages and of the registry may change. The names there have the repository of each program. It must stay the same, since the registry could point to another one:
 
 ```bash
 aqua update-checksum --prune
