@@ -27,7 +27,7 @@ const (
 const usage = `goint checks specs in the language Quint.
 
 Usage:
-  goint check [PATH...] [flags]      check all that goint.yaml lists: models, variants and mutants
+  goint check [PATH...] [flags]      check the models and variants that goint.yaml lists, and the mutants in the specs
   goint generate [PATH...] [flags]   write the data for tests that goint.yaml lists: cases and histories
   goint verify FILE [flags]          check the invariants of a module in every state
   goint run FILE [flags]             check the invariants of a module on random ways

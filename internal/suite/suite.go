@@ -283,6 +283,95 @@ var portable = regexp.MustCompile(`^([A-Za-z0-9._-]*[A-Za-z0-9_-]/)*[A-Za-z0-9._
 // device is a path with a name that stands for a device on Windows, also with an extension: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
 var device = regexp.MustCompile(`(?i)(^|/)(con|prn|aux|nul|com[1-9]|lpt[1-9])([./]|$)`)
 
+// Find returns the first place of a text in a spec, from its start to its end, and how often the text is there. Mutants in comments do not count, since they repeat the code that they change. One can
+// also stand between two lines of the text. Blank lines around it can belong to it, so there, the number of blank lines does not matter.
+func Find(spec, text string) (from, to, times int) {
+	code := without(spec)
+	for i := 0; i < len(code); {
+		n := code[i:].starts(text)
+		if n == 0 {
+			i++
+			continue
+		}
+		if times++; times == 1 {
+			from, to = code[i].at, code[i+n-1].at+1
+		}
+		i += n
+	}
+	return from, to, times
+}
+
+// ofMutant is a line of a mutant. Other tools also use comments with //@.
+var ofMutant = regexp.MustCompile(`^//(goint:|@[-+]|@(breaks|model)([ \t]|$))`)
+
+// letter is a byte of a spec.
+type letter struct {
+	byte
+	// at is its place in the spec.
+	at int
+	// after is true at the start of the line after a mutant and the blank lines around it.
+	after bool
+}
+
+type letters []letter
+
+// without returns a spec without its mutants in comments.
+func without(spec string) (out letters) {
+	_, comments, _ := syntax.Tokens(spec)
+	comments = slices.DeleteFunc(comments, func(c [2]int) bool { return !ofMutant.MatchString(spec[c[0]:c[1]]) })
+	// ended is where the last line with code ends in out.
+	at, ended, after := 0, 0, false
+	for line := range strings.Lines(spec) {
+		start, code := at, line
+		at += len(line)
+		mutant := len(comments) > 0 && comments[0][0] < at
+		if mutant {
+			code, comments = line[:comments[0][0]-start], comments[1:]
+		}
+		isBlank := strings.TrimSpace(code) == ""
+		if isBlank && mutant {
+			// The blank lines before it go, too.
+			out, after = out[:ended], true
+		}
+		if isBlank && after {
+			continue
+		}
+		for i := range len(code) {
+			out = append(out, letter{code[i], start + i, after && i == 0})
+		}
+		if mutant && strings.HasSuffix(line, "\n") {
+			out = append(out, letter{'\n', at - 1, false})
+		}
+		if after = false; !isBlank {
+			ended = len(out)
+		}
+	}
+	return out
+}
+
+// starts returns how many letters at the start are a text, or 0 if it is not there.
+func (ls letters) starts(text string) int {
+	for i, l := range ls {
+		if l.after && i > 0 {
+			text = blankLines.ReplaceAllString(text, "")
+		}
+		if text == "" {
+			return i
+		}
+		if text[0] != l.byte {
+			return 0
+		}
+		text = text[1:]
+	}
+	if text == "" {
+		return len(ls)
+	}
+	return 0
+}
+
+// blankLines are those that a text begins with.
+var blankLines = regexp.MustCompile(`^([ \t]*\n)+`)
+
 // Apply returns the files that the mutant changes, by name, with their new text. file is the one with the module, and read
 // returns the text of a file.
 func (m Mutant) Apply(file string, read func(name string) (string, error)) (map[string]string, error) {
@@ -300,11 +389,12 @@ func (m Mutant) Apply(file string, read func(name string) (string, error)) (map[
 			text = strings.ReplaceAll(text, "\r\n", "\n")
 			out[in], comments[in] = text, syntax.Comments(text)
 		}
-		if n := strings.Count(text, c.Old); n != 1 {
+		from, to, n := Find(text, c.Old)
+		if n != 1 {
 			errs = append(errs, fmt.Errorf("%q occurs %d times in %s, want 1", c.Old, n, in))
 			continue
 		}
-		out[in] = strings.Replace(text, c.Old, *c.New, 1)
+		out[in] = text[:from] + *c.New + text[to:]
 	}
 	for _, name := range slices.Sorted(maps.Keys(out)) {
 		for _, comment := range syntax.Comments(out[name]) {

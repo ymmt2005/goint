@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ymmt2005/goint/internal/paths"
+	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/syntax"
 )
 
@@ -45,6 +47,32 @@ func (m *Mutant) Source() string {
 	src := m.Pos.File.Src
 	// Without the spaces, two words could become one.
 	return src[:m.start] + " " + m.new + " " + strings.Repeat("\n", strings.Count(src[m.start:m.end], "\n")) + src[m.end:]
+}
+
+// For reports whether a module of a program can be the model of the mutant: it uses the module that the mutant changes, and has the name that the comment says, if any.
+func (m *Mutant) For(p *resolve.Program, main *resolve.Module, files *paths.Numbers) bool {
+	if m.Model != "" && m.Model != main.Name {
+		return false
+	}
+	here, err := files.Of(m.Pos.File.Path)
+	return err == nil && slices.ContainsFunc(p.Uses(main), func(o *resolve.Module) bool {
+		if o.Name != m.Module {
+			return false
+		}
+		// Another directory can have a module with the same name.
+		there, err := files.Of(o.Pos.File.Path)
+		return err == nil && here == there
+	})
+}
+
+// Missing returns the first of the properties that a module does not have, or an empty string.
+func (m *Mutant) Missing(in *resolve.Module) string {
+	for _, name := range m.Breaks {
+		if _, ok := in.Property(name); !ok {
+			return name
+		}
+	}
+	return ""
 }
 
 // Read returns the mutants of a file that syntax.Parse has read, in the order of the file. The error is a syntax.Errors with all mistakes. It does not know whether the names of

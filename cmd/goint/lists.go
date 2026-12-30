@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/paths"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/syntax"
@@ -203,6 +204,34 @@ func (f *found) unused(dirs []*directory) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// strays returns a gap for each mutant below the directories DIR of the arguments DIR/... that is in a directory without a list. Without it, such a mutant would do nothing, and nobody would notice.
+// unread are the mistakes in the syntax of the files there.
+func (f *found) strays(dirs *directories) (out, unread []string, err error) {
+	for _, path := range f.specs {
+		n, err := f.numbers.Of(filepath.Dir(path))
+		if err != nil {
+			return nil, nil, err
+		}
+		if dirs.known[n] != nil {
+			continue
+		}
+		file, err := syntax.ParseFile(path)
+		if err != nil {
+			// Without --run, unused says so, or a model that imports the file.
+			unread = append(unread, err.Error())
+			continue
+		}
+		ms, err := mutant.Read(file)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, m := range ms {
+			out = append(out, gapOf(m, "its directory has no "+listName))
+		}
+	}
+	return out, unread, nil
 }
 
 // has reports whether a module declares something with a qualifier.

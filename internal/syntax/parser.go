@@ -106,17 +106,17 @@ type Token struct {
 	Pos, End int
 }
 
-// Tokens returns the tokens of a source, without comments, and the ranges of all comments.
+// Tokens returns the tokens of a source, without comments, and the ranges of all comments. If there is a mistake in it, these are the ones before.
 func Tokens(src string) (tokens []Token, comments [][2]int, err error) {
 	f := &File{Src: src}
 	all, e := scan(f, src)
-	if e != nil {
-		return nil, nil, e
-	}
 	for _, t := range all {
 		if t.kind != doc && t.kind != eof {
 			tokens = append(tokens, Token{t.text, t.pos, t.end})
 		}
+	}
+	if e != nil {
+		return tokens, f.comments, e
 	}
 	return tokens, f.comments, nil
 }

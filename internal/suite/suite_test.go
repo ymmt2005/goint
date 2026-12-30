@@ -182,6 +182,42 @@ func TestApply(t *testing.T) {
 	}
 }
 
+// TestFind checks that a mutant in a comment does not hide the code that a mutant in the list changes.
+func TestFind(t *testing.T) {
+	for _, c := range []struct {
+		spec, text      string
+		from, to, times int
+	}{
+		{"a b a", "a", 0, 1, 2},
+		{"//goint:mutant a\n//@breaks a\n//@- a\n//@+ a a\na", "a", 45, 46, 1},
+		{"  //@- a <\n  a < b", "a <", 13, 16, 1},
+		{"// a\na", "a", 3, 4, 2},
+		{"a //@- b", "b", 0, 0, 0},
+		{"a,\n\n  //goint:mutant a\n  //@- b\n  b\n", "a,\n  b", 0, 35, 1},
+		{"a,\n\n  //goint:mutant a\n  //@- b\n  b\n", "a,\n\n  b\n", 0, 36, 1},
+		{"a,\n\n  //@- b\n\n  b\n", "a,\n\n\n\n  b", 0, 17, 1},
+		{"a,\n//@- b\nb\n", "a,\n\n", 0, 3, 1},
+		// Elsewhere, the blank lines must be the same.
+		{"a,\n\n  b\n//@- c\n", "a,\n  b", 0, 0, 0},
+		{"a,\n\n  b\na,\n  b\n//@- c\n", "a,\n  b", 8, 14, 1},
+		{"a,\n\n  b\na,\n  b\n//@- c\n", "a,\n\n  b", 0, 7, 1},
+		{"a,\n\n  b\n", "a,\n  b", 0, 0, 0},
+		{"\"é\",\n//@- c\nb", "\"é\",\nb", 0, 14, 1},
+		{"aaa", "aa", 0, 2, 1},
+		{"\"//@- a\"", "a", 6, 7, 1},
+		// Other comments with //@ stay.
+		{"x, //@param\ny\n//@- c\n", ", \ny", 0, 0, 0},
+		{"x, //@param\ny\n//@- c\n", ", //@param\ny", 1, 13, 1},
+		{"//@breaksAll x\nx", "x", 13, 14, 2},
+		{"//@- c\n\"a\nb\", \"a\n\nb\"", "\"a\nb\"", 7, 12, 1},
+		{"", "a", 0, 0, 0},
+	} {
+		if from, to, times := Find(c.spec, c.text); from != c.from || to != c.to || times != c.times {
+			t.Errorf("%q in %q: got %d times and %d to %d, want %d times and %d to %d", c.text, c.spec, times, from, to, c.times, c.from, c.to)
+		}
+	}
+}
+
 // mistakes are wrong files: good with another text in place of a part of it.
 var mistakes = []struct {
 	old, new, want string
