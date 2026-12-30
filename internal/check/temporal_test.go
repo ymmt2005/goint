@@ -389,6 +389,38 @@ func TestTemporalUnclear(t *testing.T) {
 	}
 }
 
+// TestFairnessNeedsTooMuch comes to the limit for the memory while it looks at the fairness of a property that holds. The other property still has to get its answer, unless goint checks all again without the others that share the memory.
+func TestFairnessNeedsTooMuch(t *testing.T) {
+	p := temporalProgram(t, counters+"temporal property = fair implies always(x <= 3)\n temporal broken = always(x <= 2)\n}", "property", "broken")
+	for _, shared := range []bool{false, true} {
+		for _, order := range [][]int{{2, 3}, {3, 2}} {
+			_, r, err := runSearch(t.Context(), p, Options{Workers: 1, MaxHeap: 1 << 40, SharedHeap: shared, Temporal: order}, func(s *search, r *Result) error {
+				s.unfair = func(_ *temporal.Graph, _ *temporal.Formula, stop temporal.Stop) ([]uint32, error) {
+					s.heavy.Store(true)
+					return nil, stop(0)
+				}
+				return s.temporal(t.Context(), r)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a := r.Temporal[2]; said(a) != "holds, unclear" || a.Limit != HeapLimit {
+				t.Errorf("shared %v, %v: %s, want that it holds, and that the limit kept goint from more", shared, order, said(a))
+			}
+			want, limit := "violated ", NoLimit
+			if shared {
+				limit = HeapLimit
+				if order[0] == 2 {
+					want = "none"
+				}
+			}
+			if !strings.HasPrefix(said(r.Temporal[3]), want) || r.Limit != limit {
+				t.Errorf("shared %v, %v: the other one is %s, and the limit %v, want %s and %v", shared, order, said(r.Temporal[3]), r.Limit, want, limit)
+			}
+		}
+	}
+}
+
 // TestUnclearAndUnfair has two assumptions, and only the first of them is too large. goint still has to look at the other one.
 func TestUnclearAndUnfair(t *testing.T) {
 	p := temporalProgram(t, counters+"temporal property = (fair implies always(x <= 3)) and (weakFair(note, vars) implies always(x >= 0))\n}", "property")

@@ -499,6 +499,10 @@ func (s *search) temporal(ctx context.Context, r *Result) error {
 		case err == nil:
 			// If there is an answer, a limit came only after it, when goint was about to look for more.
 			r.Temporal[c] = answer
+			if s.o.SharedHeap && answer.Limit == HeapLimit {
+				// The next call looks at the fairness again, and at all other properties.
+				return errFull
+			}
 		case s.stopped(ctx) == errFull:
 			if s.o.SharedHeap {
 				return errFull
