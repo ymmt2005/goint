@@ -194,6 +194,10 @@ type Field struct {
 
 // String returns the type in the syntax of Quint.
 func (t *Type) String() string {
+	// Without this, fmt would recover from the fault. On Windows, even that can crash Go: https://go.dev/issue/81238
+	if t == nil {
+		return "<nil>"
+	}
 	list := func(ts []*Type) string {
 		var out []string
 		for _, a := range ts {

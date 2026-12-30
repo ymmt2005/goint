@@ -58,6 +58,10 @@ func StrongFair(can, takes *Formula) *Formula {
 
 // String writes a formula in the way of Quint. Two formulas with the same text are the same.
 func (f *Formula) String() string {
+	// Without this, fmt would recover from the fault. On Windows, even that can crash Go: https://go.dev/issue/81238
+	if f == nil {
+		return "<nil>"
+	}
 	var args []string
 	for _, a := range f.Args {
 		args = append(args, a.String())
