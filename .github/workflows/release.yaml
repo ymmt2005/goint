@@ -20,11 +20,12 @@ concurrency:
   queue: max
 
 jobs:
-  check:
+  release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
+    permissions:
+      contents: write
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +34,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # What others wrote to the cache must not get into a release.
+          cache: false
       - if: github.event_name == 'pull_request'
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
@@ -54,37 +57,21 @@ jobs:
             echo "v$version needs a release"
             echo "tag=v$version" >> "$GITHUB_OUTPUT"
           fi
-
-  publish:
-    needs: check
-    if: needs.check.outputs.tag
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      attestations: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          # What others wrote to the cache must not get into a release.
-          cache: false
       # GoReleaser wants a tag, but only here. GitHub makes the real one.
-      - run: git tag "$TAG"
+      - if: steps.version.outputs.tag
+        run: git tag "$TAG"
         env:
-          TAG: ${{ needs.check.outputs.tag }}
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+          TAG: ${{ steps.version.outputs.tag }}
+      - if: steps.version.outputs.tag
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.7
-          args: release --clean --release-notes docs/releases/${{ needs.check.outputs.tag }}.md
+          args: release --clean --release-notes docs/releases/${{ steps.version.outputs.tag }}.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # GitHub makes a release attestation only for an immutable release. So this fails if somebody has turned that off in the settings, or if a file is not the one from here.
-      - run: |
+      - if: steps.version.outputs.tag
+        run: |
           for wait in 5 10 20 40; do
             gh release verify "$TAG" && break
             sleep "$wait"
@@ -93,6 +80,6 @@ jobs:
             gh release verify-asset "$TAG" "$file"
           done
         env:
-          TAG: ${{ needs.check.outputs.tag }}
+          TAG: ${{ steps.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
