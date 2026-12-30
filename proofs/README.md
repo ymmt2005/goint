@@ -16,6 +16,8 @@
 | Theorem 7 | `covers_right`, see [below](#the-turns) | [Covers.lean](Goint/Covers.lean) |
 | Theorem 8 | `Finite.merge_right` | [Conditions.lean](Goint/Conditions.lean) |
 
+[docs/go-models.md](../docs/go-models.md) is a draft of a language for models, and an experiment. [Its exact form](Goint/Model) is here as well, and the document has a list of what is proved.
+
 ## The checker
 
 For Theorem 4, [Checker.lean](Goint/Checker.lean) has the checker of a proof as a program, `accepts`. The theorem says that a property holds if this program accepts a proof. So nobody has to compare its rules with the document. Only these are to be read with care:

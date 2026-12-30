@@ -4,9 +4,10 @@ import Goint.Search
 import Goint.Turns
 import Goint.Conditions
 import Goint.Covers
+import Goint.Model.Examples
 
 /-!
-The theorems of docs/temporal.md. README.md has a list.
+The theorems of docs/temporal.md and docs/go-models.md. README.md has a list.
 -/
 
 /- A proof can only be as good as what it assumes. The build fails if a theorem uses another axiom than those that nearly all proofs in Lean use. A gap (`sorry`) is one, too. -/
