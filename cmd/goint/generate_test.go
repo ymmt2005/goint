@@ -5,9 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ymmt2005/goint/internal/datafile"
 )
 
 // tree writes files into a new directory.
@@ -446,27 +447,48 @@ func TestSameFile(t *testing.T) {
 	}
 }
 
-// TestGenerateSharesMemory is TestCheckSharesMemory for the search of histories.
-func TestGenerateSharesMemory(t *testing.T) {
-	const modules = 6
-	// As in TestCheckSharesMemory.
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(modules))
-	var spec, list strings.Builder
-	list.WriteString("testdata:\n")
-	for i := range modules {
-		n := strconv.Itoa(i)
-		// The states of each need about 65 MB.
-		spec.WriteString("module m" + n + " {\n  var log: List[int]\n  var kind: bool\n  action historyInit = all { log' = [], kind' = false }\n" +
-			"  action historyStep = all { log.length() < 2800, log' = log.append(" + n + "), kind' = log.length() == 9 }\n}\n")
-		list.WriteString("  - module: m" + n + "\n    histories: true\n    out: m" + n + ".json\n")
+// TestGenerateMemory checks that a module gets a second try if the memory is not enough, and only then. The output is the same after both, so this counts how often goint reads the spec.
+func TestGenerateMemory(t *testing.T) {
+	dir := tree(t, map[string]string{"m.qnt": `module m {
+  var n: int
+  var kind: bool
+  action historyInit = all { n' = 0, kind' = false }
+  action historyStep = all { n < 9, n' = n + 1, kind' = n == 5 }
+}`, "goint.yaml": "testdata:\n  - module: m\n    histories: true\n    out: m.json\n"})
+	// goint knows how much is in use only after a collection. From here on, that is more than the limits below, so it does not matter when the next one runs.
+	runtime.GC()
+	for _, c := range []struct {
+		states int
+		heap   uint64
+		tries  int
+		want   string
+	}{
+		{0, 0, 1, ""},
+		{2, 0, 1, "goint stopped at --max-states=2, so there is no data"},
+		{0, 1, 2, "goint stopped at --max-memory=1, so there is no data"},
+	} {
+		// With only one, there would be no second try, since nothing else used the memory in the first.
+		tries := make([]int, 2)
+		var jobs []*dataJob
+		for i := range tries {
+			jobs = append(jobs, &dataJob{Options: datafile.Options{File: filepath.Join(dir, "m.qnt"), Module: "m", Histories: true, Read: func(path string) ([]byte, error) {
+				tries[i]++
+				return os.ReadFile(path)
+			}}})
+		}
+		for i, a := range makeAll(t.Context(), jobs, verification{maxStates: c.states, maxMemory: gigabyte}, c.heap) {
+			got := ""
+			if a.err != nil {
+				got = a.err.Error()
+			}
+			if got != c.want || tries[i] != c.tries || (a.data != nil) != (c.want == "") {
+				t.Errorf("%d states and a heap of %d: got %q after %d tries, want %q after %d", c.states, c.heap, got, tries[i], c.want, c.tries)
+			}
+		}
 	}
-	dir := tree(t, map[string]string{"m.qnt": spec.String(), "goint.yaml": list.String()})
-	code, stdout, stderr := goint(t, "generate", dir, "--root", dir, "--max-memory=0.3")
-	if code != 0 || strings.Count(stdout, "from 2801 states, written") != modules {
-		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-	code, stdout, stderr = goint(t, "generate", dir, "--root", dir, "--max-memory=0.05", "-check")
-	if code != exitNo || strings.Count(stdout, "goint stopped at --max-memory=0.05, so there is no data") != modules {
+	// The limit on the command line gets there, too.
+	code, stdout, stderr := goint(t, "generate", dir, "--root", dir, "--max-memory=0.000001")
+	if code != exitNo || !strings.Contains(stdout, "goint stopped at --max-memory=1e-06, so there is no data") {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 }
