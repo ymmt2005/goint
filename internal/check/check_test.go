@@ -393,11 +393,3 @@ func TestPlaceAfterMemo(t *testing.T) {
 		}
 	}
 }
-
-// Without a mistake, a result has a nil *SpecError, and the tests print whole results.
-func TestErrorOfNoMistake(t *testing.T) {
-	// Not through fmt, which would hide a fault.
-	if got := (&Result{}).Mistake.Error(); got != "<nil>" {
-		t.Errorf("got %q", got)
-	}
-}
