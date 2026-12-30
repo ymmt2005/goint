@@ -1,0 +1,29 @@
+{
+  "checksums": [
+    {
+      "id": "github_release/github.com/leanprover/lean4/v4.37.1/lean-4.37.1-darwin.tar.zst",
+      "checksum": "EC5DE78C1EE5749B68DE230E7181211D99AB79517B674D63F05DDEEE94682B27",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/leanprover/lean4/v4.37.1/lean-4.37.1-darwin_aarch64.tar.zst",
+      "checksum": "0DF6123AF7FC756BD9F5688AFEBF700F1BF6412D997E581B27E341AFB45C8A75",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/leanprover/lean4/v4.37.1/lean-4.37.1-linux.tar.zst",
+      "checksum": "DD354D8F12414DE3CA9C53290C70C38F4272BD6D6C9B659DA24FD3438873BEA1",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/leanprover/lean4/v4.37.1/lean-4.37.1-linux_aarch64.tar.zst",
+      "checksum": "58A922DF91F3FFB084639F0CACC2CF370716C520A41D26C2A4DA7E22FC31078F",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/leanprover/lean4/v4.37.1/lean-4.37.1-windows.tar.zst",
+      "checksum": "A1E619C20898254CA487566410FF56FCAF896C8CE7E93A6DCD73119DCD66BDC1",
+      "algorithm": "sha256"
+    }
+  ]
+}

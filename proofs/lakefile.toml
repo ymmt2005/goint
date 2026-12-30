@@ -1,0 +1,7 @@
+name = "goint"
+defaultTargets = ["Goint"]
+
+[[lean_lib]]
+name = "Goint"
+# These are all files. Or else nobody would notice a file that Goint.lean does not import.
+globs = ["Goint", "Goint.+"]

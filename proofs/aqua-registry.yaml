@@ -1,0 +1,23 @@
+# The standard registry of aqua has no Lean yet: https://github.com/aquaproj/aqua-registry/pull/67201
+# Once it does, this file and aqua-policy.yaml can go, and AQUA_POLICY_CONFIG in README.md and in test.yaml.
+packages:
+  - type: github_release
+    repo_owner: leanprover
+    repo_name: lean4
+    description: Lean 4 programming language and theorem prover
+    asset: lean-{{trimV .Version}}-{{.OS}}.{{.Format}}
+    format: tar.zst
+    files:
+      - name: lean
+        src: "{{.AssetWithoutExt}}/bin/lean"
+      - name: lake
+        src: "{{.AssetWithoutExt}}/bin/lake"
+    replacements:
+      arm64: aarch64
+    overrides:
+      - goos: linux
+        goarch: arm64
+        asset: lean-{{trimV .Version}}-{{.OS}}_{{.Arch}}.{{.Format}}
+      - goos: darwin
+        goarch: arm64
+        asset: lean-{{trimV .Version}}-{{.OS}}_{{.Arch}}.{{.Format}}

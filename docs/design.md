@@ -68,6 +68,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/temporal/search` | Finds the loop or the proof, and also a state after which a fairness cannot be kept. Nobody has to trust it, unless it finds no such state |
 | `internal/temporal/judge` | Says what is right for small graphs, in the simplest ways. Only tests use it |
 | `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
+| `proofs` | The proofs of [temporal.md](temporal.md) for Lean |
 | `cmd/goint` | Command line |
 | `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
 
