@@ -147,12 +147,16 @@ func TestRelativeLinks(t *testing.T) {
 		}
 		return code.ReplaceAllString(strings.ReplaceAll(string(b), "\r\n", "\n"), "")
 	}
-	pages, err := filepath.Glob("../../docs/*.md")
-	if err != nil {
-		t.Fatal(err)
+	var pages []string
+	for _, pattern := range []string{"README.md", "docs/*.md", "*/README.md", "examples/*/README.md", "examples/*/*/README.md"} {
+		found, err := filepath.Glob("../../" + pattern)
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no page matches %s: %v", pattern, err)
+		}
+		pages = append(pages, found...)
 	}
 	links := 0
-	for _, page := range append(pages, "../../README.md", "../../benchmark/README.md", "../../examples/oauth/codeflow/README.md", "../../examples/login/README.md", "../../examples/oauth/README.md", "../../proofs/README.md") {
+	for _, page := range pages {
 		for _, m := range regexp.MustCompile(`\]\(([^)\s]+)\)`).FindAllStringSubmatch(read(page), -1) {
 			if strings.Contains(m[1], "://") {
 				continue
