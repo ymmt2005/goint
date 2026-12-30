@@ -100,8 +100,29 @@ func Comments(src string) []string {
 	return out
 }
 
+// Token is a word, a symbol, a number or a string. Pos and End are its range in the source.
+type Token struct {
+	Text     string
+	Pos, End int
+}
+
+// Tokens returns the tokens of a source, without comments, and the ranges of all comments.
+func Tokens(src string) (tokens []Token, comments [][2]int, err error) {
+	f := &File{Src: src}
+	all, e := scan(f, src)
+	if e != nil {
+		return nil, nil, e
+	}
+	for _, t := range all {
+		if t.kind != doc && t.kind != eof {
+			tokens = append(tokens, Token{t.text, t.pos, t.end})
+		}
+	}
+	return tokens, f.comments, nil
+}
+
 func parse(path, src string, read func(p *parser)) (err error) {
-	p := &parser{file: &File{Path: path}, skip: map[int]bool{}, parens: map[int]bool{}}
+	p := &parser{file: &File{Path: path, Src: src}, skip: map[int]bool{}, parens: map[int]bool{}}
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(*Error)
