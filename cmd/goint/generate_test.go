@@ -447,7 +447,7 @@ func TestSameFile(t *testing.T) {
 	}
 }
 
-// TestGenerateMemory checks that a module asks for a second try if the memory is not enough, and only then. TestInOrder checks that it gets one.
+// TestGenerateMemory checks that a module gets a second try if the memory is not enough, and only then. The output is the same after both, so this counts how often goint reads the spec.
 func TestGenerateMemory(t *testing.T) {
 	dir := tree(t, map[string]string{"m.qnt": `module m {
   var n: int
@@ -455,25 +455,35 @@ func TestGenerateMemory(t *testing.T) {
   action historyInit = all { n' = 0, kind' = false }
   action historyStep = all { n < 9, n' = n + 1, kind' = n == 5 }
 }`, "goint.yaml": "testdata:\n  - module: m\n    histories: true\n    out: m.json\n"})
-	j := &dataJob{Options: datafile.Options{File: filepath.Join(dir, "m.qnt"), Module: "m", Histories: true, Read: os.ReadFile}}
+	// goint knows how much is in use only after a collection. From here on, that is more than the limits below, so it does not matter when the next one runs.
+	runtime.GC()
 	for _, c := range []struct {
 		states int
 		heap   uint64
-		full   bool
+		tries  int
 		want   string
 	}{
-		{0, 0, false, ""},
-		{2, 0, false, "goint stopped at --max-states=2, so there is no data"},
-		// goint has more than this in use before it begins, so it does not matter when the garbage collector runs.
-		{0, 1, true, "goint stopped at --max-memory=1, so there is no data"},
+		{0, 0, 1, ""},
+		{2, 0, 1, "goint stopped at --max-states=2, so there is no data"},
+		{0, 1, 2, "goint stopped at --max-memory=1, so there is no data"},
 	} {
-		a, full := j.run(t.Context(), verification{maxStates: c.states, maxMemory: gigabyte}, c.heap)
-		got := ""
-		if a.err != nil {
-			got = a.err.Error()
+		// With only one, there would be no second try, since nothing else used the memory in the first.
+		tries := make([]int, 2)
+		var jobs []*dataJob
+		for i := range tries {
+			jobs = append(jobs, &dataJob{Options: datafile.Options{File: filepath.Join(dir, "m.qnt"), Module: "m", Histories: true, Read: func(path string) ([]byte, error) {
+				tries[i]++
+				return os.ReadFile(path)
+			}}})
 		}
-		if got != c.want || full != c.full || (a.data != nil) != (c.want == "") {
-			t.Errorf("%d states and a heap of %d: got %q, full is %v, want %q and %v", c.states, c.heap, got, full, c.want, c.full)
+		for i, a := range makeAll(t.Context(), jobs, verification{maxStates: c.states, maxMemory: gigabyte}, c.heap) {
+			got := ""
+			if a.err != nil {
+				got = a.err.Error()
+			}
+			if got != c.want || tries[i] != c.tries || (a.data != nil) != (c.want == "") {
+				t.Errorf("%d states and a heap of %d: got %q after %d tries, want %q after %d", c.states, c.heap, got, tries[i], c.want, c.tries)
+			}
 		}
 	}
 	// The limit on the command line gets there, too.

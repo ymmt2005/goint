@@ -30,15 +30,46 @@ func tooLarge(name string) string {
 
 // TestCheckTriesAgain checks that a model with too little memory gets a second try. Only that one has an answer for small: see TestFirstTryEndsAtOnce.
 func TestCheckTriesAgain(t *testing.T) {
-	dir := tree(t, map[string]string{"a.qnt": tooLarge("a"), "b.qnt": tooLarge("b"), "goint.yaml": `models:
+	// If goint check forgot the limit, the large models would take minutes and many gigabytes. So a small one shows first that it does not.
+	dir := tree(t, map[string]string{"m.qnt": tiny, "goint.yaml": "models:\n  - module: m\n"})
+	// goint knows how much is in use only after a collection. From here on, that is more than this limit, so it does not matter when the next one runs.
+	runtime.GC()
+	code, stdout, stderr := goint(t, "check", dir, "--max-memory=0.000001", "--run=holds")
+	if code != exitNo || !strings.Contains(stdout, "[incomplete] The search stopped at --max-memory=1e-06.") {
+		t.Fatalf("exit code %d\n%s%s", code, stdout, stderr)
+	}
+	// With only one, there would be no second try, since nothing else used the memory in the first.
+	dir = tree(t, map[string]string{"a.qnt": tooLarge("a"), "b.qnt": tooLarge("b"), "goint.yaml": `models:
   - module: a
     temporal: [large, small]
   - module: b
     temporal: [large, small]
 `})
-	code, stdout, stderr := goint(t, "check", dir, "--max-memory=1", "--run=holds")
+	code, stdout, stderr = goint(t, "check", dir, "--max-memory=1", "--run=holds")
 	if code != exitNo || strings.Count(stdout, "stopped at --max-memory=1: large\n") != 2 {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
+	}
+}
+
+// tiny is a module without temporal properties.
+const tiny = `module m {
+  var n: int
+  action init = n' = 0
+  action step = all { n < 9, n' = n + 1 }
+  invariant small = n < 10
+}`
+
+// TestFullSearch checks that a model also asks for a second try if the search of its states comes to the limit, and not only a temporal property.
+func TestFullSearch(t *testing.T) {
+	dir := tree(t, map[string]string{"m.qnt": tiny})
+	// As in TestCheckTriesAgain.
+	runtime.GC()
+	for heap, full := range map[uint64]bool{0: false, 1: true} {
+		j := &job{v: verification{maxMemory: gigabyte, quiet: true}}
+		j.v.target = target{file: filepath.Join(dir, "m.qnt"), main: "m", init: "init", step: "step", invariants: []string{"small"}}
+		if a := j.run(t.Context(), heap, true); a.full != full || (a.problem != "") != full {
+			t.Errorf("a heap of %d: %+v, want full to be %v", heap, a, full)
+		}
 	}
 }
 
