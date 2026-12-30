@@ -191,7 +191,7 @@ What the README says about correctness must be something a reader can check. It 
 
 The manual explains goint and not the language, for which it links to Quint's documentation. A test runs each command in it and compares the output. `UPDATE=1 go test -run TestManual ./cmd/goint` writes what is right.
 
-A workflow records the conformance suite again every week with the newest Quint. If it fails, look at the differences, follow the ones that are right, and commit the new records.
+Every week, a workflow looks for a release of Quint that the records are not from, and records the conformance suite again with it. If it fails, look at the differences, follow the ones that are right, and commit the new records.
 
 **A pull request that changes `cmd/goint/version.go` makes a release**, and has its notes in `docs/releases`. Nobody makes a tag or a release by hand, and a release cannot change later.
 
@@ -200,7 +200,7 @@ A workflow records the conformance suite again every week with the newest Quint.
 | Risk | What we do |
 |---|---|
 | A difference in semantics gives a wrong "ok" | The conformance suite, the reference evaluator, and running beside TLC in a real project |
-| Quint changes quickly | State the supported version, and compare with the newest one every week |
+| Quint changes quickly | State the supported version, and look for a newer one to compare with every week |
 | The scope grows towards Apalache | Non-goal, with a working alternative on the same files |
 
 ## What is open

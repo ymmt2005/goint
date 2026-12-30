@@ -1,7 +1,8 @@
 name: Newest Quint
 
 # Records again what Quint and TLC give for the conformance suite, with the newest release of Quint. It fails if anything differs from the
-# files in internal/conformance/testdata, which also have the version of Quint.
+# files in internal/conformance/testdata and examples, which also have the version of Quint. The scheduled run does
+# nothing while they are from the newest release already. A run by hand always compares.
 
 on:
   schedule:
@@ -12,32 +13,45 @@ permissions:
   contents: read
 
 jobs:
-  # Quint downloads its evaluator and TLC when it needs them first. GitHub refuses the download if too many come from one address, so only this job does it.
-  install:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
     outputs:
-      key: ${{ steps.version.outputs.key }}
+      newest: ${{ steps.version.outputs.newest }}
+      recorded: ${{ steps.version.outputs.recorded }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: version
         run: |
-          version=$(npm view @informalsystems/quint version)
-          echo "Quint $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "key=quint-$version" >> "$GITHUB_OUTPUT"
+          newest=$(npm view @informalsystems/quint version)
+          # All versions in the records: more than one if only some of them were recorded again.
+          recorded=$(jq -rs 'map(.quint) | unique | join(" ")' internal/conformance/testdata/*.want.json examples/*/testdata/want.json)
+          echo "The newest Quint is $newest, and the records are of $recorded" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          echo "recorded=$recorded" >> "$GITHUB_OUTPUT"
+
+  # Quint downloads its evaluator and TLC when it needs them first. GitHub refuses the download if too many come from one address, so only this job does it.
+  install:
+    needs: version
+    if: github.event_name != 'schedule' || needs.version.outputs.newest != needs.version.outputs.recorded
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/quint
             ~/.quint
-          key: ${{ steps.version.outputs.key }}
+          key: quint-${{ needs.version.outputs.newest }}
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.newest }}
           SPEC: internal/conformance/testdata/quint-examples/language-features/weakFairness.qnt
         run: |
           npm install --ignore-scripts --prefix ~/quint "@informalsystems/quint@$VERSION"
@@ -52,7 +66,7 @@ jobs:
           exit 1
 
   compare:
-    needs: install
+    needs: [version, install]
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +85,7 @@ jobs:
           path: |
             ~/quint
             ~/.quint
-          key: ${{ needs.install.outputs.key }}
+          key: quint-${{ needs.version.outputs.newest }}
           fail-on-cache-miss: true
       - name: Record
         env:
