@@ -110,6 +110,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 // userinfo says to whom an access token belongs.
 func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	token = strings.TrimLeft(token, " ") // RFC 9110 allows several spaces.
 	s.mu.Lock()
 	user, ok := s.tokens[token]
 	s.mu.Unlock()

@@ -394,7 +394,7 @@ func TestServerAlone(t *testing.T) {
 
 	s.tokens["a-token"] = "ann"
 	for authorization, status := range map[string]int{
-		"Bearer a-token": http.StatusOK, "bearer a-token": http.StatusOK, "Bearer unknown": http.StatusUnauthorized, "Basic a-token": http.StatusUnauthorized, "a-token": http.StatusUnauthorized,
+		"Bearer a-token": http.StatusOK, "bearer a-token": http.StatusOK, "Bearer  a-token": http.StatusOK, "Bearer unknown": http.StatusUnauthorized, "Basic a-token": http.StatusUnauthorized, "a-token": http.StatusUnauthorized,
 	} {
 		if w := send("GET", "/userinfo", url.Values{}, "authorization", authorization); w.Code != status {
 			t.Errorf("Authorization: %s gives %d, want %d", authorization, w.Code, status)
@@ -432,11 +432,13 @@ func TestClientAlone(t *testing.T) {
 
 // TestBadAnswers has servers whose answers lack what the client needs, or are too long.
 func TestBadAnswers(t *testing.T) {
+	const good = `{"access_token": "a", "token_type": "Bearer"}`
 	for _, c := range []struct{ token, userinfo, user string }{
-		{`{"access_token": "a"}`, `{"sub": "ann"}`, "ann"},
-		{`{}`, `{"sub": "ann"}`, ""},
-		{`{"access_token": "a"}`, `{}`, ""},
-		{`{"access_token": "a"}`, strings.Repeat(" ", 1<<20) + `{"sub": "ann"}`, ""},
+		{good, `{"sub": "ann"}`, "ann"},
+		{`{"token_type": "Bearer"}`, `{"sub": "ann"}`, ""},
+		{`{"access_token": "a", "token_type": "DPoP"}`, `{"sub": "ann"}`, ""},
+		{good, `{}`, ""},
+		{good, strings.Repeat(" ", 1<<20) + `{"sub": "ann"}`, ""},
 	} {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, c.token) })
@@ -445,5 +447,30 @@ func TestBadAnswers(t *testing.T) {
 		if user, err := client.redeem(t.Context(), servers["honest"], url.Values{}); user != c.user || (err == nil) != (c.user != "") {
 			t.Errorf("%s and %.20s: got %q, %v", c.token, c.userinfo, user, err)
 		}
+	}
+}
+
+// TestTwoResponses has two responses for a flow at the same time. Only one of them can sign somebody in.
+func TestTwoResponses(t *testing.T) {
+	client := &Client{Servers: []string{servers["honest"]}}
+	s := &session{flows: map[string]flow{"a state": {server: servers["honest"]}}}
+	callback := func() error {
+		return client.callback(httptest.NewRequest("GET", "/callback?"+url.Values{"state": {"a state"}, "iss": {servers["honest"]}}.Encode(), nil), s)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"access_token": "a", "token_type": "Bearer"}`)
+	})
+	var second error
+	calls := 0
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls == 1 {
+			second = callback() // while the first one still waits
+		}
+		io.WriteString(w, `{"sub": "ann"}`)
+	})
+	client.Transport = httptest.NewTestServer(t, mux).Client().Transport
+	if first := callback(); first == nil || second != nil {
+		t.Errorf("the first response gives %v, and the second one, which was faster, %v", first, second)
 	}
 }

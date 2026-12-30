@@ -123,6 +123,9 @@ func (c *Client) callback(r *http.Request, s *session) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, ok := s.flows[q.Get("state")]; !ok {
+		return errors.New("another response has ended this flow in the meantime")
+	}
 	// Another server can have a user with the same name.
 	s.account = user + " at " + f.server
 	delete(s.flows, q.Get("state"))
@@ -135,12 +138,13 @@ var errRefused = errors.New("the server refuses the request")
 func (c *Client) redeem(ctx context.Context, server string, form url.Values) (user string, err error) {
 	var token struct {
 		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
 	}
 	if err := c.call(ctx, "POST", server+"/token", "", form, &token); err != nil {
 		return "", err
 	}
-	if token.AccessToken == "" {
-		return "", errors.New("the server gives no access token")
+	if token.AccessToken == "" || !strings.EqualFold(token.TokenType, "Bearer") {
+		return "", errors.New("the server gives no access token that the app can use")
 	}
 	var info struct {
 		Sub string `json:"sub"`
