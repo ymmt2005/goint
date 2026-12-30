@@ -107,7 +107,7 @@ func against(ctx context.Context, w io.Writer, dir, goint, other, specs string) 
 	}
 	// The limit is about real time, and other processes also change the time and the memory a little. So whatever looks worse gets a second chance, alone.
 	for i := range all {
-		if before[i].hindered() || now[i].hindered() || changeOf(before[i], now[i]).worse() {
+		if changeOf(before[i], now[i]).worse() {
 			compare(i)
 		}
 	}
@@ -218,18 +218,21 @@ const (
 
 // change is what is different between two results.
 type change struct {
+	// hindered says that nobody knows what is different.
+	hindered bool
+
 	other, lost, won, slower, faster, larger, smaller bool
 }
 
-func (c change) worse() bool { return c.other || c.lost || c.slower || c.larger }
+func (c change) worse() bool { return c.hindered || c.other || c.lost || c.slower || c.larger }
 
 func changeOf(before, now result) change {
+	if before.hindered() || now.hindered() {
+		return change{hindered: true}
+	}
 	if before.known() != now.known() {
 		chance := before.near() && now.answer == timeLimit || now.near() && before.answer == timeLimit
 		return change{lost: before.known() && !chance, won: now.known() && !chance}
-	}
-	if before.hindered() || now.hindered() {
-		return change{}
 	}
 	// It also matters what somebody waits for and needs only to hear that a property is too large.
 	c := change{
@@ -252,6 +255,7 @@ func balance(w io.Writer, all []property, before, now []result) error {
 		is    func(change) bool
 		lines []string
 	}{
+		{name: "not compared, since one of the two got too little of the CPU, or waited for something", is: func(c change) bool { return c.hindered }},
 		{name: "other answers", is: func(c change) bool { return c.other }},
 		{name: "answers lost", is: func(c change) bool { return c.lost }},
 		{name: "answers won", is: func(c change) bool { return c.won }},
@@ -260,7 +264,7 @@ func balance(w io.Writer, all []property, before, now []result) error {
 		{name: "more than twice the memory", is: func(c change) bool { return c.larger }},
 		{name: "less than half the memory", is: func(c change) bool { return c.smaller }},
 	}
-	known, hindered, worse := 0, 0, false
+	known, worse := 0, false
 	var was, is time.Duration
 	longer, larger := 0.0, 0.0
 	for i, p := range all {
@@ -270,9 +274,6 @@ func balance(w io.Writer, all []property, before, now []result) error {
 			was, is = was+b.time, is+n.time
 			longer += math.Log((n.time + noise).Seconds() / (b.time + noise).Seconds())
 			larger += math.Log(float64(n.memory) / float64(b.memory))
-		}
-		if b.hindered() || n.hindered() {
-			hindered++
 		}
 		c := changeOf(b, n)
 		worse = worse || c.worse()
@@ -285,9 +286,6 @@ func balance(w io.Writer, all []property, before, now []result) error {
 	average := func(sum float64) float64 { return math.Exp(sum / float64(max(known, 1))) }
 	fmt.Fprintf(w, "%d properties. Both versions have an answer for %d: %.1f s, before %.1f s, and on average %.2f times as long and %.2f times the memory\n",
 		len(all), known, is.Seconds(), was.Seconds(), average(longer), average(larger))
-	if hindered > 0 {
-		fmt.Fprintf(w, "\nThe computer was too busy to compare %d of them\n", hindered)
-	}
 	for _, part := range parts {
 		fmt.Fprintf(w, "\n%d %s\n", len(part.lines), part.name)
 		for _, line := range part.lines {
@@ -295,7 +293,7 @@ func balance(w io.Writer, all []property, before, now []result) error {
 		}
 	}
 	if worse {
-		return errors.New("this version is worse for some of them. Something else that is better does not make up for it")
+		return errors.New("this version is worse for some of them, or not compared. Something else that is better does not make up for it")
 	}
 	return nil
 }

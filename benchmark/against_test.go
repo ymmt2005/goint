@@ -61,8 +61,10 @@ func TestBalance(t *testing.T) {
 		{"slower without an answer", ms("no answer", 400), ms("no answer", 1000), "1 more than twice as slow", true},
 		{"slower until the limit", ms("no answer", 400), ms("time limit", 2000), "1 more than twice as slow", true},
 		{"faster without an answer", ms("time limit", 2000), ms("no answer", 100), "1 more than twice as fast", false},
-		{"hindered without an answer", ms("no answer", 10), ms("time limit", 500), "0 more than twice as slow", false},
-		{"too busy", ms("no answer", 10), ms("time limit", 500), "too busy to compare 1 of them", false},
+		{"hindered without an answer", ms("no answer", 10), ms("time limit", 500), "0 more than twice as slow", true},
+		{"too busy", ms("no answer", 10), ms("time limit", 500), "1 not compared", true},
+		{"too busy for an answer", ms("ok", 1000), ms("time limit", 500), "0 answers lost", true},
+		{"too busy before", ms("time limit", 500), ms("ok", 1000), "0 answers won", true},
 		{"larger without an answer", result{"no answer", 0, 100 << 10}, result{"no answer", 0, 300 << 10}, "1 more than twice the memory", true},
 		{"larger until the limit", result{"no answer", 1900 * time.Millisecond, 100 << 10}, result{"time limit", 2 * time.Second, 300 << 10}, "0 more than twice the memory", false},
 	} {
@@ -143,8 +145,8 @@ func TestAgainst(t *testing.T) {
 		return path
 	}
 	const ok = "echo '[ok]';;\n"
-	other := version("other", "same|lost|busy) "+ok+"hindered) "+ok+"hidden) "+late+ok)
-	goint := version("goint", "same|won) "+ok+"hindered|late) "+late+ok+"busy) "+busy+ok)
+	other := version("other", "same|lost|busy|stuck) "+ok+"hindered) "+ok+"hidden) "+late+ok)
+	goint := version("goint", "same|won) "+ok+"hindered|late) "+late+ok+"busy) "+busy+ok+"stuck) exec sleep 60;;\n")
 	for _, c := range []struct {
 		names string
 		in    []string
@@ -156,6 +158,7 @@ func TestAgainst(t *testing.T) {
 		{"hindered", []string{"an answer for 1", "0 answers lost"}, false},
 		{"hidden", []string{"1 answers lost"}, true},
 		{"late", []string{"1 answers won"}, false},
+		{"stuck", []string{"1 not compared", "0 answers lost"}, true},
 		{"busy", []string{"an answer for 1", "0 more than twice as slow"}, false},
 	} {
 		start := time.Now()
