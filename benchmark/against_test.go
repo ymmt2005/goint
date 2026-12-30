@@ -134,6 +134,8 @@ func TestAgainst(t *testing.T) {
 		text := "#!/bin/sh\nif [ $1 = --version ]; then echo goint 1; exit; fi\n" +
 			// Without the right arguments, there is no answer.
 			"[ \"$GOMAXPROCS $*\" = \"1 verify " + dir + "/a.qnt --main m --temporal $6 --max-memory 1\" ] || exit 1\n" +
+			// Only a copy of the other version is as new as goint.
+			"[ $0 != " + dir + "/other ] || exit 1\n" +
 			"case $6 in\n" + answers + "esac\n"
 		if err := os.WriteFile(path, []byte(text), 0o700); err != nil {
 			t.Fatal(err)

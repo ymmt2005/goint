@@ -67,6 +67,15 @@ func against(ctx context.Context, w io.Writer, dir, goint, other, specs string) 
 	if !strings.HasPrefix(version, "goint ") {
 		return fmt.Errorf("%s is not goint: its version is %q", other, version)
 	}
+	// goint has just been built, and a new file counts for more memory than an old one with the same content. So this must be a new file, too.
+	program, err := os.ReadFile(other)
+	if err != nil {
+		return err
+	}
+	other = filepath.Join(dir, "before")
+	if err := os.WriteFile(other, program, 0o700); err != nil {
+		return err
+	}
 	files := split(specs)
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
