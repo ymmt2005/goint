@@ -147,6 +147,16 @@ type Written struct {
 	Name string
 	Args []Arg
 	Pos  syntax.Pos
+	// Declared is true if this is the name of a definition with the qualifier action.
+	Declared bool
+	// Gets are the arguments that are themselves actions or operators.
+	Gets []*Argument
+}
+
+// Argument is an argument that is an action or an operator. Each call that passes it on has the same one.
+type Argument struct {
+	// Name is that of the first parameter that stands for it.
+	Name string
 }
 
 // Arg is an argument that is a value: a Get, or a Read of a variable.
@@ -229,9 +239,10 @@ type (
 		Pos   syntax.Pos
 	}
 
-	// Do is a call of a Func with an Action.
+	// Do is a call of a Func with an Action. Name is that of the definition with the qualifier action that the source calls, or empty. It can be another name for the one of the function.
 	Do struct {
 		Func *Func
+		Name string
 		Args []Value
 		Pos  syntax.Pos
 	}
@@ -239,6 +250,12 @@ type (
 	// NamedAction is Named for an action.
 	NamedAction struct {
 		Written
+		In Action
+	}
+
+	// UsedArgument is the use of a parameter that stands for an action.
+	UsedArgument struct {
+		Of *Argument
 		In Action
 	}
 
@@ -287,17 +304,18 @@ func (*Field) value()  {}
 func (*With) value()   {}
 func (*Named) value()  {}
 
-func (*Guard) action()       {}
-func (*Assign) action()      {}
-func (*All) action()         {}
-func (*Any) action()         {}
-func (*IfAction) action()    {}
-func (*MatchAction) action() {}
-func (*LetAction) action()   {}
-func (*Pick) action()        {}
-func (*Do) action()          {}
-func (*NamedAction) action() {}
-func (*Then) action()        {}
-func (*Reps) action()        {}
-func (*Expect) action()      {}
-func (*Fail) action()        {}
+func (*Guard) action()        {}
+func (*Assign) action()       {}
+func (*All) action()          {}
+func (*Any) action()          {}
+func (*IfAction) action()     {}
+func (*MatchAction) action()  {}
+func (*LetAction) action()    {}
+func (*Pick) action()         {}
+func (*Do) action()           {}
+func (*NamedAction) action()  {}
+func (*UsedArgument) action() {}
+func (*Then) action()         {}
+func (*Reps) action()         {}
+func (*Expect) action()       {}
+func (*Fail) action()         {}

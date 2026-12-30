@@ -63,7 +63,7 @@ const (
 // State has a value for each variable.
 type State []value.Value
 
-// Model is a program that is ready to run. It is safe for concurrent use.
+// Model is a program that is ready to run. Its workers can run at the same time, but Branches compiles more, so nothing else may use the model meanwhile.
 type Model struct {
 	// Vars are the names of the variables, in the order of a state.
 	Vars []string
@@ -134,6 +134,8 @@ type Worker struct {
 	notes []note
 	// path is that of the branch that an Explainer runs, or nil for all of them.
 	path map[*core.Any]int
+	// skip is true if a mistake only ends the choice that leads to it.
+	skip bool
 
 	// random is the source of the choices of a Runner.
 	random source64

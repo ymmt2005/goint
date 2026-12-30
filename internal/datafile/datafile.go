@@ -14,6 +14,7 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/report"
 	"github.com/ymmt2005/goint/internal/resolve"
@@ -247,7 +248,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, o Opt
 	}
 	names := make([]string, len(program.Vars))
 	for i, v := range program.Vars {
-		names[i] = check.Declared(v.Name)
+		names[i] = exec.Declared(v.Name)
 		if j := slices.Index(names[:i], names[i]); j >= 0 {
 			return nil, fmt.Errorf("the variables %s and %s would have the same name %s in the histories", program.Vars[j].Name, v.Name, names[i])
 		}

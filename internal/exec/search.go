@@ -71,6 +71,9 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			part := c.act(fn, p, next)
 			out.add(part.info)
 			parts[i] = part.run
+			if c.m.Explain {
+				parts[i] = tried(part.run)
+			}
 		}
 		out.run = func(w *Worker, f frame) {
 			if i, ok := w.path[a]; ok {
@@ -158,8 +161,14 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		if !c.m.Explain {
 			return c.act(fn, a.In, next)
 		}
-		out = c.act(fn, a.In, ended(next))
+		out = c.act(fn, a.In, noted(note{kind: noteEnd}, next))
 		out.run = started(&a.Written, c.arguments(fn, &a.Written), out.run)
+	case *core.UsedArgument:
+		if !c.m.Explain {
+			return c.act(fn, a.In, next)
+		}
+		out = c.act(fn, a.In, noted(note{kind: noteArgumentEnd}, next))
+		out.run = noted(note{kind: noteArgument, of: a.Of}, out.run)
 	default:
 		c.fail(positionOf(a), "%s is not supported here: %s", nameOf(a), onlyTests)
 		out.run = next
@@ -174,7 +183,7 @@ func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
 	out.add(info{reads: in.reads, partial: true, weight: in.weight})
 	body, params := in.run, d.params
 	if c.m.Explain {
-		next = ended(next)
+		next = noted(note{kind: noteEnd}, next)
 	}
 	enter := func(w *Worker, f, g frame) {
 		for i, a := range args {
@@ -182,7 +191,7 @@ func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
 		}
 	}
 	if c.m.Explain {
-		enter = entered(d, a.Pos, args)
+		enter = entered(d, a, args)
 	}
 	out.run = func(w *Worker, f frame) {
 		sp, notes := w.sp, len(w.notes)
@@ -270,6 +279,9 @@ func (s *splitter) split(slots int, a core.Action, p place) {
 	if s.c.has(Split) && len(s.out) < maxBranches {
 		switch a := a.(type) {
 		case *core.NamedAction:
+			s.split(slots, a.In, p)
+			return
+		case *core.UsedArgument:
 			s.split(slots, a.In, p)
 			return
 		case *core.LetAction:
