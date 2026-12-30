@@ -14,7 +14,9 @@ import (
 
 // File is a source file.
 type File struct {
-	Path    string
+	Path string
+	// Src is the text of the file.
+	Src     string
 	Modules []*Module
 	// lines has the offset at which each line starts.
 	lines []int
