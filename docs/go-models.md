@@ -321,9 +321,104 @@ make it happen.
 
 `Same` need not look at everything in the model, such as a variable that is there only for an invariant.
 
-What this does not have:
+### Code that many goroutines use
 
-- **Steps that end in the middle of a function of the real code.** The type in the test has to hold the code there, as today. [The design](design.md#testing-code-against-a-spec) says why goint gives no names of steps for Quint: half of the tests that we ported need more, such as what the code had read before. The same tests would need more than this here, too.
+Real code has a lock, its functions take a `context.Context`, and it calls something slow. It must not hold the lock during that call:
+
+```go
+// Buy sells a seat. It holds the seat while the buyer pays, but not the lock.
+func (s *Shop) Buy(ctx context.Context, buyer string) error {
+	if err := s.hold(buyer); err != nil { // Takes the lock for a moment. The error is ErrTwice or ErrSoldOut.
+		return err
+	}
+	if err := s.Payments.Charge(ctx, buyer); err != nil {
+		s.release(buyer)
+		return fmt.Errorf("payment: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orders[buyer] = Sold
+	return nil
+}
+```
+
+The model has no lock and no context. **What happens under the lock is one step, and a slow call is the border between two.** The end of the context is one more thing that the world can do:
+
+```go
+func (s *Shop) Step() {
+	buyer := spec.OneOf(spec.SetOf("ann", "bob", "carl"))
+	spec.Any(
+		func() { s.Buy(buyer) },
+		func() {
+			// These happen only while the buyer pays.
+			spec.Require(s.Orders[buyer] == Paying)
+			spec.Any(
+				func() { s.Pay(buyer, true) },
+				func() { s.Pay(buyer, false) },
+				func() { s.Cancel(buyer) },
+			)
+		},
+	)
+}
+
+// Buy holds a seat, and asks for the payment.
+func (s *Shop) Buy(buyer string) {
+	spec.Require(s.Orders[buyer] == None)
+	spec.Require(len(s.Orders) < Seats)
+	s.Orders[buyer] = Paying
+}
+
+// Pay is the answer of the payment service.
+func (s *Shop) Pay(buyer string, ok bool) Answer {
+	if !ok {
+		delete(s.Orders, buyer)
+		return Declined
+	}
+	s.Orders[buyer] = Sold
+	return Ticket
+}
+
+// Cancel is a buyer who goes away while paying.
+func (s *Shop) Cancel(buyer string) Answer {
+	delete(s.Orders, buyer)
+	return Cancelled
+}
+```
+
+In the test, the real `Buy` runs in a goroutine, and stops in a payment service that waits until the model says how the payment ends. `testing/synctest` of the standard library tells when the goroutine has come that far:
+
+```go
+func (r *real) Buy(buyer string) error {
+	ctx, cancel := context.WithCancel(r.ctx)
+	b := &buying{cancel, make(chan error), make(chan error, 1)}
+	old := r.buying[buyer]
+	r.buying[buyer] = b
+	go func() { b.done <- r.shop.Buy(ctx, buyer) }()
+	synctest.Wait() // Now Buy has returned, or waits for the payment.
+	select {
+	case err := <-b.done: // The shop has refused it.
+		cancel()
+		r.buying[buyer] = old
+		return err
+	default:
+		return nil
+	}
+}
+
+func (r *real) Cancel(buyer string) (model.Answer, error) {
+	b := r.buying[buyer]
+	b.cancel()
+	return answer(<-b.done)
+}
+```
+
+So the payments of several buyers overlap in every order, and each order gives the same result every time.
+
+**This finds mistakes between steps, and not inside one.** The model makes one step after the other, so two calls never take the lock at the same moment, and Theorem 3 says nothing about that. A missing lock needs another test, in which many goroutines call the code at once, with `go test -race`. [The prototype](#a-shop-with-a-lock) needed both.
+
+### What this does not have
+
+- **Help to hold real code between two steps.** The test does it itself, as above. [The design](design.md#testing-code-against-a-spec) says why `mbt` has nothing for it, and why goint gives no names of steps for Quint: half of the tests that we ported need more, such as what the code had read before. They would need more here, too.
 - **Real code that may do one of several things.** The test would have to follow what it did.
 - **Finding out why the code refuses a call.** Every error counts as a refusal, also one from a broken connection. If the reason matters, let the action return it, and have no `Require` for it.
 
@@ -348,6 +443,7 @@ That everything comes to an end needs no theorem, since Lean refuses a function 
 - **The rules and the grammar are not in Lean**, except for the pure functions, and there without the last rule about function literals.
 - **That Go does what this says.** The Go specification is prose, so only tests can show this. [One](../proofs/gofacts_test.go) asks Go for the facts in Examples.lean.
 - **That every operator keeps the order of `code` in a set.** No answer of a model depends on it. But if one did not, goint would count a state twice.
+- **That what happens under a lock is one step.** Theorem 3 takes this for granted, and the race detector can only find some cases in which it is false.
 - **Theorem 3 is about machines in general.** That a model with the form above is one, and that the runs have all calls, is not proved.
 
 ### From Go to Lean
@@ -406,7 +502,7 @@ A prototype, which is not in this repository, translates such models to [the cor
 **Rules that nobody had written down were wrong.** The prototype said nothing about a write to a nil map and about a division by zero whose result nobody uses, and it wrote `i, m[i] = 1, 5` to the wrong key. This showed only while writing this document. A review then found three more in the document itself: a key that is twice in a
 literal, a `switch` without a case, and a second value of the type of the state.
 
-**The connection with real code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, and the shop did not change. The test through Quint that does the same, with all refusals, has 25 lines of spec only for the histories and 53 lines of Go. This is without comments and empty lines. A model has
+**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, and the shop did not change. The test through Quint that does the same, with all refusals, has 25 lines of spec only for the histories and 53 lines of Go. This is without comments and empty lines. A model has
 about as many lines as a spec.
 
 **It has to try every call in every state.** We planted 18 bugs in the code of the shop and of [the login server](../examples/login), and compared what notices them:
@@ -422,4 +518,23 @@ The last bug changes nothing in a shop with one seat, so no test can find it. A 
 
 **This gets expensive for larger models.** [examples/codeflow](../examples/codeflow) tests a server and a client that talk over HTTP. Its spec has 5,208 states without what is only for the test. With the whole state in its `kind`, it has 6,444 runs in 34 s, and 51 runs in 0.6 s as it is. With a database, this would be too slow.
 
-**What is not known:** whether a model in Go also works for something like `codeflow`, with an attacker, HTTP, and steps that end in the middle of a function. The shop and the login have only 9 and 22 states, and cannot show it. **So the next step is to port `codeflow`, before anybody decides to build this.**
+### A shop with a lock
+
+We also built the shop that [many goroutines use](#code-that-many-goroutines-use). Its model has 19 states, and the test makes 102 calls. We planted bugs in the shop. The other test has 16 goroutines that buy at once, with the race detector, and we tried it only for some of them:
+
+| Bug | With the model | 16 goroutines |
+|---|---|---|
+| It looks for a free seat, but holds none while the buyer pays | Found | Found |
+| A payment that is declined keeps the seat | Found | Not tried |
+| A payment that is cancelled keeps the seat | Found | Not tried |
+| The payment ignores the context | Found | Not tried |
+| It holds the lock during the payment | Found, but only since the test never ends | Not tried |
+| No lock to hold a seat | **Not found** | Found |
+| No lock to sell the seat | **Not found** | Found |
+| It lets go of the lock between looking for a seat and holding it | **Not found** | Found |
+
+**The connection is not short any more**: 90 lines, for 64 lines of real code and 51 of the model. Most of it is the payment service and the goroutines. A package for tests could have a part of that.
+
+### What is not known
+
+Whether a model in Go also works for something like `codeflow`, with an attacker and HTTP. The examples here have at most 22 states, and we wrote the shop with a lock for this experiment, so they cannot show it. **So the next step is to port `codeflow`, before anybody decides to build this.**
