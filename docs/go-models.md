@@ -514,7 +514,7 @@ about as many lines as a spec.
 | Every call in every state | 17 |
 | What `kind` says in the specs that exist, in Quint | 17 |
 
-The last bug changes nothing in a shop with one seat, so no test can find it. A `kind` in Quint can also have the whole state in it. So the rule is not better because of Go, but nobody has to think of it.
+Both ways miss the same bug, in which a buyer who is done can choose again. In a shop with one seat, that seat is sold by then. So the code still refuses the call, but as "sold out" and not as "not on this page", and neither test compares the reasons. With two seats, the test with the model in Go finds it. We have not tried this with Quint. A `kind` in Quint can also have the whole state in it. So the rule is not better because of Go, but nobody has to think of it.
 
 **This gets expensive for larger models.** [examples/codeflow](../examples/codeflow) tests a server and a client that talk over HTTP. Its spec has 5,208 states without what is only for the test. With the whole state in its `kind`, it has 6,444 runs in 34 s, and 51 runs in 0.6 s as it is. With a database, this would be too slow.
 
