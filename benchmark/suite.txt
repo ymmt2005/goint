@@ -2052,3 +2052,249 @@ module r14 { import ring(N = 14, BACK = false).* }
 module r14b { import ring(N = 14, BACK = true).* }
 module r20 { import ring(N = 20, BACK = false).* }
 module r20b { import ring(N = 20, BACK = true).* }
+-- both.qnt --
+module a {
+  // The violation is in a small part of the property. With another order, only one large part is left.
+  const N: int
+  const B: int
+  var pos: int
+  var up: Set[int]
+  action init = all { pos' = 0, up' = Set() }
+  action step = any {
+    all { pos' = (pos + 1) % N, up' = up },
+    all { up != Set(0, 1), nondet p = Set(0, 1).exclude(up).oneOf()
+          all { pos' = pos, up' = up.union(Set(p)) } },
+  }
+  def at(j) = pos % B == j
+  temporal starts = and { eventually(up.contains(0)), eventually(up.contains(1)) }
+  temporal seen = always(eventually(0.to(B - 1).forall(j => at(j) implies eventually(at(j)))))
+  temporal served = always(eventually(pos == 0 and eventually(up.contains(1))))
+  temporal prop = starts implies (seen and served)
+}
+module m1500_14 { import a(N = 1500, B = 14).* }
+module m2000_14 { import a(N = 2000, B = 14).* }
+module m2000_13 { import a(N = 2000, B = 13).* }
+-- asked.qnt --
+module asked {
+  const Beats: int
+  // The violation needs no free bit once all processes have crashed. All other cases need 16.
+  pure val P = 0.to(15)
+  var up: Set[int]
+  var token: int
+  var beat: int
+  action init = all { up' = P, token' = 0, beat' = 0 }
+  action work = all { token' = (token + 1) % 16, beat' = (beat + 1) % Beats, up' = up }
+  action crash = all { up != Set(), up' = up.exclude(Set(16 - up.size())), token' = token, beat' = beat }
+  action step = any { work, crash }
+  // From some point on, each process that never crashes gets an answer after it has asked.
+  temporal assumed = P.forall(p => always(up.contains(p)) implies eventually(always(token == p implies eventually(token == (p + 1) % 16))))
+  temporal goal = assumed implies eventually(up.size() == 16 and token == 1)
+  temporal late = assumed implies always(eventually(up != Set()))
+}
+module asked1 { import asked(Beats = 1).* }
+module asked40 { import asked(Beats = 40).* }
+-- again.qnt --
+module d {
+  // Many choices lead to the same problem again, and a proof has to go through each of them.
+  const N: int
+  const M: int
+  const K: int
+  const B: int
+  var pos: int
+  var down: int
+  var late: bool
+  var broken: int
+  // Processes 0, 1, ... go down one after the other, and none comes back. The same with the parts that can break.
+  action init = all { pos' = 0, down' = 0, late' = false, broken' = 0 }
+  action step = any {
+    all { pos' = (pos + 1) % (B + 1), down' = down, late' = late, broken' = broken },
+    all { down < N, down' = down + 1, pos' = pos, late' = late, broken' = broken },
+    all { down > 0, late' = not(late), pos' = pos, down' = down, broken' = broken },
+    all { broken < 2 * M, broken' = broken + 1, pos' = pos, down' = down, late' = late },
+  }
+  temporal stays(p) = always(not(down > p))
+  temporal inTime(p) = always(not(down > p and late))
+  temporal noneDown = 0.to(N - 1).forall(p => stays(p))
+  temporal redundant = 0.to(M - 1).forall(j => 0.to(1).exists(q => noneDown or eventually(broken > 2 * j + q)))
+  temporal noneBroken = 0.to(2 * M - 1).forall(b => not(eventually(broken > b)))
+  temporal someInTime = 0.to(K - 1).forall(p => stays(p) implies inTime(p))
+  temporal moves = 0.to(B - 1).forall(j => always(pos == j implies eventually(pos == j + 1)))
+  temporal prop = and { noneBroken, redundant, someInTime, moves } implies always(pos == 0 implies eventually(pos == B))
+}
+module m5_8_5_2 { import d(N = 5, M = 8, K = 5, B = 2).* }
+module m5_8_5_4 { import d(N = 5, M = 8, K = 5, B = 4).* }
+module m6_9_6_5 { import d(N = 6, M = 9, K = 6, B = 5).* }
+module m7_9_7_6 { import d(N = 7, M = 9, K = 7, B = 6).* }
+-- goals2.qnt --
+module pairs {
+  // There is a goal for each two processes, so the property is large, and each problem is small.
+  const N: int
+  val P = 0.to(N - 1)
+  // The process that is down, or -1.
+  var down: int
+  var late: bool
+  // Which process has the token.
+  var token: int
+
+  action init = all { down' = -1, late' = false, token' = 0 }
+  action crash = {
+    nondet p = P.oneOf()
+    all { down == -1, down' = p, late' = false, token' = token }
+  }
+  action delay = all { down != -1, late' = not(late), down' = down, token' = token }
+  action pass = all { down != token, token' = (token + 1) % 2, down' = down, late' = late }
+  action step = any { crash, delay, pass }
+
+  def isLate(p) = p == down and late
+  temporal stays(p) = always(down != p)
+  temporal answers = P.forall(p => P.forall(q => p != q implies
+    ((stays(p) or stays(q)) and (always(not(isLate(p))) or always(eventually(token == p)))
+      implies always(isLate(q) implies eventually(down == q)))))
+}
+module p20 { import pairs(N = 20).* }
+module p30 { import pairs(N = 30).* }
+module p35 { import pairs(N = 35).* }
+-- comeback.qnt --
+module ring {
+  // The first order has a small proof, and the other one a much smaller one.
+  // N processes pass a token around. One at a time can crash, be late, and come back.
+  const N: int
+  pure val P = 0.to(N - 1)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass = all { down != token, token' = (token + 1) % N, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = false }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down }
+  action back = all { down != -1, down' = -1, late' = false, token' = token }
+  action step = any { pass, crash, lag, back }
+  temporal stays(p) = always(down != p)
+  temporal lost(p) = always(token != p)
+  temporal oneLoses = P.forall(p => P.forall(q => q < p implies (lost(p) or lost(q))))
+  temporal twoCrash = P.forall(p => 0.to(p - 1).forall(q => 0.to(q - 1).forall(r => or { stays(p), stays(q), stays(r) })))
+  temporal oneCrash = P.forall(p => P.forall(q => q < p implies (stays(p) or stays(q))))
+  temporal allOrNone = P.forall(p => stays(p)) or P.forall(p => not(stays(p)))
+  temporal goal = P.forall(p => always(eventually(not(down == p and late))))
+  temporal prop = and { oneLoses, twoCrash, oneCrash, allOrNone } implies goal
+}
+module r10 { import ring(N = 10).* }
+module r12 { import ring(N = 12).* }
+module r13 { import ring(N = 13).* }
+module r14 { import ring(N = 14).* }
+module r16 { import ring(N = 16).* }
+-- twice.qnt --
+module ring {
+  // Both orders have a proof. One needs about twice the work, and which one a growing budget meets first depends on B.
+  // 16 processes pass a token around. One at a time can crash, be late, and come back.
+  const B: int
+  pure val P = 0.to(15)
+  pure val S = 1.to(3)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass = all { down != token, token' = (token + 1) % 16, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = false }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down }
+  action back = all { down != -1, down' = -1, late' = false, token' = token }
+  action step = any { pass, crash, lag, back }
+  temporal stays(p) = always(down != p)
+  temporal served(p) = always(eventually(token == p))
+  temporal inTime(p) = always(not(down == p and late))
+  temporal moves = 0.to(B - 1).forall(k => always(token == k implies eventually(token == k + 1)))
+  temporal assumed = and {
+    S.forall(p => S.forall(q => q < p implies (stays(p) or stays(q)))),
+    moves or not(stays(0)),
+    S.forall(p => stays(p) implies served(p)),
+    (inTime(0) and moves) or not(stays(0)),
+    S.forall(p => stays(p)) or S.forall(p => not(stays(p))),
+  }
+  temporal goal = and {
+    stays(0) implies always(token == 0 implies eventually(token != 0)),
+    always(token != 0 implies eventually(token == 0)),
+  }
+  temporal prop = assumed implies goal
+}
+module b8 { import ring(B = 8).* }
+module b9 { import ring(B = 9).* }
+module b10 { import ring(B = 10).* }
+module b11 { import ring(B = 11).* }
+module b12 { import ring(B = 12).* }
+-- goals3.qnt --
+module ring {
+  // Each goal falls into thousands of problems with one order, so the wrong one is too large for all goals together.
+  // N processes pass a token around. One of them can crash for ever, and be late.
+  const N: int
+  pure val P = 0.to(N - 1)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass(p) = all { token == p, down != p, token' = (token + 1) % N, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = false }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down }
+  action step = any { nondet p = P.oneOf() pass(p), crash, lag }
+  temporal stays(p) = always(down != p)
+  temporal served(p) = always(eventually(token == p))
+  temporal inTime(p) = always(not(down == p and late))
+  temporal inTimeOrServed = P.forall(p => inTime(p) or served(p))
+  temporal fair = P.forall(p => stays(p) implies pass(p).weakFair((token, down, late)))
+  temporal allOrNone = P.forall(p => stays(p)) or P.forall(p => not(stays(p)))
+  temporal gets = P.forall(p => stays(p) implies always(token != p implies eventually(token == p)))
+  temporal passesOn = P.forall(p => stays(p) implies always(token == p implies eventually(token != p)))
+  temporal passesOrCrashes = P.forall(p => always(token == p implies eventually(token != p)) or eventually(down == p))
+  temporal assumed = and { inTimeOrServed, fair, allOrNone }
+  temporal prop = and { assumed implies gets, assumed implies passesOn, assumed implies passesOrCrashes }
+}
+module r7 { import ring(N = 7).* }
+-- lateclock.qnt --
+module ring {
+  // N processes pass a token around. One of them can crash for ever.
+  const N: int
+  const M: int
+  pure val P = 0.to(N - 1)
+  var token: int
+  var down: int
+  var clock: int
+  action init = all { token' = 0, down' = -1, clock' = 0 }
+  action pass = all { clock > 0, token' = (token + 1) % N, down' = down, clock' = 0 }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, clock' = clock }
+  action tick = all { down != token, token' = token, down' = down, clock' = (clock + 1) % M }
+  action step = any { pass, crash, tick }
+  def late(p) = token == p and clock == M - 1
+  temporal stays(p) = not(eventually(down == p))
+  // At most one process crashes, and one that is late crashes in the end.
+  temporal oneCrash = P.forall(p => P.forall(q => q < p implies (stays(p) or stays(q))))
+  temporal lateCrash = P.forall(p => always(late(p) implies eventually(down == p)))
+  temporal prop = and { oneCrash, lateCrash } implies (always(eventually(down == -1)) implies eventually(always(not(late(0)))))
+  temporal bad = and { oneCrash, lateCrash } implies not(always(eventually(token == 0 and clock == 1 and down == -1)))
+}
+module n8 { import ring(N = 8, M = 120).* }
+module n12 { import ring(N = 12, M = 60).* }
+module n14 { import ring(N = 14, M = 44).* }
+module n16 { import ring(N = 16, M = 34).* }
+-- inTheEnd.qnt --
+module ring {
+  // N processes pass a token around. One of them can crash for ever, and be late.
+  const N: int
+  pure val P = 0.to(N - 1)
+  var token: int
+  var down: int
+  var late: bool
+  action init = all { token' = 0, down' = -1, late' = false }
+  action pass = all { down != token, token' = (token + 1) % N, down' = down, late' = late }
+  action crash = all { down == -1, nondet p = P.oneOf() down' = p, token' = token, late' = false }
+  action lag = all { down != -1, late' = not(late), token' = token, down' = down }
+  action step = any { pass, crash, lag }
+  temporal stays(p) = always(down != p)
+  temporal oneCrash = P.forall(p => P.forall(q => q < p implies (stays(p) or stays(q))))
+  temporal allOrNone = P.forall(p => stays(p)) or P.forall(p => not(stays(p)))
+  temporal inTheEnd = P.forall(p => stays(p) implies eventually(always(token == p implies eventually(token == (p + 1) % N))))
+  temporal loses = and { inTheEnd, oneCrash } implies not(always(eventually(token == 0)))
+  temporal gets = and { inTheEnd, allOrNone } implies always(token != 0 implies eventually(token == 0))
+}
+module r14 { import ring(N = 14).* }
+module r16 { import ring(N = 16).* }
+module r18 { import ring(N = 18).* }
+module r20 { import ring(N = 20).* }

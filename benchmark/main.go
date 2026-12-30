@@ -63,7 +63,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *other != "" {
-		err := build(ctx, func(dir, goint string) error { return against(ctx, os.Stdout, dir, goint, *other) })
+		err := build(ctx, func(dir, goint string) error { return against(ctx, os.Stdout, dir, goint, *other, suite) })
 		if err != nil {
 			stop()
 			log.Fatal(err)
@@ -260,14 +260,8 @@ func run(ctx context.Context, dir string, quint bool, env, args []string) (u usa
 	close(ended)
 	<-watched
 	u.wall = wall
-	// The system knows this for the command itself, which can be over before the first look at it. On Linux, the memory is at least that of this program,
-	// since a new process starts with the memory of its parent. That is much less than what goint or Quint need.
-	own := cmd.ProcessState.SysUsage().(*syscall.Rusage)
-	size := int(own.Maxrss)
-	if runtime.GOOS == "darwin" {
-		size /= 1024
-	}
-	u.memory = max(u.memory, size)
+	// The system knows this for the command itself, which can be over before the first look at it.
+	u.memory = max(u.memory, peak(cmd.ProcessState))
 	u.cpu = max(u.cpu, cmd.ProcessState.UserTime()+cmd.ProcessState.SystemTime())
 	text, err = os.ReadFile(out.Name())
 	return u, text, errors.Join(runErr, watchErr, err)
@@ -358,4 +352,13 @@ func parseTime(s string) (time.Duration, error) {
 		total = total*60 + n
 	}
 	return time.Duration(total * float64(time.Second)), nil
+}
+
+// peak returns the largest memory of a process that has ended, in KiB. On Linux, this is at least the memory of this program until now, since a new process starts with that of its parent.
+func peak(state *os.ProcessState) int {
+	size := int(state.SysUsage().(*syscall.Rusage).Maxrss)
+	if runtime.GOOS == "darwin" {
+		size /= 1024
+	}
+	return size
 }
