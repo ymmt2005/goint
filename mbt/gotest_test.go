@@ -110,7 +110,7 @@ func TestWithGo(t *testing.T) {
 	write("testdata/login_histories.qnt", histories)
 
 	// A test must not depend on a file that go test does not watch.
-	write("login_test.go", strings.ReplaceAll(tests, `File: "testdata/login.qnt"`, `File: "`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`"`))
+	change("login_test.go", tests, `"testdata/login.qnt"`, `"`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`"`)
 	run(failed, false, "is not in the Go module of the test")
 	outside := filepath.Join(t.TempDir(), "cases.json")
 	if err := os.WriteFile(outside, []byte(read(example+"testdata/quint/cases.json")), 0o600); err != nil {

@@ -5,7 +5,7 @@ take the rule away, and the checker finds the attack.
 
 | File | What it is about | Specifications |
 |---|---|---|
-| `code_flow.qnt` | The authorization code flow with PKCE and `iss`, the name of the server in its response | OAuth 2.1 (draft 18), RFC 7636, RFC 9207, RFC 9700 |
+| `code_flow.qnt` | The authorization code flow with PKCE and `iss`, the name of the server in its response. [codeflow](codeflow) tests a server and a client against it | OAuth 2.1 (draft 18), RFC 7636, RFC 9207, RFC 9700 |
 | `device.qnt` | The device authorization grant | RFC 8628, RFC 10027 |
 | `refresh.qnt` | Refresh tokens: rotation, theft and revocation | OAuth 2.1 (draft 18), RFC 9700, RFC 7009 |
 | `client_assertion.qnt` | Client authentication with a JWT | RFC 7523, RFC 10070, RFC 9101, OpenID Connect Core 1.0 |
