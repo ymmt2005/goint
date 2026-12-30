@@ -26,7 +26,7 @@ For Theorem 4, [Checker.lean](Goint/Checker.lean) has the checker of a proof as 
 
 goint gives its checker the property after it has put [conditions with the same value](Goint/Conditions.lean) together. By Theorem 8 and `merged_property_holds`, the property that was there before holds as well.
 
-**The proofs are about this program, and not about the Go code.** But a [test](../internal/temporal/lean_test.go) gives the same properties and proofs to both, right and wrong ones, through [Main.lean](Main.lean). Both must put the same conditions together. After each step, both must say the same about what is left to show, or that the step is wrong. What comes before the checker, such as the way from a property in Quint to a formula, is not here. The end of the section "The checks" in the document has a list.
+**The proofs are about this program, and not about the Go code.** But a [test](../internal/temporal/lean_test.go) gives the same properties and proofs to both, right and wrong ones, through [Main.lean](Main.lean). Both must put the same conditions together. After each step, both must say the same about what is left to show, or that the step is wrong. Only proofs that list a mark twice are left out: the two count such a mark differently, and the search never makes one. The checker of a loop is not here, and neither is what comes before the checkers, such as the way from a property in Quint to a formula. The end of the section "The checks" in the document has a list.
 
 ## The turns
 

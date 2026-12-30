@@ -13,7 +13,7 @@ spec can reach, and shows the shortest way to a mistake.
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
 - **It tests your code, too.** Run real code through the states of a spec, [in Go](https://ymmt2005.github.io/goint/go.html) or [in any other language](https://ymmt2005.github.io/goint/other-languages.html).
-- **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it.
+- **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it. [Why you can trust it](#can-you-trust-an-ok).
 - **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/project.html#mutants) puts a mistake into a spec, to prove that an invariant notices it.
 
 goint would not exist without Quint. The Quint team made formal specs something that a programmer likes to read and write. The language, its
@@ -150,7 +150,7 @@ that goint cannot. goint has a single job, which is to visit the states of a Qui
   1 3 12      1 ─── 3 ─── 12
   ```
 
-  **A state of the benchmark takes about 2 bytes.** TLC keeps a fingerprint of 8 bytes for each, which is a hash. goint keeps the whole state, so it can never take two different states for the same one.
+  **A state of the benchmark takes about 2 bytes.** TLC keeps a fingerprint of 8 bytes for each, which is a hash. goint keeps the whole state.
 - **No notes for the way back.** goint does not store how it found a state. If there is a violation, it runs the steps backwards to find the shortest way.
 
 Most of the memory in the charts is not for the states, but for the values and the work of 16 CPUs.
@@ -160,7 +160,7 @@ Most of the memory in the charts is not for the states, but for the values and t
 - **Strong fairness does not multiply.** `strongFair` leaves two cases for each action: it is possible only finitely often, or it is taken again and again. TLC writes out all combinations, so 20 such actions make a
   million cases, and with 24, it ran out of memory. goint keeps them as conditions on a loop, and looks at all of them together: 1000 take 0.1 s.
 - **The property gets smaller before the search.** A temporal operator can double the number of states to look at. goint first takes the property apart and simplifies it, and many operators then double nothing.
-- **The answer is checked all the same.** For each `[ok]`, the search must deliver a proof, and a separate, simpler part of goint checks it. The time in the chart includes this. [How it works](docs/temporal.md).
+- **The answer is checked all the same.** The time in the chart includes the check of [the proof behind each `[ok]`](#can-you-trust-an-ok). [How it works](docs/temporal.md).
 
 **What this costs:** all states must fit into memory, while TLC can use the disk. And goint is at its best if there are many states at each step from the start. It gains less if
 a model needs tens of thousands of steps in a row, with few states at each. Many `p leadsTo q` as assumptions are still hard: goint can take 16 in our small model, and TLC 5.
@@ -177,6 +177,18 @@ a model needs tens of thousands of steps in a row, with few states at each. Many
 | TLA+ as output | `quint compile --target=tlaplus` |
 
 All of this works on the same files, so you need not choose.
+
+## Can you trust an `[ok]`?
+
+A checker that misses a mistake is worse than none, and nobody sees that it did. This is what stands behind an `[ok]` of `goint check` and `goint verify`. That of `goint run` only says that random runs found nothing.
+
+- **No state gets lost to a hash.** goint compares states in full. For many models, the tests also compare the number of states with TLC. If a limit ends the search early, goint says so, and never `[ok]`.
+- **A temporal property needs a proof.** The search for it is fast and complicated, so goint does not believe it. A small, separate checker looks at each step of the proof, while goint runs. Another one looks at each violation before you see it.
+- **The rules for these proofs are right.** [Lean](https://lean-lang.org), a proof assistant, has checked [the theorem](proofs) that a property holds if the checker accepts a proof of it. But this is about a checker written in Lean, and not about the
+  Go code. So a test gives thousands of proofs to both, right and wrong ones, and they must agree at every step.
+- **The meaning of a spec is compared with Quint.** Lean says nothing about whether goint reads your spec correctly. For this, there are the tests of the next section, and, only in the tests, a second, simple evaluator that must agree with the fast one.
+
+You can repeat all of this: `go test ./...` runs the tests, and [this is how to run Lean](proofs/README.md#working-on-the-proofs). [The design](docs/design.md#how-goint-itself-is-tested) has more about the tests, and [this document](docs/temporal.md#the-checks) says what is still to be trusted for a temporal property.
 
 ## Does it give the same results as Quint?
 

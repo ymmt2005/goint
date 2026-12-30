@@ -204,7 +204,7 @@ A condition evaluates the arguments of a call first, as in an invariant, but for
 | Temporal operators | All that Quint has | All but `iff` | Experimental: Quint warns that it "might give incorrect results", and asks before it goes on |
 | `weakFair`, `strongFair` | Yes | Yes | No: "Handling fairness is not supported yet!" |
 | `[ok]` means | True for every behavior | True for every behavior | No violation that goes back to an earlier state within `--max-steps` |
-| Is the answer checked a second time? | Yes: a violation against the property, and an `[ok]` by a proof | We know of no such check | We know of no such check |
+| Is the answer checked a second time? | Yes: a violation against the property, and an `[ok]` by a proof. [Lean has checked](../proofs/README.md) that the rules for such a proof are right | We know of no such check | We know of no such check |
 | Several properties | An answer for each | One answer for all of them together | One answer for all of them together |
 | An assumption that no behavior can meet | A warning, for fairness | `[ok]` | |
 | All steps must fit into memory | Yes | No, TLC can use the disk | It does not visit the states one by one |
