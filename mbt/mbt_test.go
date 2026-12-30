@@ -386,17 +386,11 @@ func TestReplay(t *testing.T) {
 // TestSpec checks that a spec gives the same as the file that goint generate wrote for it.
 func TestSpec(t *testing.T) {
 	const dir = "../examples/login/"
-	var cases [2]any
-	var states [2][]History[map[string]any]
-	for i, s := range []func(module, file string) Source{
-		func(module, _ string) Source { return Spec{File: dir + "login.qnt", Module: module} },
-		func(_, file string) Source { return File(dir + "testdata/quint/" + file) },
-	} {
-		cases[i] = Cases[any](t, s("login_cases", "cases.json"))
-		states[i] = Histories[map[string]any](t, s("login_histories", "histories.json"))
+	if got, want := Cases[any](t, Spec{File: dir + "login.qnt", Module: "login_cases"}), Cases[any](t, File(dir+"testdata/quint/cases.json")); !reflect.DeepEqual(got, want) {
+		t.Errorf("cases: got %v, want %v", got, want)
 	}
-	if !reflect.DeepEqual(cases[0], cases[1]) || !reflect.DeepEqual(states[0], states[1]) {
-		t.Error("they differ")
+	if got, want := Histories[map[string]any](t, Spec{File: dir + "login_histories.qnt"}), Histories[map[string]any](t, File(dir+"testdata/quint/histories.json")); !reflect.DeepEqual(got, want) {
+		t.Errorf("histories: got %v, want %v", got, want)
 	}
 
 	outside := filepath.Join(t.TempDir(), "main.qnt")
@@ -474,7 +468,7 @@ func TestSpecLimits(t *testing.T) {
 		t.Errorf("there is no limit: %+v", old)
 	}
 	runs := func(t testing.TB) {
-		Histories[map[string]any](t, Spec{File: "../examples/login/login.qnt", Module: "login_histories"})
+		Histories[map[string]any](t, Spec{File: "../examples/login/login_histories.qnt"})
 	}
 	for want, change := range map[string]func(){
 		"":                              func() {},

@@ -140,7 +140,7 @@ func (d *driver) compare(want state) error {
 
 // TestHistories makes the runs of the spec happen in the server, and compares the server with the spec after each step.
 func TestHistories(t *testing.T) {
-	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login.qnt", Module: "login_histories"}) {
+	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login_histories.qnt"}) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			d := newDriver()
 			h.Replay(t, func(n int) error { return d.step(h.States[n].Did.Step) }, d.compare)
