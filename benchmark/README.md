@@ -149,10 +149,10 @@ TLC needs some gigabytes for its files. If `/tmp` is small, let `TMPDIR` name a 
 
 ## Two versions of goint
 
-A change of the search for [temporal properties](../docs/temporal.md) can make some of them much faster and others much slower. This compares goint with another build of it, such as one of `main`, with more than 1,000 properties in [suite.txt](suite.txt):
+A change of the search for [temporal properties](../docs/temporal.md) can make some of them much faster and others much slower. This compares goint with another build of it, such as one of `main`, with more than 2,000 properties in [suite.txt](suite.txt):
 
 ```
 go run ./benchmark -against path/to/another/goint
 ```
 
-Each one can take 2 seconds on one CPU. It shows which answers are lost or won, and what takes more than twice or less than half the time. It fails if an answer is lost or a property takes more than twice the time. Look at each of these: something else that is faster does not make up for them.
+Each one can take 2 seconds on one CPU. It shows which answers are lost or won, and what takes more than twice or less than half the time or memory. Twice means twice and another 50 ms or 32 MiB, since smaller differences can be chance. It fails if an answer is lost, if a property takes more than twice the time or memory, or if the computer was too busy to compare it. Both also count if goint only says that a property is too large. Whatever looks worse runs once more, alone, since another load of the computer can be the reason. Look at each of these: something else that is better does not make up for them.
