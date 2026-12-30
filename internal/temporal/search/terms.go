@@ -34,9 +34,13 @@ type terms struct {
 	ids map[uint64][]id
 	// done has the terms of formulas.
 	done map[*temporal.Formula]id
-	// seen is for below, which counts its calls.
-	seen  []int
-	calls int
+	// New maps in place of these would take most of the time of a small problem. All copies of a searcher share them. So a function empties or fills a set before it uses it, and until it is done with it, it calls nothing that uses the same one.
+	sets struct {
+		// in and out are for shorter and fewest, and in is also for the notes in solve.
+		in, out wantSet
+		// The others are for the functions with these names. above and inside are for steadyBelow.
+		flat, problem, below, above, inside wantSet
+	}
 	// property is how many terms the property has. They come first, and nobody forgets them. lasting has what the graph makes sure about those that are conditions, once somebody has asked for it.
 	property int
 	lasting  []lasting
@@ -185,14 +189,13 @@ func (t *terms) replace(in, old id, by bool, done map[id]id) id {
 // steadyBelow returns a steady formula right below a temporal operator in a problem, as large as possible there, or no if there is none. If there are several of these in each other, it is the innermost one, since it can make the outer
 // ones simpler.
 func (t *terms) steadyBelow(p problem) id {
-	seen := map[id]bool{}
+	t.sets.above.empty()
 	var visit func(i id) id
 	visit = func(i id) id {
 		n := &t.list[i]
-		if !n.temporal || seen[i] {
+		if !n.temporal || !t.sets.above.addTerm(i) {
 			return no
 		}
-		seen[i] = true
 		for _, a := range n.args {
 			if s := visit(a); s != no {
 				return s
@@ -201,7 +204,8 @@ func (t *terms) steadyBelow(p problem) id {
 		if n.op != temporal.OpAlways && n.op != temporal.OpEventually {
 			return no
 		}
-		return t.largestSteady(n.args[0], map[id]bool{})
+		t.sets.inside.empty()
+		return t.largestSteady(n.args[0])
 	}
 	for _, w := range p {
 		if s := visit(w.term); s != no {
@@ -211,19 +215,18 @@ func (t *terms) steadyBelow(p problem) id {
 	return no
 }
 
-// largestSteady looks for a steady formula in a term, but not below a temporal operator.
-func (t *terms) largestSteady(i id, seen map[id]bool) id {
+// largestSteady looks for a steady formula in a term, but not below a temporal operator. t.sets.inside has those that it has seen.
+func (t *terms) largestSteady(i id) id {
 	n := &t.list[i]
-	if seen[i] {
+	if !t.sets.inside.addTerm(i) {
 		return no
 	}
-	seen[i] = true
 	if n.steady && i > yes {
 		return i
 	}
 	if n.op == temporal.OpNot || n.op == temporal.OpAnd || n.op == temporal.OpOr {
 		for _, a := range n.args {
-			if s := t.largestSteady(a, seen); s != no {
+			if s := t.largestSteady(a); s != no {
 				return s
 			}
 		}
@@ -243,9 +246,9 @@ type problem []want
 // problem returns the one for some formulas.
 func (t *terms) problem(wants ...want) problem {
 	p := problem(t.flat(wants...))
-	has := make(map[want]bool, len(p))
+	t.sets.problem.empty()
 	for _, w := range p {
-		if has[w] = true; w.term == constant(!w.value) || has[want{w.term, !w.value}] {
+		if t.sets.problem.add(w); w.term == constant(!w.value) || t.sets.problem.has(want{w.term, !w.value}) {
 			return nil
 		}
 	}
@@ -259,13 +262,13 @@ func (t *terms) flat(wants ...want) []want {
 			return wants
 		}
 	}
-	all, seen := make([]want, 0, len(wants)), make(map[want]bool, len(wants))
+	all := make([]want, 0, len(wants))
+	t.sets.flat.empty()
 	var add func(w want)
 	add = func(w want) {
-		if seen[w] {
+		if !t.sets.flat.add(w) {
 			return
 		}
-		seen[w] = true
 		switch n := &t.list[w.term]; {
 		case n.op == temporal.OpNot:
 			add(want{n.args[0], !w.value})

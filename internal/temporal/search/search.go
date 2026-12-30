@@ -138,18 +138,14 @@ func (s *searcher) show(step temporal.Step) error {
 
 // solve returns a behavior that solves a problem, or nil if there is none. notes are those of docs/temporal.md: another problem is about the solutions that also solve one of these.
 func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
-	in := make(map[want]bool, len(p))
-	for _, w := range p {
-		in[w] = true
-	}
 	if err := s.tick(1 + len(p) + len(notes)); err != nil {
 		return nil, err
 	}
-	has := func(w want) bool { return in[w] }
-	if p == nil || slices.ContainsFunc(notes, func(note []want) bool { return hasAll(note, has) }) {
+	s.sets.in.fill(p)
+	if p == nil || slices.ContainsFunc(notes, func(note []want) bool { return hasAll(note, s.sets.in.has) }) {
 		return nil, s.show(temporal.Step{Rule: temporal.Never})
 	}
-	p, err := s.shorter(p, in)
+	p, err := s.shorter(p)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +153,7 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 		return nil, fmt.Errorf("%w: it falls into more than %d problems", temporal.ErrTooLarge, s.limits.problems)
 	}
 	// For a steady formula, cases are not necessary.
-	i, settles, differs, err := s.fewest(p, in, notes)
+	i, settles, differs, err := s.fewest(p, notes)
 	switch {
 	case err != nil:
 		return nil, err
@@ -169,7 +165,7 @@ func (s *searcher) solve(p problem, notes [][]want) (*temporal.Loop, error) {
 		s.order = o
 		defer func() { s.order = undecided }()
 		// Now this formula can be another one.
-		if i, settles, _, err = s.fewest(p, in, notes); err != nil {
+		if i, settles, _, err = s.fewest(p, notes); err != nil {
 			return nil, err
 		}
 	}
@@ -244,25 +240,26 @@ func (s *searcher) large(p problem, at int, notes [][]want, limit error) (*tempo
 	return nil, nil
 }
 
-// fewest returns the place of the formula with the fewest cases that are not done at once, without the steady ones, or -1. So what follows from the rest of the problem and from the notes comes first. in has the formulas of the problem.
+// fewest returns the place of the formula with the fewest cases that are not done at once, without the steady ones, or -1. So what follows from the rest of the problem and from the notes comes first.
 // If s.order is casesFirst, it is the one of them that demands the most. Otherwise, formulas that can become steady do not count: settles says that there are such formulas, and with no place, that nothing else is left.
 // differs says that the two orders begin with different formulas.
-func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, settles, differs bool, err error) {
+func (s *searcher) fewest(p problem, notes [][]want) (at int, settles, differs bool, err error) {
 	// out has what no solution can have: the opposite of each formula, and the last one of a note if the problem has all others.
-	out := make(map[want]bool, len(p)+len(notes))
+	s.sets.in.fill(p)
+	s.sets.out.empty()
 	for _, w := range p {
-		out[want{w.term, !w.value}] = true
+		s.sets.out.add(want{w.term, !w.value})
 	}
 	for _, note := range notes {
 		missing := 0
 		var last want
 		for _, w := range note {
-			if !in[w] {
+			if !s.sets.in.has(w) {
 				missing, last = missing+1, w
 			}
 		}
 		if missing == 1 {
-			out[last] = true
+			s.sets.out.add(last)
 		}
 	}
 	// left has how many cases of each formula are not done, or -1 if it has none.
@@ -282,7 +279,7 @@ func (s *searcher) fewest(p problem, in map[want]bool, notes [][]want) (at int, 
 		for _, c := range cases {
 			all := s.flat(want{c, w.value})
 			demands[i] += len(all)
-			if !slices.ContainsFunc(all, func(w want) bool { return out[w] }) {
+			if !slices.ContainsFunc(all, s.sets.out.has) {
 				left[i]++
 			}
 		}
@@ -403,19 +400,20 @@ func (s *searcher) better(p problem, settles bool, notes [][]want) (order, *temp
 	return undecided, nil, limit
 }
 
-// shorter leaves out the formulas for which the others say already that one of the cases is so. The rule "either" does this, and leaves one problem. in has the formulas of the problem.
-func (s *searcher) shorter(p problem, in map[want]bool) (problem, error) {
+// shorter leaves out the formulas for which the others say already that one of the cases is so. The rule "either" does this, and leaves one problem.
+func (s *searcher) shorter(p problem) (problem, error) {
+	s.sets.in.fill(p)
 	kept := make(problem, 0, len(p))
 	for _, w := range p {
 		cases := s.cases(w)
 		if err := s.tick(1 + len(cases)); err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(cases, func(c id) bool { return hasAll(s.flat(want{c, w.value}), func(w want) bool { return in[w] }) }) {
+		if !slices.ContainsFunc(cases, func(c id) bool { return hasAll(s.flat(want{c, w.value}), s.sets.in.has) }) {
 			kept = append(kept, w)
 			continue
 		}
-		delete(in, w)
+		s.sets.in.remove(w)
 		if err := s.show(temporal.Step{Rule: temporal.Either, On: s.list[w.term].formula}); err != nil {
 			return nil, err
 		}

@@ -85,15 +85,12 @@ func (t *terms) inner(i id) id { return t.list[t.list[i].args[0]].args[0] }
 
 // below returns all terms in some terms, each after its own parts. It does not look into those for which stop is true.
 func (t *terms) below(in []id, stop func(id) bool) (all []id) {
-	// A term has the number of this call if it was there already.
-	t.calls++
-	t.seen = append(t.seen, make([]int, max(0, len(t.list)-len(t.seen)))...)
+	t.sets.below.empty()
 	var visit func(i id)
 	visit = func(i id) {
-		if t.seen[i] == t.calls {
+		if !t.sets.below.addTerm(i) {
 			return
 		}
-		t.seen[i] = t.calls
 		if stop == nil || !stop(i) {
 			for _, a := range t.list[i].args {
 				visit(a)
