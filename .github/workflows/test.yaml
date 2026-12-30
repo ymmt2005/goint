@@ -80,3 +80,16 @@ jobs:
       # internal/temporal has no goroutines, so there can be no race. The tests of internal/check run it as goint does.
       - if: matrix.packages == 'others'
         run: go test -race $(go list ./... | grep -v 'internal/\(check\|conformance\|temporal.*\)$')
+
+  # The one check for the ruleset of main to require. It is skipped if all others passed, and GitHub takes that as a pass.
+  # A new job must be in this list, or nothing stops a merge when it fails.
+  all-passed:
+    name: All tests passed
+    if: cancelled() || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'failure')
+    needs: [test, static, race]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "Some jobs have failed or been cancelled!"
+          exit 1
