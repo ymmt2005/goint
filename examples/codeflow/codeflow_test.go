@@ -195,6 +195,9 @@ func (w *world) respond(s respond) error {
 		w.refused = len(w.received) == received
 		return nil
 	}
+	if next != "/" {
+		return fmt.Errorf("the client sends the browser to %q after signing in", next)
+	}
 	account, _, _, err := w.open(browser, app+"/", nil)
 	if err != nil {
 		return err
@@ -382,8 +385,19 @@ func TestServerAlone(t *testing.T) {
 			t.Errorf("%s=%s: got %d, want %d", c.key, c.value, w.Code, c.status)
 		}
 	}
-	if w := send("GET", "/userinfo", url.Values{}, "authorization", "Bearer unknown"); w.Code != http.StatusUnauthorized {
-		t.Errorf("an unknown token gives %d", w.Code)
+	_, response = authorize("code_challenge", challenge(""))
+	w := send("POST", "/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": response["code"]}, "code_verifier", "")
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("an empty verifier gives %d", w.Code)
+	}
+
+	s.tokens["a-token"] = "ann"
+	for authorization, status := range map[string]int{
+		"Bearer a-token": http.StatusOK, "bearer a-token": http.StatusOK, "Bearer unknown": http.StatusUnauthorized, "Basic a-token": http.StatusUnauthorized, "a-token": http.StatusUnauthorized,
+	} {
+		if w := send("GET", "/userinfo", url.Values{}, "authorization", authorization); w.Code != status {
+			t.Errorf("Authorization: %s gives %d, want %d", authorization, w.Code, status)
+		}
 	}
 }
 

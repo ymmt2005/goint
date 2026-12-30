@@ -11,6 +11,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -92,7 +93,8 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g, ok := s.codes[r.PostFormValue("code")]
-	if !ok || g.used || g.client != r.PostFormValue("client_id") || g.challenge != challenge(r.PostFormValue("code_verifier")) {
+	verifier := r.PostFormValue("code_verifier")
+	if !ok || g.used || g.client != r.PostFormValue("client_id") || !verifiers.MatchString(verifier) || g.challenge != challenge(verifier) {
 		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 		return
 	}
@@ -107,11 +109,11 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 
 // userinfo says to whom an access token belongs.
 func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {
-	token, isBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	s.mu.Lock()
 	user, ok := s.tokens[token]
 	s.mu.Unlock()
-	if !ok || !isBearer {
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		reply(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
 		return
 	}
@@ -124,6 +126,9 @@ func reply(w http.ResponseWriter, status int, body map[string]string) {
 	w.WriteHeader(status)
 	json.MarshalWrite(w, body) // An error means that the client is gone.
 }
+
+// verifiers are the code verifiers that RFC 7636 allows. Without this, a request with the challenge for an empty text would need no verifier.
+var verifiers = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
 // challenge returns the code challenge for a verifier (RFC 7636, method S256).
 func challenge(verifier string) string {
