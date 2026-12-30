@@ -1,16 +1,16 @@
 # Testing an OAuth server and client against a model
 
 `server.go` is a small authorization server, and `client.go` an app that people sign in to with it. The test sends them requests over HTTPS, also those of an attacker, and compares what happens with
-[the model of the authorization code flow](../oauth/code_flow.qnt).
+[the model of the authorization code flow](../code_flow.qnt).
 
 ```
-goint check examples/oauth      # is the design right?
-go test ./examples/codeflow     # do the server and the client follow it?
+goint check examples/oauth            # is the design right?
+go test ./examples/oauth/codeflow     # do the server and the client follow it?
 ```
 
 | File | What it is for |
 |---|---|
-| `../oauth/code_flow.qnt` | The design, with an attacker. It knows nothing about this test |
+| `../code_flow.qnt` | The design, with an attacker. It knows nothing about this test |
 | `code_flow_histories.qnt` | Runs of the design, and [what the server and the client must refuse](https://ymmt2005.github.io/goint/go.html#what-the-code-must-refuse) |
 | `codeflow_test.go` | Makes each step happen, and compares |
 
@@ -35,8 +35,8 @@ With 16 CPUs of an Intel Core Ultra 9 285, on Linux (WSL 2):
 | Command | Time |
 |---|---|
 | `goint check examples/oauth`, all models with their mutants | 0.4 s |
-| `goint check examples/codeflow`, which visits all 78,901 states of `code_flow_histories.qnt` | 0.04 s |
+| `goint check examples/oauth/codeflow`, which visits all 78,901 states of `code_flow_histories.qnt` | 0.04 s |
 | The same with `quint verify --backend=tlc`, Quint 0.35.1 | 11 s |
-| `go test ./examples/codeflow`, which also chooses the histories and replays them | 0.8 s |
+| `go test ./examples/oauth/codeflow`, which also chooses the histories and replays them | 0.8 s |
 
 The servers of the test are in memory, with HTTP and TLS, but without a port. So the test does not depend on how fast the system opens one.

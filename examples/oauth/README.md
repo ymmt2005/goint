@@ -24,7 +24,7 @@ the invariants and observations read: it records what happened, and is not part 
 ## What the models do not show
 
 They are small, such as two people with two flows, or three assertions. They say nothing about larger cases, or about an implementation.
-[examples/codeflow](../codeflow) tests one against `code_flow.qnt`.
+[codeflow](codeflow) tests one against `code_flow.qnt`.
 Each protocol is on its own, so an attack that needs two of them together does not show.
 Each file starts with what it leaves out and what it assumes about the attacker and the victim.
 

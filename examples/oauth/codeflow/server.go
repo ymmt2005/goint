@@ -1,5 +1,5 @@
 // Package codeflow has a server and a client for the authorization code flow of OAuth 2.1. It is an example for the package mbt: the tests send real requests, including those of an attacker,
-// and compare what happens with the model in ../oauth/code_flow.qnt.
+// and compare what happens with the model in ../code_flow.qnt.
 //
 // Do not use it for more than that. For instance, a code does not expire.
 package codeflow

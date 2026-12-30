@@ -156,4 +156,4 @@ If `Pay` only looks whether a buyer has chosen before, Ann can pay twice:
 
 [Data files](data-files.md) has the exact rules for cases and histories.
 [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login) is a larger example: signing in with a code that comes by mail.
-[examples/codeflow](https://github.com/ymmt2005/goint/tree/main/examples/codeflow) tests an OAuth server and its client over HTTPS, with an attacker.
+[examples/oauth/codeflow](https://github.com/ymmt2005/goint/tree/main/examples/oauth/codeflow) tests an OAuth server and its client over HTTPS, with an attacker.
