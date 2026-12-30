@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"os"
+	"os/exec"
 	"runtime"
 	"slices"
 	"strings"
@@ -481,7 +483,43 @@ func eachProperty(count int, check func(i int, g *temporal.Graph, f *temporal.Fo
 	wg.Wait()
 }
 
-// TestCovers checks Theorem 7 of docs/temporal.md: if a turn says that another way would do the same, it does.
+// TestLeanCovers compares way.covers with the function in proofs/Goint/Covers.lean, for which Lean has checked Theorem 7 of docs/temporal.md. proofs/README.md says how to run it.
+func TestLeanCovers(t *testing.T) {
+	program := os.Getenv("GOINT_LEAN")
+	if program == "" {
+		t.Skip("GOINT_LEAN does not have the path of the program in Lean")
+	}
+	bools := []bool{false, true}
+	var all []way
+	for _, o := range []order{undecided, settleLast, casesFirst} {
+		for _, plain := range bools {
+			all = append(all, way{o, plain})
+		}
+	}
+	run := exec.Command(program)
+	run.Stdin = strings.NewReader("covers\n")
+	out, err := run.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	theirs := strings.TrimSpace(string(out))
+	if want := len(all) * 8 * len(all); len(theirs) != want {
+		t.Fatalf("Lean has not %d answers: %s", want, theirs)
+	}
+	for _, w := range all {
+		for i := range 8 {
+			m := mattered{order: i&4 != 0, plain: i&2 != 0, looked: i&1 != 0}
+			for _, other := range all {
+				if ours := w.covers(m, other); ours != (theirs[0] == '1') {
+					t.Errorf("%+v covers %+v after %+v: goint says %t, and Lean does not", w, other, m, ours)
+				}
+				theirs = theirs[1:]
+			}
+		}
+	}
+}
+
+// TestCovers checks Theorem 7 of docs/temporal.md for the search itself: if a turn says that another way would do the same, it does. Lean cannot know whether the search notes all that matters.
 func TestCovers(t *testing.T) {
 	t.Parallel()
 	const enough = 300
