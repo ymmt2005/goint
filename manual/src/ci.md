@@ -17,7 +17,7 @@ jobs:
   specs:
     runs-on: ubuntu-latest
     env:
-      GOINT_VERSION: v0.3.0
+      GOINT_VERSION: v0.3.1
     steps:
       - uses: actions/checkout@v7
       - name: Install goint

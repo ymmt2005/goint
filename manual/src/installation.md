@@ -59,8 +59,8 @@ It says nothing about where the files come from, since the checksums are from th
 
 ### Install a certain version
 
-Use the version in place of `latest/download`, as in `https://github.com/ymmt2005/goint/releases/download/v0.3.0/goint_linux_amd64.tar.gz`.
-For `gh release verify-asset`, put the version before the file, as in `gh release verify-asset v0.3.0 "$FILE" -R ymmt2005/goint`.
+Use the version in place of `latest/download`, as in `https://github.com/ymmt2005/goint/releases/download/v0.3.1/goint_linux_amd64.tar.gz`.
+For `gh release verify-asset`, put the version before the file, as in `gh release verify-asset v0.3.1 "$FILE" -R ymmt2005/goint`.
 Since releases are immutable, a version always gives you the same files.
 
 ## Install with Go
