@@ -165,3 +165,11 @@ func TestParseExpr(t *testing.T) {
 		}
 	}
 }
+
+// A parameter without an annotation has a nil *Type.
+func TestStringOfNoType(t *testing.T) {
+	// Not through fmt, which would hide a fault.
+	if got := (Param{}).Type.String(); got != "<nil>" {
+		t.Errorf("got %q", got)
+	}
+}

@@ -157,6 +157,10 @@ type SpecError struct {
 }
 
 func (e *SpecError) Error() string {
+	// Without this, fmt would recover from the fault. On Windows, even that can crash Go: https://go.dev/issue/81238
+	if e == nil {
+		return "<nil>"
+	}
 	in := ""
 	if e.Property != 0 {
 		in = fmt.Sprintf("condition %d: ", e.Property)
