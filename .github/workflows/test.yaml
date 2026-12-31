@@ -150,8 +150,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # internal/check takes about as long as all others together.
-        packages: [check, others]
+        # Each of the first two takes about as long as all others together. Side by side, they would come close to the limit of 10 minutes that Go has for each package.
+        packages: [check, datafile, others]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -163,10 +163,12 @@ jobs:
           go-version-file: go.mod
       - if: matrix.packages == 'check'
         run: go test -race ./internal/check
+      - if: matrix.packages == 'datafile'
+        run: go test -race ./internal/datafile
       # The conformance suite would take most of the time, and the tests of the other packages use every goroutine of goint, too.
       # internal/temporal has no goroutines, so there can be no race. The tests of internal/check run it as goint does.
       - if: matrix.packages == 'others'
-        run: go test -race $(go list ./... | grep -v 'internal/\(check\|conformance\|temporal.*\)$')
+        run: go test -race $(go list ./... | grep -v 'internal/\(check\|datafile\|conformance\|temporal.*\)$')
 
   # Tests compare the documents with goint, and check their links. If nothing else has changed, only the packages with such tests run, and on one system.
   documents:
