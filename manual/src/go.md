@@ -63,7 +63,7 @@ goint chooses the runs, and you need not say which.
 Together, they have **each pair of facts with each action**, if the shop can get there.
 For example, a payment is an action, that all tickets are sold is one fact, and that Bob is on the page to pay is another.
 So some run has a payment of Bob when all tickets are sold, and that is the dangerous case.
-[Data files](data-files.md#histories) has the exact rule.
+[Data files](data-files.md#histories) has the exact rule, and [what such histories find in real systems](data-files.md#why-these-steps).
 
 The code of the shop, `shop.go`:
 

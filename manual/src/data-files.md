@@ -93,6 +93,39 @@ goint chooses the histories like this:
 The short histories come first, so that the first one that fails is easy to read. The choice depends only on the spec, and is the same on every computer.
 Where several steps are equally good, the first one in a breadth-first search counts, or the last one if goint begins with the farthest step. From a state, it goes to the next states in the order of their values, one variable after another by name, and then by the action and its data.
 
+### Why these steps
+
+Many mistakes in code need two circumstances at once: the show is sold out, and somebody pays. Each of them alone works, so a test that tries them one after another passes.
+A model has far too many states to try each of them, but the pairs of facts need far fewer steps, since one step has many pairs at the same time.
+
+- **goint looks at every state first, and then chooses.** So it knows which pairs the spec allows, and can say that none is missing. A random run cannot.
+- **A history goes on while there is something new.** The way to a rare state is long. So a history that is already there tries what else is new, and the next one need not go the same way again.
+- **It does not stop at the interesting step.** If that step breaks something inside of the code, its own answer can still be right. The steps after it show the damage.
+
+[We measured this](https://github.com/ymmt2005/goint/tree/main/oss) with models of others and real code: the Raft library of etcd, the transactions of TiKV, the consumer groups of Kafka, and MongoDB's model of its storage with a small storage of our own.
+AI agents that did not know how goint chooses planted mistakes in the code, and others put back bugs that the projects once had. Nobody looked at the *unseen* mistakes before the rules were fixed:
+
+| System | Mistakes | Steps | Found by goint | Found by random runs |
+|---|---|--:|--:|--:|
+| MongoDB | 40 planted, unseen | 8,064 | **37** | 23–26 |
+| Raft, 3 servers | 120 planted | 100,000 | **90** | 88–93 |
+| Raft, 3 servers | 20 real bugs | 100,000 | **20** | 20 |
+| TiKV | 40 planted, unseen | 75,386 | **35** | 33–35 |
+| TiKV | 32 real bugs | 75,386 | **31** | 30–31 |
+| Kafka, 2 topics | 40 planted | 17,944 | **40** | 35–39 |
+| Kafka, 3 members | 40 planted | 12,954 | **32** | 27–29 |
+
+With a model that is too large to visit, both have 40,000 steps. goint then chooses from random runs, too:
+
+| System | Mistakes | Steps | Found by goint | Found by random runs |
+|---|---|--:|--:|--:|
+| Raft, 5 servers | 40 planted, unseen | 40,000 | **39** | 33–35 |
+| TiKV, larger | 40 planted, unseen | 40,000 | **38** | 36–37 |
+| Kafka, larger | 40 planted | 40,000 | **39** | 39–40 |
+
+- **Random runs are strong, too.** In Raft and TiKV, they find about as many mistakes if they have as many steps. In the models of MongoDB and Kafka, they miss more. Nobody knows beforehand which kind a model is.
+- **Only goint knows what is missing.** A random run that never came to a situation says nothing about it.
+
 ### The limit
 
 All histories of a module together have at most 100,000 steps. If they need more, this is an error, and it says how many. But goint gives up at 2,000,000 steps, or at 20 times a larger limit. The number has no room for the extra steps of rule 4. Then you can do this:
