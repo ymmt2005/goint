@@ -124,7 +124,7 @@ With a model that is too large to visit, both have 40,000 steps. goint then choo
 | Kafka, larger | 40 planted | 40,000 | **39** | 39–40 |
 
 - **Random runs are strong, too.** In Raft and TiKV, they find about as many mistakes if they have as many steps. In the models of MongoDB and Kafka, they miss more. Nobody knows beforehand which kind a model is.
-- **Only goint knows what is missing.** A random run that never came to a situation says nothing about it.
+- **If goint can visit every state, it knows what is missing.** A random run that never came to a situation says nothing about it. So in the second table, goint does not know it either.
 
 ### The limit
 

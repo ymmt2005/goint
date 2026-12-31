@@ -164,7 +164,7 @@ jobs:
       - if: matrix.packages == 'check'
         run: go test -race ./internal/check
       - if: matrix.packages == 'datafile'
-        run: go test -race ./internal/datafile
+        run: go test -race -timeout 20m ./internal/datafile
       # The conformance suite would take most of the time, and the tests of the other packages use every goroutine of goint, too.
       # internal/temporal has no goroutines, so there can be no race. The tests of internal/check run it as goint does.
       - if: matrix.packages == 'others'

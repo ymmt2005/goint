@@ -12,7 +12,7 @@ spec can reach, and shows the shortest way to a mistake.
 - **Quick enough to run whenever you save.** A small model takes milliseconds, and 1.7 million states take 1.6 seconds and 186 MB. [See the benchmark](#benchmark).
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
-- **It tests your code, too.** From a spec, goint chooses short lists of steps in which every two circumstances meet, such as a payment while the last ticket is gone. Run your code through them, [in Go](https://ymmt2005.github.io/goint/go.html) or
+- **It tests your code, too.** From a spec, goint chooses short lists of steps in which every two circumstances meet, such as a payment while the last ticket is gone. For a model that is too large to visit, it takes random runs, and says so. Run your code through them, [in Go](https://ymmt2005.github.io/goint/go.html) or
   [in any other language](https://ymmt2005.github.io/goint/other-languages.html). [This is how many mistakes they find](oss) in etcd, TiDB and Kafka.
 - **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it. [Why you can trust it](#can-you-trust-an-ok).
 - **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/mutants.html) puts a mistake into a spec, to prove that an invariant notices it.

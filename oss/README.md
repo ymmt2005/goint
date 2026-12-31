@@ -45,7 +45,7 @@ With a model that is too large to visit, both have 40,000 steps. goint then choo
 - **In Raft and TiKV, random runs with as many steps are about as good.** Most of these mistakes show in many runs, and what is left hardly shows at all.
 - **In models that are too large, it helps to keep the best of 10 random runs**: clearly in Raft, a little in TiKV, and not in Kafka, where nearly everything is found anyway.
 - **Real bugs are not harder than planted ones here.** Both ways find nearly all that the models can show.
-- **Only goint knows what is missing.** It has visited every state, so it can say that every pair of facts is there, or how many are not. After random runs, nobody knows whether a situation has come up. The results of random runs also differ from try to try.
+- **If goint can visit every state, it knows what is missing.** It says that every pair of facts is there, or how many are not. After random runs, also those that goint takes for the second table, nobody knows whether a situation has come up.
 
 The README of each directory has all figures.
 
