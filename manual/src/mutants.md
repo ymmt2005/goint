@@ -1,17 +1,17 @@
 # Mutants
 
-A mutant is a small, deliberate mistake in a spec.
-`goint check` makes it in a copy, and a property of the spec must notice.
-[Checking a project](project.md#mutants) says why this is worth it.
+**A mutant is a small, deliberate mistake in a spec.**
+`goint check` makes it in a copy of the spec, and an invariant or a temporal property must notice.
 
-**A mutant is a comment above the code that it changes.**
-So whoever changes a rule sees its mutants, and Quint and the other commands of goint do not care about them.
+It is a comment above the code that it changes, so whoever changes a rule sees its mutants:
 
 ```quint
-{{#include ../examples/tickets/tickets.qnt:pay}}
+{{#include ../examples/checked/tickets.qnt:pay}}
 ```
 
-<!-- in tickets -->
+goint takes out the code after `//@-`, and puts in the code after `//@+`. Then the property after `//@breaks` must be false:
+
+<!-- in checked -->
 ```console
 $ goint check
 [ok] tickets: holds (9 states)
@@ -19,7 +19,16 @@ $ goint check
 2 of 2 checks came out as they must
 ```
 
-The comments with `//goint:refuses` and `//goint:answer` are no mutants. They say what [the code must refuse and answer](histories.md#what-the-code-must-refuse).
+Why is that worth it?
+An invariant that is always true looks the same as one that checks something.
+It can be true since somebody mistyped it, or since the spec never gets to the interesting state.
+A mutant shows that the invariant does its work.
+
+**A good mutant takes away one protection**: a check that somebody could forget in the real code, or a limit that is off by one.
+Write one for each rule that matters, and give it a name that says what is wrong.
+
+If the code after `//@-` is not in the next line any more, goint says so. So a mutant cannot go stale without notice.
+[Histories](histories.md#mutants) for tests of code use mutants, too.
 
 ## The lines
 
@@ -33,7 +42,7 @@ The comments with `//goint:refuses` and `//goint:answer` are no mutants. They sa
 
 **`//goint:` begins something, and `//@` belongs to it.**
 The lines follow each other directly, in this order, and each is alone on its line.
-Leave a blank line after a mutant if another comment follows, and before one for your eyes.
+Leave a blank line after a mutant if an ordinary comment follows, and before one, so that it is easier to read.
 
 `//@-` is a part of the next line with code, or begins there and goes on in the lines below.
 It can be a few words, but they must be there only once in that line.
@@ -84,7 +93,7 @@ If a mutant needs another one, give that one a module of its own.
 
 A mutant that does nothing would look like one that is fine. So these are errors:
 
-- a word after `//goint:` that goint does not know, also in another form, such as `// goint:mutant`. Besides `mutant`, it knows [`refuses` and `answer`](data-files.md#refusals-and-answers)
+- a word after `//goint:` that goint does not know, also in another form, such as `// goint:mutant`. Besides `mutant`, it knows [`refuses` and `answer`](choosing-histories.md#refusals-and-answers)
 - a `//@breaks`, `//@model`, `//@-` or `//@+` without a mutant right above it, and any other comment within a mutant
 - old code that is not there any more, or twice, and new code that is no Quint
 - a string that goes over several lines, since nobody sees the spaces and line ends in it
@@ -93,7 +102,7 @@ A mutant that does nothing would look like one that is fine. So these are errors
 `goint check` looks at the specs next to each list. A mutant in a file that they import from another directory belongs to a list there.
 With `./...`, goint looks at all directories, also those without a list.
 `goint typecheck`, `goint generate` and `mbt.Spec` look at the form of the mutants, so an editor or a hook that calls `goint typecheck` finds most mistakes at once.
-[Histories](data-files.md#which-steps-they-have) for a test have a step that notices each mutant, if the design has such a step.
+[Histories](choosing-histories.md#which-steps-they-have) for a test have a step that notices each mutant, if the design has such a step.
 `goint verify`, `goint run` and `goint test` ignore them, so that you can try a change without repairing its mutants first.
 
 To turn a mutant off for a while, put it between `/*` and `*/`.
@@ -102,7 +111,7 @@ To turn a mutant off for a while, put it between `/*` and `*/`.
 
 Before goint 0.4.0, mutants were in the `goint.yaml`, below `mutants`.
 goint 0.4.0 still reads them there, and prints a warning. goint 0.5.0 will refuse them.
-Only `goint check` uses them there. The [histories](data-files.md#which-steps-they-have) for a test do not.
+Only `goint check` uses them there. The [histories](choosing-histories.md#which-steps-they-have) for a test do not.
 
 This program writes the mutants of the lists that you name as comments into the specs:
 

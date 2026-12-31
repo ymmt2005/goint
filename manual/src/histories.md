@@ -1,57 +1,10 @@
 # Working with histories
 
-A *history* is a run of your spec that a test repeats in your code.
-[Testing Go code against a spec](go.md#histories) has a complete test with histories.
-This page says how to get good ones, and what to do when goint warns about them.
+[Testing code against a spec](testing-code.md#histories) says what a history is, and what a test does with it.
+This page says how to get good histories, and what to do when goint warns about them.
 It needs no experience with models, and it holds for tests in any language.
 
 If you know `quint run --mbt`, you can begin with [the last part](#if-you-come-from-quint).
-
-## The idea
-
-For a normal test, somebody thinks of a situation, and writes down what must come out.
-So a mistake stays where nobody has thought of the situation: two buyers choose the last ticket, and then both pay.
-
-A spec already says what must come out in *every* situation.
-So goint picks the situations, and your test only has to carry them out:
-
-| Word | Meaning | In [the shop](first-check.md) |
-|---|---|---|
-| **State** | The values of all variables at one time | One ticket is sold, and Bob is on the page to pay |
-| **Action** | Something that can happen | `choose`, `pay` |
-| **Step** | One action, with its data | Bob pays |
-| **History** | An initial state, and steps from there | Ann chooses, Bob chooses, Ann pays, Bob pays |
-
-This is one history of the shop, as `goint generate` writes it:
-
-```json
-{{#include ../examples/tickets/testdata/quint/histories.json:2:5}}
-```
-
-The first line is the state at the beginning.
-Each other line is a step, with the variables that it changes.
-In the second step, Bob wants to pay without a ticket in his basket, and the shop must refuse that.
-The last one has an answer: Ann gets a ticket.
-
-## What your test does
-
-For each history, the test does this:
-
-1. **Start fresh**, with a new shop or an empty database.
-2. **Carry out the step.** The name of the action says which function to call, and `with` has its arguments.
-3. **Compare the answer**: what the code returns, or that it refuses the call.
-4. **Compare the state** of the code with that of the spec, and go on with the next step.
-
-In Go, `Replay` of the package [`mbt`](go.md#histories) does the loop. In [another language](other-languages.md#read-them), it is a few lines.
-
-**The test can only find what it compares.**
-The spec of the shop has `sold` and `page`, and the shop has both, too.
-If your code does not show something, look for another way to see it, such as a query.
-A variable that is only there for the check of the design, such as a count of all sign-ins, needs no comparison. Say so in the test.
-
-**The spec must have what a caller does, and not how the code works.**
-Give each thing that a caller can do an action of its own, and make its choices parameters: `pay(b)`.
-Then a step says all that the test needs to know.
 
 ## Which histories you get
 
@@ -95,7 +48,7 @@ So they have a step that comes out differently with the mutant.
 If you know of a mistake that people make, write it as a mutant.
 Then you know that some history shows it.
 
-[Data files](data-files.md#which-steps-they-have) has the exact rules, and [figures from real systems](data-files.md#why-these-steps).
+[How goint chooses histories](choosing-histories.md) has the exact rules, and [figures from real systems](choosing-histories.md#why-these-steps).
 
 ## What the code must refuse
 
@@ -136,12 +89,12 @@ The comments change nothing else.
 
 ### Which conditions need the comment
 
-Not each condition is a rule of your code. Ask what happens if somebody tries it anyway:
+Not every condition is a rule of your code. Ask what happens if somebody tries it anyway:
 
 | The condition | Example | The comment |
 |---|---|---|
 | A rule that the code must enforce | Only who has chosen can pay | **Yes** |
-| A limit that keeps the model small | `sent < 2`: the model has only two codes, but people can ask for a third one | No, since the code would rightly accept the call |
+| A limit that keeps the model small | `sent < 2`, for a server that sends codes by mail: the model has only two codes, but people can ask for a third one | No, since the code would rightly accept the call |
 | Something that nobody can try | A code from the mail before, when there is only one mail | No, since the test could not make the call |
 
 goint cannot know which is which.
@@ -158,20 +111,20 @@ Go through them once. If each is a limit or something impossible, you are done. 
 goint only tries the calls that `step` offers.
 In the shop, `nondet b = BUYERS.oneOf()` offers each buyer in every state, so the wrong ones come, too.
 
-But this offers only codes that somebody knows:
+Suppose that `step` offered only the buyers who may pay:
 
 ```quint
-nondet code = knownCodes.oneOf()
-steal(code)
+nondet b = BUYERS.filter(b => page.get(b) == Paying).oneOf()
+pay(b)
 ```
 
-A history then never has a call with an unknown code.
-If your code must refuse that, let `step` choose from all codes, and put the condition into the action, with a comment above.
+Then no history would have a payment by anybody else, and goint could not tell you.
+So let `step` choose from everybody, and put the condition into the action, with a comment above.
 
 ## What the code must answer
 
 Often, the state says enough: if `sold` goes up, somebody got a ticket.
-If the answer of the code is a rule of its own, write it above the action:
+If the answer of the code is a rule of its own, write it **inside the action, above its `all { ... }`**:
 
 ```quint
 {{#include ../examples/tickets/tickets.qnt:pay}}
@@ -204,21 +157,36 @@ So a wrong entry is no refusal, but a normal step, and its answer says that it w
 | Works, and the state shows everything | Nothing |
 | Works, and returns something that the state does not show | `//goint:answer` |
 
-[Data files](data-files.md#refusals-and-answers) has the exact rules for both comments.
+[How goint chooses histories](choosing-histories.md#refusals-and-answers) has the exact rules for both comments.
 
 ## What goint tells you
 
-goint never leaves something out without a word.
-`goint generate` prints these messages. With `mbt.Spec`, they are in the log of the test, which `go test -v` shows, or the test fails with them.
+goint says when it leaves out something that the spec has.
+It cannot say what the spec leaves out: **if no condition has `//goint:refuses`, the histories have no call that the code must refuse, and there is no message.**
+
+These messages do not stop anything. `goint generate` prints them, and with `mbt.Spec`, they are in the log of the test, which `go test -v` shows:
 
 | Message | What it means | What to do |
 |---|---|---|
 | *no step can notice these mutants* | In every state, the mutant does the same as the design, or only allows more | If it takes a check away that the code must have, put `//goint:refuses` above the condition. Otherwise, nothing |
 | *no history has a call that only one of these conditions forbids* | These conditions have no `//goint:refuses` | [Go through them once](#which-conditions-need-the-comment) |
-| *The code must refuse this call … goint also looks at the conditions without //goint:refuses* | A condition below a refusal has no value. For example, the flow must exist, and the next line reads it | Put the comment above that condition, too, or write it so that it always has a value |
-| *… can lead from one state to different ones, or has different answers there* | Two steps look the same to the test, and only one is right | Give each alternative an action of its own, or make the choice a parameter |
+
+These are warnings of `goint generate`, which writes the file all the same. A test with `mbt.Spec` fails until you decide:
+
+| Message | What it means | What to do |
+|---|---|---|
 | *… % of the pairs of facts do not fit into 100000 steps* | [The histories are too long](#when-the-histories-get-too-long) | Make the model smaller, or set a limit |
 | *The model is too large to choose from all of its steps* | [goint cannot visit every state](#when-the-model-is-too-large) | Make the model smaller, or accept random runs |
+
+And with these, there are no histories:
+
+| Message | What it means | What to do |
+|---|---|---|
+| *init allows … states, and a history needs one to start from* | A test must know where to begin | Let `init` choose nothing. If the design needs a choice there, write [`historyInit` and `historyStep`](testing-code.md#a-spec-for-your-own-code) |
+| *[violation] … so there are no histories* | An invariant is false, so the design is wrong | Look at it with `goint verify`, and repair it first |
+| *… must stand above what an action does* | `//goint:answer` is above the `action`, for example | Put it inside, [above the `all { ... }`](#what-the-code-must-answer) |
+| *… can lead from one state to different ones, or has different answers there* | Two steps look the same to the test, and only one is right | Give each alternative an action of its own, or make the choice a parameter |
+| *The code must refuse this call … goint also looks at the conditions without //goint:refuses* | A condition below a refusal has no value. For example, the flow must exist, and the next line reads it | Put the comment above that condition, too, or write it so that it always has a value |
 
 ## When the histories get too long
 
@@ -231,12 +199,12 @@ If that is not enough for all pairs, `goint generate` writes what fits, and warn
   Most facts come from a (201), b (201).
 ```
 
-The number of steps grows with the number of *different facts*, and not only with that of the states. So these help, best first:
+The number of steps grows with the number of *different facts*, and not only with that of the states. So these help, best first. [Large models](large-models.md#make-the-model-smaller) has more ideas.
 
 1. **Take fewer values.** Here, `a` counts to 200. Does the code do anything at 150 that it does not at 3? Two buyers, three attempts and one seat are often enough.
 2. **Take only the values at the limits**, such as 0, 1, the largest one that is allowed, and the first one that is not.
 3. **Split the model**, if it has two parts that have little to do with each other.
-4. **Set `maxSteps`** to what your test has time for. This is right if each step of your test is fast. You then say yourself what is enough, and the warning is gone.
+4. **Set `maxSteps`** in [`goint.yaml`](goint-yaml.md#test-data), or `MaxSteps` in `mbt.Spec`, to what your test has time for. This is right if each step of your test is fast. You then say yourself what is enough, and the warning is gone.
 
 A test with `mbt.Spec` fails until you decide. If it only wrote to its log, nobody would read that.
 
@@ -252,14 +220,15 @@ Then goint makes random runs, keeps the best of each ten, and warns:
   What happens only in other runs is not tested.
 ```
 
-They are not a poor substitute. In [our measurements](data-files.md#why-these-steps), they find most mistakes, too.
+They are not a poor substitute. In [our measurements](choosing-histories.md#why-these-steps), they find most mistakes, too.
 But **nobody knows what is missing**: a rare situation can be in none of them, and goint cannot say so.
 
-- **Set `maxStates`**, such as 1,000,000. Then goint does not search for minutes before it takes random runs, and the file is the same on every computer.
+- **Set `maxStates`** in [`goint.yaml`](goint-yaml.md#test-data), or `MaxStates` in `mbt.Spec`, such as 1,000,000. Then goint does not search for minutes before it takes random runs, and the file is the same on every computer.
 - **Use a small model as well**, with fewer servers, in a second entry of the list. The small one has every pair of facts, and the large one has situations that need more of everything.
 - **Let your machine do more** if there is time: `maxSteps` is 40,000 here, and more steps find more.
 
-[Data files](data-files.md#if-the-model-is-too-large) has the details.
+A test with `mbt.Spec` fails until you set `MaxStates`, for the same reason as above.
+[How goint chooses histories](choosing-histories.md#if-the-model-is-too-large) has the details.
 
 ## Test the test
 
@@ -284,17 +253,31 @@ These things are different:
 
 | Quint | goint |
 |---|---|
-| `quint run --mbt` makes random traces. You choose the seed, and how many | goint visits every state, and chooses runs with each pair of facts. There is no seed, and the same spec always gives the same histories |
-| `mbt::actionTaken` | `action` of a step. [The names differ](data-files.md#what-a-step-is) in a few cases where Quint gives none |
-| `mbt::nondetPicks` has the choices with `nondet` | `with` has the choices and all arguments of the action |
+| `quint run --mbt` makes random traces. You choose the seed, and how many | goint visits every state, and chooses runs with each pair of facts. There is no seed, and the same spec always gives the same histories with the same version of goint |
+| `mbt::actionTaken` | `action` of a step. [The names differ](choosing-histories.md#what-a-step-is) in a few cases where Quint gives none |
+| `mbt::nondetPicks` has the choices with `nondet` | `with` has the arguments of the action, and the choices that the action makes itself. A choice in `step` is there only as the argument that it becomes, with the name of the *parameter* |
 | Each state is there in full, in the ITF format with `#map` and `#set` | Plain JSON, and only the variables that change |
 | An action whose condition is false is never in a trace | With `//goint:refuses`, it is there as a refused call |
 | A variable such as `lastResult`, only for the test | `//goint:answer` |
 | You choose invariants for the runs with `--invariant` | goint checks all invariants of the module, and gives no histories if one is false |
 
 - **Give the model an end.** `quint run` stops after some steps, so a counter in your spec may grow for ever. goint wants to visit every state. Add a limit such as `sent < 2`, without `//goint:refuses`.
-- **`init` must allow exactly one state.** A test has to know where to begin.
+- **`init` must allow exactly one state.** If yours chooses something, or if a test needs other choices than the design, define [`historyInit` and `historyStep`](testing-code.md#a-spec-for-your-own-code).
 - **Delete variables that are only for the test**, such as the last action and its result. They make more states, and the step already has both.
-- **If a test needs another start or other choices than the design**, define `historyInit` and `historyStep`. goint takes these in place of `init` and `step`.
+
+### If you use Quint Connect
+
+Your code stays as it is. The driver becomes the loop over the steps:
+
+| Quint Connect | goint |
+|---|---|
+| `#[quint_run]` | `mbt.Spec` in Go, or a file of `goint generate` |
+| A branch of `switch!` in `Driver::step` for each action | The same in your language, such as a `switch` over `s.Action` in Go |
+| The branch `init` | None. The first state of a history is the initial state |
+| `State::from_driver` | A comparison of the code with the state after each step. In Go, this is the second function of `Replay` |
+| An action without a name stops the test | The step has [the name of the action around it](choosing-histories.md#what-a-step-is) |
+| `#[quint_test]` repeats one `run` of the spec | Nothing. `goint test` checks such a `run`, but only in the spec |
+
+There is no package for Rust. A test there reads the JSON files, as [in any other language](other-languages.md).
 
 [Moving from Quint](moving-from-quint.md#in-place-of-quint-run---mbt) compares how many mistakes both find.

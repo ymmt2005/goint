@@ -39,7 +39,7 @@ The last lines of the output say how often a sample reached each observation, wh
 
 A test is a `run` with a name that ends with `Test`.
 It says which steps happen, and what must be true then.
-These two are in the module `tickets` of [Your first check](first-check.md), after its last line:
+Add these to the fixed `tickets.qnt` of [Your first check](first-check.md), before the last `}`:
 
 ```quint
 {{#include ../examples/tickets/tickets.qnt:tests}}

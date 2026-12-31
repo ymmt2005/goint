@@ -1,5 +1,7 @@
 # Running in CI
 
+Run goint in CI, so that nobody can change a spec, or the data that it gives to tests, without a check.
+
 ## GitHub Actions
 
 ```yaml
@@ -44,22 +46,8 @@ In any other CI, the same commands do it.
 
 ## Exit codes
 
-A script can rely on these:
-
-| Command | 0 | 1 | 2 | 3 |
-|---|---|---|---|---|
-| `check` | All is as it must be | Something is not | No answer | |
-| `verify` | The rules hold | A rule is broken | No answer | Stopped at a limit |
-| `run` | Found nothing | A rule is broken | No answer | |
-| `test` | All tests pass | A test fails | No answer | |
-| `typecheck` | No mistake | A mistake in a spec | No answer | |
-| `generate` | All files are written, or up to date with `-check` | One is not | No answer | |
-
-"No answer" is for wrong arguments and missing files.
-For `verify` and `run`, it is also for a mistake in the spec, and for `verify` also for a temporal property that is too large.
-For `test`, it is for a mistake that goint finds before it runs a test, such as a wrong name or type. A test that cannot run since a constant has no value, or that runs into a mistake, such as a division by zero, fails.
-`check` gives 2 for a mistake in a `goint.yaml`, in the syntax of a spec next to it, or in the form of a mutant in one. With `DIR/...`, it also gives 2 for the form of a mutant in any other directory there, and for the syntax of a file that no list uses. It gives 1 for the others: the syntax of a file that a spec of the list imports from another directory, a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
-So a script that expects a violation does not take a typing mistake for one.
+0 means that all is as it must be, and any other number fails the job.
+[Commands](commands.md#exit-codes) says what each number means, for scripts that need to know.
 
 ## Before each commit
 

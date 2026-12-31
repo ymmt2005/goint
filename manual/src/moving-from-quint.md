@@ -5,7 +5,7 @@ It takes the flags of the commands of Quint that say what to check, so most call
 
 | Quint | goint |
 |---|---|
-| `quint verify --backend=tlc spec.qnt` | `goint verify spec.qnt` |
+| `quint verify --backend=tlc spec.qnt` | `goint verify spec.qnt`. It needs no Java, Apalache or TLC |
 | `quint run spec.qnt` | `goint run spec.qnt` |
 | `quint test spec.qnt` | `goint test spec.qnt` |
 | `quint typecheck spec.qnt` | `goint typecheck spec.qnt` |
@@ -53,11 +53,11 @@ We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow]
 - **goint can say what is missing.** A random run that never came to a situation says nothing about it.
 - **goint can also try what the code must refuse**, if a comment [says so](histories.md#what-the-code-must-refuse). Runs of Quint have only what the spec allows. For this comparison, we wrote the refusals into the spec as steps of their own.
 - **For a small spec, there is no difference.** In [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login), some hundred random steps find the same mistakes.
-- Nobody finds a mistake that needs more than the model has, such as the two that are left here.
-- **In large models, random runs are strong.** We compared both in [real systems](data-files.md#why-these-steps).
+- Two of the mistakes need something that the model leaves out, so no run of it can find them.
+- **In large models, random runs are strong.** We compared both in [real systems](choosing-histories.md#why-these-steps).
 
-[Working with histories](histories.md#if-you-come-from-quint) says what else is different.
-For a model that is too large to visit every state, goint [chooses from random runs](data-files.md#if-the-model-is-too-large) itself.
+[Working with histories](histories.md#if-you-come-from-quint) says what else is different, also for users of [Quint Connect](histories.md#if-you-use-quint-connect).
+For a model that is too large to visit every state, goint [chooses from random runs](choosing-histories.md#if-the-model-is-too-large) itself.
 
 ## A script that calls Quint for many models
 

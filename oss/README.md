@@ -1,6 +1,6 @@
 # Do the histories find mistakes in real systems?
 
-[`goint generate`](https://ymmt2005.github.io/goint/data-files.html) chooses histories from a spec, and a test runs the code through them.
+[`goint generate`](https://ymmt2005.github.io/goint/choosing-histories.html) chooses histories from a spec, and a test runs the code through them.
 Here we measure how many mistakes in the code such a test finds, with models and code that others have written.
 
 | Directory | Code | Model |

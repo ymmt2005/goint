@@ -290,12 +290,12 @@ func (s Step) String() string {
 }
 
 // Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
-// https://ymmt2005.github.io/goint/data-files.html#histories. For a module with a variable kind, they have each value of that instead.
+// https://ymmt2005.github.io/goint/choosing-histories.html. For a module with a variable kind, they have each value of that instead.
 //
-// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/data-files.html#the-limit. With a [Spec], the test fails instead,
+// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/choosing-histories.html#the-limit. With a [Spec], the test fails instead,
 // unless the limit is set.
 //
-// For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/data-files.html#if-the-model-is-too-large.
+// For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/choosing-histories.html#if-the-model-is-too-large.
 //
 // The runs begin with the action init of the module and go on with step, or with historyInit and historyStep if it has those. They also have calls that the code must refuse, and what it must answer,
 // if comments in the spec say so: https://ymmt2005.github.io/goint/histories.html.

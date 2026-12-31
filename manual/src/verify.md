@@ -31,7 +31,7 @@ Reached observations: soldOut
 `--init` and `--step` name other actions than `init` and `step`.
 
 `--temporal` checks what an invariant cannot say, such as that every request gets an answer.
-[What must happen at some time](temporal.md) explains it.
+[Temporal properties](temporal.md) explains it.
 
 ## Reading a counterexample
 

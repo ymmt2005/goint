@@ -158,7 +158,7 @@ that we found.
 
 ## Testing code against a spec
 
-[quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. [The manual](https://ymmt2005.github.io/goint/data-files.html) has the rules and the format,
+[quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. The manual has [the rules](https://ymmt2005.github.io/goint/choosing-histories.html) and [the format](https://ymmt2005.github.io/goint/data-files.html),
 and [examples/login](../examples/login) an example.
 
 - **goint chooses the histories, and not the author of the spec.** A variable `kind`, with which the author says what makes two steps different, is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
@@ -184,6 +184,8 @@ and [examples/login](../examples/login) an example.
   - A run takes a step that changes nothing only once from the same state. Otherwise, a model that can refuse a lot spends its runs on refusals. But a step that changes something can come again, such as a message that arrives twice.
   - A run has up to 100 steps. With 25 or 50, the runs found fewer mistakes in Raft, and lengths by chance from 20 to 300 were no better. 40,000 steps is a default that a test repeats in seconds. More steps find more.
   - There is no seed to set. A test should not change from day to day, and the next seed is no better than this one.
+- **The choice has an order for everything.** Where several steps are equally good, the first one in a breadth-first search counts, or the last one if goint begins with the farthest step. From a state, the search goes to the next states in the order of their values, one variable after another by name, and then
+  by the action and its data. So the histories are the same on every computer. The two first extra steps change a variable that some step reads, and the last one changes only others.
 - **Histories take different ways to the same state**, since code can remember more about the way than the spec does. The gain is small: with 127 other mistakes in our implementation of MongoDB's storage model, 112 instead of 107, and in Raft and TiDB no difference that is worth a word.
 - **A step of a history has the name that Quint gives it** in `mbt::actionTaken`, but all arguments and choices of the action as its data. Quint names only the choices, and a test cannot repeat `moveTo(1)` without the number. We know these differences.
   In the first ones, a test needs to know what to do, and Quint's name does not say it:

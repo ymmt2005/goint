@@ -1,8 +1,8 @@
-# Testing code in other languages
+# Tests in other languages
 
 `goint generate` writes the cases and histories of a spec as JSON.
 A test in any language can read them.
-If you have not seen what these are, read [Cases](go.md#cases) and [Histories](go.md#histories) first, which do not need Go to understand.
+[Testing code against a spec](testing-code.md) says what these are. This page has the tests of the shop in Python.
 
 ## Write the files
 

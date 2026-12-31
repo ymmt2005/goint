@@ -20,7 +20,7 @@ Observations not reached so far: soldOut
 
 **`[incomplete]` is not `[ok]`.**
 goint found nothing so far, but it has not seen every state.
-Or it has seen them all, and there was no memory left for a [temporal property](temporal.md#good-to-know). Then it says which invariants and which other temporal properties hold.
+Or it has seen them all, and there was no memory left for a [temporal property](temporal.md#limits). Then it says which invariants and which other temporal properties hold.
 The exit code is 3, and `goint check` counts it as a failure.
 
 At `--max-states` or `--max-memory`, goint stops in the middle of a step.
@@ -72,8 +72,8 @@ If that is not enough, look for these:
 ## Histories for tests
 
 `goint generate` also visits every state, to choose histories in which every two circumstances meet.
-If the model is too large for that, you still get histories: it chooses from random runs, and warns.
-See [If the model is too large](data-files.md#if-the-model-is-too-large).
+If the model is too large for that, it chooses from random runs, and warns. A Go test with `mbt.Spec` fails until you set `MaxStates`.
+See [When the model is too large](histories.md#when-the-model-is-too-large).
 
 ## Memory
 
