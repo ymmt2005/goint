@@ -64,7 +64,7 @@ type after struct {
 	state exec.State
 	call  exec.Call
 	hash  uint64
-	// number is the same for equal calls of the steps from one state.
+	// number is the same for calls of the steps from one state that the code cannot tell apart.
 	number uint32
 	// same says that the step changes nothing.
 	same bool
@@ -181,11 +181,17 @@ func (w *walker) look(r *Walk) error {
 		c.Action = cmp.Or(c.Action, w.name)
 		r.Possible[c.Action] = struct{}{}
 		a := after{state: slices.Clone(s), call: c, hash: hashCall(c)}
+		// A refused call is the only one with its data, so only the answers can differ.
+		data, hash := c, a.hash
+		if c.Answer != nil {
+			data.Answer = nil
+			hash = hashCall(data)
+		}
 		a.same = slices.EqualFunc(s, w.state, value.Equal)
 		var ok bool
-		if a.number, ok = calls.find(a.hash, c); !ok {
+		if a.number, ok = calls.find(hash, data); !ok {
 			a.number = uint32(len(w.next))
-			calls.add(a.hash, c, a.number)
+			calls.add(hash, data, a.number)
 		}
 		w.next = append(w.next, a)
 	})
@@ -196,7 +202,9 @@ func (w *walker) look(r *Walk) error {
 	if w.stop.Load() {
 		return exec.ErrStopped
 	}
-	w.next = slices.CompactFunc(w.next, func(a, b after) bool { return a.number == b.number && slices.EqualFunc(a.state, b.state, value.Equal) })
+	w.next = slices.CompactFunc(w.next, func(a, b after) bool {
+		return a.number == b.number && a.call.Compare(b.call) == 0 && slices.EqualFunc(a.state, b.state, value.Equal)
+	})
 	if r.Unclear != nil {
 		return nil
 	}

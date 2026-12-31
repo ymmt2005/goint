@@ -37,11 +37,24 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		v := c.value(fn, a.Cond)
 		out.add(v.info)
 		cond := v.run
+		if a.Refuses != "" && c.m.Explain {
+			c.m.refuses = true
+			out.run = refusal(cond, a.Refuses, next)
+			break
+		}
 		out.run = func(w *Worker, f frame) {
 			if truth(cond(w, f)) {
 				next(w, f)
 			}
 		}
+	case *core.Answer:
+		if !c.m.Explain {
+			return c.act(fn, a.In, next)
+		}
+		is := c.value(fn, a.Is)
+		normal := func(w *Worker, f frame) value.Value { return value.Normal(is.run(w, f)) }
+		out = c.act(fn, a.In, answered(located(normal, a.Pos), a.Pos, next))
+		out.add(is.info)
 	case *core.Assign:
 		v := c.value(fn, a.Is)
 		out.add(v.info)
@@ -51,6 +64,11 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			is = located(func(w *Worker, f frame) value.Value { return value.Normal(v.run(w, f)) }, a.Pos)
 		}
 		out.run = func(w *Worker, f frame) {
+			if len(w.reasons) > 0 {
+				// The code refuses the call, so nothing changes.
+				next(w, f)
+				return
+			}
 			if w.next[i] != nil {
 				w.failAt(a.Pos, "QNT502", "Variable %s is assigned twice in one step", w.m.Vars[i])
 			}
@@ -282,6 +300,9 @@ func (s *splitter) split(slots int, a core.Action, p place) {
 			s.split(slots, a.In, p)
 			return
 		case *core.UsedArgument:
+			s.split(slots, a.In, p)
+			return
+		case *core.Answer:
 			s.split(slots, a.In, p)
 			return
 		case *core.LetAction:

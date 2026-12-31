@@ -10,14 +10,14 @@ go test ./examples/oauth/codeflow     # do the server and the client follow it?
 
 | File | What it is for |
 |---|---|
-| `../code_flow.qnt` | The design, with an attacker. It knows nothing about this test |
-| `code_flow_histories.qnt` | Runs of the design, and [what the server and the client must refuse](https://ymmt2005.github.io/goint/go.html#what-the-code-must-refuse) |
+| `../code_flow.qnt` | The design, with an attacker, and comments with [what the server and the client must refuse](https://ymmt2005.github.io/goint/histories.html#what-the-code-must-refuse) |
 | `codeflow_test.go` | Makes each step happen, and compares |
 
 The test plays the part of the world around the code: the browsers of the victim and of the attacker, and a server of the attacker, which keeps everything that it gets. After each step, it compares with the
 model who has a token for whose account, and what the attacker knows. It also looks at who is signed in to the app in each browser.
 
-`go test -v` says that no step can notice some mutants of the design. These take a check away, so they only allow more. But `code_flow_histories.qnt` says itself what must be refused, so they do not change it.
+`go test -v` says that no step can notice one mutant of the design. It is about the page on which the server asks the victim, and the server of this example has none. It also lists the conditions without `//goint:refuses`. They say what the attacker cannot do or know, or
+that the model has each flow and each code only once.
 
 Try it: let `client.go` accept a wrong `iss`. The test then fails at a response that the client must refuse. What an attacker can do with it is a question for the design:
 
@@ -37,8 +37,6 @@ With 16 CPUs of an Intel Core Ultra 9 285, on Linux (WSL 2):
 | Command | Time |
 |---|---|
 | `goint check examples/oauth`, all models with their mutants | 0.4 s |
-| `goint check examples/oauth/codeflow`, which visits all 28,775 states of `code_flow_histories.qnt` | 0.04 s |
-| The same with `quint verify --backend=tlc`, Quint 0.35.1 | 11 s |
-| `go test ./examples/oauth/codeflow`, which also chooses the histories and replays them | 1.9 s |
+| `go test ./examples/oauth/codeflow`, which chooses the histories and replays them | 0.5 s |
 
 The servers of the test are in memory, with HTTP and TLS, but without a port. So the test does not depend on how fast the system opens one.

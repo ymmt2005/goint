@@ -72,7 +72,9 @@ type Model struct {
 
 	conditions, assumptions []*function
 	count                   int
-	compiler                *compiler
+	// refuses is true if a condition can refuse a call. Only a model that explains knows.
+	refuses  bool
+	compiler *compiler
 	Options
 }
 
@@ -136,6 +138,10 @@ type Worker struct {
 	path map[*core.Any]int
 	// skip is true if a mistake only ends the choice that leads to it.
 	skip bool
+	// tests is true if the calls are for a test. Then reasons are why the code must refuse the current one, and answer is what it must answer, or nil.
+	tests   bool
+	reasons []string
+	answer  value.Value
 
 	// random is the source of the choices of a Runner.
 	random Random

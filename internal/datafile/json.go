@@ -149,7 +149,7 @@ func keyOf(k value.Value) string {
 	panic("unreachable")
 }
 
-// step writes the first entry of a state: the action that leads there, and its data.
+// step writes the first entry of a state: the action that leads there, its data, and what the code must say.
 func (w *writer) step(c exec.Call) {
 	w.key(0, stepKey)
 	w.put("{")
@@ -161,7 +161,23 @@ func (w *writer) step(c exec.Call) {
 		w.key(i, a.Name)
 		w.add(w.part(fmt.Sprintf("the value %s of the action %s", a.Name, c.Action), a.Value))
 	}
-	w.put("}}")
+	w.put("}")
+	if len(c.Refused) > 0 {
+		w.key(1, "refused")
+		w.put("[")
+		for i, r := range c.Refused {
+			if i > 0 {
+				w.put(", ")
+			}
+			w.string(r)
+		}
+		w.put("]")
+	}
+	if c.Answer != nil {
+		w.key(1, "answer")
+		w.add(w.part("the answer of the action "+c.Action, c.Answer))
+	}
+	w.put("}")
 }
 
 func (w *writer) list(vs []value.Value) {

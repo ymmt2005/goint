@@ -49,12 +49,11 @@ func TestWithGo(t *testing.T) {
 		return string(b)
 	}
 	const example = "../examples/login/"
-	code, tests, spec, histories := read(example+"login.go"), read(example+"login_test.go"), read(example+"login.qnt"), read(example+"login_histories.qnt")
+	code, tests, spec := read(example+"login.go"), read(example+"login_test.go"), read(example+"login.qnt")
 	// The rules are in a file of their own here, which the tests only import, so that an import can change.
 	const rules = "module login {"
 	rest := strings.Index(spec, "/// Every order of the steps")
 	design := strings.ReplaceAll(spec[rest:], "import login.*", `import login.* from "./rules"`)
-	histories = strings.ReplaceAll(histories, `import login.* from "./login"`, `import login.* from "./rules"`)
 	tests = strings.ReplaceAll(tests, `File: "login`, `File: "testdata/login`)
 
 	write("go.mod", "module example.com/login\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => "+filepath.ToSlash(repo)+"\n")
@@ -62,7 +61,6 @@ func TestWithGo(t *testing.T) {
 	write("login.go", code)
 	write("login_test.go", tests)
 	write("testdata/login.qnt", design)
-	write("testdata/login_histories.qnt", histories)
 	write("testdata/rules.qnt", spec[strings.Index(spec, rules):rest])
 
 	const passed, failed = "ok  \texample.com/login", "FAIL\texample.com/login"
@@ -106,12 +104,12 @@ func TestWithGo(t *testing.T) {
 	change("testdata/rules.qnt", rulesText, "MAX_WRONG = 3", "MAX_WRONG = 4")
 	run(failed, false, "--- FAIL: TestCases", "--- FAIL: TestHistories")
 	write("testdata/rules.qnt", rulesText)
-	change("testdata/login_histories.qnt", histories, "  action historyStep = any {\n    all { send, answer' = NO_ENTRY },", "  action resend = all { send, answer' = NO_ENTRY }\n  action historyStep = any {\n    resend,")
+	change("testdata/login.qnt", design, "  action step = any {\n    send,", "  action resend = send\n\n  action step = any {\n    resend,")
 	run(failed, false, "there is no step resend {}")
-	write("testdata/login_histories.qnt", histories)
+	write("testdata/login.qnt", design)
 
 	// A test must not depend on a file that go test does not watch.
-	change("login_test.go", tests, `"testdata/login.qnt"`, `"`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`"`)
+	change("login_test.go", tests, `"testdata/login.qnt", Module: "login_cases"`, `"`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`", Module: "login_cases"`)
 	run(failed, false, "is not in the Go module of the test")
 	outside := filepath.Join(t.TempDir(), "cases.json")
 	if err := os.WriteFile(outside, []byte(read(example+"testdata/quint/cases.json")), 0o600); err != nil {
@@ -159,7 +157,7 @@ func TestManual(t *testing.T) {
 		"go.mod": "module example.com/tickets\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => " + filepath.ToSlash(repo) + "\n",
 		"go.sum": read("../go.sum"),
 	}
-	for _, name := range []string{"shop.go", "shop_test.go", "refusals_test.go", "tickets.qnt", "tickets_histories.qnt"} {
+	for _, name := range []string{"shop.go", "shop_test.go", "tickets.qnt"} {
 		files[name] = read(example + name)
 	}
 	write := func(name, text string) {

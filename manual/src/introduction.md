@@ -16,7 +16,7 @@ So it finds the mistakes that tests miss, such as two people who buy the last ti
 - **It reads the same `.qnt` files as Quint.** The editor plugins and the other tools of Quint still work on your specs.
 - **You can trust an `[ok]`.** goint compares states in full, checks each answer about a [temporal property](temporal.md#why-you-can-trust-the-answer) a second time, and is tested against Quint. [More about this](https://github.com/ymmt2005/goint#can-you-trust-an-ok).
 - **It checks the checks.** With [mutants](project.md#mutants), goint shows that each rule in your spec can really fail.
-- **It tests code.** goint chooses steps from a spec so that every two circumstances meet, or random ones if the model is too large to visit, and you run your real code through them, [in Go](go.md) or [in any other language](other-languages.md). [Why these steps](data-files.md#why-these-steps) has the reasons, and figures from real systems.
+- **It tests code.** goint chooses steps from a spec so that every two circumstances meet, or random ones if the model is too large to visit, and you run your real code through them, [in Go](go.md) or [in any other language](other-languages.md). [Working with histories](histories.md) explains it from the beginning. [Why these steps](data-files.md#why-these-steps) has the reasons, and figures from real systems.
 
 ## What it replaces
 

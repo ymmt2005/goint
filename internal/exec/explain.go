@@ -148,11 +148,11 @@ func (x *Explainer) step(condition int, path map[*core.Any]int, from, to State) 
 // walk calls arrive at the end of each way through an action.
 func (x *Explainer) walk(condition int, path map[*core.Any]int, from State, arrive func(w *Worker)) error {
 	w := x.w
-	w.path, w.notes = path, w.notes[:0]
+	w.path, w.notes, w.reasons, w.answer = path, w.notes[:0], w.reasons[:0], nil
 	fn := w.m.conditions[condition]
 	end := func(w *Worker, _ frame) {
 		x.Tried++
-		if err := w.missing(); err != nil {
+		if err := w.missing(); err != nil && len(w.reasons) == 0 {
 			panic(&Mistake{Err: err, Done: w.done()})
 		}
 		arrive(w)
@@ -172,10 +172,28 @@ type Call struct {
 	Action string
 	// Data are its arguments and the choices inside it. A parameter with the name _ is not among them, and neither is an operator, an action, or a variable that the action assigns to.
 	Data []Arg
+	// Refused are the reasons why the code must refuse the call, in order. Then the step changes nothing. It is empty but not nil for another step of a spec that has such reasons.
+	Refused []string
+	// Answer is what the code must answer, or nil if the spec does not say it.
+	Answer value.Value
 }
 
 // Compare gives calls an order that depends only on what they say.
 func (c Call) Compare(d Call) int {
+	if o := cmp.Or(c.CompareData(d), slices.Compare(c.Refused, d.Refused)); o != 0 || c.Answer == nil && d.Answer == nil {
+		return o
+	}
+	switch {
+	case c.Answer == nil:
+		return -1
+	case d.Answer == nil:
+		return 1
+	}
+	return value.Compare(c.Answer, d.Answer)
+}
+
+// CompareData is Compare for what a test gives the code. If it is 0, the code cannot tell the calls apart.
+func (c Call) CompareData(d Call) int {
 	return cmp.Or(strings.Compare(c.Action, d.Action), slices.CompareFunc(c.Data, d.Data, func(a, b Arg) int {
 		return cmp.Or(strings.Compare(a.Name, b.Name), value.Compare(a.Value, b.Value))
 	}))
@@ -183,11 +201,102 @@ func (c Call) Compare(d Call) int {
 
 // Calls calls yield for each way through an action from a state, with the state after it. yield must copy the state to keep it, and must not use the explainer.
 //
+// If no way allows a call, but one would without the conditions that can refuse it, it also calls yield for that, with the same state.
+//
 // If skip is true, a mistake only ends the ways that run into it, and Calls goes on with the next choice.
 func (x *Explainer) Calls(condition int, from State, skip bool, yield func(to State, c Call)) error {
-	x.w.skip = skip
-	defer func() { x.w.skip = false }()
-	return x.walk(condition, nil, from, func(w *Worker) { yield(w.next, w.call()) })
+	x.w.skip, x.w.tests = skip, true
+	defer func() { x.w.skip, x.w.tests = false, false }()
+	var allowed, refused []Call
+	if err := x.walk(condition, nil, from, func(w *Worker) {
+		c := w.call()
+		if len(w.reasons) > 0 {
+			c.Refused = slices.Clone(w.reasons)
+			refused = append(refused, c)
+			return
+		}
+		c.Answer = w.answer
+		if w.m.refuses {
+			c.Refused = []string{}
+			allowed = append(allowed, c)
+		}
+		yield(w.next, c)
+	}); err != nil {
+		if r := x.w.reasons; len(r) > 0 {
+			// Otherwise, nobody would know why goint came to this place, which no other command does.
+			return fmt.Errorf("%w\nThe code must refuse this call (%s). To find out whether it is a call at all, goint also looks at the conditions without //goint:refuses", err, strings.Join(r, ", "))
+		}
+		return err
+	}
+	if len(refused) == 0 {
+		return nil
+	}
+	slices.SortFunc(allowed, Call.CompareData)
+	slices.SortStableFunc(refused, Call.CompareData)
+	for i := 0; i < len(refused); {
+		// Several alternatives can refuse the same call.
+		c, end := refused[i], i+1
+		for ; end < len(refused) && refused[end].CompareData(c) == 0; end++ {
+			c.Refused = append(c.Refused, refused[end].Refused...)
+		}
+		i = end
+		if _, ok := slices.BinarySearchFunc(allowed, c, Call.CompareData); ok {
+			continue
+		}
+		slices.Sort(c.Refused)
+		c.Refused = slices.Compact(c.Refused)
+		yield(from, c)
+	}
+	return nil
+}
+
+// refusal is a condition with a reason to refuse the call. If it is false, the rest of the step still shows whether there is such a call, and which other reasons there are.
+func refusal(cond expr, reason string, next step) step {
+	return func(w *Worker, f frame) {
+		before := len(w.reasons)
+		if !w.accepts(cond, f) {
+			if !w.tests {
+				return
+			}
+			w.reasons = append(w.reasons, reason)
+		}
+		next(w, f)
+		w.reasons = w.reasons[:before]
+	}
+}
+
+// accepts evaluates a condition that can refuse the call. After another one has done so, a mistake is no further reason, since the code need not come so far.
+func (w *Worker) accepts(cond expr, f frame) (ok bool) {
+	if len(w.reasons) == 0 {
+		return truth(cond(w, f))
+	}
+	sp, active, notes := w.sp, w.active, len(w.notes)
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case *value.Error, *Mistake:
+			w.sp, w.active, w.notes, ok = sp, active, w.notes[:notes], true
+		default:
+			panic(r)
+		}
+	}()
+	return truth(cond(w, f))
+}
+
+// answered notes the answer of an action that is over. Before, it could be one that the action does not allow.
+func answered(is expr, pos syntax.Pos, next step) step {
+	return func(w *Worker, f frame) {
+		if !w.tests || len(w.reasons) > 0 {
+			next(w, f)
+			return
+		}
+		if w.answer != nil {
+			w.failAt(pos, "goint", "the step has another answer already. Only one //goint:answer can belong to it")
+		}
+		w.answer = is(w, f)
+		next(w, f)
+		w.answer = nil
+	}
 }
 
 // call returns the call of a step that is over.
@@ -287,12 +396,12 @@ func (w *Worker) attempt(s step, f frame) {
 		s(w, f)
 		return
 	}
-	sp, active, next, returns := w.sp, w.active, slices.Clone(w.next), slices.Clone(w.returns)
+	sp, active, next, returns, reasons, answer := w.sp, w.active, slices.Clone(w.next), slices.Clone(w.returns), len(w.reasons), w.answer
 	defer func() {
 		switch r := recover().(type) {
 		case nil:
 		case *value.Error, *Mistake:
-			w.sp, w.active = sp, active
+			w.sp, w.active, w.reasons, w.answer = sp, active, w.reasons[:reasons], answer
 			copy(w.next, next)
 			w.returns = append(w.returns[:0], returns...)
 		default:

@@ -102,6 +102,21 @@ func (f *facts) fillCall(l *looks, number uint32, c exec.Call) (err error) {
 			return err
 		}
 	}
+	// The names of the data have parentheses, so these are others.
+	if c.Refused != nil {
+		var reasons []value.Value
+		for _, r := range c.Refused {
+			reasons = append(reasons, value.NewStr(r))
+		}
+		if facts, err = f.add(l, facts, "refused", "refused", value.NewSet(reasons...)); err != nil {
+			return err
+		}
+	}
+	if c.Answer != nil {
+		if facts, err = f.add(l, facts, "answer", "answer", c.Answer); err != nil {
+			return err
+		}
+	}
 	(*lists)[number] = facts
 	return nil
 }

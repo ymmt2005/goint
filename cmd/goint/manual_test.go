@@ -253,6 +253,7 @@ func TestManualPython(t *testing.T) {
 		{"histories.json", `"sold": 0`, `"sold": 0, "waiting": 0`, "test_shop"},
 		{"histories.json", `"b":`, `"seat": 1, "b":`, "test_shop"},
 		{"histories.json", `"action": "pay"`, `"action": "cancel"`, "test_shop"},
+		{"histories.json", `"answer": true`, `"answer": false`, "test_shop"},
 	} {
 		dir := t.TempDir()
 		if err := os.CopyFS(dir, os.DirFS(manual+"examples/tickets")); err != nil {

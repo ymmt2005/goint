@@ -194,7 +194,20 @@ type Case[T any] struct {
 
 type (
 	// Guard is possible if a condition is true.
-	Guard struct{ Cond Value }
+	Guard struct {
+		Cond Value
+		// Refuses is why the code must refuse a call if the condition is false, or empty if that cannot happen or the model leaves it out.
+		Refuses string
+		// Pos is there for a part of an all.
+		Pos syntax.Pos
+	}
+
+	// Answer is an action with what the code must answer, as a value in the state before.
+	Answer struct {
+		Is  Value
+		In  Action
+		Pos syntax.Pos
+	}
 
 	// Assign sets the next value of a variable.
 	Assign struct {
@@ -307,6 +320,7 @@ func (*With) value()   {}
 func (*Named) value()  {}
 
 func (*Guard) action()        {}
+func (*Answer) action()       {}
 func (*Assign) action()       {}
 func (*All) action()          {}
 func (*Any) action()          {}

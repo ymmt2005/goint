@@ -120,6 +120,15 @@ func (p *simplePicker) pairsOf(s simpleStep) map[string]bool {
 	for _, a := range c.Data {
 		add("data "+a.Name, a.Value)
 	}
+	if c.Refused != nil {
+		facts[fmt.Sprint("reasons: ", len(c.Refused))] = true
+		for _, r := range c.Refused {
+			facts["reason "+r] = true
+		}
+	}
+	if c.Answer != nil {
+		add("the answer", c.Answer)
+	}
 	out := map[string]bool{}
 	for f := range facts {
 		for g := range facts {
@@ -296,7 +305,7 @@ func (p *simplePicker) pick(limit int) (hs [][]int, need, missing int, ok bool) 
 
 func pickerOf(t *testing.T, g *check.Graph) *picker {
 	t.Helper()
-	p, err := newPicker(never, g, g.Vars)
+	p, err := newPicker(never, g, g.Vars, stepName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,6 +331,18 @@ func TestPickByRule(t *testing.T) {
 		}
 		if g.Len() > 300 {
 			continue
+		}
+		if seed%2 == 0 {
+			// These specs have no reasons to refuse and no answers, so the calls get some here. Only the facts matter for the choice, and not whether a state changes.
+			rnd := rand.New(rand.NewPCG(seed, 2))
+			for i := range g.Calls {
+				c := &g.Calls[i]
+				if c.Refused = []string{}; rnd.IntN(3) == 0 {
+					c.Refused = [][]string{{"a"}, {"b"}, {"a", "b"}}[rnd.IntN(3)]
+				} else if rnd.IntN(2) == 0 {
+					c.Answer = value.NewStr(fmt.Sprint("answer ", rnd.IntN(3)))
+				}
+			}
 		}
 		simple := newSimplePicker(g)
 		// Some steps notice a mutant.
@@ -602,7 +623,7 @@ func TestNotice(t *testing.T) {
 	} {
 		// The histories do not use the module with the second mutant.
 		text := "module other {\n  //goint:mutant other\n  //@breaks small\n  //@- 1\n  //@+ 2\n  pure val N = 1\n}\n" + strings.Replace(shop, c.line, "//goint:mutant m\n  //@breaks small\n  //@- "+c.old+"\n  //@+ "+c.new, 1)
-		o := Options{File: "main.qnt", Read: func(string) ([]byte, error) { return []byte(text), nil }}
+		o := Options{File: "main.qnt", init: initName, step: stepName, Read: func(string) ([]byte, error) { return []byte(text), nil }}
 		p, m, err := specgen.Load(map[string]string{"main.qnt": text})
 		if err != nil {
 			t.Fatal(err)

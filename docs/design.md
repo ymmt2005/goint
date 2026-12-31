@@ -163,6 +163,10 @@ and [examples/login](../examples/login) an example.
 
 - **goint chooses the histories, and not the author of the spec.** A variable `kind`, with which the author says what makes two steps different, is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
   mistakes in real code than the best `kind` that we had. If there are too many, goint says so, and never makes a smaller choice without a word.
+- **Comments say what the code must refuse and answer.** Before, a module with histories had to repeat each condition of the design as a reason, and to do nothing if there was one. The three examples had files with 139 lines for that. Now the design itself is enough, and has fewer states, since no variable remembers the reasons:
+  for the example with OAuth, 5,208 instead of 28,775. goint finds the same planted mistakes in the code of the examples.
+  - goint cannot tell a rule of the code from a limit of the model. Both are a condition. So the author must say it, and goint lists the conditions without the comment.
+  - For the histories, goint reads each comment as a `val` in front of the condition. So names, types and effects need no rules of their own, and Quint and the other commands see only a comment.
 - **A history goes on after the step that it is for**, while a next step has something new, and then for up to three more steps. In our first version, each history ended at its step, so no later step could show what this one had broken inside of the code.
   AI agents that did not know how goint chooses planted mistakes in code, and we ran the histories of both versions against it. In our implementation of MongoDB's [storage model](https://github.com/mongodb-labs/vldb25-dist-txns), the first version found 31 of 40 mistakes with 13,722 steps, and this one 37
   with 8,064. In the Raft library of [etcd](https://github.com/etcd-io/raft), with three servers, it was 24 of 40 with 64,037 steps, and now 32 with 41,997.

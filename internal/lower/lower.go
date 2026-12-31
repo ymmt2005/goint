@@ -557,6 +557,12 @@ func (b *builder) function(k key, name string, pos syntax.Pos, fill func(*core.F
 
 func (b *builder) let(e *syntax.Expr, in scope) result {
 	d := e.Def
+	switch syntax.MarkOf(d.Name) {
+	case syntax.RefusesMark:
+		return b.refuses(e, in)
+	case syntax.AnswerMark:
+		return b.answer(e, in)
+	}
 	if d.Qualifier != "nondet" {
 		m, bindings := b.define(d, in)
 		return wrap(b.expr(e.Body, in.with(d, m)), bindings)

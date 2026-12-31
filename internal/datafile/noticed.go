@@ -25,7 +25,7 @@ import (
 func mutantsOf(p *resolve.Program, m *resolve.Module, mutants []*mutant.Mutant) (out []*mutant.Mutant) {
 	used := p.Uses(m)
 	for _, mu := range mutants {
-		if slices.ContainsFunc(used, func(u *resolve.Module) bool { return u.Name == mu.Module && u.Pos.File == mu.Pos.File }) {
+		if slices.ContainsFunc(used, func(u *resolve.Module) bool { return u.Name == mu.Module && u.Pos.File.Path == mu.Pos.File.Path }) {
 			out = append(out, mu)
 		}
 	}
@@ -70,13 +70,13 @@ func otherMutants(names []string) string {
 
 // withMutant compiles the actions of the histories with a mutant in the spec.
 func withMutant(o Options, module string, m *mutant.Mutant) (*core.Program, error) {
-	p, err := resolve.LoadWith(o.File, func(path string) ([]byte, error) {
+	p, err := resolve.LoadWith(o.File, mutant.WithMarks(func(path string) ([]byte, error) {
 		// No mutant changes an import, so each file has the path of the first time.
 		if path == m.Pos.File.Path {
 			return []byte(m.Source()), nil
 		}
 		return o.Read(path)
-	})
+	}))
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func withMutant(o Options, module string, m *mutant.Mutant) (*core.Program, erro
 	if err != nil {
 		return nil, err
 	}
-	return compile.Module(p, main, []string{initName, stepName}, nil)
+	return compile.Module(p, main, []string{o.init, o.step}, nil)
 }
 
 // noticeAll finds the nearest step for each mutant. The notes name those for which there is none. design has the variables of the module without a mutant, in the order of the graph.
@@ -168,17 +168,17 @@ func (p *picker) notice(m *mutated) (place, bool, error) {
 			}
 			slices.SortFunc(byCall, func(a, b int) int { return cmp.Compare(calls[a], calls[b]) })
 			allow := func(to exec.State, c exec.Call) {
-				c.Action = cmp.Or(c.Action, stepName)
-				n, ok := slices.BinarySearchFunc(p.g.Calls, c, exec.Call.Compare)
+				c.Action = cmp.Or(c.Action, p.step)
+				n, ok := slices.BinarySearchFunc(p.g.Calls, c, exec.Call.CompareData)
 				if !ok {
 					return
 				}
-				first, _ := slices.BinarySearchFunc(byCall, uint32(n), func(k int, call uint32) int { return cmp.Compare(calls[k], call) })
+				first, _ := slices.BinarySearchFunc(byCall, p.data[n], func(k int, data uint32) int { return cmp.Compare(p.data[calls[k]], data) })
 				for _, k := range byCall[first:] {
-					if calls[k] != uint32(n) {
+					if p.data[calls[k]] != p.data[n] {
 						break
 					}
-					allowed[k] = allowed[k] || p.same(next[k], to, vars)
+					allowed[k] = allowed[k] || sameAnswer(p.g.Calls[calls[k]], c) && p.same(next[k], to, vars)
 				}
 			}
 			if err := allows(x, from, allow); err != nil {
@@ -209,6 +209,14 @@ func allows(x *exec.Explainer, from exec.State, yield func(to exec.State, c exec
 		return err
 	}
 	return nil
+}
+
+// sameAnswer reports whether two calls with the same data must get the same answer. For a refusal, the reasons do not matter, since a test need not look at them.
+func sameAnswer(a, b exec.Call) bool {
+	if r := len(a.Refused) > 0; r || len(b.Refused) > 0 {
+		return r == (len(b.Refused) > 0)
+	}
+	return a.Answer == nil && b.Answer == nil || a.Answer != nil && b.Answer != nil && value.Equal(a.Answer, b.Answer)
 }
 
 // same reports whether a state of the graph is one of a model with the variables in another order.

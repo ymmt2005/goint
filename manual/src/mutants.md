@@ -19,6 +19,8 @@ $ goint check
 2 of 2 checks came out as they must
 ```
 
+The comments with `//goint:refuses` and `//goint:answer` are no mutants. They say what [the code must refuse and answer](histories.md#what-the-code-must-refuse).
+
 ## The lines
 
 | Line | | Meaning |
@@ -39,6 +41,7 @@ Spaces do not matter, and comments in the spec do not either.
 
 Several mutants can stand above the same line.
 A mutant can also stand above the comment of a definition, so that this one stays next to it.
+If a mutant takes out a condition with [`//goint:refuses`](histories.md#what-the-code-must-refuse), that comment is gone, too.
 
 ## Several lines
 
@@ -81,7 +84,7 @@ If a mutant needs another one, give that one a module of its own.
 
 A mutant that does nothing would look like one that is fine. So these are errors:
 
-- a word after `//goint:` that goint does not know, also in another form, such as `// goint:mutant`
+- a word after `//goint:` that goint does not know, also in another form, such as `// goint:mutant`. Besides `mutant`, it knows [`refuses` and `answer`](data-files.md#refusals-and-answers)
 - a `//@breaks`, `//@model`, `//@-` or `//@+` without a mutant right above it, and any other comment within a mutant
 - old code that is not there any more, or twice, and new code that is no Quint
 - a string that goes over several lines, since nobody sees the spaces and line ends in it

@@ -46,6 +46,7 @@ It is a comment above the code that it changes:
 
 goint makes the change in a copy of the spec: it takes out the code after `//@-`, and puts in the code after `//@+`.
 The invariant or the temporal property after `//@breaks` must notice.
+(`//goint:refuses` and `//goint:answer` are for [tests of code](histories.md), and change nothing for `goint check`.)
 
 Why is that worth it?
 An invariant that is always true looks the same as one that checks something.

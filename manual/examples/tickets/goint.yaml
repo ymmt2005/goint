@@ -5,6 +5,6 @@ models:
 testdata:
   - module: prices
     out: manual/examples/tickets/testdata/quint/prices.json
-  - module: tickets_histories
+  - module: tickets
     histories: true
     out: manual/examples/tickets/testdata/quint/histories.json

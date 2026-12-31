@@ -98,9 +98,11 @@ func (s *sample) keep(w *check.Walk) {
 
 // sampler chooses from random runs: of each group, it keeps the whole run with the most new pairs of facts for each of its steps.
 type sampler struct {
-	stop          func() error
-	walks         *check.Walks
-	names         []string
+	stop  func() error
+	walks *check.Walks
+	names []string
+	// step is the name of a step without an action.
+	step          string
 	facts         *facts
 	before, after []int
 	// actions has a number for each action, and actionOf that of each call.
@@ -308,8 +310,8 @@ func (s *sampler) notices(m *mutated, w *check.Walk) (int, error) {
 		}
 		call, allowed := s.walks.Call(c), false
 		if err := allows(x, from, func(to exec.State, d exec.Call) {
-			d.Action = cmp.Or(d.Action, stepName)
-			allowed = allowed || d.Compare(call) == 0 && slices.EqualFunc(to, next, value.Equal)
+			d.Action = cmp.Or(d.Action, s.step)
+			allowed = allowed || d.CompareData(call) == 0 && sameAnswer(d, call) && slices.EqualFunc(to, next, value.Equal)
 		}); err != nil {
 			return 0, err
 		}
@@ -321,10 +323,10 @@ func (s *sampler) notices(m *mutated, w *check.Walk) (int, error) {
 }
 
 // newSampler prepares the choice for a spec. design has its variables, with some names.
-func newSampler(stop func() error, program *core.Program, invariants []int, names []string, mutants []*mutated) (s *sampler, end func(), err error) {
-	s = &sampler{stop: stop, names: names, facts: emptyFacts(len(names)), actions: map[string]uint32{}, combinations: map[combination]struct{}{}, pairs: map[pair]struct{}{}, mutants: mutants}
+func newSampler(stop func() error, program *core.Program, invariants []int, names []string, step string, mutants []*mutated) (s *sampler, end func(), err error) {
+	s = &sampler{step: step, stop: stop, names: names, facts: emptyFacts(len(names)), actions: map[string]uint32{}, combinations: map[combination]struct{}{}, pairs: map[pair]struct{}{}, mutants: mutants}
 	end = watch(stop, &s.stopped)
-	if s.walks, err = check.NewWalks(program, invariants, stepName, &s.stopped); err != nil {
+	if s.walks, err = check.NewWalks(program, invariants, step, &s.stopped); err != nil {
 		end()
 		return nil, nil, cmp.Or(stop(), err)
 	}
@@ -364,7 +366,7 @@ func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program
 	if err != nil {
 		return nil, err
 	}
-	s, rest, err := newSampler(w.stop, program, invariants, names, compiled)
+	s, rest, err := newSampler(w.stop, program, invariants, names, o.step, compiled)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +375,7 @@ func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCalls(m, out.calls); err != nil {
+	if err := checkCalls(m, o.step, out.calls); err != nil {
 		return nil, err
 	}
 	w.sample = out.from

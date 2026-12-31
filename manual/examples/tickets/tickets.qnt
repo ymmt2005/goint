@@ -15,26 +15,34 @@ module tickets {
     page' = BUYERS.mapBy(_ => Choosing),
   }
 
+  // ANCHOR: choose
   /// The shop lets a buyer go on to pay if there is a seat.
   action choose(b) = all {
+    //goint:refuses wrong page
     page.get(b) == Choosing,
+    //goint:refuses sold out
     sold < SEATS,
     sold' = sold,
     page' = page.set(b, Paying),
   }
+  // ANCHOR_END: choose
 
   // ANCHOR: pay
   /// The payment arrives. Without a seat, the buyer gets the money back.
-  action pay(b) = all {
-    page.get(b) == Paying,
+  action pay(b) =
+    // Whether the buyer gets a ticket.
+    //goint:answer sold < SEATS
+    all {
+      //goint:refuses wrong page
+      page.get(b) == Paying,
 
-    //goint:mutant a payment does not look for a seat
-    //@breaks neverOversold
-    //@- if (sold < SEATS) sold + 1 else sold
-    //@+ sold + 1
-    sold' = if (sold < SEATS) sold + 1 else sold,
-    page' = page.set(b, Done),
-  }
+      //goint:mutant a payment does not look for a seat
+      //@breaks neverOversold
+      //@- if (sold < SEATS) sold + 1 else sold
+      //@+ sold + 1
+      sold' = if (sold < SEATS) sold + 1 else sold,
+      page' = page.set(b, Done),
+    }
   // ANCHOR_END: pay
 
   action step = {

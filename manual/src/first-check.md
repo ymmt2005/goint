@@ -110,6 +110,7 @@ Such a deliberate mistake is a *mutant*, and it is a comment above the code that
 ```
 
 goint takes out the code after `//@-`, and puts in the code after `//@+`. Then `neverOversold` must break.
+The comments with `//goint:refuses` and `//goint:answer` are for [tests of the real shop](go.md#histories), and mean nothing here.
 
 Save this as `goint.yaml`, beside the spec, so that goint knows what to check:
 

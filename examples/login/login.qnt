@@ -29,7 +29,7 @@ module login {
     else { answer: SignedIn, code: { ...code, state: Used } }
 }
 
-/// Every order of the steps, with up to two codes.
+/// Every order of the steps, with up to two codes. The histories for a test of the whole server are runs of it, too.
 module login_design {
   import login.*
 
@@ -47,15 +47,18 @@ module login_design {
 
   action expire = all { code.state == Open, code' = { ...code, state: Expired }, sent' = sent, uses' = uses }
 
+  // ANCHOR: enter
   /// Somebody enters the last code, the one before it, or a guess.
   action enter(what: str): bool = {
     val d = decide(code, what == "last")
+    //goint:answer d.answer
     all {
       what == "old" implies sent > 1,
       code' = d.code, sent' = sent,
       uses' = uses + if (d.answer == SignedIn) 1 else 0,
     }
   }
+  // ANCHOR_END: enter
 
   action step = any {
     send,

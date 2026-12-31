@@ -23,7 +23,8 @@ pure val cases = tuples(Set(Open, Used), Set(true, false)).map(((s, right)) => {
 A set, a list and a map are tables, and each element or entry is a case. Several tables can stand side by side in a record, also with values that are no tables, such as a limit that the code has,
 too. No table may be empty, since a test would then test nothing, and nobody would notice. In a case, everything is allowed: an empty set can be an answer.
 
-**Histories:** the actions `historyInit` and `historyStep`. They are like `init` and `step`, and often the same as those of the design. `historyInit` allows exactly one state.
+**Histories:** the actions `init` and `step`. The histories are then runs of the design itself. `init` must allow exactly one state.
+If a test needs others than the design, define `historyInit` and `historyStep`. If one of these is there, goint takes them, and needs both.
 
 goint visits every state, and checks the invariants of the module on the way. If one is false, there are no histories. An invariant that an import hides or gives a prefix, as in
 `import design as d`, is not checked, and `goint generate` names it. A model in `goint.yaml` should check it. The limits are those of `goint verify`, and that on the memory
@@ -35,7 +36,7 @@ also covers the histories themselves.
 
 The test must repeat each step, so the histories say what it was:
 
-- **The action** is the first `action` that the chosen alternative of the innermost `any` calls. If that calls none, it is the action around the `any`. If there is no `any`, it is the first one that `historyStep` calls. If there is none at all, the name is `historyStep`.
+- **The action** is the first `action` that the chosen alternative of the innermost `any` calls. If that calls none, it is the action around the `any`. If there is no `any`, it is the first one that `step` calls. If there is none at all, the name is `step`, or `historyStep` if goint takes that.
 - **Its data** are its arguments, and the choices with `nondet` that it makes itself.
 
 A definition with another word, such as `def`, gives a step no name, and neither does a condition in an `if` or a `val`. If an action gets another one as an argument, as `send` in `tick(send)` or `pay` in `logged(pay, 3)`, the one in the argument counts.
@@ -62,11 +63,11 @@ goint takes each state apart into **facts**, such as `sold = 1` and `page.get("a
 
 1. each fact with each action
 2. **each pair of facts with each action**
-3. a step that notices each [mutant](mutants.md) of the modules that the histories use: the mutant does not allow this step
+3. a step that notices each [mutant](mutants.md) of the modules that the histories use: with the mutant, this step leads to another state, has another answer, or is not there, or the code need not refuse it any more
 
 So there is a step for each combination of two circumstances, although nobody has thought of it: a payment of Bob while the show is sold out, and an old code after a wrong entry.
 
-Many mutants only allow more than the design, such as one that takes a check away. No step of the design can notice these, and goint lists them in a note. To test the code for them, let the histories say [what the code must refuse](go.md#what-the-code-must-refuse).
+Many mutants only allow more than the design, such as one that takes a check away. Only a call that the code must refuse can notice these. So put a [`//goint:refuses`](#refusals-and-answers) above the check. goint lists the mutants that no step can notice in a note.
 So the mutants are a part of what the file depends on: if you change one, run `goint generate` again.
 
 These are the facts:
@@ -77,6 +78,8 @@ These are the facts:
 | A variant | Which one it is, and those of its value |
 | A set | Its size, and each element as a whole |
 | A list, a map | Its size, and each key of a map |
+| [The reasons](#refusals-and-answers) to refuse a call | How many there are, also if there is none, and each reason. Only for a spec that has such reasons |
+| The answer of a step | Those of its value |
 
 They are about the state before the step. But if no step reads a variable, they are about its value after the step. Such a variable is only for the test, for example with the answer that the code must give.
 
@@ -125,6 +128,32 @@ With a model that is too large to visit, both have 40,000 steps. goint then choo
 
 - **Random runs are strong, too.** In Raft and TiKV, they find about as many mistakes if they have as many steps. In the models of MongoDB and Kafka, they miss more. Nobody knows beforehand which kind a model is.
 - **If goint can visit every state, it knows what is missing.** A random run that never came to a situation says nothing about it. So in the second table, goint does not know it either.
+
+### Refusals and answers
+
+[Working with histories](histories.md#what-the-code-must-refuse) introduces these comments. Only histories use them. Each needs a line of its own.
+
+**`//goint:refuses REASON`** stands above a condition in the `all { ... }` of an action. If the condition is false, the code must refuse the call.
+
+- The histories have a call that the code must refuse if a condition with this comment is false, and all others without it are true. The step changes nothing.
+- A call is refused only if nothing allows it. If the action has an `any`, and one of its alternatives allows the call, the step is that alternative.
+- A step has all reasons: of each false condition with the comment, and of each alternative that refuses the call. They have no order.
+- Without a text, the reason is the condition itself. A text has no `"` and no `//` in it. Spaces do not matter.
+- If the condition is in an action that another one calls, the whole step is refused. So the comment can be at one place for several actions.
+- goint looks at the conditions in their order. After a false one with the comment, a mistake such as a missing key in another one with it is no reason, and no mistake either. In a condition without the comment, it is a mistake in the spec.
+- If the spec has such a comment, goint lists all conditions in the steps that have none.
+- The comment must not stand above an assignment, or above a part of an `and` or `or`.
+
+**`//goint:answer EXPRESSION`** stands above what an action does, such as an `all { ... }`. The value is what the code must answer.
+
+- It is a value in the state before the step. It can have all names that are known at this place, such as parameters and a `val` above it.
+- goint evaluates it only for steps that the spec allows. A refused step has no answer.
+- A step can have only one answer. Different alternatives of an `any` or an `if` can each have one.
+- It is on one line, and has no comment in it.
+
+A comment in a wrong place is an error, also for `goint check` and `goint typecheck`. Whether the types are right, goint only sees when it makes histories.
+A module with a [variable `kind`](#with-a-variable-kind) cannot have these comments.
+goint uses names such as `goint_r1` and `goint_a1` for them inside, so no spec can have such a name.
 
 ### The limit
 
@@ -189,7 +218,7 @@ With `mbt.Spec`, a test of such a model fails without `MaxStates`, as with [the 
 
 - A mistake that needs three circumstances at once can stay hidden.
 - So can one whose damage shows only after more than three other steps, or only if the same step comes twice in a row.
-- They have no step that the spec leaves out. So let it say [what the code must refuse](go.md#what-the-code-must-refuse).
+- They have no call that the spec leaves out. So let it say [what the code must refuse](histories.md#what-the-code-must-refuse).
 - That an element is *not* in a set is no fact.
 - They do not have every way to a state. Code that remembers more than the spec can go wrong on another one.
 
@@ -217,7 +246,7 @@ The key `testdata` of a `goint.yaml` lists the files. `out` is a path from the r
 testdata:
   - module: login_cases
     out: examples/login/testdata/quint/cases.json
-  - module: login_histories
+  - module: login_design
     histories: true
     out: examples/login/testdata/quint/histories.json
 ```
@@ -232,8 +261,8 @@ The list can also have `models`, which `goint check` checks.
 `goint generate ./...` writes the files of all lists in a repository. `goint generate -check ./...` writes nothing, and fails if a file is not up to date. Run it in CI: a test that reads a file
 cannot know that the spec has changed.
 
-`goint check` does not check the entries of `testdata`, and they do not have to be models. But an invariant or an observation needs a model, also if it is in a module for histories. Such a model has
-`init: historyInit` and `step: historyStep`, and a mutant that breaks the invariant.
+`goint check` does not check the entries of `testdata`, and they do not have to be models. But an invariant or an observation needs a model, also if it is in a module that is only for histories. If that has `historyInit` and `historyStep`,
+the model has `init: historyInit` and `step: historyStep`, and a mutant that breaks the invariant.
 
 GitHub shows such files in every pull request, unless a `.gitattributes` says that they are generated, such as with `**/testdata/quint/*.json linguist-generated`.
 
@@ -258,17 +287,18 @@ A file has an object with `version`, and either `cases` or `histories`:
 ```json
 {"version": 1, "histories": [
 [{"sent": 1, "wrong": 0},
- {"step": {"action": "enter", "with": {"what": "guess"}}, "wrong": 1},
- {"step": {"action": "enter", "with": {"what": "guess"}}, "wrong": 2}],
+ {"step": {"action": "enter", "with": {"what": "guess"}, "answer": "Wrong"}, "wrong": 1},
+ {"step": {"action": "enter", "with": {"what": "guess"}, "answer": "Wrong"}, "wrong": 2}],
 [{"sent": 1, "wrong": 0},
- {"step": {"action": "send", "with": {}}, "sent": 2}]
+ {"step": {"action": "send", "with": {}}, "sent": 2},
+ {"step": {"action": "send", "with": {}, "refused": ["too many codes"]}}]
 ]}
 ```
 
 `cases` is the value of the definition.
 
 `histories` is a list of histories, and a history is a list of states, which are objects. The first state has every variable of the module. Each other one has only those that the step
-changed, and `step` with the name of the action and its data. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, or one has the name `step` in a file with steps, goint refuses to write the file.
+changed, and `step` with the name of the action and its data. If the code must refuse the step, `step` has the key `refused` with the reasons, and nothing changes. If the step has an answer, `step` has the key `answer`. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, or one has the name `step` in a file with steps, goint refuses to write the file.
 
 If the histories are [random runs](#if-the-model-is-too-large), the object has the key `sample`, too, such as `"sample": {"from": 6380}`. The number says from how many runs goint chose.
 If pairs of facts are missing because of [the limit](#the-limit), it has the key `missing`, such as `"missing": {"pairs": 31595, "of": 80400}`. Otherwise, a file has none of these keys.
@@ -293,5 +323,6 @@ A reader should fail if the data has a field that the test does not know, and if
 
 - `version` goes up with every change that a reader could misread. A reader must refuse a version that it does not know.
 - goint can add a key beside `version` without a new version. A reader must ignore one that it does not know.
+- `refused` and `answer` are only in the file if the spec has the comments for them. So a file from an older spec stays as it was.
 - A file is the same on every system, unless the memory decides [whether a model is too large](#if-the-model-is-too-large).
 - Another version of goint can choose other histories for the same spec. They still follow the rules [above](#which-steps-they-have).

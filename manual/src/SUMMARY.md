@@ -16,6 +16,7 @@
 - [Random runs and spec tests](run-and-test.md)
 - [Testing Go code against a spec](go.md)
 - [Testing code in other languages](other-languages.md)
+- [Working with histories](histories.md)
 - [Running in CI](ci.md)
 - [Large models](large-models.md)
 

@@ -47,7 +47,7 @@ Older versions of goint had [a key for them](mutants.md#mutants-in-gointyaml).
 <!-- keys of data -->
 | Key | | Meaning |
 |---|---|---|
-| `module` | Required | The Quint module. For cases, it defines pure val cases. For histories, it has the actions historyInit and historyStep. |
+| `module` | Required | The Quint module. For cases, it defines pure val cases. For histories, it has the actions init and step, or historyInit and historyStep if the test needs others. |
 | `histories` |  | true for histories, which are runs with the state after each step. The default is cases, which are inputs with their answers. |
 | `maxSteps` |  | How many steps all histories of the module together can have. The default is 100000. If they need more, goint writes what fits and says how much is missing. Without this key, that is a warning. It is an error if there is no room for each fact and each mutant once. A module with a variable kind cannot have this key. |
 | `maxStates` |  | How many states goint visits to choose the histories. If the module has more, they are random runs with maxSteps steps in all, or 40000, and what happens only in other runs is not tested. Without this key, goint first searches up to the limits of its flags --max-states and --max-memory. A module with a variable kind has no random runs. |
