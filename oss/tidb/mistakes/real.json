@@ -1,0 +1,716 @@
+[
+ {
+  "name": "rollback-of-lock-without-record",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\terr := writeRollback(batch, key, startTS)\n\tif err != nil {\n\t\treturn err\n\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/1600",
+  "how": "adapted",
+  "what": "When a lock is rolled back, the engine takes the lock away and writes no rollback record. It shows when a transaction with a lock is rolled back: the record is missing, and a prewrite of this transaction that comes later succeeds."
+ },
+ {
+  "name": "rollback-without-lock-without-record",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif err1 := writeRollback(batch, primaryKey, lockTS); err1 != nil {\n\t\t\terr = err1\n\t\t\treturn\n\t\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/3148",
+  "how": "adapted",
+  "what": "When the status of a transaction is asked at its primary key, and there is neither a lock nor a record, the answer is that it is rolled back, but no record is written. So its prewrite can still succeed later. (Also https://github.com/pingcap/tidb/pull/13123 and https://github.com/tikv/tikv/pull/5673.)"
+ },
+ {
+  "name": "records-in-order-of-insertion",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\"sync\"\n",
+    "\t\"sync\"\n\t\"sync/atomic\"\n"
+   ],
+   [
+    "func writeRollback(batch *leveldb.Batch, key []byte, startTS uint64) error {",
+    "// insertions counts the records, and gives each one its place.\nvar insertions atomic.Uint64\n\nfunc nextInsertion() uint64 {\n\treturn insertions.Add(1)\n}\n\nfunc writeRollback(batch *leveldb.Batch, key []byte, startTS uint64) error {"
+   ],
+   [
+    "\twriteKey := mvccEncode(key, startTS)\n\twriteValue, err := tomb.MarshalBinary()",
+    "\twriteKey := mvccEncode(key, nextInsertion())\n\twriteValue, err := tomb.MarshalBinary()"
+   ],
+   [
+    "\twriteKey := mvccEncode(key, commitTS)\n",
+    "\twriteKey := mvccEncode(key, nextInsertion())\n"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/3308",
+  "how": "adapted",
+  "what": "The records of a key are kept in the order in which they were written, not in that of their times. It shows when the rollback of an older transaction is written after a newer commit: the check for write conflicts looks at the rollback, and misses the commit."
+ },
+ {
+  "name": "lock-ignores-own-rollback",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "needCheckRollback := true",
+    "needCheckRollback := m.Op != kvrpcpb.Op_PessimisticLock"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/14787",
+  "how": "adapted",
+  "what": "A pessimistic lock request does not look for the rollback record of its own transaction. It shows when the request comes after the transaction is rolled back: it gets the lock."
+ },
+ {
+  "name": "check-removes-foreign-lock",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "if err1 := writeRollback(batch, primaryKey, lockTS); err1 != nil {",
+    "if err1 := rollbackLock(batch, primaryKey, lockTS); err1 != nil {"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/14787",
+  "how": "exact",
+  "what": "When the status of a transaction without a lock and a record is asked, the engine writes the rollback and also deletes the lock of the key, although it belongs to another transaction. It shows when another transaction has locked the primary key."
+ },
+ {
+  "name": "lock-returns-newest-record",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tif dec.value.valueType == typeDelete || dec.value.valueType == typePut {\n\t\t\t\tretVal = dec.value.value\n\t\t\t\tneedGetVal = false\n\t\t\t}\n",
+    "\t\t\tretVal = dec.value.value\n\t\t\tneedGetVal = false\n"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/15132",
+  "how": "adapted",
+  "what": "The value that a pessimistic lock request returns is that of the newest record, also if this record is no value but a rollback or a lock. It shows when a rollback is newer than the newest commit: the value is empty."
+ },
+ {
+  "name": "conflict-at-same-time",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tif dec.value.commitTS > forUpdateTS {",
+    "\tif dec.value.commitTS >= forUpdateTS {"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/15899",
+  "how": "exact",
+  "what": "A record whose time is the same as that of the request counts as a write conflict. It shows when a transaction meets its own rollback record: the answer is a conflict, not that it is rolled back."
+ },
+ {
+  "name": "conflict-with-wrong-times",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tConflictTS:       dec.value.startTS,\n\t\t\tConflictCommitTS: dec.value.commitTS,\n",
+    "\t\t\tConflictTS:       dec.value.commitTS,\n"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/14064",
+  "how": "exact",
+  "what": "The error about a write conflict has the commit time of the other transaction in the place of its start time, and no commit time. It shows at each write conflict with a commit."
+ },
+ {
+  "name": "pessimistic-lock-without-min-commit",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tminCommitTS: lctx.minCommitTs,\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/15811",
+  "how": "exact",
+  "what": "A pessimistic lock does not keep the min_commit_ts of its request. So a reader that asks for the status of the transaction cannot push it, and the answer does not say that it is pushed. (Also https://github.com/tikv/tikv/pull/7291.)"
+ },
+ {
+  "name": "prewrite-shortens-ttl",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif ttl < dec.lock.ttl {\n\t\t\t// Maybe ttlManager has already set the lock TTL, don't decrease it.\n\t\t\tttl = dec.lock.ttl\n\t\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/12959",
+  "how": "exact",
+  "what": "The prewrite of a key with a pessimistic lock replaces the TTL of the lock, also if the new one is shorter. It shows at each prewrite whose TTL is less than that of the pessimistic lock. (Also https://github.com/tikv/tikv/pull/5737 and https://github.com/ngaut/unistore/pull/290.)"
+ },
+ {
+  "name": "repeated-lock-returns-early",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\treturn dec.lock.lockErr(mutation.Key)\n\t\t}\n\t}\n\n\t// For pessimisticLockMutation",
+    "\t\t\treturn dec.lock.lockErr(mutation.Key)\n\t\t}\n\t\treturn nil\n\t}\n\n\t// For pessimisticLockMutation"
+   ]
+  ],
+  "source": "https://github.com/tikv/client-go/pull/651",
+  "how": "exact",
+  "what": "A pessimistic lock request for a key that its transaction has already locked returns at once: no check for conflicts, no value, and a later for_update_ts is not stored. As in the version before the fix, the engine then panics, since the response lacks a result, and this ends the process. It shows when such a request comes twice, or with a new time. (Also https://github.com/ngaut/unistore/pull/354 and https://github.com/tikv/tikv/pull/14037.)"
+ },
+ {
+  "name": "lock-info-without-txn-size",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "\t\tTxnSize:     l.txnSize,\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/11725",
+  "how": "adapted",
+  "what": "The information about a lock does not have the size of its transaction. It shows whenever a request meets a prewritten lock."
+ },
+ {
+  "name": "pessimistic-resolve-rolls-back",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\tif resolvingPessimisticLock && lock.op == kvrpcpb.Op_PessimisticLock {\n\t\t\t\t\taction = kvrpcpb.Action_TTLExpirePessimisticRollback\n\t\t\t\t\tif err = pessimisticRollbackKey(mvcc.getDB(\"\"), batch, primaryKey, lock.startTS, lock.forUpdateTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t} else {\n\t\t\t\t\taction = kvrpcpb.Action_TTLExpireRollback\n\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t}\n",
+    "\t\t\t\taction = kvrpcpb.Action_TTLExpireRollback\n\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\treturn\n\t\t\t\t}\n"
+   ],
+   [
+    "\t\tif resolvingPessimisticLock {\n\t\t\treturn 0, 0, kvrpcpb.Action_LockNotExistDoNothing, nil\n\t\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/21844",
+  "how": "exact",
+  "what": "Whoever meets a pessimistic lock and asks for the status of its transaction rolls back the whole transaction, with a record, if the primary lock is a pessimistic one that is too old, or if there is none. It shows at each such request. (Also https://github.com/ngaut/unistore/pull/431 and https://github.com/tikv/tikv/pull/9272.)"
+ },
+ {
+  "name": "prewrite-without-pessimistic-lock",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif pessimisticAction == kvrpcpb.PrewriteRequest_DO_PESSIMISTIC_CHECK {\n\t\t\treturn ErrAbort(\"pessimistic lock not found\")\n\t\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/10867",
+  "how": "exact",
+  "what": "The prewrite of a pessimistic transaction whose lock is gone succeeds if nothing newer is there. It shows when the lock was taken away before the prewrite."
+ },
+ {
+  "name": "resolve-takes-encoded-range",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/rpc.go",
+  "edits": [
+   [
+    "\tstartKey := MvccKey(h.startKey).Raw()\n\tendKey := MvccKey(h.endKey).Raw()\n\terr := h.mvccStore.ResolveLock(startKey, endKey",
+    "\tstartKey := h.startKey\n\tendKey := h.endKey\n\terr := h.mvccStore.ResolveLock(startKey, endKey"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/6246",
+  "how": "adapted",
+  "what": "To resolve the locks of a region, the engine takes the encoded borders of the region for raw keys. It shows when the first key of a region has a lock: it is left out, and the region before it includes this key."
+ },
+ {
+  "name": "op-lock-without-record",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tvar valueType mvccValueType\n\tswitch lock.op {",
+    "\tif lock.op == kvrpcpb.Op_Lock {\n\t\tbatch.Delete(mvccEncode(key, lockVer))\n\t\treturn nil\n\t}\n\tvar valueType mvccValueType\n\tswitch lock.op {"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/14991",
+  "how": "adapted",
+  "what": "The commit of a key that is only locked (Op_Lock) leaves no record. It shows when the primary key is such a key, and somebody asks for the status of the transaction. (Also https://github.com/ngaut/unistore/pull/301.)",
+  "visible": false
+ },
+ {
+  "name": "op-lock-blocks-reads",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "l.op == kvrpcpb.Op_Lock || ",
+    ""
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/6458",
+  "how": "exact",
+  "what": "A read waits for a prewritten lock of the kind Op_Lock, which changes no value.",
+  "visible": false
+ },
+ {
+  "name": "check-pushes-to-maximum",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tif callerStartTS == math.MaxUint64 {\n\t\t\t\taction = kvrpcpb.Action_MinCommitTSPushed\n\n\t\t\t\t// If this is a large transaction and the lock is active, push forward the minCommitTS.\n\t\t\t\t// lock.minCommitTS == 0 may be a secondary lock, or not a large transaction (old version TiDB).\n\t\t\t} else if lock.minCommitTS > 0 {",
+    "\t\t\tif lock.minCommitTS > 0 {"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/16811",
+  "how": "exact",
+  "what": "When a reader with the largest timestamp asks for the status of a transaction, the engine also tries to push the min_commit_ts, with an overflow, or does not say that it is pushed. (Also https://github.com/tikv/tikv/pull/7639.)",
+  "visible": false
+ },
+ {
+  "name": "not-exist-counts-any-record",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tswitch dec.value.valueType {\n\t\tcase typePut:",
+    "\t\tif needCheckShouldNotExistForPessimisticLock {\n\t\t\treturn nil, &ErrKeyAlreadyExist{\n\t\t\t\tKey: m.Key,\n\t\t\t}\n\t\t}\n\n\t\tswitch dec.value.valueType {\n\t\tcase typePut:"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/10919",
+  "how": "exact",
+  "what": "A pessimistic lock request that wants the key not to exist fails with \"already exists\" if the key has any record, also a rollback or a deletion.",
+  "visible": false
+ },
+ {
+  "name": "insert-checked-again-in-prewrite",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "if (op == kvrpcpb.Op_Insert || op == kvrpcpb.Op_CheckNotExists) && forUpdateTS == 0 {",
+    "if op == kvrpcpb.Op_Insert || op == kvrpcpb.Op_CheckNotExists {"
+   ],
+   [
+    "\tforUpdateTS := req.GetForUpdateTs()\n\tttl := req.LockTtl",
+    "\tttl := req.LockTtl"
+   ]
+  ],
+  "source": "https://github.com/pingcap/tidb/pull/14141",
+  "how": "exact",
+  "what": "The prewrite of an insert of a pessimistic transaction checks again that the key does not exist, at the start time of the transaction, although the lock has settled that.",
+  "visible": false
+ },
+ {
+  "name": "assertion-not-checked-over-lock",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tminCommitTS = dec.lock.minCommitTS\n\t\t}\n\t\t_, err = checkConflictValue(iter, mutation, startTS, startTS, false, assertionLevel, false, false)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n",
+    "\t\t\tminCommitTS = dec.lock.minCommitTS\n\t\t}\n"
+   ]
+  ],
+  "source": "https://github.com/tikv/client-go/pull/446",
+  "how": "exact",
+  "what": "The prewrite of a key with a pessimistic lock does not check the assertion of the mutation.",
+  "visible": false
+ },
+ {
+  "name": "prewrite-returns-many-errors",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/rpc.go",
+  "edits": [
+   [
+    "\tfor i, e := range errs {\n\t\tif e != nil {\n\t\t\tif _, isLocked := errors.Cause(e).(*ErrLocked); !isLocked {\n\t\t\t\t// Keep only one error if it's not a KeyIsLocked error.\n\t\t\t\terrs = errs[i : i+1]\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/tikv/client-go/pull/448",
+  "how": "exact",
+  "what": "A prewrite of many keys returns all errors, not only the first one that is about something else than a lock.",
+  "visible": false
+ },
+ {
+  "name": "not-exist-with-wrong-error",
+  "project": "client-go/tidb mocktikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\treturn nil, &ErrKeyAlreadyExist{\n\t\t\t\t\tKey: m.Key,\n\t\t\t\t}\n\t\t\t}\n\t\t\tif needCheckAssertionForPrewerite {",
+    "\t\t\t\treturn nil, &ErrAssertionFailed{\n\t\t\t\t\tStartTS:          startTS,\n\t\t\t\t\tKey:              m.Key,\n\t\t\t\t\tAssertion:        m.Assertion,\n\t\t\t\t\tExistingStartTS:  dec.value.startTS,\n\t\t\t\t\tExistingCommitTS: dec.value.commitTS,\n\t\t\t\t}\n\t\t\t}\n\t\t\tif needCheckAssertionForPrewerite {"
+   ]
+  ],
+  "source": "https://github.com/tikv/client-go/pull/651",
+  "how": "exact",
+  "what": "A pessimistic lock request that wants the key not to exist fails with an error about an assertion, not with \"already exists\".",
+  "visible": false
+ },
+ {
+  "name": "repeated-prewrite-refused",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif dec.lock.op != kvrpcpb.Op_PessimisticLock {\n\t\t\treturn nil\n\t\t}",
+    "\t\tif dec.lock.op != kvrpcpb.Op_PessimisticLock {\n\t\t\treturn dec.lock.lockErr(mutation.Key)\n\t\t}"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/commit/1bcff784e",
+  "how": "adapted",
+  "what": "A prewrite that comes twice meets the lock of its own transaction, and the answer is that the key is locked. (Also https://github.com/ngaut/unistore/commit/93ddae8.)"
+ },
+ {
+  "name": "repeated-commit-refused",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tc, ok, err1 := getTxnCommitInfo(iter, key, startTS)\n\t\tif err1 != nil {\n\t\t\treturn err\n\t\t}\n\t\tif ok && c.valueType != typeRollback {\n\t\t\t// c.valueType != typeRollback means the transaction is already committed, do nothing.\n\t\t\treturn nil\n\t\t}\n\t\treturn ErrRetryable(\"txn not found\")",
+    "\t\treturn ErrRetryable(\"txn not found\")"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/commit/f8fd81fe0",
+  "how": "adapted",
+  "what": "A commit that comes twice, or after somebody else has committed the key, finds no lock, and the answer is that the transaction is not found. (Also https://github.com/ngaut/unistore/commit/2fe9197.)"
+ },
+ {
+  "name": "commit-info-looks-at-one-record",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "func getTxnCommitInfo(iter *Iterator, expectKey []byte, startTS uint64) (mvccValue, bool, error) {\n\tfor iter.Valid() {\n\t\tdec := valueDecoder{\n\t\t\texpectKey: expectKey,\n\t\t}\n\t\tok, err := dec.Decode(iter)\n\t\tif err != nil || !ok {\n\t\t\treturn mvccValue{}, ok, err\n\t\t}\n\n\t\tif dec.value.startTS == startTS {\n\t\t\treturn dec.value, true, nil\n\t\t}\n\t}\n\treturn mvccValue{}, false, nil\n}",
+    "func getTxnCommitInfo(iter *Iterator, expectKey []byte, startTS uint64) (mvccValue, bool, error) {\n\t// The record with the smallest time that is not before startTS.\n\tvar nearest mvccValue\n\tfor iter.Valid() {\n\t\tdec := valueDecoder{\n\t\t\texpectKey: expectKey,\n\t\t}\n\t\tok, err := dec.Decode(iter)\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, ok, err\n\t\t}\n\t\tif !ok || dec.value.commitTS < startTS {\n\t\t\tbreak\n\t\t}\n\t\tnearest = dec.value\n\t}\n\tif nearest.commitTS > 0 && nearest.startTS == startTS {\n\t\treturn nearest, true, nil\n\t}\n\treturn mvccValue{}, false, nil\n}"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/1911",
+  "how": "adapted",
+  "what": "To find out what became of a transaction, the engine only looks at the first record after its start. It shows when a record of another transaction lies between the start and the commit: the commit is not found."
+ },
+ {
+  "name": "commit-info-stops-early",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "func getTxnCommitInfo(iter *Iterator, expectKey []byte, startTS uint64) (mvccValue, bool, error) {\n\tfor iter.Valid() {\n\t\tdec := valueDecoder{\n\t\t\texpectKey: expectKey,\n\t\t}\n\t\tok, err := dec.Decode(iter)\n\t\tif err != nil || !ok {\n\t\t\treturn mvccValue{}, ok, err\n\t\t}\n\n\t\tif dec.value.startTS == startTS {\n\t\t\treturn dec.value, true, nil\n\t\t}\n\t}\n\treturn mvccValue{}, false, nil\n}",
+    "func getTxnCommitInfo(iter *Iterator, expectKey []byte, startTS uint64) (mvccValue, bool, error) {\n\tvar found mvccValue\n\tfor iter.Valid() {\n\t\tdec := valueDecoder{\n\t\t\texpectKey: expectKey,\n\t\t}\n\t\tok, err := dec.Decode(iter)\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, ok, err\n\t\t}\n\t\tif !ok || dec.value.commitTS < startTS {\n\t\t\tbreak\n\t\t}\n\n\t\tif dec.value.startTS == startTS {\n\t\t\tfound = dec.value\n\t\t} else if dec.value.valueType != typeRollback && dec.value.startTS > startTS {\n\t\t\t// The transaction started later, so what is newer cannot be from this one.\n\t\t\tfound = mvccValue{}\n\t\t}\n\t}\n\treturn found, found.commitTS > 0, nil\n}"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/5062",
+  "how": "adapted",
+  "what": "To find out what became of a transaction, the engine goes from old records to new ones, and stops at the commit of a transaction that started later. It shows when a pessimistic transaction commits after one that started later has written the key and committed.",
+  "visible": false
+ },
+ {
+  "name": "rollback-collapses-older-ones",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tif err = collapsePrevRollback(mvcc.getDB(\"\"), batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n"
+   ],
+   [
+    "\t\tif err1 := writeRollback(batch, primaryKey, lockTS); err1 != nil {\n\t\t\terr = err1\n\t\t\treturn\n\t\t}\n",
+    "\t\tif err1 := writeRollback(batch, primaryKey, lockTS); err1 != nil {\n\t\t\terr = err1\n\t\t\treturn\n\t\t}\n\t\tif err1 := collapsePrevRollback(mvcc.getDB(\"\"), batch, primaryKey, lockTS); err1 != nil {\n\t\t\terr = err1\n\t\t\treturn\n\t\t}\n"
+   ],
+   [
+    "\t\t\t} else {\n\t\t\t\terr = rollbackLock(batch, currKey, startTS)\n\t\t\t}\n",
+    "\t\t\t} else {\n\t\t\t\terr = rollbackLock(batch, currKey, startTS)\n\t\t\t\tif err == nil {\n\t\t\t\t\terr = collapsePrevRollback(mvcc.getDB(\"\"), batch, currKey, startTS)\n\t\t\t\t}\n\t\t\t}\n"
+   ],
+   [
+    "func getTxnCommitInfo(",
+    "// collapsePrevRollback deletes the newest record that is not after startTS if it is a rollback.\nfunc collapsePrevRollback(db *leveldb.DB, batch *leveldb.Batch, key []byte, startTS uint64) error {\n\titer := newIterator(db, &util.Range{\n\t\tStart: mvccEncode(key, startTS),\n\t})\n\tdefer iter.Release()\n\n\tdec := valueDecoder{\n\t\texpectKey: key,\n\t}\n\tok, err := dec.Decode(iter)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif ok && dec.value.valueType == typeRollback && dec.value.startTS != startTS {\n\t\tbatch.Delete(mvccEncode(key, dec.value.commitTS))\n\t}\n\treturn nil\n}\n\nfunc getTxnCommitInfo("
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/5575",
+  "how": "adapted",
+  "what": "When a rollback record is written, the engine deletes the one before it, also if it is at a primary key, where it must stay. It shows when two transactions are rolled back at the same key: the older one looks as if nothing had happened to it. (Also https://github.com/tikv/tikv/pull/7365 and https://github.com/tikv/tikv/pull/16621, which repaired other ways to the same loss.)"
+ },
+ {
+  "name": "lock-error-with-size-of-request",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\treturn dec.lock.lockErr(mutation.Key)\n\t\t}\n\t}\n\n\t// For pessimisticLockMutation",
+    "\t\t\t// A pessimistic lock request has no size.\n\t\t\tdec.lock.txnSize = 0\n\t\t\treturn dec.lock.lockErr(mutation.Key)\n\t\t}\n\t}\n\n\t// For pessimisticLockMutation"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/5681",
+  "how": "adapted",
+  "what": "If a pessimistic lock request meets a lock, the size of the transaction in the answer is that of the request, not that of the lock. It shows when the lock is a prewritten one."
+ },
+ {
+  "name": "prewrite-calls-itself-stale",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "err = prewriteMutation(mvcc.getDB(\"\"), batch, m, startTS, primary, ttl, txnSize, pessimisticAction, minCommitTS, req.AssertionLevel)",
+    "err = prewriteMutation(mvcc.getDB(\"\"), batch, m, startTS, forUpdateTS, primary, ttl, txnSize, pessimisticAction, minCommitTS, req.AssertionLevel)"
+   ],
+   [
+    "\tmutation *kvrpcpb.Mutation, startTS uint64,\n\tprimary []byte, ttl uint64, txnSize uint64,",
+    "\tmutation *kvrpcpb.Mutation, startTS uint64, forUpdateTS uint64,\n\tprimary []byte, ttl uint64, txnSize uint64,"
+   ],
+   [
+    "\t\t\t\t// NOTE: A special handling.",
+    "\t\t\t\tif dec.lock.forUpdateTS >= forUpdateTS {\n\t\t\t\t\treturn ErrAbort(\"stale request\")\n\t\t\t\t}\n\t\t\t\t// NOTE: A special handling."
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/6066",
+  "how": "adapted",
+  "what": "If the prewrite of a pessimistic transaction meets the lock of another one, and that lock has the same for_update_ts or a later one, the answer is an error about a stale request. The client does not hear of the lock, and cannot resolve it."
+ },
+ {
+  "name": "read-with-commit-time-of-newest",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdec2 := valueDecoder{expectKey: key}\n\tfor iter.Valid() {\n\t\tok, err := dec2.Decode(iter)\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, err\n\t\t}",
+    "\tdec2 := valueDecoder{expectKey: key}\n\tvar newest uint64\n\tfor iter.Valid() {\n\t\tok, err := dec2.Decode(iter)\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, err\n\t\t}"
+   ],
+   [
+    "\t\tvalue := dec2.value\n\t\tif value.valueType == typeRollback",
+    "\t\tvalue := dec2.value\n\t\tif newest == 0 && value.commitTS <= startTS {\n\t\t\tnewest = value.commitTS\n\t\t}\n\t\tif value.valueType == typeRollback"
+   ],
+   [
+    "\t\t\t\treturn mvccValue{}, nil\n\t\t\t}\n\t\t\treturn value, nil\n",
+    "\t\t\t\treturn mvccValue{}, nil\n\t\t\t}\n\t\t\tvalue.commitTS = newest\n\t\t\treturn value, nil\n"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/19374",
+  "how": "adapted",
+  "what": "A read returns the value of the newest commit, but with the time of the newest record, which can be a lock or a rollback. It shows when such a record lies between the commit and the reader."
+ },
+ {
+  "name": "check-hides-that-it-is-pushed",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\taction = kvrpcpb.Action_MinCommitTSPushed\n\t\t\t\t// We *must* guarantee the invariance lock.minCommitTS >= callerStartTS + 1\n\t\t\t\tif lock.minCommitTS < callerStartTS+1 {\n",
+    "\t\t\t\t// We *must* guarantee the invariance lock.minCommitTS >= callerStartTS + 1\n\t\t\t\tif lock.minCommitTS < callerStartTS+1 {\n\t\t\t\t\taction = kvrpcpb.Action_MinCommitTSPushed\n"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/9319",
+  "how": "adapted",
+  "what": "Whoever asks for the status of a transaction only hears that its min_commit_ts is pushed if this very request pushes it, not if it is already late enough. It shows when the limit is already after the start of the caller."
+ },
+ {
+  "name": "insert-meets-lock-too-late",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "v, err := mvcc.getValue(m.Key, startTS, kvrpcpb.IsolationLevel_SI, req.Context.ResolvedLocks)",
+    "v, err := mvcc.getValue(m.Key, startTS, kvrpcpb.IsolationLevel_RC, req.Context.ResolvedLocks)"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/8921",
+  "how": "adapted",
+  "what": "The prewrite of an insert checks whether the key exists before it looks for a lock. It shows when the lock belongs to a transaction that deletes the key and is committed: the answer is that the key exists.",
+  "visible": false
+ },
+ {
+  "name": "not-exist-looks-before-start",
+  "project": "tikv",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tif needCheckShouldNotExistForPessimisticLock {\n\t\t\t\tif writeConflictErr != nil {\n\t\t\t\t\treturn nil, writeConflictErr\n\t\t\t\t}\n",
+    "\t\t\tif needCheckShouldNotExistForPessimisticLock && dec.value.commitTS < newestStart {\n\t\t\t\tif writeConflictErr != nil {\n\t\t\t\t\treturn nil, writeConflictErr\n\t\t\t\t}\n"
+   ],
+   [
+    "\tneedCheckRollback := true\n",
+    "\tneedCheckRollback := true\n\t// If the newest record is no value, only what is older than its start counts.\n\tnewestStart := uint64(math.MaxUint64)\n\tif dec.value.valueType != typePut {\n\t\tnewestStart = dec.value.startTS\n\t}\n"
+   ]
+  ],
+  "source": "https://github.com/tikv/tikv/pull/5128",
+  "how": "adapted",
+  "what": "A pessimistic lock request that wants the key not to exist misses a value that was committed between the start and the commit of the newest record, if that record is no value itself.",
+  "visible": false
+ },
+ {
+  "name": "prewrite-hides-the-lock",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\treturn dec.lock.lockErr(mutation.Key)\n\t\t}\n\t\tif dec.lock.op != kvrpcpb.Op_PessimisticLock {",
+    "\t\t\treturn ErrRetryable(\"key is locked, try again later\")\n\t\t}\n\t\tif dec.lock.op != kvrpcpb.Op_PessimisticLock {"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/30",
+  "how": "adapted",
+  "what": "If a prewrite meets the lock of another transaction, the answer only says to try again later. The client does not hear which lock it is, and cannot resolve it."
+ },
+ {
+  "name": "commit-behind-foreign-lock",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t// If the lock of this transaction is not found, or the lock is replaced by\n",
+    "\t\tif ok {\n\t\t\treturn ErrRetryable(\"txn not found: replaced by another transaction\")\n\t\t}\n\t\t// If the lock of this transaction is not found, or the lock is replaced by\n"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/331",
+  "how": "adapted",
+  "what": "If a commit finds the lock of another transaction, it fails at once, and does not look whether its own transaction is already committed. It shows when a commit comes twice, and the key is locked again in between."
+ },
+ {
+  "name": "rollback-keeps-lock",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tbatch.Delete(mvccEncode(key, lockVer))\n\treturn nil\n}\n\nfunc getTxnCommitInfo(",
+    "\treturn nil\n}\n\nfunc getTxnCommitInfo("
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/361",
+  "how": "adapted",
+  "what": "A rollback writes its record, but the lock stays."
+ },
+ {
+  "name": "resolve-takes-any-lock",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tif commitTS > 0 {\n\t\t\t\terr = commitLock(batch, dec.lock, currKey, startTS, commitTS)",
+    "\t\tif ok {\n\t\t\tif commitTS > 0 {\n\t\t\t\terr = commitLock(batch, dec.lock, currKey, startTS, commitTS)"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/365",
+  "how": "adapted",
+  "what": "To resolve the locks of a transaction, the engine does not look whose lock it finds. It shows when another transaction has a lock on the key: it is committed or rolled back."
+ },
+ {
+  "name": "no-rollback-under-newer-lock",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t// If current transaction's lock does not exist.\n\t\t// If the commit info of the current transaction exists.\n\t\tc, ok, err1 := getTxnCommitInfo(iter, primaryKey, lockTS)",
+    "\t\tnewerLock := ok && dec.lock.startTS > lockTS\n\t\t// If current transaction's lock does not exist.\n\t\t// If the commit info of the current transaction exists.\n\t\tc, ok, err1 := getTxnCommitInfo(iter, primaryKey, lockTS)"
+   ],
+   [
+    "\t\t\t// If current transaction is already rollback.\n\t\t\treturn 0, 0, kvrpcpb.Action_NoAction, nil\n\t\t}\n",
+    "\t\t\t// If current transaction is already rollback.\n\t\t\treturn 0, 0, kvrpcpb.Action_NoAction, nil\n\t\t}\n\t\tif newerLock && rollbackIfNotExist && !resolvingPessimisticLock {\n\t\t\tv, err1 := mvcc.getValue(primaryKey, lockVer, kvrpcpb.IsolationLevel_RC, nil)\n\t\t\tif err1 != nil {\n\t\t\t\terr = err1\n\t\t\t\treturn\n\t\t\t}\n\t\t\tif v.value == nil {\n\t\t\t\t// The key has no value, so it was not committed.\n\t\t\t\treturn 0, 0, kvrpcpb.Action_LockNotExistRollback, nil\n\t\t\t}\n\t\t}\n"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/249",
+  "how": "adapted",
+  "what": "If a transaction without a lock and a record is rolled back, no record is written if the key has the lock of a transaction that started later, and no value yet. So its prewrite can still succeed later."
+ },
+ {
+  "name": "lock-info-without-type",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "\t\tLockType:    l.op,\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/329",
+  "how": "adapted",
+  "what": "The information about a lock does not say what kind of lock it is. It shows whenever a request meets a lock that is not the kind with the number 0."
+ },
+ {
+  "name": "lock-info-without-for-update",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "\t\tForUpdateTS: l.forUpdateTS,\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/423",
+  "how": "adapted",
+  "what": "The information about a lock does not have its for_update_ts. It shows whenever a request meets a pessimistic lock. (Also https://github.com/pingcap/tidb/pull/14897.)"
+ },
+ {
+  "name": "commit-without-lock-not-retryable",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\treturn ErrRetryable(\"txn not found\")",
+    "\t\treturn ErrAbort(\"txn not found\")"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/54",
+  "how": "adapted",
+  "what": "The error of a commit that finds no lock does not say that the client can run the transaction again."
+ },
+ {
+  "name": "encoded-key-in-lock-info",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/rpc.go",
+  "edits": [
+   [
+    "\t\t\t\tKey:             locked.Key.Raw(),",
+    "\t\t\t\tKey:             locked.Key,"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/commit/01d8a74",
+  "how": "adapted",
+  "what": "The key in the information about a lock is the encoded one of the storage, not that of the client. So the client looks for the lock at a wrong key."
+ },
+ {
+  "name": "resolved-locks-compared-with-reader",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "\t\tif l.startTS == resolved {",
+    "\t\tif ts == resolved {"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/411",
+  "how": "adapted",
+  "what": "A read that names locks as resolved compares them with its own start time, not with that of the lock.",
+  "visible": false
+ },
+ {
+  "name": "lock-values-in-order-of-keys",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tmutations := req.Mutations\n\tlCtx := &lockCtx{",
+    "\tmutations := append([]*kvrpcpb.Mutation{}, req.Mutations...)\n\tfor i := range mutations {\n\t\tfor j := i; j > 0 && bytes.Compare(mutations[j].Key, mutations[j-1].Key) < 0; j-- {\n\t\t\tmutations[j], mutations[j-1] = mutations[j-1], mutations[j]\n\t\t}\n\t}\n\tlCtx := &lockCtx{"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/pull/347",
+  "how": "adapted",
+  "what": "The values that a pessimistic lock request returns are in the order of the keys, not in that of the request. It shows in a request with many keys.",
+  "visible": false
+ },
+ {
+  "name": "prewrite-writes-part",
+  "project": "unistore",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\terr = prewriteMutation(mvcc.getDB(\"\"), batch, m, startTS, primary, ttl, txnSize, pessimisticAction, minCommitTS, req.AssertionLevel)\n\t\terrs = append(errs, err)\n\t\tif err != nil {\n\t\t\tanyError = true\n\t\t}\n\t}\n\tif anyError {\n\t\treturn errs\n\t}\n",
+    "\t\terr = prewriteMutation(mvcc.getDB(\"\"), batch, m, startTS, primary, ttl, txnSize, pessimisticAction, minCommitTS, req.AssertionLevel)\n\t\terrs = append(errs, err)\n\t\tif err != nil {\n\t\t\tanyError = true\n\t\t}\n\t}\n\t_ = anyError\n"
+   ]
+  ],
+  "source": "https://github.com/ngaut/unistore/commit/38f319c",
+  "how": "adapted",
+  "what": "If one key of a prewrite fails, the locks of the other keys are written all the same. It shows in a request with many keys.",
+  "visible": false
+ }
+]

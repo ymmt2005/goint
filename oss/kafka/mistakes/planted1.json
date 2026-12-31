@@ -1,0 +1,430 @@
+[
+ {
+  "name": "missed-response-owns-anything",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tisSubset := false\n\t\tif !topicsNil {\n\t\t\tisSubset = isSubsetAssignment(req.Topics, m.lastReconciledSent)\n\t\t}\n\t\tif !matchesPrev || topicsNil || !isSubset {\n",
+    "\t\tif !matchesPrev || topicsNil {\n"
+   ]
+  ]
+ },
+ {
+  "name": "missed-response-is-one-epoch-back",
+  "file": "groups.go",
+  "edits": [
+   [
+    "matchesPrev := req.MemberEpoch == m.previousMemberEpoch",
+    "matchesPrev := req.MemberEpoch == m.memberEpoch-1"
+   ]
+  ]
+ },
+ {
+  "name": "new-partitions-only-all-together",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tcase hasPendingAssignment:\n\t\t// Branch b: new partitions to assign.\n\t\tif hasUnreleasedPartitions {\n\t\t\tm.state = cmUnreleasedPartitions\n\t\t} else {\n\t\t\tm.state = cmStable\n\t\t}\n",
+    "\tcase hasPendingAssignment && !hasUnreleasedPartitions:\n\t\t// Branch b: new partitions to assign.\n\t\tm.state = cmStable\n"
+   ]
+  ]
+ },
+ {
+  "name": "owner-behind-does-not-count",
+  "file": "groups.go",
+  "edits": [
+   [
+    "if epoch == -1 || slices.Contains(m.partitionsPendingRevocation[id], p) {",
+    "if epoch < m.memberEpoch || slices.Contains(m.partitionsPendingRevocation[id], p) {"
+   ]
+  ]
+ },
+ {
+  "name": "change-is-another-count",
+  "file": "groups.go",
+  "edits": [
+   [
+    "changed = !maps.EqualFunc(m.lastReconciledSent, newAssigned, slices.Equal) || !maps.EqualFunc(m.partitionsPendingRevocation, newPending, slices.Equal)",
+    "changed = countAssignment(m.lastReconciledSent) != countAssignment(newAssigned) || countAssignment(m.partitionsPendingRevocation) != countAssignment(newPending)"
+   ]
+  ]
+ },
+ {
+  "name": "nothing-to-do-at-the-newest-epoch",
+  "file": "groups.go",
+  "edits": [
+   [
+    "if !hasSubscriptionChanged && m.state == cmStable && m.memberEpoch == g.targetAssignmentEpoch {",
+    "if !hasSubscriptionChanged && m.memberEpoch == g.targetAssignmentEpoch {"
+   ]
+  ]
+ },
+ {
+  "name": "new-topics-wait-for-the-revocation",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tif ownsRevokedPartitions(m.partitionsPendingRevocation, ownedTopicPartitions) {\n\t\t\tif hasSubscriptionChanged {\n\t\t\t\tnewAssigned, newPending, changed = g.updateCurrentAssignment(m, ownedTopicPartitions)\n\t\t\t}\n\t\t} else {\n",
+    "\t\tif !ownsRevokedPartitions(m.partitionsPendingRevocation, ownedTopicPartitions) {\n"
+   ]
+  ]
+ },
+ {
+  "name": "revocations-confirmed-all-together",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\treported := topicsToAssignment(ownedTopicPartitions)\n\n\toldPending := m.partitionsPendingRevocation\n",
+    "\tif ownsRevokedPartitions(m.partitionsPendingRevocation, ownedTopicPartitions) {\n\t\treturn\n\t}\n\treported := topicsToAssignment(ownedTopicPartitions)\n\n\toldPending := m.partitionsPendingRevocation\n"
+   ]
+  ]
+ },
+ {
+  "name": "empty-report-confirms-nothing",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tif ownedTopicPartitions != nil {\n",
+    "\tif len(ownedTopicPartitions) > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "silence-means-released",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tif topics == nil {\n\t\treturn len(pending) > 0\n\t}\n",
+    "\tif topics == nil {\n\t\treturn false\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "new-revocations-replace-the-old",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tnewPending = copyAssignment(m.partitionsPendingRevocation)\n\tfor id, parts := range pendingRevocation {\n\t\tnewPending[id] = append(newPending[id], parts...)\n\t}\n",
+    "\tnewPending = copyAssignment(pendingRevocation)\n"
+   ]
+  ]
+ },
+ {
+  "name": "count-before-the-filter",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tfor id, parts := range m.targetAssignment {\n\t\t\tvar kept []int32\n",
+    "\t\tfor id, parts := range m.targetAssignment {\n\t\t\tcounts[mid] += len(parts)\n\t\t\tvar kept []int32\n"
+   ],
+   [
+    "\t\tfor _, parts := range m.targetAssignment {\n\t\t\tcounts[mid] += len(parts)\n\t\t}\n\t}\n\n\t// Step 2",
+    "\t}\n\n\t// Step 2"
+   ]
+  ]
+ },
+ {
+  "name": "extra-partition-by-member-id",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tif c := cmp.Compare(b.count, a.count); c != 0 {\n\t\t\treturn c // descending\n\t\t}\n\t\treturn cmp.Compare(a.mid, b.mid) // tie-break by member ID\n",
+    "\t\treturn cmp.Compare(a.mid, b.mid)\n"
+   ]
+  ]
+ },
+ {
+  "name": "unwanted-partition-stays-assigned",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\t\t\tif !exists {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif _, ok := memberSubs[mid][topic]; !ok {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tkept = append(kept, p)\n\t\t\t\tassigned[k] = true\n",
+    "\t\t\t\tif !exists {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tassigned[k] = true\n\t\t\t\tif _, ok := memberSubs[mid][topic]; !ok {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tkept = append(kept, p)\n"
+   ]
+  ]
+ },
+ {
+  "name": "balanced-target-is-kept",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tmemberSubs, allTPs := g.subscriptions()\n\tg.subscribedTPs = allTPs\n",
+    "\tmemberSubs, allTPs := g.subscriptions()\n\n\t// A target that has all partitions and is balanced stays as it is.\n\tbalanced, total := slices.Equal(allTPs, g.subscribedTPs), 0\n\tfor _, m := range g.consumerMembers {\n\t\tn := countAssignment(m.targetAssignment)\n\t\tbalanced = balanced && n > 0 && n >= len(allTPs)/len(g.consumerMembers)\n\t\ttotal += n\n\t}\n\tif balanced && total == len(allTPs) {\n\t\tg.targetAssignmentEpoch = g.groupEpoch\n\t\treturn\n\t}\n\tg.subscribedTPs = allTPs\n"
+   ]
+  ]
+ },
+ {
+  "name": "refused-request-subscribes",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tfull := isFullRequest(req)\n\n\t// Previous-epoch recovery",
+    "\tfull := isFullRequest(req)\n\n\t// A partial heartbeat may carry subscription changes too: Kafka\n\t// applies every field the request sets.\n\thasSubscriptionChanged, errCode := g.updateMemberSubscriptions(m, req)\n\tif errCode != 0 {\n\t\tresp.ErrorCode = errCode\n\t\treturn resp\n\t}\n\n\t// Previous-epoch recovery"
+   ],
+   [
+    "\t// A partial heartbeat may carry subscription changes too: Kafka\n\t// applies every field the request sets.\n\thasSubscriptionChanged, errCode := g.updateMemberSubscriptions(m, req)\n\tif errCode != 0 {\n\t\tresp.ErrorCode = errCode\n\t\treturn resp\n\t}\n\trefreshConsumerMember(creq, req, m)\n\n\tif interval",
+    "\trefreshConsumerMember(creq, req, m)\n\n\tif interval"
+   ]
+  ]
+ },
+ {
+  "name": "deleted-topic-needs-no-revocation",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tfor id := range m.lastReconciledSent {\n\t\tallTopics[id] = struct{}{}\n\t}\n",
+    "\tfor id := range m.lastReconciledSent {\n\t\tif _, ok := g.c.data.id2t[id]; !ok {\n\t\t\tcontinue // nobody can own it any more\n\t\t}\n\t\tallTopics[id] = struct{}{}\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "epoch-of-the-answer-too-early",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tresp.MemberID = &req.MemberID\n\n\tchanged := g.maybeReconcile(m, hasSubscriptionChanged, req.Topics)\n",
+    "\tresp.MemberID = &req.MemberID\n\tresp.MemberEpoch = m.memberEpoch\n\n\tchanged := g.maybeReconcile(m, hasSubscriptionChanged, req.Topics)\n"
+   ],
+   [
+    "\t\tresp.Assignment = makeAssignment(m.lastReconciledSent)\n\t}\n\n\tresp.MemberEpoch = m.memberEpoch\n\n",
+    "\t\tresp.Assignment = makeAssignment(m.lastReconciledSent)\n\t}\n\n"
+   ]
+  ]
+ },
+ {
+  "name": "sticky-to-what-was-sent",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tm := g.consumerMembers[mid]\n\t\tfor id, parts := range m.targetAssignment {\n\t\t\tvar kept []int32\n",
+    "\t\tm := g.consumerMembers[mid]\n\t\tm.targetAssignment = copyAssignment(m.lastReconciledSent)\n\t\tfor id, parts := range m.targetAssignment {\n\t\t\tvar kept []int32\n"
+   ]
+  ]
+ },
+ {
+  "name": "eviction-keeps-the-old-state",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.groupEpoch++\n\tg.computeTargetAssignment()\n\tg.updateConsumerStateField()\n\tg.persistMeta848()\n}\n\n// atConsumerSessionTimeout sets",
+    "\tg.groupEpoch++\n\tg.computeTargetAssignment()\n\tg.persistMeta848()\n}\n\n// atConsumerSessionTimeout sets"
+   ]
+  ]
+ },
+ {
+  "name": "previous-epoch-forgotten-without-news",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tm.previousMemberEpoch = m.memberEpoch\n\t\tm.memberEpoch = g.targetAssignmentEpoch\n\t\tnewAssigned = keep\n",
+    "\t\tm.memberEpoch = g.targetAssignmentEpoch\n\t\tnewAssigned = keep\n"
+   ]
+  ]
+ },
+ {
+  "name": "previous-epoch-taken-too-late",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tm.previousMemberEpoch = m.memberEpoch\n\t\tm.memberEpoch = g.targetAssignmentEpoch\n\t\tnewAssigned = make(",
+    "\t\tm.memberEpoch = g.targetAssignmentEpoch\n\t\tm.previousMemberEpoch = m.memberEpoch\n\t\tnewAssigned = make("
+   ]
+  ]
+ },
+ {
+  "name": "owners-updated-before-the-member",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tm.lastReconciledSent = newAssigned\n\t\tm.partitionsPendingRevocation = newPending\n\t\tg.updateMemberEpochs(m, oldSent, oldPending)\n",
+    "\t\tg.updateMemberEpochs(m, oldSent, oldPending)\n\t\tm.lastReconciledSent = newAssigned\n\t\tm.partitionsPendingRevocation = newPending\n"
+   ]
+  ]
+ },
+ {
+  "name": "owner-of-what-was-sent-before",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.removePartitionEpochs(oldSent, m.memberID)\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "revoking-partition-without-owner",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.addPartitionEpochs(m.lastReconciledSent, m.memberID, m.memberEpoch)\n\tg.addPartitionEpochs(m.partitionsPendingRevocation, m.memberID, m.memberEpoch)\n",
+    "\tg.addPartitionEpochs(m.lastReconciledSent, m.memberID, m.memberEpoch)\n"
+   ]
+  ]
+ },
+ {
+  "name": "confirmed-revocation-keeps-the-owner",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t// Update epoch map: remove old pending, add new.\n\tg.removePartitionEpochs(oldPending, m.memberID)\n",
+    "\t// Update epoch map.\n"
+   ]
+  ]
+ },
+ {
+  "name": "target-not-sorted",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t// Sort partition lists for determinism.\n\tfor _, mid := range memberIDs {\n\t\tm := g.consumerMembers[mid]\n\t\tfor id := range m.targetAssignment {\n\t\t\tslices.Sort(m.targetAssignment[id])\n\t\t}\n\t}\n\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "short-heartbeat-does-not-extend-the-session",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.atConsumerSessionTimeout(m)\n\n\tif hasSubscriptionChanged {\n",
+    "\tif full || hasSubscriptionChanged {\n\t\tg.atConsumerSessionTimeout(m)\n\t}\n\n\tif hasSubscriptionChanged {\n"
+   ]
+  ]
+ },
+ {
+  "name": "rejoin-does-not-extend-the-session",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.atConsumerSessionTimeout(m)\n\tresp.MemberID = &m.memberID\n",
+    "\tresp.MemberID = &m.memberID\n"
+   ]
+  ]
+ },
+ {
+  "name": "each-heartbeat-restarts-the-revocation-time",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tcase changed || m.tRebal == nil:\n",
+    "\tdefault:\n"
+   ]
+  ]
+ },
+ {
+  "name": "more-revocations-in-the-same-time",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tcase changed || m.tRebal == nil:\n",
+    "\tcase m.tRebal == nil:\n"
+   ]
+  ]
+ },
+ {
+  "name": "revocation-time-of-the-last-request",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\trefreshConsumerMember(creq, req, m)\n\n\tif interval",
+    "\n\tif interval"
+   ],
+   [
+    "\tg.updateConsumerRebalanceTimeout(m, changed)\n\treturn resp\n}\n",
+    "\tg.updateConsumerRebalanceTimeout(m, changed)\n\trefreshConsumerMember(creq, req, m)\n\treturn resp\n}\n"
+   ]
+  ]
+ },
+ {
+  "name": "revocation-time-ends-with-the-group-epoch",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tepoch := m.memberEpoch\n\tmemberID := m.memberID\n",
+    "\tepoch := g.groupEpoch\n\tmemberID := m.memberID\n"
+   ],
+   [
+    "if g.consumerMembers[memberID] != m || m.memberEpoch != epoch {",
+    "if g.consumerMembers[memberID] != m || g.groupEpoch != epoch {"
+   ]
+  ]
+ },
+ {
+  "name": "eviction-forgets-the-revoking",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.removePartitionEpochs(m.lastReconciledSent, m.memberID)\n\tg.removePartitionEpochs(m.partitionsPendingRevocation, m.memberID)\n}\n",
+    "\tg.removePartitionEpochs(m.lastReconciledSent, m.memberID)\n}\n"
+   ]
+  ]
+ },
+ {
+  "name": "eviction-frees-the-target",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.removePartitionEpochs(m.lastReconciledSent, m.memberID)\n\tg.removePartitionEpochs(m.partitionsPendingRevocation, m.memberID)\n}\n",
+    "\tg.removePartitionEpochs(m.targetAssignment, m.memberID)\n\tg.removePartitionEpochs(m.partitionsPendingRevocation, m.memberID)\n}\n"
+   ]
+  ]
+ },
+ {
+  "name": "new-member-not-an-owner",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t// Add to epoch map so other members can't claim these\n\t// partitions until this member releases them. Old state\n\t// is empty (new member or fenced rejoin).\n\tg.updateMemberEpochs(m, nil, nil)\n\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "seen-partitions-only-from-topic-changes",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\tg.subscribedTPs = allTPs\n",
+    ""
+   ],
+   [
+    "\t\tif _, tps := g.subscriptions(); slices.Equal(tps, g.subscribedTPs) {\n\t\t\tcontinue\n\t\t}\n",
+    "\t\t_, tps := g.subscriptions()\n\t\tif slices.Equal(tps, g.subscribedTPs) {\n\t\t\tcontinue\n\t\t}\n\t\tg.subscribedTPs = tps\n"
+   ]
+  ]
+ },
+ {
+  "name": "whole-target-shared-with-the-member",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tnewAssigned = make(map[uuid][]int32, len(keep)+len(pendingAssignment))\n\t\tmaps.Copy(newAssigned, keep)\n\t\tfor id, parts := range pendingAssignment {\n\t\t\tnewAssigned[id] = append(newAssigned[id], parts...)\n\t\t}\n",
+    "\t\tif hasUnreleasedPartitions {\n\t\t\tnewAssigned = make(map[uuid][]int32, len(keep)+len(pendingAssignment))\n\t\t\tmaps.Copy(newAssigned, keep)\n\t\t\tfor id, parts := range pendingAssignment {\n\t\t\t\tnewAssigned[id] = append(newAssigned[id], parts...)\n\t\t\t}\n\t\t} else {\n\t\t\tnewAssigned = m.targetAssignment // the member gets all of it\n\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "session-time-of-the-join",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\tt    *time.Timer // session timeout: fences member if no heartbeats\n",
+    "\t\tsessionTimeout time.Duration // read when the member joins\n\n\t\tt    *time.Timer // session timeout: fences member if no heartbeats\n"
+   ],
+   [
+    "\tg.atConsumerSessionTimeoutIn(m, time.Duration(g.c.consumerSessionTimeoutMsForGroup(g.name))*time.Millisecond)\n",
+    "\tif m.sessionTimeout == 0 {\n\t\tm.sessionTimeout = time.Duration(g.c.consumerSessionTimeoutMsForGroup(g.name)) * time.Millisecond\n\t}\n\tg.atConsumerSessionTimeoutIn(m, m.sessionTimeout)\n"
+   ]
+  ]
+ },
+ {
+  "name": "member-that-revokes-keeps-its-state",
+  "file": "groups.go",
+  "edits": [
+   [
+    "\t\t// Branch a: client still owns revoked partitions.\n\t\tm.state = cmUnrevokedPartitions\n",
+    "\t\t// Branch a: client still owns revoked partitions.\n"
+   ]
+  ]
+ }
+]

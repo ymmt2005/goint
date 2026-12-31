@@ -392,7 +392,7 @@ func TestLongHistories(t *testing.T) {
 		histories = append(histories, run{states: r})
 	}
 	w := &writer{stop: stop}
-	if _, err := w.file("histories", "", func() { w.runs(g, g.Vars, kind, histories) }); err != context.Canceled {
+	if _, err := w.file("histories", "", func() { w.runs(g, g.Calls, g.Vars, kind, histories) }); err != context.Canceled {
 		t.Errorf("the writer: got %v", err)
 	}
 }
@@ -424,7 +424,9 @@ func TestLongText(t *testing.T) {
 	n, _ := v.Value(0, slices.Index(v.Vars, "n"))
 	for name, write := range map[string]func(w *writer){
 		"a value": func(w *writer) { w.value(n) },
-		"runs":    func(w *writer) { w.runs(v, v.Vars, slices.Index(v.Vars, kindName), []run{{states: []uint32{0, 1}}}) },
+		"runs": func(w *writer) {
+			w.runs(v, v.Calls, v.Vars, slices.Index(v.Vars, kindName), []run{{states: []uint32{0, 1}}})
+		},
 	} {
 		w := &writer{stop: func() error { return nil }, most: most}
 		var before, after runtime.MemStats
@@ -445,7 +447,7 @@ func TestNewWriter(t *testing.T) {
 		ctx  context.Context
 		heap uint64
 		want error
-	}{{t.Context(), 0, nil}, {t.Context(), 1 << 40, nil}, {t.Context(), 1, &LimitError{check.HeapLimit}}, {ended, 0, context.Canceled}, {ended, 1 << 40, context.Canceled}} {
+	}{{t.Context(), 0, nil}, {t.Context(), 1 << 40, nil}, {t.Context(), 1, &LimitError{Limit: check.HeapLimit}}, {ended, 0, context.Canceled}, {ended, 1 << 40, context.Canceled}} {
 		w, end := newWriter(c.ctx, Options{MaxHeap: c.heap})
 		if err := w.stop(); fmt.Sprint(err) != fmt.Sprint(c.want) || w.most != c.heap/3 {
 			t.Errorf("with a heap of %d: got %v and %d bytes, want %v", c.heap, err, w.most, c.want)
@@ -540,7 +542,7 @@ func TestInterrupted(t *testing.T) {
 	}
 }
 
-// TestSameHistories checks that the number of workers changes nothing.
+// TestSameHistories checks that the number of workers changes nothing, also not in the note about a call that can lead to different states. In the last spec, each state has such a call.
 func TestSameHistories(t *testing.T) {
 	const text = `module main {
   var at: int -> int
@@ -553,7 +555,8 @@ func TestSameHistories(t *testing.T) {
   }
 }`
 	pairs := strings.ReplaceAll(regexp.MustCompile(`, kind' = .*\n`).ReplaceAllString(text, " }\n"), "  var kind: (int, bool)\n", "")
-	for name, text := range map[string]string{"kind": text, "pairs": pairs} {
+	const unclear = "module main {\n  var n: int\n  action go(k) = any { n' = n + 1, n' = n + 2 }\n  action historyInit = n' = 0\n  action historyStep = all { n < 3000, go(n) }\n}"
+	for name, text := range map[string]string{"kind": text, "pairs": pairs, "unclear": unclear} {
 		var want string
 		for i, workers := range []int{1, 2, 3, 8, 16} {
 			t.Run(name+"/"+strconv.Itoa(workers), func(t *testing.T) {
@@ -563,10 +566,10 @@ func TestSameHistories(t *testing.T) {
 					t.Fatal(err)
 				}
 				if i == 0 {
-					want = string(d.JSON)
+					want = fmt.Sprintf("%s %q", d.JSON, d.Notes)
 				}
-				if string(d.JSON) != want {
-					t.Error("the histories differ from those with one worker")
+				if fmt.Sprintf("%s %q", d.JSON, d.Notes) != want {
+					t.Error("the histories or the notes differ from those with one worker")
 				}
 			})
 		}

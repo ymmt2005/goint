@@ -32,6 +32,12 @@ type ownCalls struct {
 	known callTable
 }
 
+func (c *calls) call(n uint32) exec.Call {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.all.list[n]
+}
+
 func (c *calls) share() *ownCalls { return &ownCalls{of: c} }
 
 func (o *ownCalls) number(c exec.Call) uint32 {

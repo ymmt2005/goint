@@ -6,16 +6,13 @@
  {"step": {"action": "choose", "with": {"b": "ann"}}, "page": {"ann": "Paying", "bob": "Choosing"}},
  {"step": {"action": "pay", "with": {"b": "ann"}}, "page": {"ann": "Done", "bob": "Choosing"}, "sold": 1}],
 [{"page": {"ann": "Choosing", "bob": "Choosing"}, "sold": 0},
- {"step": {"action": "choose", "with": {"b": "ann"}}, "page": {"ann": "Paying", "bob": "Choosing"}},
- {"step": {"action": "choose", "with": {"b": "bob"}}, "page": {"ann": "Paying", "bob": "Paying"}}],
-[{"page": {"ann": "Choosing", "bob": "Choosing"}, "sold": 0},
  {"step": {"action": "choose", "with": {"b": "bob"}}, "page": {"ann": "Choosing", "bob": "Paying"}},
  {"step": {"action": "choose", "with": {"b": "ann"}}, "page": {"ann": "Paying", "bob": "Paying"}},
  {"step": {"action": "pay", "with": {"b": "ann"}}, "page": {"ann": "Done", "bob": "Paying"}, "sold": 1},
  {"step": {"action": "pay", "with": {"b": "bob"}}, "page": {"ann": "Done", "bob": "Done"}}],
 [{"page": {"ann": "Choosing", "bob": "Choosing"}, "sold": 0},
- {"step": {"action": "choose", "with": {"b": "bob"}}, "page": {"ann": "Choosing", "bob": "Paying"}},
- {"step": {"action": "choose", "with": {"b": "ann"}}, "page": {"ann": "Paying", "bob": "Paying"}},
+ {"step": {"action": "choose", "with": {"b": "ann"}}, "page": {"ann": "Paying", "bob": "Choosing"}},
+ {"step": {"action": "choose", "with": {"b": "bob"}}, "page": {"ann": "Paying", "bob": "Paying"}},
  {"step": {"action": "pay", "with": {"b": "bob"}}, "page": {"ann": "Paying", "bob": "Done"}, "sold": 1},
  {"step": {"action": "pay", "with": {"b": "ann"}}, "page": {"ann": "Done", "bob": "Done"}}]
 ]}

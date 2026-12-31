@@ -131,20 +131,24 @@ func (r *Runner) State() State { return r.state }
 func (r *Runner) Trace() *RunTrace { return r.w.trace }
 
 func (w *Worker) start(seed uint64) {
-	w.random = source64{state: seed}
+	w.random = Random{state: seed}
 	w.notes, w.since, w.trace = w.notes[:0], 0, nil
 	if w.m.Explain {
 		w.trace = &RunTrace{}
 	}
 }
 
-// source64 is the random generator SplitMix64. It is here so that a seed gives the same run with every version of Go.
-type source64 struct {
+// Random is the random generator SplitMix64. It is here so that a seed gives the same run with every version of Go.
+type Random struct {
 	state uint64
 	used  bool
 }
 
-func (s *source64) next() uint64 {
+// NewRandom returns a generator. The same seed gives the same numbers on every system.
+func NewRandom(seed uint64) *Random { return &Random{state: seed} }
+
+// Next returns the next number.
+func (s *Random) Next() uint64 {
 	s.used = true
 	s.state += 0x9e3779b97f4a7c15
 	x := s.state
@@ -208,7 +212,7 @@ func (w *Worker) back(m *moment) {
 // choice returns a choice from a set. The caller counts w.choosing down when it is done with it.
 func (w *Worker) choice(of value.Set) *value.Choice {
 	if w.choosing == len(w.choices) {
-		w.choices = append(w.choices, value.NewChoice(of, w.random.next))
+		w.choices = append(w.choices, value.NewChoice(of, w.random.Next))
 	}
 	c := w.choices[w.choosing]
 	c.Reset(of)
@@ -358,7 +362,7 @@ func (w *Worker) any(parts []try, f frame) bool {
 	for len(rest) > 0 {
 		i := 0
 		if len(rest) > 1 {
-			i = int(w.random.next() % uint64(len(rest)))
+			i = int(w.random.Next() % uint64(len(rest)))
 		}
 		if parts[rest[i]](w, f) {
 			return true

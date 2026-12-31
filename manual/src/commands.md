@@ -69,14 +69,16 @@ goint check. The default is the current directory.
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
   - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have each pair of facts about a state and a step. For a module with a variable kind, they
-    have each value that it can get.
+    historyStep, and have each pair of facts about a state and a step. For a module that is too large, they
+    are random runs, and goint warns. With a variable kind, they have each value that it can get.
 
-https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system.
+https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
+unless goint uses random runs since the memory was not enough. The key maxStates avoids that.
 
 Exit codes:
   0  every file is written, or up to date with -check
-  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit,
+     unless random runs can take the place of the search
   2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
      to write
 

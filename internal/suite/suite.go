@@ -33,6 +33,8 @@ type Data struct {
 	Histories bool `yaml:"histories"`
 	// MaxSteps is how many steps all histories together can have. It is 0 if the key is not there.
 	MaxSteps int `yaml:"maxSteps"`
+	// MaxStates is how many states a model can have before its histories are random runs. It is 0 if the key is not there.
+	MaxStates int `yaml:"maxStates"`
 	// Out is the path of the file from the root of the repository, with slashes.
 	Out string `yaml:"out"`
 	// Program is not supported. Another tool has this key, to run a program that makes another file of the data. It is nil if the key is not there.
@@ -143,7 +145,7 @@ func parse(b []byte) (*Suite, error) {
 var truths = []string{"histories"}
 
 // numbers are the keys that have a number.
-var numbers = []string{"maxSteps"}
+var numbers = []string{"maxSteps", "maxStates"}
 
 // onlyText checks that there is nothing but texts in lists and mappings, except for the truths and the numbers. at is the path of v.
 func onlyText(at string, v any) error {
@@ -274,6 +276,9 @@ func (s *Suite) validate() error {
 		}
 		if d.MaxSteps != 0 && !d.Histories {
 			bad("%s has maxSteps, which is only for histories", at)
+		}
+		if d.MaxStates != 0 && !d.Histories {
+			bad("%s has maxStates, which is only for histories", at)
 		}
 		switch {
 		case d.Out == "":

@@ -45,7 +45,7 @@ We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow]
 
 | Runs | Steps | Mistakes found |
 |---|--:|--:|
-| goint | 1,261 | 9 |
+| goint | 730 | 9 |
 | `quint run`, with each of 3 seeds | 1,700 | 8 |
 | `quint run`, with each of 3 seeds | 10,000 | 8 |
 
@@ -53,8 +53,9 @@ We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow]
 - **goint can say what is missing.** A random run that never came to a situation says nothing about it.
 - **For a small spec, there is no difference.** In [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login), some hundred random steps find the same mistakes.
 - Nobody finds a mistake that needs more than the model has, such as the two that are left here.
+- **In large models, random runs are strong.** We compared both in [real systems](data-files.md#why-these-steps).
 
-Random runs are better for a model that is too large to visit every state, or if a mistake needs a very long run.
+For a model that is too large to visit every state, goint [chooses from random runs](data-files.md#if-the-model-is-too-large) itself.
 
 ## A script that calls Quint for many models
 
