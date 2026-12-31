@@ -106,6 +106,7 @@ This does not depend on the language of your code.
 **Keep the module small**, since goint visits all its states.
 Two buyers and one seat are enough to sell a seat twice.
 For a module that is too large, the test fails until you set `MaxStates`, and then it uses [random runs](data-files.md#if-the-model-is-too-large).
+If the histories need more than 100,000 steps, it fails until you set [`MaxSteps`](data-files.md#the-limit).
 
 **Compare what the code really has.**
 In the example, that is the number of sold tickets and the pages.

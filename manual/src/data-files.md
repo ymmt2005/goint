@@ -128,11 +128,23 @@ With a model that is too large to visit, both have 40,000 steps. goint then choo
 
 ### The limit
 
-All histories of a module together have at most 100,000 steps. If they need more, this is an error, and it says how many. But goint gives up at 2,000,000 steps, or at 20 times a larger limit. The number has no room for the extra steps of rule 4. Then you can do this:
+All histories of a module together have at most 100,000 steps. If they need more, goint takes the steps with each fact and those that notice a mutant, and then fills the rest with pairs from all parts of the model. A history for these goes on for at most 100 steps.
+`goint generate` then warns:
 
-- **Set the limit yourself**, with `maxSteps` in [`goint.yaml`](goint-yaml.md#test-data) or `MaxSteps` in `mbt.Spec`. It depends on how fast your code is. If not everything fits, goint takes the steps with each fact and those that notice a mutant, and then
-  fills the rest with pairs from all parts of the model. A history for these goes on for at most 100 steps. It says how much is missing, and with a test in Go, the log of the test does (`go test -v`). If there is no room for each fact and each mutant once, it is still an error.
+```text
+[ok] grid.json: 404 histories with 100000 steps, from 40401 states, 5 MB, written
+  [warning] 39% of the pairs of facts do not fit into 100000 steps. Set maxSteps to 120200 to have all of them, or to 100000 to accept this.
+  Most facts come from a (201), b (201).
+```
+
+With `mbt.Spec`, the test fails with this message until you set `MaxSteps`. A warning would be only in the log of the test, and nobody reads that if the test passes.
+
+The number for all of them has no room for the extra steps of rule 4. goint looks for it up to 2,000,000 steps, or up to 20 times a larger limit, and then gives up. You can do this:
+
+- **Set the limit yourself**, with `maxSteps` in [`goint.yaml`](goint-yaml.md#test-data) or `MaxSteps` in `mbt.Spec`. It depends on how fast your code is. Then there is no warning any more, and no test fails. If something is missing, goint still says how much, and with a test in Go, the log of the test does (`go test -v`).
 - **Make the model smaller.** The number of the steps grows with the number of different facts.
+
+If there is no room for each fact and each mutant once, it is an error.
 
 ### If the model is too large
 
@@ -162,7 +174,7 @@ testdata:
 
 If the model has more states than that, goint uses random runs. This also saves the time to search up to the limit of the memory.
 
-With `mbt.Spec`, a test of such a model fails without `MaxStates`. A warning would be only in the log of the test, and nobody reads that if the test passes.
+With `mbt.Spec`, a test of such a model fails without `MaxStates`, as with [the limit](#the-limit) on the steps.
 
 - **A pair of facts that is missing is not reported.** goint does not know which ones there are.
 - **goint checks the invariants only in the states of its random runs**, also of those that it does not keep. Check the model with `goint verify` or `goint run`.
@@ -259,6 +271,7 @@ A file has an object with `version`, and either `cases` or `histories`:
 changed, and `step` with the name of the action and its data. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, or one has the name `step` in a file with steps, goint refuses to write the file.
 
 If the histories are [random runs](#if-the-model-is-too-large), the object has the key `sample`, too, such as `"sample": {"from": 6380}`. The number says from how many runs goint chose.
+If pairs of facts are missing because of [the limit](#the-limit), it has the key `missing`, such as `"missing": {"pairs": 31595, "of": 81202}`. Otherwise, a file has none of these keys.
 
 For a module with a variable `kind`, there is no `step`, and the states do not have `kind`.
 

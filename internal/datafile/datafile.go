@@ -49,10 +49,12 @@ type Options struct {
 	// Sample allows histories from random runs if the model has more states than fit into the limits, or if the choice of the histories needs too much memory. Otherwise, that is a LimitError. SharedHeap says that Make gets called again after one at MaxHeap, so that is still a LimitError.
 	Sample, SharedHeap bool
 	// MaxSteps is how many steps all histories together can have, for a module without a variable kind. If not all pairs of facts fit, Data.Notes says so.
-	// 0 stands for defaultMaxSteps, and then it is an error instead. It is always an error if not even each fact and each mutant fits.
+	// 0 stands for defaultMaxSteps, and then it is an error instead, or a warning with Partial. It is always an error if not even each fact and each mutant fits.
 	//
 	// Random runs fill it, and 0 stands for defaultSampleSteps.
 	MaxSteps int
+	// Partial allows histories without all pairs of facts if MaxSteps is 0. Then Data.Warning says so.
+	Partial bool
 	// MaxStepsKey is how messages call MaxSteps. It is MaxSteps if it is empty.
 	MaxStepsKey string
 }
@@ -67,7 +69,8 @@ type Data struct {
 	Unchecked []string
 	// Notes are sentences about what the histories cannot show.
 	Notes []string
-	// Warning is not empty if the histories are random runs. It can have several lines. Limit is why goint did not choose from all steps.
+	// Warning is not empty if the histories promise less than others, and the user has not said that this is fine: they are random runs, or do not have all pairs of facts. It can have several lines.
+	// Limit is why goint did not choose from all steps, or NoLimit.
 	Warning string
 	Limit   check.Limit
 }
@@ -219,6 +222,9 @@ func (w *writer) file(key, what string, write func()) ([]byte, error) {
 		if w.sample > 0 {
 			w.put(fmt.Sprintf(`"sample": {"from": %d}, `, w.sample))
 		}
+		if w.lack != nil {
+			w.put(fmt.Sprintf(`"missing": {"pairs": %d, "of": %d}, `, w.lack.Missing, w.lack.Pairs))
+		}
 		w.key(0, key)
 		write()
 		w.put("}\n")
@@ -367,7 +373,7 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 	w, end := newWriter(ctx, o)
 	defer end()
 	var runs []run
-	var has string
+	var has, warning string
 	var notes []string
 	if kind >= 0 {
 		chosen, kinds, err := choose(w.stop, g, kind)
@@ -383,8 +389,17 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 		has = report.Count(kinds, "kind") + " of steps"
 	} else {
 		var err error
-		if runs, has, notes, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
+		if runs, has, notes, w.lack, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
 			return nil, err
+		}
+		switch {
+		case w.lack == nil:
+		case o.MaxSteps > 0:
+			notes = slices.Insert(notes, 0, w.lack.accepted())
+		case o.Partial:
+			warning = w.lack.Error()
+		default:
+			return nil, w.lack
 		}
 	}
 	text, err := w.file("histories", "the histories", func() { w.runs(g, g.Calls, names, kind, runs) })
@@ -395,41 +410,39 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 		JSON:    text,
 		Summary: fmt.Sprintf("%s with %s, from %s", countHistories(len(runs)), has, report.Count(g.Len(), "state")),
 		Notes:   notes,
+		Warning: warning,
 	}, nil
 }
 
-// byPairs chooses the histories of a module without a variable kind. has says what they have.
-func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, has string, notes []string, err error) {
+// byPairs chooses the histories of a module without a variable kind. has says what they have, and lack what they do not have.
+func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, has string, notes []string, lack *stepsError, err error) {
 	if err := checkCalls(m, g.Calls); err != nil {
-		return nil, "", nil, err
+		return nil, "", nil, nil, err
 	}
 	picker, err := newPicker(stop, g, names)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, "", nil, nil, err
 	}
 	unnoticed, err := picker.noticeAll(o, m.Name, vars, mutantsOf(p, m, mutants))
 	if err != nil {
-		return nil, "", nil, err
+		return nil, "", nil, nil, err
 	}
 	picked, err := picker.pick(o.MaxSteps, o.MaxStepsKey)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, "", nil, nil, err
 	}
 	for _, h := range picked.histories {
 		if err := stop(); err != nil {
-			return nil, "", nil, err
+			return nil, "", nil, nil, err
 		}
 		runs = append(runs, picker.run(h))
 	}
-	if picked.lack != nil {
-		notes = append(notes, picked.lack.accepted())
-	}
-	notes = append(notes, unnoticed...)
+	notes = unnoticed
 	if picked.unclear != nil {
 		_, calls := g.Steps(picker.order[picked.unclear.state()])
 		notes = append(notes, unclearCall(g.Calls[calls[picked.unclear.step()]]))
 	}
-	return runs, report.Count(picked.steps, "step"), notes, nil
+	return runs, report.Count(picked.steps, "step"), notes, picked.lack, nil
 }
 
 func countHistories(n int) string {

@@ -15,6 +15,8 @@ import (
 type writer struct {
 	// sample is how many random runs there were to choose from, or 0 if the histories are not random runs.
 	sample int
+	// lack says which pairs of facts the histories do not have, or is nil.
+	lack *stepsError
 	// stop returns an error if there is no time or no memory left.
 	stop func() error
 	// most is how many bytes the text can have, or 0.

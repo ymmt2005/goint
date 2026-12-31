@@ -24,8 +24,8 @@ type stepsError struct {
 	Limit, Need int
 	// Few says that not even the steps that a limit of the user must have room for fit.
 	Few bool
-	// Part says how many of the pairs do not fit, as percent writes it.
-	Part string
+	// Missing is how many of the Pairs do not fit. Facts alone and mutants do not count.
+	Missing, Pairs int
 	// Most are the variables with the most facts.
 	Most []string
 	// Key is how the user can set the limit.
@@ -33,7 +33,7 @@ type stepsError struct {
 }
 
 func (e *stepsError) Error() string {
-	most := ""
+	most, part := "", percent(e.Missing, e.Pairs)
 	if len(e.Most) > 0 {
 		most = "\nMost facts come from " + strings.Join(e.Most, ", ") + "."
 	}
@@ -43,17 +43,18 @@ func (e *stepsError) Error() string {
 	case e.Few:
 		return fmt.Sprintf("the histories need %d steps to have each mutant and each fact once, and the limit is %d. Set %s to %d or more.%s", e.Need, e.Limit, e.Key, e.Need, most)
 	case e.Need == 0:
-		return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. "+tried+". Set %s to %d to accept this.%s", e.Part, e.Limit, enough(e.Limit), e.Key, e.Limit, most)
+		return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. "+tried+". Set %s to %d to accept this.%s", part, e.Limit, enough(e.Limit), e.Key, e.Limit, most)
 	}
-	return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. Set %s to %d to have all of them, or to %d to accept this.%s", e.Part, e.Limit, e.Key, e.Need, e.Limit, most)
+	return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. Set %s to %d to have all of them, or to %d to accept this.%s", part, e.Limit, e.Key, e.Need, e.Limit, most)
 }
 
 // accepted is the error as a note, after the user has set the limit.
 func (e *stepsError) accepted() string {
+	part := percent(e.Missing, e.Pairs)
 	if e.Need == 0 {
-		return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. "+tried, e.Part, e.Limit, enough(e.Limit))
+		return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. "+tried, part, e.Limit, enough(e.Limit))
 	}
-	return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. %d have room for all of them", e.Part, e.Limit, e.Need)
+	return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. %d have room for all of them", part, e.Limit, e.Need)
 }
 
 // percent returns how much a part is, and never rounds something to nothing or to everything.

@@ -76,7 +76,7 @@ type Spec struct {
 	Module string
 	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many, unless it is far more.
 	//
-	// If you set it, also to 100,000, the test runs with what fits. Then the log says what is missing, which go test shows with -v.
+	// If you set it, also to 100,000, the test runs with what fits, as goint generate does with a warning. Then the log says what is missing, which go test shows with -v.
 	// The test still fails if there is no room for each fact and each mutant once, or if the module has a variable kind, since that has no such limit.
 	MaxSteps int
 	// MaxStates is for a model that is too large to visit all of its states. If it has more, or needs too much memory, the histories are random runs, with 40,000 steps or MaxSteps in all.
@@ -175,6 +175,18 @@ func load(t testing.TB, s Source, key, other string) (jsontext.Value, error) {
 	}
 	if _, ok := file["sample"]; ok {
 		t.Logf("%s: the model is too large to choose from all of its steps. These histories are random runs, and what happens only in other runs is not tested", s.name())
+	}
+	_, isSpec := s.(Spec)
+	// With a Spec, the log already says it.
+	if text, ok := file["missing"]; ok && !isSpec {
+		var missing struct {
+			Pairs int `json:"pairs"`
+			Of    int `json:"of"`
+		}
+		if err := json.Unmarshal(text, &missing); err != nil {
+			return nil, fmt.Errorf("the key missing: %w", err)
+		}
+		t.Logf("%s: %d of the %d pairs of facts are missing in these histories, since they had no room for more steps", s.name(), missing.Pairs, missing.Of)
 	}
 	v, ok := file[key]
 	if _, isOther := file[other]; !ok && isOther {

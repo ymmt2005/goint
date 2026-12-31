@@ -120,7 +120,7 @@
           "type": "boolean"
         },
         "maxSteps": {
-          "description": "How many steps all histories of the module together can have. Without it, more than 100000 are an error. With it, also with 100000, goint writes what fits and says what is missing. It is still an error if there is no room for each fact and each mutant once. A module with a variable kind cannot have this key.",
+          "description": "How many steps all histories of the module together can have. The default is 100000. If they need more, goint writes what fits and says how much is missing. Without this key, that is a warning. It is an error if there is no room for each fact and each mutant once. A module with a variable kind cannot have this key.",
           "type": "integer",
           "minimum": 1
         },
