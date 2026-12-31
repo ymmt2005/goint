@@ -28,16 +28,17 @@ goint check. The default is the current directory.
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
   - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have each pair of facts about a state and a step. For a module that is too large, they
-    are random runs, and goint warns. With a variable kind, they have each value that it can get.
+    historyStep, and have each pair of facts about a state and a step. If these need too many steps, some are
+    missing. For a module that is too large, they are random runs. goint warns of both. With a variable kind,
+    they have each value that it can get.
 
 https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
 unless goint uses random runs since the memory was not enough. The key maxStates avoids that.
 
 Exit codes:
   0  every file is written, or up to date with -check
-  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit,
-     unless random runs can take the place of the search
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit that leaves
+     no data. If there is less data because of a limit, that is only a warning
   2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
      to write
 
@@ -143,6 +144,8 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 				fmt.Fprintf(stdout, "[ok] %s: %s, %s%s\n", j.out, a.data.Summary, size, is)
 				if w := a.data.Warning; w != "" {
 					switch {
+					case a.data.Limit == check.NoLimit:
+						// goint did choose from all steps.
 					case j.MaxStates == 0:
 						w += "\nSet maxStates of this entry in goint.yaml to a smaller number, such as 1000000, so that goint gets here sooner, and on every computer."
 					case a.data.Limit == check.HeapLimit:
@@ -225,7 +228,7 @@ func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
 	for _, t := range s.Testdata {
 		j := &dataJob{root: root, out: t.Out, path: filepath.Join(root, filepath.FromSlash(t.Out))}
 		j.Module, j.Histories, j.Read, j.MaxStepsKey = t.Module, t.Histories, os.ReadFile, "maxSteps"
-		j.MaxSteps, j.MaxStates, j.Sample = t.MaxSteps, t.MaxStates, true
+		j.MaxSteps, j.MaxStates, j.Sample, j.Partial = t.MaxSteps, t.MaxStates, true, true
 		if f := d.home[t.Module]; wrong != nil {
 			j.err = wrong
 		} else if f == nil {

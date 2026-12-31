@@ -222,6 +222,9 @@ func TestMistakes(t *testing.T) {
 		{"no file", func(t testing.TB) { Cases[any](t, File("testdata/none.json")) }, "testdata/none.json"},
 		{"an old file", func(t testing.TB) { Cases[any](t, source(`[{"a": 1}]`)) }, "this is no file of goint generate"},
 		{"no version", func(t testing.TB) { Cases[any](t, source(`{"cases": [1]}`)) }, "since it has no version"},
+		{"another form of missing", func(t testing.TB) {
+			Histories[any](t, source(`{"version": 1, "missing": 1, "histories": [[{"n": 0}, {"n": 1}]]}`))
+		}, "the key missing: "},
 		{"a later version", func(t testing.TB) { Cases[any](t, source(`{"version": 2, "cases": {"form": "new"}}`)) }, "the file has version 2 of the format, and this version of goint knows only 1"},
 		{"a wrong version", func(t testing.TB) { Cases[any](t, source(`{"version": "1", "cases": [1]}`)) }, "the version: "},
 		{"nothing", func(t testing.TB) { Cases[any](t, source(`{"version": 1}`)) }, "it has no cases"},
@@ -599,7 +602,7 @@ func TestSteps(t *testing.T) {
 	}{
 		{0, "", "no step can notice these mutants: it counts too far"},
 		{43, "", "no step can notice these mutants: it counts too far"},
-		{40, "", "testdata/steps.qnt: 2% of the pairs of facts do not fit into 40 steps. 43 have room for all of them"},
+		{40, "", "testdata/steps.qnt: 6% of the pairs of facts do not fit into 40 steps. 43 have room for all of them"},
 		{37, "testdata/steps.qnt: the histories need 38 steps to have each mutant and each fact once, and the limit is 37. Set MaxSteps to 38 or more.", ""},
 	} {
 		var logs string
@@ -616,6 +619,24 @@ func TestSteps(t *testing.T) {
 		if got == "" && (steps == 0 || c.limit > 0 && steps > c.limit) {
 			t.Errorf("limit %d: got %d steps", c.limit, steps)
 		}
+		if strings.Contains(logs, "are missing in these histories") {
+			t.Errorf("limit %d: the log says it twice: %q", c.limit, logs)
+		}
+	}
+
+	// A file says it, too.
+	r := &recorder{TB: t}
+	Histories[counter](r, source(`{"version": 1, "missing": {"pairs": 2, "of": 90}, "histories": [[{"n": 0}, {"n": 1}]]}`))
+	if want := "2 of the 90 pairs of facts are missing in these histories"; !strings.Contains(r.log, want) {
+		t.Errorf("got the log %q, want %q", r.log, want)
+	}
+}
+
+// TestSpecNeedsMore checks that a test fails if not all pairs fit into the default limit. Nobody reads the log of a test that passes.
+func TestSpecNeedsMore(t *testing.T) {
+	got := failure(t, func(t testing.TB) { Histories[map[string]any](t, Spec{File: "testdata/grid.qnt"}) })
+	if want := " of the pairs of facts do not fit into 100000 steps. Set MaxSteps to 270300 to have all of them, or to 100000 to accept this."; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

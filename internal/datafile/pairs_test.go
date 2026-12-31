@@ -1,6 +1,7 @@
 package datafile
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json/v2"
@@ -333,6 +334,12 @@ func TestPickByRule(t *testing.T) {
 			}
 		}
 		_, full, _, _ := simple.pick(1 << 30)
+		pairs := 0
+		for q, s := range simple.first {
+			if !simple.steps[s].pairs[q] && !strings.Contains(q, `"always"`) {
+				pairs++
+			}
+		}
 		for _, limit := range []int{1 << 30, full, full - 1, full * 3 / 4, full / 2, full / 4} {
 			if limit <= 0 {
 				continue
@@ -361,8 +368,8 @@ func TestPickByRule(t *testing.T) {
 				if len(got.histories) != len(want) || got.steps != sum(want) || got.steps > limit {
 					t.Fatalf("seed %d, limit %d, %d workers: got %d histories with %d steps, want %d with %d", seed, limit, workers, len(got.histories), got.steps, len(want), sum(want))
 				}
-				if wantPart := percent(missing, len(simple.first)); (got.lack != nil) != (missing > 0) || got.lack != nil && (got.lack.Part != wantPart || got.lack.Need != need) {
-					t.Fatalf("seed %d, limit %d: got %+v, want %s missing, and room for all with %d", seed, limit, got.lack, wantPart, need)
+				if (got.lack != nil) != (missing > 0) || got.lack != nil && (got.lack.Missing != missing || got.lack.Pairs != pairs || got.lack.Need != need) {
+					t.Fatalf("seed %d, limit %d: got %+v, want %d of %d missing, and room for all with %d", seed, limit, got.lack, missing, pairs, need)
 				}
 				if got.lack != nil {
 					limited++
@@ -676,13 +683,14 @@ func TestLimitOfFacts(t *testing.T) {
 	}
 }
 
-// TestDefaultLimit checks that too many steps are an error, unless the user has set the limit, also to the same number.
+// TestDefaultLimit checks that too many steps are an error or a warning, unless the user has set the limit, also to the same number.
 func TestDefaultLimit(t *testing.T) {
 	make := func(n, limit int) (*Data, error) {
-		return Make(t.Context(), Options{File: "main.qnt", Histories: true, MaxSteps: limit, Read: func(string) ([]byte, error) { return []byte(longPairs(n)), nil }})
+		// No option helps if the facts alone do not fit.
+		return Make(t.Context(), Options{File: "main.qnt", Histories: true, MaxSteps: limit, Partial: true, Read: func(string) ([]byte, error) { return []byte(longPairs(n)), nil }})
 	}
 	// The ways to stop are 1 + 2 + ... + n + 1 steps long, and that with the last n has all others with go in it.
-	if d, err := make(445, 0); err != nil || len(d.Notes) != 0 || !strings.HasPrefix(d.Summary, "446 histories with 99681 steps, ") {
+	if d, err := make(445, 0); err != nil || len(d.Notes) != 0 || d.Warning != "" || !strings.HasPrefix(d.Summary, "446 histories with 99681 steps, ") {
 		t.Errorf("got %v, %v", d.Summary, err)
 	}
 	// The facts alone need all of them, too.
@@ -709,7 +717,7 @@ func TestDefaultLimit(t *testing.T) {
 	}
 
 	// Here, only pairs do not fit.
-	grid := func(n, limit int) (*Data, error) {
+	grid := func(n, limit int, partial bool) (*Data, error) {
 		text := fmt.Sprintf(`module main {
   var a: int
   var b: int
@@ -718,17 +726,41 @@ func TestDefaultLimit(t *testing.T) {
   action historyInit = all { a' = 0, b' = 0 }
   action historyStep = any { right, up }
 }`, n, n)
-		return Make(t.Context(), Options{File: "main.qnt", Histories: true, MaxSteps: limit, Read: func(string) ([]byte, error) { return []byte(text), nil }})
+		return Make(t.Context(), Options{File: "main.qnt", Histories: true, MaxSteps: limit, Partial: partial, Read: func(string) ([]byte, error) { return []byte(text), nil }})
 	}
 	const lack = "39% of the pairs of facts do not fit into 100000 steps."
-	if _, err := grid(200, 0); err == nil || !strings.HasPrefix(err.Error(), lack+" Set MaxSteps to 120200 to have all of them, or to 100000 to accept this.\nMost facts come from a (201), b (201).") {
+	const advice = lack + " Set MaxSteps to 120200 to have all of them, or to 100000 to accept this.\nMost facts come from a (201), b (201)."
+	if _, err := grid(200, 0, false); err == nil || err.Error() != advice {
 		t.Errorf("got %v", err)
 	}
-	if d, err := grid(200, defaultMaxSteps); err != nil || !slices.Equal(d.Notes, []string{lack + " 120200 have room for all of them"}) {
-		t.Errorf("got the notes %v, %v", d.Notes, err)
+	// manual/src/data-files.md shows this.
+	const missing = `"missing": {"pairs": 31595, "of": 80400}, `
+	var texts [][]byte
+	for _, c := range []struct {
+		limit   int
+		warning string
+		notes   []string
+		missing string
+	}{
+		{0, advice, nil, missing},
+		{defaultMaxSteps, "", []string{lack + " 120200 have room for all of them"}, missing},
+		{120200, "", nil, ""},
+	} {
+		d, err := grid(200, c.limit, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Warning != c.warning || !slices.Equal(d.Notes, c.notes) || d.Limit != check.NoLimit {
+			t.Errorf("limit %d: got the warning %q and the notes %q", c.limit, d.Warning, d.Notes)
+		}
+		if want := `{"version": 1, ` + c.missing + `"histories": [`; !strings.HasPrefix(string(d.JSON), want) {
+			t.Errorf("limit %d: the file begins with %.80s, want %s", c.limit, d.JSON, want)
+		}
+		texts = append(texts, d.JSON)
 	}
-	if d, err := grid(200, 120200); err != nil || len(d.Notes) != 0 {
-		t.Errorf("got the notes %v, %v", d.Notes, err)
+	// To accept the limit changes only what goint says.
+	if !bytes.Equal(texts[0], texts[1]) {
+		t.Error("the files with and without the default limit are not the same")
 	}
 }
 

@@ -483,24 +483,21 @@ func (p *picker) changesRead(a, b uint32) bool {
 type picked struct {
 	histories []history
 	steps     int
-	// lack is an error that the user has accepted with a limit, or nil.
+	// lack says which pairs are missing, or is nil.
 	lack *stepsError
 	// unclear is a step whose call can also lead to another state, or nil.
 	unclear *place
 }
 
-// pick chooses the histories. limit is how many steps they can have, or 0 for the default. Without an own limit, it is an error if a pair does not fit.
+// pick chooses the histories. limit is how many steps they can have, or 0 for the default.
 func (p *picker) pick(limit int, key string) (*picked, error) {
-	own := limit > 0
-	if !own {
-		limit = defaultMaxSteps
-	}
+	limit = cmp.Or(limit, defaultMaxSteps)
 	first, unclear, err := p.nearest()
 	if err != nil {
 		return nil, err
 	}
 	// So the pairs need no memory while goint chooses.
-	pairs := len(first)
+	all := len(first)
 	out := &picked{unclear: unclear}
 	if out.histories, out.steps, out.lack, err = p.fit(first, limit, key); err != nil {
 		return nil, err
@@ -516,12 +513,7 @@ func (p *picker) pick(limit int, key string) (*picked, error) {
 		if err != nil {
 			return nil, err
 		}
-		if missing := pairs - len(c.pairs); missing > 0 {
-			out.lack.Part = percent(missing, pairs)
-			if !own {
-				return nil, out.lack
-			}
-		} else {
+		if out.lack.Missing = all - len(c.pairs); out.lack.Missing == 0 {
 			out.lack = nil
 		}
 	}
@@ -547,10 +539,10 @@ func (p *picker) choose(targets []place, aloneOnly bool, limit int) (best []hist
 	return best, least, ok, nil
 }
 
-// fit returns histories with all pairs. If they do not fit into the limit, it returns others with as many as fit, and the error without its Part. If not even the mutants and the facts alone fit, that is the error.
+// fit returns histories with all pairs. If they do not fit into the limit, it returns others with as many as fit, and the error without Missing. If not even the mutants and the facts alone fit, that is the error.
 func (p *picker) fit(first map[pair]place, limit int, key string) (hs []history, steps int, lack *stepsError, err error) {
 	all, alone := map[place]struct{}{}, map[place]struct{}{}
-	l := looks{stop: p.stop}
+	l, pairs := looks{stop: p.stop}, 0
 	for q, at := range first {
 		if err := l.look(); err != nil {
 			return nil, 0, nil, err
@@ -558,10 +550,13 @@ func (p *picker) fit(first map[pair]place, limit int, key string) (hs []history,
 		all[at] = struct{}{}
 		if q.alone() {
 			alone[at] = struct{}{}
+		} else if q.x != always {
+			// With always, it is the other fact alone, once more.
+			pairs++
 		}
 	}
 	targets := slices.Sorted(maps.Keys(all))
-	lack = &stepsError{Limit: limit, Key: key, Most: p.facts.most()}
+	lack = &stepsError{Limit: limit, Pairs: pairs, Key: key, Most: p.facts.most()}
 	hs, steps, ok, err := p.choose(targets, false, limit)
 	if err != nil || ok && steps <= limit {
 		return hs, steps, nil, err

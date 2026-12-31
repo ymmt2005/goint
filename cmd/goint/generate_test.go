@@ -463,7 +463,7 @@ func TestGenerateSteps(t *testing.T) {
   var text: List[int]
   action historyInit = text' = []
   action historyStep = all { text.length() < 1, text' = range(0, 200000) }
-}`})
+}`, "pairs.yaml": strings.Replace(list, "module: m", "module: pairs", 1), "pairs.qnt": "module pairs {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action right = all { a < 200, a' = a + 1, b' = b }\n  action up = all { b < 200, a' = a, b' = b + 1 }\n  action historyStep = any { right, up }\n}"})
 	const warning = "\n  [warning] The model is too large to choose from all of its steps."
 	const hint = "Set maxStates of this entry"
 	for _, c := range []struct {
@@ -476,6 +476,8 @@ func TestGenerateSteps(t *testing.T) {
 		{"some", 0, "% of the pairs of facts do not fit into 40 steps. ", nil},
 		{"few", exitNo, "Set maxSteps to 16 or more", nil},
 		{"large", 0, "1 MB, written\n", nil},
+		{"pairs", 0, "% of the pairs of facts do not fit into 100000 steps. Set maxSteps to 120200 to have all of them, or to 100000 to accept this.\n  Most facts come from ", nil},
+		{"pairs", 0, ", up to date\n  [warning] ", []string{"-check"}},
 		{"sample", 0, warning, nil},
 		{"all", 0, warning, []string{"--max-states=9"}},
 		{"memory", 0, "\n  The memory was not enough.", []string{"--max-memory=0.045"}},

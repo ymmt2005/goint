@@ -176,6 +176,18 @@ func load(t testing.TB, s Source, key, other string) (jsontext.Value, error) {
 	if _, ok := file["sample"]; ok {
 		t.Logf("%s: the model is too large to choose from all of its steps. These histories are random runs, and what happens only in other runs is not tested", s.name())
 	}
+	_, isSpec := s.(Spec)
+	// With a Spec, the log already says it.
+	if text, ok := file["missing"]; ok && !isSpec {
+		var missing struct {
+			Pairs int `json:"pairs"`
+			Of    int `json:"of"`
+		}
+		if err := json.Unmarshal(text, &missing); err != nil {
+			return nil, fmt.Errorf("the key missing: %w", err)
+		}
+		t.Logf("%s: %d of the %d pairs of facts are missing in these histories, since they had no room for more steps", s.name(), missing.Pairs, missing.Of)
+	}
 	v, ok := file[key]
 	if _, isOther := file[other]; !ok && isOther {
 		return nil, fmt.Errorf("it has %s and no %s", other, key)
@@ -252,6 +264,9 @@ func (s Step) String() string { return s.Action + " " + string(s.with) }
 
 // Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
 // https://ymmt2005.github.io/goint/data-files.html#histories. For a module with a variable kind, they have each value of that instead.
+//
+// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/data-files.html#the-limit. With a [Spec], the test fails instead,
+// unless the limit is set.
 //
 // For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/data-files.html#if-the-model-is-too-large.
 //
