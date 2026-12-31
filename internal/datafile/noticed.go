@@ -32,8 +32,44 @@ func mutantsOf(p *resolve.Program, m *resolve.Module, mutants []*mutant.Mutant) 
 	return out
 }
 
-// mutated compiles the actions of the histories with a mutant in the spec.
-func mutated(o Options, module string, m *mutant.Mutant) (*core.Program, error) {
+// mutated is a spec with a mutant in it.
+type mutated struct {
+	name  string
+	model *exec.Model
+	// vars has the number in the design for each variable. The mutant can use them in another order.
+	vars []int
+}
+
+// compileMutants returns the specs with the mutants. others are the names of those that change which variables there are. design has the variables of the module without a mutant.
+func compileMutants(o Options, module string, design []*core.Var, mutants []*mutant.Mutant) (all []*mutated, others []string, err error) {
+	for _, m := range mutants {
+		program, err := withMutant(o, module, m)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%v: the mutant %q: %w", m.Pos, m.Name, err)
+		}
+		vars := make([]int, len(program.Vars))
+		for i, v := range program.Vars {
+			vars[i] = slices.IndexFunc(design, func(d *core.Var) bool { return d.Name == v.Name && types.Same(d.Type, v.Type) })
+		}
+		if len(vars) != len(design) || slices.Contains(vars, -1) {
+			others = append(others, m.Name)
+			continue
+		}
+		model, err := exec.New(program, exec.Options{Explain: true})
+		if err != nil {
+			return nil, nil, err
+		}
+		all = append(all, &mutated{m.Name, model, vars})
+	}
+	return all, others, nil
+}
+
+func otherMutants(names []string) string {
+	return "goint cannot look for steps that notice these mutants, since they change which variables there are, or their types: " + strings.Join(names, ", ")
+}
+
+// withMutant compiles the actions of the histories with a mutant in the spec.
+func withMutant(o Options, module string, m *mutant.Mutant) (*core.Program, error) {
 	p, err := resolve.LoadWith(o.File, func(path string) ([]byte, error) {
 		// No mutant changes an import, so each file has the path of the first time.
 		if path == m.Pos.File.Path {
@@ -53,28 +89,18 @@ func mutated(o Options, module string, m *mutant.Mutant) (*core.Program, error) 
 
 // noticeAll finds the nearest step for each mutant. The notes name those for which there is none. design has the variables of the module without a mutant, in the order of the graph.
 func (p *picker) noticeAll(o Options, module string, design []*core.Var, mutants []*mutant.Mutant) (notes []string, err error) {
-	var never, others []string
-	for i, m := range mutants {
-		name := fmt.Sprintf("%v: the mutant %q", m.Pos, m.Name)
-		program, err := mutated(o, module, m)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		// The mutant can use the variables in another order.
-		vars := make([]int, len(program.Vars))
-		for i, v := range program.Vars {
-			vars[i] = slices.IndexFunc(design, func(d *core.Var) bool { return d.Name == v.Name && types.Same(d.Type, v.Type) })
-		}
-		if len(vars) != len(design) || slices.Contains(vars, -1) {
-			others = append(others, m.Name)
-			continue
-		}
-		at, ok, err := p.notice(program, vars)
+	all, others, err := compileMutants(o, module, design, mutants)
+	if err != nil {
+		return nil, err
+	}
+	var never []string
+	for i, m := range all {
+		at, ok, err := p.notice(m)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
-			never = append(never, m.Name)
+			never = append(never, m.name)
 			continue
 		}
 		p.mutants[at] = append(p.mutants[at], pair{action: mutantAction, x: uint32(i)})
@@ -83,13 +109,13 @@ func (p *picker) noticeAll(o Options, module string, design []*core.Var, mutants
 		notes = append(notes, "no step can notice these mutants: "+strings.Join(never, ", "))
 	}
 	if len(others) > 0 {
-		notes = append(notes, "goint cannot look for steps that notice these mutants, since they change which variables there are, or their types: "+strings.Join(others, ", "))
+		notes = append(notes, otherMutants(others))
 	}
 	return notes, nil
 }
 
-// watch sets a flag soon after a picker must stop. A single state of a mutant can take longer than anybody waits, and only the evaluator can end that.
-func (p *picker) watch(stopped *atomic.Bool) (end func()) {
+// watch sets a flag soon after stop returns an error. A single state can take longer than anybody waits, and only the evaluator can end that.
+func watch(stop func() error, stopped *atomic.Bool) (end func()) {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -100,7 +126,7 @@ func (p *picker) watch(stopped *atomic.Bool) (end func()) {
 			case <-done:
 				return
 			case <-tick.C:
-				if p.stop() != nil {
+				if stop() != nil {
 					stopped.Store(true)
 				}
 			}
@@ -112,19 +138,16 @@ func (p *picker) watch(stopped *atomic.Bool) (end func()) {
 	}
 }
 
-// notice looks for the nearest step that notices a mutant, which is one that the mutant does not allow. It reports whether there is one. vars has the number in the graph for each variable of the mutant.
-func (p *picker) notice(program *core.Program, vars []int) (place, bool, error) {
-	model, err := exec.New(program, exec.Options{Explain: true})
-	if err != nil {
-		return 0, false, err
-	}
+// notice looks for the nearest step that notices a mutant, which is one that the mutant does not allow. It reports whether there is one.
+func (p *picker) notice(m *mutated) (place, bool, error) {
+	vars := m.vars
 	var best atomic.Uint64
 	best.Store(math.MaxUint64)
 	var mu sync.Mutex
 	var stopped atomic.Bool
-	defer p.watch(&stopped)()
-	err = p.eachState(runtime.GOMAXPROCS(0), func(int) func(int) (bool, error) {
-		x, l := model.Explainer(&stopped), looks{stop: p.stop}
+	defer watch(p.stop, &stopped)()
+	err := p.eachState(runtime.GOMAXPROCS(0), func(int) func(int) (bool, error) {
+		x, l := m.model.Explainer(&stopped), looks{stop: p.stop}
 		from := make(exec.State, len(vars))
 		var allowed []bool
 		// byCall has the steps of the state in the order of their calls. There can be thousands, and as many of the mutant.
@@ -158,13 +181,7 @@ func (p *picker) notice(program *core.Program, vars []int) (place, bool, error) 
 					allowed[k] = allowed[k] || p.same(next[k], to, vars)
 				}
 			}
-			// A step that runs into a mistake with the mutant is not allowed, but others can be. To go on after a mistake takes much longer, and few states have one.
-			err := x.Calls(check.Step, from, false, allow)
-			if err != nil && err != exec.ErrStopped {
-				// The only other error is that nothing at all is allowed.
-				err = x.Calls(check.Step, from, true, allow)
-			}
-			if err == exec.ErrStopped {
+			if err := allows(x, from, allow); err != nil {
 				return false, cmp.Or(p.stop(), err)
 			}
 			if k := slices.Index(allowed, false); k >= 0 {
@@ -178,6 +195,20 @@ func (p *picker) notice(program *core.Program, vars []int) (place, bool, error) 
 	})
 	at := best.Load()
 	return place(at), at != math.MaxUint64, err
+}
+
+// allows calls yield for each step that a mutant allows from a state. The only error is exec.ErrStopped.
+func allows(x *exec.Explainer, from exec.State, yield func(to exec.State, c exec.Call)) error {
+	// A step that runs into a mistake with the mutant is not allowed, but others can be. To go on after a mistake takes much longer, and few states have one.
+	err := x.Calls(check.Step, from, false, yield)
+	if err != nil && err != exec.ErrStopped {
+		// The only other error is that nothing at all is allowed.
+		err = x.Calls(check.Step, from, true, yield)
+	}
+	if err == exec.ErrStopped {
+		return err
+	}
+	return nil
 }
 
 // same reports whether a state of the graph is one of a model with the variables in another order.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -27,14 +28,16 @@ goint check. The default is the current directory.
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
   - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have each pair of facts about a state and a step. For a module with a variable kind, they
-    have each value that it can get.
+    historyStep, and have each pair of facts about a state and a step. For a module that is too large, they
+    are random runs, and goint warns. With a variable kind, they have each value that it can get.
 
-https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system.
+https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
+unless goint uses random runs since the memory was not enough. The key maxStates avoids that.
 
 Exit codes:
   0  every file is written, or up to date with -check
-  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit,
+     unless random runs can take the place of the search
   2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
      to write
 
@@ -138,6 +141,15 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 					size = fmt.Sprintf("%d MB, ", n)
 				}
 				fmt.Fprintf(stdout, "[ok] %s: %s, %s%s\n", j.out, a.data.Summary, size, is)
+				if w := a.data.Warning; w != "" {
+					switch {
+					case j.MaxStates == 0:
+						w += "\nSet maxStates of this entry in goint.yaml to a smaller number, such as 1000000, so that goint gets here sooner, and on every computer."
+					case a.data.Limit == check.HeapLimit:
+						w += "\nThe memory was not enough. With more of it, the histories can be others. A smaller maxStates makes them the same on every computer."
+					}
+					fmt.Fprintf(stdout, "  [warning] %s\n", strings.ReplaceAll(w, "\n", "\n  "))
+				}
 				if len(a.data.Unchecked) > 0 {
 					fmt.Fprintf(stdout, notChecked, strings.Join(a.data.Unchecked, ", "))
 				}
@@ -165,18 +177,22 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 // makeAll makes the data of all jobs, in order. A job for which the memory was not enough gets a second try.
 func makeAll(ctx context.Context, jobs []*dataJob, common verification, heap uint64) iter.Seq2[int, dataAnswer] {
-	return inOrder(len(jobs), func(i int, _ bool) (dataAnswer, bool) {
+	return inOrder(len(jobs), func(i int, shared bool) (dataAnswer, bool) {
 		j := jobs[i]
 		if j.err != nil {
 			return dataAnswer{err: j.err}, false
 		}
 		o := j.Options
-		o.MaxStates, o.MaxHeap = common.maxStates, heap
+		o.MaxStates, o.MaxHeap, o.SharedHeap = cmp.Or(o.MaxStates, common.maxStates), heap, shared
 		d, err := datafile.Make(ctx, o)
 		full := false
 		if l := (*datafile.LimitError)(nil); errors.As(err, &l) {
 			full = l.Limit == check.HeapLimit
-			err = fmt.Errorf("goint stopped at %s, so there is no data", common.limitText(l.Limit))
+			at := common.limitText(l.Limit)
+			if l.Limit == check.StatesLimit && j.MaxStates != 0 {
+				at = fmt.Sprintf("maxStates: %d", j.MaxStates)
+			}
+			err = fmt.Errorf("goint stopped at %s, so there is no data", at)
 		}
 		return dataAnswer{d, err}, full
 	})
@@ -209,7 +225,7 @@ func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
 	for _, t := range s.Testdata {
 		j := &dataJob{root: root, out: t.Out, path: filepath.Join(root, filepath.FromSlash(t.Out))}
 		j.Module, j.Histories, j.Read, j.MaxStepsKey = t.Module, t.Histories, os.ReadFile, "maxSteps"
-		j.MaxSteps = t.MaxSteps
+		j.MaxSteps, j.MaxStates, j.Sample = t.MaxSteps, t.MaxStates, true
 		if f := d.home[t.Module]; wrong != nil {
 			j.err = wrong
 		} else if f == nil {

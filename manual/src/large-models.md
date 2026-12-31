@@ -69,6 +69,12 @@ If that is not enough, look for these:
 - **`--max-steps`** sees every state up to some number of steps.
   Many mistakes need only a few.
 
+## Histories for tests
+
+`goint generate` also visits every state, to choose histories in which every two circumstances meet.
+If the model is too large for that, you still get histories: it chooses from random runs, and warns.
+See [If the model is too large](data-files.md#if-the-model-is-too-large).
+
 ## Memory
 
 goint keeps all states in memory, and uses all processors.

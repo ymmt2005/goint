@@ -124,6 +124,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "maxStates": {
+          "description": "How many states goint visits to choose the histories. If the module has more, they are random runs with maxSteps steps in all, or 40000, and what happens only in other runs is not tested. Without this key, goint first searches up to the limits of its flags --max-states and --max-memory. A module with a variable kind has no random runs.",
+          "type": "integer",
+          "minimum": 1
+        },
         "out": {
           "description": "The path of the file to write, from the root of the repository and with slashes. It ends in .json. A name in it has only the characters A-Z a-z 0-9 . _ - and does not end in a dot. No other entry has the same one, or one that differs only in the case of letters.",
           "type": "string",

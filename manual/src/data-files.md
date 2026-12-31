@@ -101,6 +101,45 @@ All histories of a module together have at most 100,000 steps. If they need more
   fills the rest with pairs from all parts of the model. A history for these goes on for at most 100 steps. It says how much is missing, and with a test in Go, the log of the test does (`go test -v`). If there is no room for each fact and each mutant once, it is still an error.
 - **Make the model smaller.** The number of the steps grows with the number of different facts.
 
+### If the model is too large
+
+goint must visit every state to know which pairs of facts there are. If a model has too many states for that, or the choice needs more memory than there is, `goint generate` uses random runs instead, and warns:
+
+```text
+[ok] raft.json: 638 histories with 40000 steps, from random runs, 27 MB, written
+  [warning] The model is too large to choose from all of its steps. These histories are 638 random runs, chosen from 6380.
+  What happens only in other runs is not tested.
+```
+
+It chooses them like this:
+
+1. It makes 10 random runs. Each step is one of those that are possible in the state, all with the same chance. But a run takes a step that changes nothing, such as a call that the system refuses, only once from the same state. It ends after 100 steps, or when no other step is left.
+2. It keeps one of the 10: the one that notices the most mutants that no run before it has noticed, and of several, the one with the most new pairs of facts for each of its steps, and then the longest one. It never keeps the same run twice.
+3. It does this again until the histories have 40,000 steps, or `maxSteps`. The last run ends there. It also stops when 1,000 runs in a row are all in the histories already.
+
+The choice depends only on the spec, too, and has no seed. But whether a model fits into the memory can depend on the computer. So set `maxStates` for such a model, in [`goint.yaml`](goint-yaml.md#test-data) or as `MaxStates` in `mbt.Spec`:
+
+```yaml
+testdata:
+  - module: large_histories
+    histories: true
+    maxStates: 1000000
+    out: raft/testdata/large.json
+```
+
+If the model has more states than that, goint uses random runs. This also saves the time to search up to the limit of the memory.
+
+With `mbt.Spec`, a test of such a model fails without `MaxStates`. A warning would be only in the log of the test, and nobody reads that if the test passes.
+
+- **A pair of facts that is missing is not reported.** goint does not know which ones there are.
+- **goint checks the invariants only in the states of its random runs**, also of those that it does not keep. Check the model with `goint verify` or `goint run`.
+  If goint meets a false invariant while it searches up to `maxStates`, that is an error, too. Which states of the last level it still looks at depends on chance.
+- **Mutants that no kept run notices are in a note**, and so are actions that no history has. All steps have the same chance, so an action without a choice is rare beside one with a thousand.
+- **It can take minutes.** Each step looks at all that are possible next. With thousands of them, or values with hundreds of parts, choose a smaller `maxSteps`.
+- **More steps find more.** 40,000 is a default, and not a number that is right for every model.
+- **Test a small model, too**, with a second entry. Its histories have every pair of facts, and the large one has situations that need more of everything.
+- A module with a [variable `kind`](#with-a-variable-kind) has no random runs. If it is too large, that is an error.
+
 ### What they do not promise
 
 - A mistake that needs three circumstances at once can stay hidden.
@@ -186,6 +225,8 @@ A file has an object with `version`, and either `cases` or `histories`:
 `histories` is a list of histories, and a history is a list of states, which are objects. The first state has every variable of the module. Each other one has only those that the step
 changed, and `step` with the name of the action and its data. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, or one has the name `step` in a file with steps, goint refuses to write the file.
 
+If the histories are [random runs](#if-the-model-is-too-large), the object has the key `sample`, too, such as `"sample": {"from": 6380}`. The number says from how many runs goint chose.
+
 For a module with a variable `kind`, there is no `step`, and the states do not have `kind`.
 
 | Quint | JSON |
@@ -206,5 +247,5 @@ A reader should fail if the data has a field that the test does not know, and if
 
 - `version` goes up with every change that a reader could misread. A reader must refuse a version that it does not know.
 - goint can add a key beside `version` without a new version. A reader must ignore one that it does not know.
-- A file is the same on every system.
+- A file is the same on every system, unless the memory decides [whether a model is too large](#if-the-model-is-too-large).
 - Another version of goint can choose other histories for the same spec. They still follow the rules [above](#which-steps-they-have).

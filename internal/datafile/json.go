@@ -13,6 +13,8 @@ import (
 // writer collects the text of a file. Its methods panic with a *value.Error if the format has no place for a value, and so does a set that is too large to list. They panic with a stopped if there is
 // no time or no memory left. The method text turns both into errors.
 type writer struct {
+	// sample is how many random runs there were to choose from, or 0 if the histories are not random runs.
+	sample int
 	// stop returns an error if there is no time or no memory left.
 	stop func() error
 	// most is how many bytes the text can have, or 0.
@@ -55,7 +57,7 @@ func (w *writer) look() {
 		w.b = nil
 	}
 	if w.most > 0 && w.size > w.most {
-		panic(stopped{&LimitError{check.HeapLimit}})
+		panic(stopped{&LimitError{Limit: check.HeapLimit}})
 	}
 	if err := w.stop(); err != nil {
 		panic(stopped{err})

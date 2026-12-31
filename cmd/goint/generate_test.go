@@ -457,23 +457,32 @@ func TestGenerateSteps(t *testing.T) {
   action more = all { a < 5, a' = a + 1, b' = b }
   action other = all { b < 5, a' = a, b' = b + 1 }
   action historyStep = any { more, other }
-}`, "all.yaml": list, "some.yaml": list + "    maxSteps: 40\n", "few.yaml": list + "    maxSteps: 4\n", "large.yaml": strings.Replace(list, "module: m", "module: large", 1), "large.qnt": `module large {
+}`, "all.yaml": list, "some.yaml": list + "    maxSteps: 40\n", "few.yaml": list + "    maxSteps: 4\n", "sample.yaml": list + "    maxStates: 9\n", "memory.yaml": strings.Replace(list, "module: m", "module: grid", 1) + "    maxStates: 1000000\n",
+		"grid.qnt": "module grid {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action historyStep = any { all { a < 600, a' = a + 1, b' = b }, all { b < 600, a' = a, b' = b + 1 } }\n}", "kind.yaml": strings.Replace(list, "module: m", "module: k", 1) + "    maxStates: 9\n",
+		"k.qnt": "module k {\n  var kind: int\n  action historyInit = kind' = 0\n  action historyStep = kind' = kind + 1\n}", "large.yaml": strings.Replace(list, "module: m", "module: large", 1), "large.qnt": `module large {
   var text: List[int]
   action historyInit = text' = []
   action historyStep = all { text.length() < 1, text' = range(0, 200000) }
 }`})
+	const warning = "\n  [warning] The model is too large to choose from all of its steps."
+	const hint = "Set maxStates of this entry"
 	for _, c := range []struct {
-		list string
-		code int
-		want string
+		list  string
+		code  int
+		want  string
+		flags []string
 	}{
-		{"all", 0, "from 36 states, written\n"},
-		{"some", 0, "% of the pairs of facts do not fit into 40 steps. "},
-		{"few", exitNo, "Set maxSteps to 16 or more"},
-		{"large", 0, "1 MB, written\n"},
+		{"all", 0, "from 36 states, written\n", nil},
+		{"some", 0, "% of the pairs of facts do not fit into 40 steps. ", nil},
+		{"few", exitNo, "Set maxSteps to 16 or more", nil},
+		{"large", 0, "1 MB, written\n", nil},
+		{"sample", 0, warning, nil},
+		{"all", 0, warning, []string{"--max-states=9"}},
+		{"memory", 0, "\n  The memory was not enough.", []string{"--max-memory=0.045"}},
+		{"kind", exitNo, "goint stopped at maxStates: 9, so there is no data", nil},
 	} {
-		code, stdout, stderr := goint(t, "generate", filepath.Join(dir, c.list+".yaml"), "--root", dir)
-		if code != c.code || !strings.Contains(stdout, c.want) {
+		code, stdout, stderr := goint(t, append([]string{"generate", filepath.Join(dir, c.list+".yaml"), "--root", dir}, c.flags...)...)
+		if code != c.code || !strings.Contains(stdout, c.want) || strings.Contains(stdout, hint) != (c.list == "all" && c.flags != nil) {
 			t.Errorf("%s: exit code %d, want %d with %q\n%s%s", c.list, code, c.code, c.want, stdout, stderr)
 		}
 	}

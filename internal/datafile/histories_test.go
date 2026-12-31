@@ -392,7 +392,7 @@ func TestLongHistories(t *testing.T) {
 		histories = append(histories, run{states: r})
 	}
 	w := &writer{stop: stop}
-	if _, err := w.file("histories", "", func() { w.runs(g, g.Vars, kind, histories) }); err != context.Canceled {
+	if _, err := w.file("histories", "", func() { w.runs(g, g.Calls, g.Vars, kind, histories) }); err != context.Canceled {
 		t.Errorf("the writer: got %v", err)
 	}
 }
@@ -424,7 +424,9 @@ func TestLongText(t *testing.T) {
 	n, _ := v.Value(0, slices.Index(v.Vars, "n"))
 	for name, write := range map[string]func(w *writer){
 		"a value": func(w *writer) { w.value(n) },
-		"runs":    func(w *writer) { w.runs(v, v.Vars, slices.Index(v.Vars, kindName), []run{{states: []uint32{0, 1}}}) },
+		"runs": func(w *writer) {
+			w.runs(v, v.Calls, v.Vars, slices.Index(v.Vars, kindName), []run{{states: []uint32{0, 1}}})
+		},
 	} {
 		w := &writer{stop: func() error { return nil }, most: most}
 		var before, after runtime.MemStats
@@ -445,7 +447,7 @@ func TestNewWriter(t *testing.T) {
 		ctx  context.Context
 		heap uint64
 		want error
-	}{{t.Context(), 0, nil}, {t.Context(), 1 << 40, nil}, {t.Context(), 1, &LimitError{check.HeapLimit}}, {ended, 0, context.Canceled}, {ended, 1 << 40, context.Canceled}} {
+	}{{t.Context(), 0, nil}, {t.Context(), 1 << 40, nil}, {t.Context(), 1, &LimitError{Limit: check.HeapLimit}}, {ended, 0, context.Canceled}, {ended, 1 << 40, context.Canceled}} {
 		w, end := newWriter(c.ctx, Options{MaxHeap: c.heap})
 		if err := w.stop(); fmt.Sprint(err) != fmt.Sprint(c.want) || w.most != c.heap/3 {
 			t.Errorf("with a heap of %d: got %v and %d bytes, want %v", c.heap, err, w.most, c.want)

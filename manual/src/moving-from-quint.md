@@ -54,7 +54,7 @@ We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow]
 - **For a small spec, there is no difference.** In [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login), some hundred random steps find the same mistakes.
 - Nobody finds a mistake that needs more than the model has, such as the two that are left here.
 
-Random runs are better for a model that is too large to visit every state, or if a mistake needs a very long run.
+For a model that is too large to visit every state, goint [chooses from random runs](data-files.md#if-the-model-is-too-large) itself.
 
 ## A script that calls Quint for many models
 

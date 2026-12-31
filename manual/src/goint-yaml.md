@@ -50,6 +50,7 @@ Older versions of goint had [a key for them](mutants.md#mutants-in-gointyaml).
 | `module` | Required | The Quint module. For cases, it defines pure val cases. For histories, it has the actions historyInit and historyStep. |
 | `histories` |  | true for histories, which are runs with the state after each step. The default is cases, which are inputs with their answers. |
 | `maxSteps` |  | How many steps all histories of the module together can have. Without it, more than 100000 are an error. With it, also with 100000, goint writes what fits and says what is missing. It is still an error if there is no room for each fact and each mutant once. A module with a variable kind cannot have this key. |
+| `maxStates` |  | How many states goint visits to choose the histories. If the module has more, they are random runs with maxSteps steps in all, or 40000, and what happens only in other runs is not tested. Without this key, goint first searches up to the limits of its flags --max-states and --max-memory. A module with a variable kind has no random runs. |
 | `out` | Required | The path of the file to write, from the root of the repository and with slashes. It ends in .json. A name in it has only the characters A-Z a-z 0-9 . _ - and does not end in a dot. No other entry has the same one, or one that differs only in the case of letters. |
 
 [Data files](data-files.md) says what the module must define, and has the format of the file.

@@ -474,17 +474,55 @@ func TestSpecLimits(t *testing.T) {
 	runs := func(t testing.TB) {
 		Histories[map[string]any](t, Spec{File: "../examples/login/login_histories.qnt"})
 	}
-	for want, change := range map[string]func(){
-		"":                              func() {},
-		"limit on the number of states": func() { limits.MaxStates = 5 },
-		"limit on the memory":           func() { limits.MaxHeap = 1 },
-	} {
+	const large = "the model is too large to choose from all of its steps. Make it smaller, or set MaxStates"
+	for _, c := range []struct {
+		change func()
+		want   string
+	}{{func() {}, ""}, {func() { limits.MaxStates = 5 }, large}, {func() { limits.MaxHeap = 1 }, "goint stopped at the limit on the memory"}} {
 		limits = old
-		change()
+		c.change()
+		want := c.want
 		if got := failure(t, runs); want == "" && got != "" || !strings.Contains(got, want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
+	limits = old
+
+	// With MaxStates, it uses random runs instead, and says so.
+	for states, sample := range map[int]bool{9: true, 10: false} {
+		r := &recorder{TB: t}
+		s := Spec{File: "testdata/steps.qnt", MaxStates: states, MaxSteps: 500}
+		all := Histories[map[string]any](r, s)
+		steps := 0
+		for _, h := range all {
+			steps += len(h.States) - 1
+		}
+		if (steps == 500) != sample || strings.Contains(r.log, "testdata/steps.qnt: the model is too large") != sample {
+			t.Errorf("%d states: got %d steps, and the log %q", states, steps, r.log)
+		}
+	}
+	if got := failure(t, func(t testing.TB) { Histories[any](t, Spec{File: "testdata/steps.qnt", MaxStates: -1}) }); !strings.Contains(got, "MaxStates is -1") {
+		t.Errorf("got %q", got)
+	}
+}
+
+// TestSpecTurns checks that tests at the same time do not take the memory from each other. It would turn some of their models into ones that are too large.
+func TestSpecTurns(t *testing.T) {
+	old := limits
+	defer func() { limits = old }()
+	limits.MaxHeap = 50 << 20
+	t.Run("all", func(t *testing.T) {
+		for i := range 6 {
+			t.Run(fmt.Sprint(i), func(t *testing.T) {
+				t.Parallel()
+				r := &recorder{TB: t}
+				Histories[map[string]any](r, Spec{File: "testdata/grid.qnt", MaxSteps: 2000, MaxStates: 1_000_000})
+				if strings.Contains(r.log, "random runs") {
+					t.Errorf("got the log %q", r.log)
+				}
+			})
+		}
+	})
 }
 
 // TestUnchecked checks that a test hears of the invariants that nobody has checked for its histories.

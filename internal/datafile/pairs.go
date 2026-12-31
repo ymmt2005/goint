@@ -62,14 +62,7 @@ type picker struct {
 
 func newPicker(stop func() error, g *check.Graph, names []string) (*picker, error) {
 	p := &picker{stop: stop, g: g, names: names, large: 64, mutants: map[place][]pair{}}
-	for v, reads := range g.Reads {
-		if reads {
-			p.before = append(p.before, v)
-		} else {
-			// No step depends on the value before. That after a step says something about the step.
-			p.after = append(p.after, v)
-		}
-	}
+	p.before, p.after = sides(g.Reads)
 	for i, c := range g.Calls {
 		// Calls are sorted by their actions.
 		n := uint32(0)

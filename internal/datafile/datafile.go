@@ -46,8 +46,12 @@ type Options struct {
 	// MaxStates is a limit for the search of the histories, and MaxHeap also for the text of the data. See check.Options.
 	MaxStates int
 	MaxHeap   uint64
+	// Sample allows histories from random runs if the model has more states than fit into the limits, or if the choice of the histories needs too much memory. Otherwise, that is a LimitError. SharedHeap says that Make gets called again after one at MaxHeap, so that is still a LimitError.
+	Sample, SharedHeap bool
 	// MaxSteps is how many steps all histories together can have, for a module without a variable kind. If not all pairs of facts fit, Data.Notes says so.
 	// 0 stands for defaultMaxSteps, and then it is an error instead. It is always an error if not even each fact and each mutant fits.
+	//
+	// Random runs fill it, and 0 stands for defaultSampleSteps.
 	MaxSteps int
 	// MaxStepsKey is how messages call MaxSteps. It is MaxSteps if it is empty.
 	MaxStepsKey string
@@ -63,10 +67,17 @@ type Data struct {
 	Unchecked []string
 	// Notes are sentences about what the histories cannot show.
 	Notes []string
+	// Warning is not empty if the histories are random runs. It can have several lines. Limit is why goint did not choose from all steps.
+	Warning string
+	Limit   check.Limit
 }
 
 // LimitError says that goint stopped at a limit.
-type LimitError struct{ Limit check.Limit }
+type LimitError struct {
+	Limit check.Limit
+	// CanSample says that Sample would help, since histories from random runs could take the place of the others.
+	CanSample bool
+}
 
 func (e *LimitError) Error() string {
 	if e.Limit == check.HeapLimit {
@@ -205,6 +216,9 @@ func count(at string, v value.Value) (n int, empty string) {
 func (w *writer) file(key, what string, write func()) ([]byte, error) {
 	return w.text(what, func() {
 		w.put(fmt.Sprintf(`{"version": %d, `, Version))
+		if w.sample > 0 {
+			w.put(fmt.Sprintf(`"sample": {"from": %d}, `, w.sample))
+		}
 		w.key(0, key)
 		write()
 		w.put("}\n")
@@ -221,7 +235,7 @@ func newWriter(ctx context.Context, o Options) (w *writer, end func()) {
 	return &writer{
 		stop: func() error {
 			if heavy.Load() {
-				return &LimitError{check.HeapLimit}
+				return &LimitError{Limit: check.HeapLimit}
 			}
 			return ctx.Err()
 		},
@@ -283,29 +297,72 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 	for i := range conditions {
 		conditions[i] = 2 + i
 	}
-	r, g, err := check.Visit(ctx, program, check.Options{Invariants: conditions, MaxStates: o.MaxStates, MaxHeap: o.MaxHeap, Calls: calls})
-	var b strings.Builder
 	short := report.NewNames(program)
 	property := func(condition int) string { return invariants[condition-2] }
-	if e := (*check.SpecError)(nil); errors.As(err, &e) {
-		report.Mistake(&b, short, e, property)
+	mistake := func(err error) error {
+		var b strings.Builder
+		if e := (*check.SpecError)(nil); errors.As(err, &e) {
+			report.Mistake(&b, short, e, property)
+		}
+		return plain(ctx, err, b.String())
 	}
+	violation := func(condition int, t *check.Trace) error {
+		var b strings.Builder
+		report.Trace(&b, short, t)
+		fmt.Fprintf(&b, "[violation] %s: false after %s, so there are no histories", property(condition), report.Count(len(t.States)-1, "step"))
+		return plain(ctx, nil, b.String())
+	}
+	r, g, err := check.Visit(ctx, program, check.Options{Invariants: conditions, MaxStates: o.MaxStates, MaxHeap: o.MaxHeap, Calls: calls})
 	if err != nil {
-		return nil, plain(ctx, err, b.String())
+		return nil, mistake(err)
 	}
 	if g == nil {
 		for _, c := range conditions {
 			if t := r.Violated[c]; t != nil {
-				report.Trace(&b, short, t)
-				fmt.Fprintf(&b, "[violation] %s: false after %s, so there are no histories", property(c), report.Count(len(t.States)-1, "step"))
-				return nil, plain(ctx, nil, b.String())
+				return nil, violation(c, t)
 			}
 		}
-		return nil, &LimitError{r.Limit}
+		// Without all initial states, goint does not know whether there is only one to start from.
+		able := kind < 0 && r.Initial > 0
+		if !o.Sample || !able || o.SharedHeap && r.Limit == check.HeapLimit {
+			return nil, &LimitError{r.Limit, able && !o.Sample}
+		}
 	}
-	if g.Initial != 1 {
-		return nil, fmt.Errorf("%s allows %d states, and a history needs one to start from", initName, g.Initial)
+	if r.Initial != 1 {
+		return nil, fmt.Errorf("%s allows %d states, and a history needs one to start from", initName, r.Initial)
 	}
+	if g != nil {
+		d, err := fromGraph(ctx, p, m, program, mutants, o, g, names, kind)
+		if l := (*LimitError)(nil); errors.As(err, &l) {
+			if !o.Sample || kind >= 0 || o.SharedHeap {
+				return nil, &LimitError{l.Limit, kind < 0 && !o.Sample}
+			}
+			// The search had room, but the choice has not. Without the graph, there is room again.
+			g = nil
+		} else if err != nil {
+			return nil, err
+		} else {
+			d.Unchecked = unchecked
+			return d, nil
+		}
+	}
+	limit := r.Limit
+	if r.Complete {
+		limit = check.HeapLimit
+	}
+	d, err := sampled(ctx, p, m, program, conditions, mutants, o, names)
+	if v := (*violated)(nil); errors.As(err, &v) {
+		return nil, violation(v.invariant, v.trace)
+	}
+	if err != nil {
+		return nil, mistake(err)
+	}
+	d.Unchecked, d.Limit = unchecked, limit
+	return d, nil
+}
+
+// fromGraph chooses the histories from all states. kind is the variable with this name, or -1.
+func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, program *core.Program, mutants []*mutant.Mutant, o Options, g *check.Graph, names []string, kind int) (*Data, error) {
 	// The search has ended, and long histories can still need much time and memory.
 	w, end := newWriter(ctx, o)
 	defer end()
@@ -324,36 +381,27 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 			runs = append(runs, run{states: states})
 		}
 		has = report.Count(kinds, "kind") + " of steps"
-	} else if runs, has, notes, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
-		return nil, err
+	} else {
+		var err error
+		if runs, has, notes, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
+			return nil, err
+		}
 	}
-	text, err := w.file("histories", "the histories", func() { w.runs(g, names, kind, runs) })
+	text, err := w.file("histories", "the histories", func() { w.runs(g, g.Calls, names, kind, runs) })
 	if err != nil {
 		return nil, err
 	}
-	many := "histories"
-	if len(runs) == 1 {
-		many = "history"
-	}
 	return &Data{
-		JSON:      text,
-		Summary:   fmt.Sprintf("%d %s with %s, from %s", len(runs), many, has, report.Count(r.States, "state")),
-		Unchecked: unchecked,
-		Notes:     notes,
+		JSON:    text,
+		Summary: fmt.Sprintf("%s with %s, from %s", countHistories(len(runs)), has, report.Count(g.Len(), "state")),
+		Notes:   notes,
 	}, nil
 }
 
 // byPairs chooses the histories of a module without a variable kind. has says what they have.
 func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, has string, notes []string, err error) {
-	if len(g.Calls) == 0 {
-		return nil, "", nil, fmt.Errorf("the module %s has no histories: %s allows no step, so a test would test nothing", m.Name, stepName)
-	}
-	for _, c := range g.Calls {
-		for j, a := range c.Data {
-			if slices.ContainsFunc(c.Data[:j], func(b exec.Arg) bool { return a.Name == b.Name }) {
-				return nil, "", nil, fmt.Errorf("a step of the action %s has two values with the name %s, so a test could not tell them apart. Give the parameters and choices different names", c.Action, a.Name)
-			}
-		}
+	if err := checkCalls(m, g.Calls); err != nil {
+		return nil, "", nil, err
 	}
 	picker, err := newPicker(stop, g, names)
 	if err != nil {
@@ -379,10 +427,35 @@ func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []
 	notes = append(notes, unnoticed...)
 	if picked.unclear != nil {
 		_, calls := g.Steps(picker.order[picked.unclear.state()])
-		c := g.Calls[calls[picked.unclear.step()]]
-		notes = append(notes, fmt.Sprintf("%s can lead from one state to different ones, and nothing says which one the code must get to. Give each alternative an action of its own, and make each choice inside of it", exec.Event{Name: c.Action, Args: c.Data}))
+		notes = append(notes, unclearCall(g.Calls[calls[picked.unclear.step()]]))
 	}
 	return runs, report.Count(picked.steps, "step"), notes, nil
+}
+
+func countHistories(n int) string {
+	if n == 1 {
+		return "1 history"
+	}
+	return fmt.Sprintf("%d histories", n)
+}
+
+// checkCalls returns an error if a test could do nothing with the steps.
+func checkCalls(m *resolve.Module, calls []exec.Call) error {
+	if len(calls) == 0 {
+		return fmt.Errorf("the module %s has no histories: %s allows no step, so a test would test nothing", m.Name, stepName)
+	}
+	for _, c := range calls {
+		for j, a := range c.Data {
+			if slices.ContainsFunc(c.Data[:j], func(b exec.Arg) bool { return a.Name == b.Name }) {
+				return fmt.Errorf("a step of the action %s has two values with the name %s, so a test could not tell them apart. Give the parameters and choices different names", c.Action, a.Name)
+			}
+		}
+	}
+	return nil
+}
+
+func unclearCall(c exec.Call) string {
+	return fmt.Sprintf("%s can lead from one state to different ones, and nothing says which one the code must get to. Give each alternative an action of its own, and make each choice inside of it", exec.Event{Name: c.Action, Args: c.Data})
 }
 
 // run is a history: the states, and for a module without a variable kind the numbers of the calls that lead to each but the first.
@@ -390,7 +463,7 @@ type run struct{ states, calls []uint32 }
 
 // runs writes each run as a list of states: the first one in full, and of the others what the step changed. It leaves out the variable kind, which only choose needs, and which is negative if
 // there is none. Without it, each state but the first also has the step that leads there.
-func (w *writer) runs(g *check.Graph, names []string, kind int, runs []run) {
+func (w *writer) runs(s states, calls []exec.Call, names []string, kind int, runs []run) {
 	order := make([]int, len(names))
 	for i := range order {
 		order[i] = i
@@ -415,16 +488,16 @@ func (w *writer) runs(g *check.Graph, names []string, kind int, runs []run) {
 			w.put("{")
 			n := 0
 			if j > 0 && run.calls != nil {
-				w.step(g.Calls[run.calls[j-1]])
+				w.step(calls[run.calls[j-1]])
 				n++
 			}
 			for _, variable := range order {
-				v, number := g.Value(state, variable)
+				v, number := s.Value(state, variable)
 				if variable == kind {
 					continue
 				}
 				if j > 0 {
-					if _, before := g.Value(run.states[j-1], variable); before == number {
+					if _, before := s.Value(run.states[j-1], variable); before == number {
 						continue
 					}
 				}

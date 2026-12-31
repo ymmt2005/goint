@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -70,21 +71,50 @@ const always = 0
 
 func (f *facts) list(p part) []uint32 { return f.lists[p.which][p.value] }
 
-// newFacts takes everything apart that the steps of a graph have. before and after are the variables with facts about the state before and after a step.
-func newFacts(stop func() error, g *check.Graph, names []string, before, after []int) (*facts, error) {
-	f := &facts{numbers: map[string]uint32{"": always}, source: []string{""}, lists: make([][][]uint32, 2*len(names)+1)}
-	l := looks{stop: stop}
-	calls := make([][]uint32, len(g.Calls))
-	for i, c := range g.Calls {
-		calls[i] = []uint32{always}
-		for _, a := range c.Data {
-			var err error
-			if calls[i], err = f.add(&l, calls[i], a.Name, "("+a.Name+")", a.Value); err != nil {
-				return nil, err
-			}
+func emptyFacts(variables int) *facts {
+	return &facts{numbers: map[string]uint32{"": always}, source: []string{""}, lists: make([][][]uint32, 2*variables+1)}
+}
+
+// fill takes the value of a part apart, unless that has happened before.
+func (f *facts) fill(l *looks, p part, source, at string, v value.Value) (err error) {
+	lists := &f.lists[p.which]
+	if more := int(p.value) + 1 - len(*lists); more > 0 {
+		*lists = append(*lists, make([][]uint32, more)...)
+	}
+	if (*lists)[p.value] == nil {
+		(*lists)[p.value], err = f.add(l, nil, source, at, v)
+	}
+	return err
+}
+
+// fillCall is fill for the data of a call.
+func (f *facts) fillCall(l *looks, number uint32, c exec.Call) (err error) {
+	lists := &f.lists[len(f.lists)-1]
+	if more := int(number) + 1 - len(*lists); more > 0 {
+		*lists = append(*lists, make([][]uint32, more)...)
+	}
+	if (*lists)[number] != nil {
+		return nil
+	}
+	facts := []uint32{always}
+	for _, a := range c.Data {
+		if facts, err = f.add(l, facts, a.Name, "("+a.Name+")", a.Value); err != nil {
+			return err
 		}
 	}
-	f.lists[2*len(names)] = calls
+	(*lists)[number] = facts
+	return nil
+}
+
+// newFacts takes everything apart that the steps of a graph have. before and after are the variables with facts about the state before and after a step.
+func newFacts(stop func() error, g *check.Graph, names []string, before, after []int) (*facts, error) {
+	f := emptyFacts(len(names))
+	l := looks{stop: stop}
+	for i, c := range g.Calls {
+		if err := f.fillCall(&l, uint32(i), c); err != nil {
+			return nil, err
+		}
+	}
 	// The start and the ends of the graph can have large values that no step has, so this goes from the states to the values.
 	starts, ends := make([]bool, g.Len()), make([]bool, g.Len())
 	for state := range starts {
@@ -98,7 +128,6 @@ func newFacts(stop func() error, g *check.Graph, names []string, before, after [
 		}
 	}
 	values := func(which, v int, at string, has []bool) error {
-		var lists [][]uint32
 		for state, ok := range has {
 			if err := l.look(); err != nil {
 				return err
@@ -107,17 +136,10 @@ func newFacts(stop func() error, g *check.Graph, names []string, before, after [
 				continue
 			}
 			x, n := g.Value(uint32(state), v)
-			if more := int(n) + 1 - len(lists); more > 0 {
-				lists = append(lists, make([][]uint32, more)...)
-			}
-			if lists[n] == nil {
-				var err error
-				if lists[n], err = f.add(&l, nil, names[v], at, x); err != nil {
-					return err
-				}
+			if err := f.fill(&l, part{uint32(which), n}, names[v], at, x); err != nil {
+				return err
 			}
 		}
-		f.lists[which] = lists
 		return nil
 	}
 	for _, v := range after {
@@ -171,6 +193,19 @@ func (f *facts) most() (out []string) {
 		out = append(out, fmt.Sprintf("%s (%d)", name, of[name]))
 	}
 	return out
+}
+
+// sides returns the variables with facts about the state before a step, and those with facts about the state after it.
+func sides(reads []bool) (before, after []int) {
+	for v, reads := range reads {
+		if reads {
+			before = append(before, v)
+		} else {
+			// No step depends on the value before. That after a step says something about the step.
+			after = append(after, v)
+		}
+	}
+	return before, after
 }
 
 // pairs calls yield for each pair of facts of a combination.

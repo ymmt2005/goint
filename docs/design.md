@@ -77,7 +77,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 
 - **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [a few exceptions](differences.md#effects), since Quint's own examples use most of them.
 - **Strict where Quint is silent.** goint reports what would make a check pass without checking anything, such as an invariant that an import hides, or a step that is never possible. A search that stopped at a limit is "incomplete", and never "ok".
-- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way, with these exceptions, whose results are still right: `hiddenIntTest` in [differences.md](differences.md#tests), and temporal properties, which goint [tries to decide in more than one way](temporal.md#turns).
+- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way, with these exceptions, whose results are still right: `hiddenIntTest` in [differences.md](differences.md#tests), and temporal properties, which goint [tries to decide in more than one way](temporal.md#turns). One exception promises less: `goint generate` takes random runs for a model that is too large to visit. A test with them is better than none, and goint says so in the output and in the file.
 - **The same on Linux, Windows and macOS**, with the same defaults. So goint uses only what the standard library has on all three.
 - **Few dependencies.** goint needs only the standard library, and one package to read YAML.
 - **goint does not copy the rules of others.** It asks the JSON package, the go command or the system, or it takes only input for which there is no doubt. Its own versions of such rules were the source of most bugs in the data files.
@@ -169,6 +169,14 @@ and [examples/login](../examples/login) an example.
   MongoDB's model, the nearest one is better, and in Raft the farthest one.
 - **The limit on the steps also protects the memory.** All steps of a deep model can be billions, more than any memory has room for. So goint gives up at 2,000,000, or at 20 times a larger limit. If the user accepts a limit, a history for pairs goes on for at most 100 steps.
   Otherwise, the first one could take all the room, and the rest of the model would have none. Histories that end at once have more different pairs in some models, but found fewer mistakes in Raft and in our implementation of MongoDB's model.
+- **A model that is too large gets random runs, and a warning.** An error would help nobody: a real cluster has three or five servers, and a model of it can have more states than any memory. We tried cleverer choices, such as the pairs of a part of the
+  states, runs that prefer a new pair or a rare action, and runs from rare states. With as many steps, none of them found more mistakes in Raft and in TiKV than uniform random runs, since a part of the states says little about the rest.
+  - goint keeps the best of each 10 runs. So a rare mutant is noticed more often. With 40 planted mistakes that nobody had looked at before the rule was fixed, five tries found 39.2 on average in Raft with five servers, and as many
+    steps of runs without this choice 33.8. In TiKV, it was 37.8 and 36.6.
+  - It never keeps the same run twice. A model with an end has few different runs, and a file with thousands of copies would only look like much.
+  - A run takes a step that changes nothing only once from the same state. Otherwise, a model that can refuse a lot spends its runs on refusals. But a step that changes something can come again, such as a message that arrives twice.
+  - A run has up to 100 steps. With 25 or 50, the runs found fewer mistakes in Raft, and lengths by chance from 20 to 300 were no better. 40,000 steps is a default that a test repeats in seconds. More steps find more.
+  - There is no seed to set. A test should not change from day to day, and the next seed is no better than this one.
 - **Histories take different ways to the same state**, since code can remember more about the way than the spec does. The gain is small: with 127 other mistakes in our implementation of MongoDB's storage model, 112 instead of 107, and in Raft and TiDB no difference that is worth a word.
 - **A step of a history has the name that Quint gives it** in `mbt::actionTaken`, but all arguments and choices of the action as its data. Quint names only the choices, and a test cannot repeat `moveTo(1)` without the number. We know these differences.
   In the first ones, a test needs to know what to do, and Quint's name does not say it:
@@ -237,7 +245,7 @@ by hand follows them, too.
 - **Long use beside TLC.** goint should give the same results as `quint verify --backend=tlc` in the CI of a real project for a while. `mbt` has not been used against a real code base yet.
 - **Gaps in the tests.** For models, the conformance suite compares the number of states with TLC, but not the states themselves. Some comparisons were done by hand, and their programs are not in this repository: the types of random programs against
   Quint, the choices in a trace against `quint run --mbt`, and a test of the tests, which changes each condition in `lower` and `exec`. It takes about an hour, so it is for larger changes. A change that no test notices means that a test is missing.
-- **Only if somebody needs them:** `allLists`, inductive invariants, symmetry reduction, states on disk, a fingerprint mode, random runs as data for tests, a language server, a REPL.
+- **Only if somebody needs them:** `allLists`, inductive invariants, symmetry reduction, states on disk, a fingerprint mode, a language server, a REPL.
 
 ## License
 

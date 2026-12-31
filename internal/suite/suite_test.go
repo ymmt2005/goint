@@ -254,6 +254,8 @@ var mistakes = []struct {
 	{"maxSteps: 7", "maxSteps: -7", "testdata[1].maxSteps must be a whole number", true},
 	{"maxSteps: 7", "maxSteps:", "testdata[1].maxSteps must be a whole number", true},
 	{"    out: cases.json", "    maxSteps: 7\n    out: cases.json", "the testdata of cases has maxSteps, which is only for histories", false},
+	{"maxSteps: 7", "maxStates: 0", "testdata[1].maxStates must be a whole number greater than 0", true},
+	{"    out: cases.json", "    maxStates: 7\n    out: cases.json", "the testdata of cases has maxStates, which is only for histories", false},
 	{"histories: true", "histories: 'true'", "cannot unmarshal string", true},
 	{"histories: true", "histories:", "testdata[1].histories must be true or false", true},
 	{"histories: true", "history: true", `unknown field "history"`, true},
