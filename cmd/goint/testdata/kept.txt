@@ -6,7 +6,7 @@ State 1
   > guarded
     > coin
       > x = 3
-    > store(k = 1)
+    > logged(k = 1)
   n: 1 -> 2
 
 [violation] small: false after 1 step

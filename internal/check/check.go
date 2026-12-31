@@ -57,6 +57,8 @@ type Options struct {
 	SharedHeap bool
 	// MaxSteps ends the search after the states with so many steps. 0 stands for no limit.
 	MaxSteps int
+	// Calls makes Visit note the call of each step, which takes several times as long. See Graph.Steps. It is the name of the action of a step that calls none. If it is empty, Visit notes nothing.
+	Calls string
 	// Progress is nil, or called after each level with the number of states and steps so far.
 	Progress func(states, steps int)
 

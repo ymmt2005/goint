@@ -13,7 +13,7 @@ func choose(stop func() error, g *check.Graph, variable int) (runs [][]uint32, v
 		_, number := g.Value(state, variable)
 		return number
 	}
-	c := &chooser{stop: stop, g: g, of: of, covered: map[uint32]bool{of(0): true}, passed: make([]int, g.Len()), dead: make([]bool, g.Len())}
+	c := &chooser{looks: looks{stop: stop}, g: g, of: of, covered: map[uint32]bool{of(0): true}, passed: make([]int, g.Len()), dead: make([]bool, g.Len())}
 	// A search from state 0 always sees the states in the same order, and what it has passed stays covered. So it goes on where it ended the last time.
 	first, again := newSearch(g.Len()), newSearch(g.Len())
 	first.start(0)
@@ -42,11 +42,9 @@ func choose(stop func() error, g *check.Graph, variable int) (runs [][]uint32, v
 }
 
 type chooser struct {
-	// stop returns an error if there is no time or no memory left. looked counts steps, to call it now and then.
-	stop   func() error
-	looked int
-	g      *check.Graph
-	of     func(state uint32) uint32
+	looks
+	g  *check.Graph
+	of func(state uint32) uint32
 	// covered has the values that a run has. passed says how many of the next states of a state, from the first one on, have such a value.
 	covered map[uint32]bool
 	passed  []int
@@ -110,11 +108,4 @@ func (c *chooser) nearest(s *search) ([]uint32, error) {
 		c.dead[state] = true
 	}
 	return nil, nil
-}
-
-func (c *chooser) look() error {
-	if c.looked++; c.looked%1024 == 0 {
-		return c.stop()
-	}
-	return nil
 }

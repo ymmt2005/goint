@@ -32,7 +32,7 @@ And that with the histories:
 ```
 
 The first state of a history has every variable.
-Each other one has only those that changed.
+Each other one has only those that changed, and `step` with what happened: the name of the action in the spec, and its data.
 
 ## Read them
 
@@ -59,7 +59,7 @@ So let CI check it:
 ```console
 $ goint generate -check
 [ok] manual/examples/tickets/testdata/quint/prices.json: 12 cases, up to date
-[ok] manual/examples/tickets/testdata/quint/histories.json: 2 histories with 4 kinds of steps, from 11 states, up to date
+[ok] manual/examples/tickets/testdata/quint/histories.json: 5 histories with 14 steps, from 9 states, up to date
 ```
 
 It writes nothing, and fails if a file is not what the spec gives now.

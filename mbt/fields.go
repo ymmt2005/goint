@@ -9,6 +9,14 @@ import (
 	"slices"
 )
 
+// decodeAll sets what a pointer leads to, and returns an error if a field of it got nothing.
+func decodeAll(data jsontext.Value, to any) error {
+	if err := decode(data, to); err != nil {
+		return err
+	}
+	return complete(data, to)
+}
+
 // complete returns an error if a field of a Go value got nothing from the data that the value is from. The JSON package does not say it, but it writes each field that it knows. So a key that it writes
 // and the data does not have is such a field.
 func complete(data jsontext.Value, v any) error {

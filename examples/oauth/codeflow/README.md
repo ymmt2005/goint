@@ -17,6 +17,8 @@ go test ./examples/oauth/codeflow     # do the server and the client follow it?
 The test plays the part of the world around the code: the browsers of the victim and of the attacker, and a server of the attacker, which keeps everything that it gets. After each step, it compares with the
 model who has a token for whose account, and what the attacker knows. It also looks at who is signed in to the app in each browser.
 
+`go test -v` says that no step can notice some mutants of the design. These take a check away, so they only allow more. But `code_flow_histories.qnt` says itself what must be refused, so they do not change it.
+
 Try it: let `client.go` accept a wrong `iss`. The test then fails at a response that the client must refuse. What an attacker can do with it is a question for the design:
 
 ```
@@ -35,8 +37,8 @@ With 16 CPUs of an Intel Core Ultra 9 285, on Linux (WSL 2):
 | Command | Time |
 |---|---|
 | `goint check examples/oauth`, all models with their mutants | 0.4 s |
-| `goint check examples/oauth/codeflow`, which visits all 78,901 states of `code_flow_histories.qnt` | 0.04 s |
+| `goint check examples/oauth/codeflow`, which visits all 28,775 states of `code_flow_histories.qnt` | 0.04 s |
 | The same with `quint verify --backend=tlc`, Quint 0.35.1 | 11 s |
-| `go test ./examples/oauth/codeflow`, which also chooses the histories and replays them | 0.8 s |
+| `go test ./examples/oauth/codeflow`, which also chooses the histories and replays them | 1.9 s |
 
 The servers of the test are in memory, with HTTP and TLS, but without a port. So the test does not depend on how fast the system opens one.

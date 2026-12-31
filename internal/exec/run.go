@@ -290,7 +290,7 @@ func (c *compiler) try(fn *function, a core.Action) try {
 			}
 		}
 		if c.m.Explain {
-			enter = entered(d, a.Pos, args)
+			enter = entered(d, a, args)
 		}
 		return c.noted(func(w *Worker, f frame) bool {
 			sp := w.sp
@@ -300,6 +300,8 @@ func (c *compiler) try(fn *function, a core.Action) try {
 			w.sp = sp
 			return ok
 		})
+	case *core.UsedArgument:
+		return c.try(fn, a.In)
 	case *core.NamedAction:
 		in := c.try(fn, a.In)
 		if !c.m.Explain {

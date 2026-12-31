@@ -31,6 +31,8 @@ type Data struct {
 	Module string `yaml:"module"`
 	// Histories asks for histories in place of cases.
 	Histories bool `yaml:"histories"`
+	// MaxSteps is how many steps all histories together can have. It is 0 if the key is not there.
+	MaxSteps int `yaml:"maxSteps"`
 	// Out is the path of the file from the root of the repository, with slashes.
 	Out string `yaml:"out"`
 	// Program is not supported. Another tool has this key, to run a program that makes another file of the data. It is nil if the key is not there.
@@ -140,7 +142,10 @@ func parse(b []byte) (*Suite, error) {
 // truths are the keys that have a truth value.
 var truths = []string{"histories"}
 
-// onlyText checks that there is nothing but texts in lists and mappings, except for the truths. at is the path of v.
+// numbers are the keys that have a number.
+var numbers = []string{"maxSteps"}
+
+// onlyText checks that there is nothing but texts in lists and mappings, except for the truths and the numbers. at is the path of v.
 func onlyText(at string, v any) error {
 	switch v := v.(type) {
 	case string:
@@ -151,6 +156,12 @@ func onlyText(at string, v any) error {
 			if slices.Contains(truths, k) {
 				if _, ok := v[k].(bool); !ok {
 					return fmt.Errorf("%s must be true or false", at)
+				}
+				continue
+			}
+			if slices.Contains(numbers, k) {
+				if n, ok := v[k].(uint64); !ok || n == 0 {
+					return fmt.Errorf("%s must be a whole number greater than 0", at)
 				}
 				continue
 			}
@@ -260,6 +271,9 @@ func (s *Suite) validate() error {
 		if d.Module == "" {
 			at = fmt.Sprintf("testdata[%d]", i)
 			bad("%s has no module", at)
+		}
+		if d.MaxSteps != 0 && !d.Histories {
+			bad("%s has maxSteps, which is only for histories", at)
 		}
 		switch {
 		case d.Out == "":

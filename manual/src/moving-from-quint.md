@@ -19,7 +19,7 @@ You write the modules and the temporal properties into a `goint.yaml` once, and 
 ## What to change
 
 - **Leave out the flags about Java and servers**, such as `--server-endpoint` and `--tlc-config`, and those about output, such as `--verbosity`, `--out` and `--hide`.
-  `--n-threads` and `--mbt` are not there, either.
+  `--n-threads` and `--mbt` are not there, either. For tests, there is [something better](#in-place-of-quint-run---mbt).
   `--out-itf` works, also for `goint verify`.
 - **Write `observation` in place of `--witnesses`**, which is deprecated in Quint, too.
 - **Look at the exit codes in your scripts.**
@@ -35,6 +35,26 @@ You write the modules and the temporal properties into a `goint.yaml` once, and 
 For normal specs, the results are the same.
 goint is [compared with Quint and TLC](https://github.com/ymmt2005/goint#does-it-give-the-same-results-as-quint) on thousands of specs.
 [Differences from Quint](differences.md) has the exceptions that you could meet.
+
+## In place of `quint run --mbt`
+
+`quint run --mbt` makes random runs of a spec and adds the action and the choices of each step, so that a test can repeat them.
+[`mbt.Spec`](go.md#histories) and [`goint generate`](other-languages.md) also give runs to a test, but they look at every state first, and then choose.
+
+We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow](https://github.com/ymmt2005/goint/tree/main/examples/oauth/codeflow), an OAuth server and its client:
+
+| Runs | Steps | Mistakes found |
+|---|--:|--:|
+| goint | 1,261 | 9 |
+| `quint run`, with each of 3 seeds | 1,700 | 8 |
+| `quint run`, with each of 3 seeds | 10,000 | 8 |
+
+- **Random runs repeat what is common, and reach what is rare only by luck.** The one that they never found is a server that issues no more codes after three tokens.
+- **goint can say what is missing.** A random run that never came to a situation says nothing about it.
+- **For a small spec, there is no difference.** In [examples/login](https://github.com/ymmt2005/goint/tree/main/examples/login), some hundred random steps find the same mistakes.
+- Nobody finds a mistake that needs more than the model has, such as the two that are left here.
+
+Random runs are better for a model that is too large to visit every state, or if a mistake needs a very long run.
 
 ## A script that calls Quint for many models
 

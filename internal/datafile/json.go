@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -78,6 +79,16 @@ func (w *writer) add(text []byte) {
 	w.look()
 }
 
+// part returns the text of a value. what is the name of that for messages.
+func (w *writer) part(what string, v value.Value) []byte {
+	of := &writer{stop: w.stop, most: w.most}
+	text, err := of.text(what, func() { of.value(v) })
+	if err != nil {
+		panic(stopped{err})
+	}
+	return text
+}
+
 // value writes a value on one line. manual/src/data-files.md has the rules.
 func (w *writer) value(v value.Value) {
 	switch v := v.(type) {
@@ -132,6 +143,21 @@ func keyOf(k value.Value) string {
 	}
 	value.Fail("", "a map has the key %v. The keys of an object in JSON are texts, so only a string, an integer or a variant without a value can be a key", k)
 	panic("unreachable")
+}
+
+// step writes the first entry of a state: the action that leads there, and its data.
+func (w *writer) step(c exec.Call) {
+	w.key(0, stepKey)
+	w.put("{")
+	w.key(0, "action")
+	w.string(c.Action)
+	w.key(1, "with")
+	w.put("{")
+	for i, a := range c.Data {
+		w.key(i, a.Name)
+		w.add(w.part(fmt.Sprintf("the value %s of the action %s", a.Name, c.Action), a.Value))
+	}
+	w.put("}}")
 }
 
 func (w *writer) list(vs []value.Value) {

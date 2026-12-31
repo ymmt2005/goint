@@ -105,8 +105,8 @@ func TestWithGo(t *testing.T) {
 	change("testdata/rules.qnt", rulesText, "MAX_WRONG = 3", "MAX_WRONG = 4")
 	run(failed, false, "--- FAIL: TestCases", "--- FAIL: TestHistories")
 	write("testdata/rules.qnt", rulesText)
-	change("testdata/login_histories.qnt", histories, `does("send", NO_ENTRY)`, `does("resend", NO_ENTRY)`)
-	run(failed, false, `there is no step "resend"`)
+	change("testdata/login_histories.qnt", histories, "  action historyStep = any {\n    all { send, answer' = NO_ENTRY },", "  action resend = all { send, answer' = NO_ENTRY }\n  action historyStep = any {\n    resend,")
+	run(failed, false, "there is no step resend {}")
 	write("testdata/login_histories.qnt", histories)
 
 	// A test must not depend on a file that go test does not watch.

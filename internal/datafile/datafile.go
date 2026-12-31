@@ -14,6 +14,8 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/core"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/report"
 	"github.com/ymmt2005/goint/internal/resolve"
@@ -29,6 +31,8 @@ const (
 	initName  = "historyInit"
 	stepName  = "historyStep"
 	kindName  = "kind"
+	// stepKey is the key of a step in the histories.
+	stepKey = "step"
 )
 
 // Options says where the data comes from.
@@ -42,6 +46,11 @@ type Options struct {
 	// MaxStates is a limit for the search of the histories, and MaxHeap also for the text of the data. See check.Options.
 	MaxStates int
 	MaxHeap   uint64
+	// MaxSteps is how many steps all histories together can have, for a module without a variable kind. If not all pairs of facts fit, Data.Notes says so.
+	// 0 stands for defaultMaxSteps, and then it is an error instead. It is always an error if not even each fact and each mutant fits.
+	MaxSteps int
+	// MaxStepsKey is how messages call MaxSteps. It is MaxSteps if it is empty.
+	MaxStepsKey string
 }
 
 // Data is what a module gives.
@@ -52,6 +61,8 @@ type Data struct {
 	Summary string
 	// Unchecked are the invariants that nobody has checked for the histories, since an import hides them or gives them a prefix.
 	Unchecked []string
+	// Notes are sentences about what the histories cannot show.
+	Notes []string
 }
 
 // LimitError says that goint stopped at a limit.
@@ -66,11 +77,15 @@ func (e *LimitError) Error() string {
 
 // Make returns the data of a module. The text of an error can have several lines, such as the way to a state in which an invariant is false.
 func Make(ctx context.Context, o Options) (*Data, error) {
+	if o.MaxSteps < 0 || o.MaxSteps > 0 && !o.Histories {
+		return nil, fmt.Errorf("%s is %d. It is a limit for histories, and greater than 0", cmp.Or(o.MaxStepsKey, "MaxSteps"), o.MaxSteps)
+	}
 	p, err := resolve.LoadWith(o.File, o.Read)
 	if err != nil {
 		return nil, err
 	}
-	if err := mutant.Check(p); err != nil {
+	mutants, err := mutant.ReadAll(p)
+	if err != nil {
 		return nil, err
 	}
 	m, err := p.Main(o.Module)
@@ -78,7 +93,7 @@ func Make(ctx context.Context, o Options) (*Data, error) {
 		return nil, err
 	}
 	if o.Histories {
-		return histories(ctx, p, m, o)
+		return histories(ctx, p, m, mutants, o)
 	}
 	return cases(ctx, p, m, o)
 }
@@ -226,7 +241,8 @@ func plain(ctx context.Context, err error, text string) error {
 	return errors.New(strings.TrimSpace(text))
 }
 
-func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, o Options) (*Data, error) {
+func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutants []*mutant.Mutant, o Options) (*Data, error) {
+	o.MaxStepsKey = cmp.Or(o.MaxStepsKey, "MaxSteps")
 	for _, name := range []string{initName, stepName} {
 		if err := define(m, name, "action"); err != nil {
 			return nil, err
@@ -247,21 +263,27 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, o Opt
 	}
 	names := make([]string, len(program.Vars))
 	for i, v := range program.Vars {
-		names[i] = check.Declared(v.Name)
+		names[i] = exec.Declared(v.Name)
 		if j := slices.Index(names[:i], names[i]); j >= 0 {
 			return nil, fmt.Errorf("the variables %s and %s would have the same name %s in the histories", program.Vars[j].Name, v.Name, names[i])
 		}
 	}
 	kind := slices.Index(names, kindName)
-	if kind < 0 {
-		return nil, fmt.Errorf("the module %s has no variable %s, which says what kind of step came last", m.Name, kindName)
+	if kind < 0 && slices.Contains(names, stepKey) {
+		return nil, fmt.Errorf("the module %s has a variable %s, and the histories need this name for what each step does", m.Name, stepKey)
 	}
 
+	calls := stepName
+	if kind >= 0 {
+		if calls = ""; o.MaxSteps != 0 {
+			return nil, fmt.Errorf("%s does nothing here, since the module %s has a variable %s. Then the histories have each value of that, and no limit", o.MaxStepsKey, m.Name, kindName)
+		}
+	}
 	conditions := make([]int, len(invariants))
 	for i := range conditions {
 		conditions[i] = 2 + i
 	}
-	r, g, err := check.Visit(ctx, program, check.Options{Invariants: conditions, MaxStates: o.MaxStates, MaxHeap: o.MaxHeap})
+	r, g, err := check.Visit(ctx, program, check.Options{Invariants: conditions, MaxStates: o.MaxStates, MaxHeap: o.MaxHeap, Calls: calls})
 	var b strings.Builder
 	short := report.NewNames(program)
 	property := func(condition int) string { return invariants[condition-2] }
@@ -287,12 +309,23 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, o Opt
 	// The search has ended, and long histories can still need much time and memory.
 	w, end := newWriter(ctx, o)
 	defer end()
-	runs, kinds, err := choose(w.stop, g, kind)
-	if err != nil {
+	var runs []run
+	var has string
+	var notes []string
+	if kind >= 0 {
+		chosen, kinds, err := choose(w.stop, g, kind)
+		if err != nil {
+			return nil, err
+		}
+		if len(chosen) == 0 {
+			return nil, fmt.Errorf("the module %s has no histories: no step leads to another %s, so a test would test nothing", m.Name, kindName)
+		}
+		for _, states := range chosen {
+			runs = append(runs, run{states: states})
+		}
+		has = report.Count(kinds, "kind") + " of steps"
+	} else if runs, has, notes, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
 		return nil, err
-	}
-	if len(runs) == 0 {
-		return nil, fmt.Errorf("the module %s has no histories: no step leads to another %s, so a test would test nothing", m.Name, kindName)
 	}
 	text, err := w.file("histories", "the histories", func() { w.runs(g, names, kind, runs) })
 	if err != nil {
@@ -304,13 +337,57 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, o Opt
 	}
 	return &Data{
 		JSON:      text,
-		Summary:   fmt.Sprintf("%d %s with %s of steps, from %s", len(runs), many, report.Count(kinds, "kind"), report.Count(r.States, "state")),
+		Summary:   fmt.Sprintf("%d %s with %s, from %s", len(runs), many, has, report.Count(r.States, "state")),
 		Unchecked: unchecked,
+		Notes:     notes,
 	}, nil
 }
 
-// runs writes each run as a list of states: the first one in full, and of the others what the step changed. It leaves out the variable kind, which only choose needs.
-func (w *writer) runs(g *check.Graph, names []string, kind int, runs [][]uint32) {
+// byPairs chooses the histories of a module without a variable kind. has says what they have.
+func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, has string, notes []string, err error) {
+	if len(g.Calls) == 0 {
+		return nil, "", nil, fmt.Errorf("the module %s has no histories: %s allows no step, so a test would test nothing", m.Name, stepName)
+	}
+	for _, c := range g.Calls {
+		for j, a := range c.Data {
+			if slices.ContainsFunc(c.Data[:j], func(b exec.Arg) bool { return a.Name == b.Name }) {
+				return nil, "", nil, fmt.Errorf("a step of the action %s has two values with the name %s, so a test could not tell them apart. Give the parameters and choices different names", c.Action, a.Name)
+			}
+		}
+	}
+	picker, err := newPicker(stop, g, names)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	unnoticed, err := picker.noticeAll(o, m.Name, vars, mutantsOf(p, m, mutants))
+	if err != nil {
+		return nil, "", nil, err
+	}
+	picked, err := picker.pick(o.MaxSteps, o.MaxStepsKey)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	for _, at := range picked.runs {
+		runs = append(runs, picker.run(at))
+	}
+	if picked.lack != nil {
+		notes = append(notes, picked.lack.accepted())
+	}
+	notes = append(notes, unnoticed...)
+	if picked.unclear != nil {
+		_, calls := g.Steps(picker.order[picked.unclear.state()])
+		c := g.Calls[calls[picked.unclear.step()]]
+		notes = append(notes, fmt.Sprintf("%s can lead from one state to different ones, and nothing says which one the code must get to. Give each alternative an action of its own, and make each choice inside of it", exec.Event{Name: c.Action, Args: c.Data}))
+	}
+	return runs, report.Count(picked.steps, "step"), notes, nil
+}
+
+// run is a history: the states, and for a module without a variable kind the numbers of the calls that lead to each but the first.
+type run struct{ states, calls []uint32 }
+
+// runs writes each run as a list of states: the first one in full, and of the others what the step changed. It leaves out the variable kind, which only choose needs, and which is negative if
+// there is none. Without it, each state but the first also has the step that leads there.
+func (w *writer) runs(g *check.Graph, names []string, kind int, runs []run) {
 	order := make([]int, len(names))
 	for i := range order {
 		order[i] = i
@@ -328,30 +405,29 @@ func (w *writer) runs(g *check.Graph, names []string, kind int, runs [][]uint32)
 			w.put(",")
 		}
 		w.put("\n[")
-		for j, state := range run {
+		for j, state := range run.states {
 			if j > 0 {
 				w.put(",\n ")
 			}
 			w.put("{")
 			n := 0
+			if j > 0 && run.calls != nil {
+				w.step(g.Calls[run.calls[j-1]])
+				n++
+			}
 			for _, variable := range order {
 				v, number := g.Value(state, variable)
 				if variable == kind {
 					continue
 				}
 				if j > 0 {
-					if _, before := g.Value(run[j-1], variable); before == number {
+					if _, before := g.Value(run.states[j-1], variable); before == number {
 						continue
 					}
 				}
 				k := key{variable, number}
 				if texts[k] == nil {
-					of := &writer{stop: w.stop, most: w.most}
-					text, err := of.text("the variable "+names[variable], func() { of.value(v) })
-					if err != nil {
-						panic(stopped{err})
-					}
-					texts[k] = text
+					texts[k] = w.part("the variable "+names[variable], v)
 				}
 				w.key(n, names[variable])
 				w.add(texts[k])

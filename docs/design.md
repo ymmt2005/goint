@@ -153,13 +153,24 @@ that we found.
 - **Each temporal property has its own answer.** So a mistake in one hides nothing about another, and the user knows which one to look at.
 - **The random numbers are part of goint**, so that a seed gives the same run on every system and with every version of Go.
 - **A random run shows the first sample that fails, by its number**, although the samples run side by side.
-- **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has better data for that.
+- **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has [better data](https://ymmt2005.github.io/goint/moving-from-quint.html#in-place-of-quint-run---mbt) for that.
 
 ## Testing code against a spec
 
 [quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. [The manual](https://ymmt2005.github.io/goint/data-files.html) has the rules and the format,
 and [examples/login](../examples/login) an example.
 
+- **goint chooses the histories, and not the author of the spec.** A variable `kind`, with which the author says what makes two steps different, is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
+  mistakes in real code than the best `kind` that we had. If there are too many, that is an error, and not a smaller choice without a word.
+- **A step of a history has the name that Quint gives it** in `mbt::actionTaken`, but all arguments and choices of the action as its data. Quint names only the choices, and a test cannot repeat `moveTo(1)` without the number. We know these differences.
+  In the first ones, a test needs to know what to do, and Quint's name does not say it:
+  - If the chosen alternative of an `any` names no action, goint takes the one around it. Quint has an empty name, or for an `any` in an argument of an action, the name of that action.
+  - If nothing names an action, the name is `historyStep`. Without any `any`, Quint says `step` also for an action with a name.
+  - An `any` in an operator that gets another operator, or in an action that gets another action, has the name of what it chooses. Quint has an empty name.
+  - If an operator that is an argument is a lambda, an action in it counts, as `up` in `apply(k => up(k))`. Quint says `apply`.
+  - A condition that is declared as `action` counts only where it is a part of the step, as in `all { check(1), ... }`. In an `if`, in a `val` or as an argument, it does not.
+  - Quint runs the arguments of a call before the call. So if a call gets several actions, Quint has the name of the first one, and goint that of the one that the call uses first.
+  - If actions get other actions in several layers, and the innermost one is not a call, such as `n' = 1`, the name can be that of an inner layer.
 - **There is one path.** `mbt` reads the same JSON, whether it comes from a file or from a spec. So the format has one writer and one reference reader.
 - **The author of a spec does not think about the file**, and writes the cases in the form that is natural for the spec. The files are not compact: compressed, a compact form was not smaller, each reader would have to resolve its keys, and nobody could
   read a change. It could come as version 2, without a change of any spec.
@@ -171,7 +182,6 @@ Left out, and why:
 
 - **Go types from a spec.** In the tests that we ported, these are 20 lines, and they group the variables by what the test does with them. A generator cannot know that. A mistake in them is an error at once.
 - **A scheduler to hold code between two steps.** In the only example that we have, it is one piece with the client of a database. What is left without that is a pair of channels.
-- **The names of steps from goint**, in place of a variable in the spec. goint knows the actions and the choices of a step, but half of the ported tests need more, such as what the code had read before.
 
 ## How goint itself is tested
 

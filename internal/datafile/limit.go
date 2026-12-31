@@ -1,0 +1,50 @@
+package datafile
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// defaultMaxSteps is how many steps the histories of a module can have if nobody says something else.
+const defaultMaxSteps = 100_000
+
+// stepsError says that the histories need more steps than they can have.
+type stepsError struct {
+	// Limit is how many they can have, and Need how many they need.
+	Limit, Need int
+	// Few says that not even the steps that a limit of the user must have room for fit.
+	Few bool
+	// Part says how many of the pairs do not fit, as percent writes it.
+	Part string
+	// Most are the variables with the most facts.
+	Most []string
+	// Key is how the user can set the limit.
+	Key string
+}
+
+func (e *stepsError) Error() string {
+	most := ""
+	if len(e.Most) > 0 {
+		most = "\nMost facts come from " + strings.Join(e.Most, ", ") + "."
+	}
+	if e.Few {
+		return fmt.Sprintf("the histories need %d steps to have each mutant and each fact once, and the limit is %d. Set %s to %d or more.%s", e.Need, e.Limit, e.Key, e.Need, most)
+	}
+	return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. Set %s to %d to have all of them, or to %d to accept this.%s", e.Part, e.Limit, e.Key, e.Need, e.Limit, most)
+}
+
+// accepted is the error as a note, after the user has set the limit.
+func (e *stepsError) accepted() string {
+	return fmt.Sprintf("%s of the pairs of facts do not fit into %d steps. %d have room for all of them", e.Part, e.Limit, e.Need)
+}
+
+// percent returns how much a part is, and never rounds something to nothing or to everything.
+func percent(part, of int) string {
+	switch p := 100 * float64(part) / float64(of); {
+	case p < 1:
+		return "less than 1%"
+	default:
+		return fmt.Sprintf("%d%%", min(int(math.Round(p)), 99))
+	}
+}

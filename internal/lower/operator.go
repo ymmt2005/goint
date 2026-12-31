@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/ymmt2005/goint/internal/core"
@@ -23,6 +24,10 @@ type operator struct {
 	named *syntax.Expr
 	// name is that of the definition, or empty for a lambda.
 	name string
+	// declared is true if the definition has the qualifier action.
+	declared bool
+	// passed is the argument if a parameter stands for it.
+	passed *core.Argument
 
 	params []syntax.Param
 	body   *syntax.Expr
@@ -62,10 +67,18 @@ func (b *builder) operator(e *syntax.Expr, in scope, call bool) *operator {
 func (b *builder) follow(e *syntax.Expr, in scope, call bool) (_ *operator, temporal bool) {
 	var bindings []*binding
 	here := true
+	// alias is the first name on the way that is declared as an action. It counts more than what it stands for: pay and refund can both be other names of change.
+	alias := ""
+	named := func(o *operator) *operator {
+		if alias != "" {
+			o.name, o.declared = alias, true
+		}
+		return o
+	}
 	for {
 		switch e.Kind {
 		case syntax.Lambda:
-			return &operator{params: e.Params, body: e.Body, in: in, bindings: bindings, here: here}, temporal
+			return named(&operator{params: e.Params, body: e.Body, in: in, bindings: bindings, here: here}), temporal
 		case syntax.Let:
 			m, more := b.define(e.Def, in)
 			bindings = append(bindings, more...)
@@ -88,10 +101,12 @@ func (b *builder) follow(e *syntax.Expr, in scope, call bool) (_ *operator, temp
 			o := *m.operator
 			o.here = false
 			if ref.Param == nil {
-				o.name = ref.Decl.Name
+				o.name, o.declared = ref.Decl.Name, ref.Decl.Qualifier == "action"
+			} else {
+				o.passed = m.passed
 			}
 			o.bindings = slices.Concat(bindings, o.bindings)
-			return &o, temporal
+			return named(&o), temporal
 		}
 		at, d := b.p.Follow(in.at, ref), ref.Decl
 		b.reach(at)
@@ -114,9 +129,12 @@ func (b *builder) follow(e *syntax.Expr, in scope, call bool) (_ *operator, temp
 		if lets, lambda := split(d.Expr); lambda != nil {
 			o := &operator{lets: lets, params: lambda.Params, body: lambda.Body, in: next, bindings: bindings}
 			if d.Kind == syntax.OpDef {
-				o.decl, o.name = d, b.nameOf(at, d)
+				o.decl, o.name, o.declared = d, b.nameOf(at, d), d.Qualifier == "action"
 			}
-			return o, temporal
+			return named(o), temporal
+		}
+		if alias == "" && d.Qualifier == "action" {
+			alias = at.Name(d.Name)
 		}
 		if !call && d.Expr.Kind == syntax.Let {
 			return &operator{named: e, in: in, bindings: bindings}, temporal
@@ -372,13 +390,29 @@ func (b *builder) enter(o *operator, ps []passed, effects []effect, at syntax.Sp
 	case o.decl != nil:
 		if r, ok := b.share(o.in.at, o.decl, ps, at); ok {
 			b.noteTemporal(from, r.effect, effects)
-			return r
+			if do, ok := r.action.(*core.Do); ok && o.declared {
+				do.Name = o.name
+			}
+			return usedArgument(r, o.passed)
 		}
 	}
 	in, live := o.in, false
 	var bindings []*binding
 	for i, p := range ps {
 		in, live, bindings = in.with(&o.params[i], p.is), live || p.result.live, append(bindings, p.bindings...)
+	}
+	var gets []*core.Argument
+	for i, p := range ps {
+		if p.is.operator == nil && !p.result.acts() {
+			continue
+		}
+		if p.is.passed == nil {
+			if o := p.is.operator; o != nil {
+				p.is.passed = o.passed
+			}
+			p.is.passed = cmp.Or(p.is.passed, &core.Argument{Name: o.params[i].Name})
+		}
+		gets = append(gets, p.is.passed)
 	}
 	calls := b.calls
 	if !o.here {
@@ -392,7 +426,8 @@ func (b *builder) enter(o *operator, ps []passed, effects []effect, at syntax.Sp
 			// It is a lambda, and the call has the name of a parameter.
 			name = from.Name
 		}
-		r = named(r, core.Written{Name: name, Args: written(o.params, ps, r.effect), Pos: at.Pos})
+		r = named(r, core.Written{Name: name, Args: written(o.params, ps, r.effect), Pos: at.Pos, Declared: o.declared, Gets: gets})
+		r = usedArgument(r, o.passed)
 	}
 	r.live = r.live || live
 	return wrap(r, bindings)
@@ -412,6 +447,14 @@ func written(params []syntax.Param, ps []passed, does effect) (args []core.Arg) 
 	return args
 }
 
+// usedArgument marks the use of a parameter that stands for an action. a is nil if it is none.
+func usedArgument(r result, a *core.Argument) result {
+	if a != nil && r.acts() {
+		r.action = &core.UsedArgument{Of: a, In: r.action}
+	}
+	return r
+}
+
 func named(r result, w core.Written) result {
 	if r.value != nil {
 		r.value = &core.Named{Written: w, In: r.value}
@@ -427,7 +470,7 @@ func (b *builder) call(at resolve.Place, d *syntax.Decl, ps []passed, span synta
 	r, ok := b.share(at, d, ps, span)
 	if !ok {
 		// It has a temporal operator, and stands for its expression.
-		r = named(b.expr(d.Expr, scope{at: at}), core.Written{Name: d.Name, Pos: span.Pos})
+		r = named(b.expr(d.Expr, scope{at: at}), core.Written{Name: d.Name, Pos: span.Pos, Declared: d.Qualifier == "action"})
 	}
 	r.effect.addMode(d.Qualifier == "temporal")
 	return r
@@ -513,7 +556,11 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		out.value = &core.Call{Func: f, Args: args, Pos: span.Pos}
 	}
 	if f.Action != nil {
-		out.action = &core.Do{Func: f, Args: args, Pos: span.Pos}
+		do := &core.Do{Func: f, Args: args, Pos: span.Pos}
+		if d.Qualifier == "action" {
+			do.Name = f.Name
+		}
+		out.action = do
 	}
 	return out, true
 }

@@ -23,25 +23,96 @@ pure val cases = tuples(Set(Open, Used), Set(true, false)).map(((s, right)) => {
 A set, a list and a map are tables, and each element or entry is a case. Several tables can stand side by side in a record, also with values that are no tables, such as a limit that the code has,
 too. No table may be empty, since a test would then test nothing, and nobody would notice. In a case, everything is allowed: an empty set can be an answer.
 
-**Histories:** the actions `historyInit` and `historyStep`, and a variable `kind`.
-
-- `historyInit` allows exactly one state.
-- `kind` says what kind of step came last. You decide what makes two steps different. With the name of the step in `kind`, the histories have each step once. With the state of the code
-  in it, too, they have each step in each state.
-- A variable with the step itself, such as `did`, tells the test what to do.
+**Histories:** the actions `historyInit` and `historyStep`. They are like `init` and `step`, and often the same as those of the design. `historyInit` allows exactly one state.
 
 goint visits every state, and checks the invariants of the module on the way. If one is false, there are no histories. An invariant that an import hides or gives a prefix, as in
 `import design as d`, is not checked, and `goint generate` names it. A model in `goint.yaml` should check it. The limits are those of `goint verify`, and that on the memory
 also covers the histories themselves.
 
-Together, the histories have every value that `kind` has in some state. This is the rule:
+## Histories
+
+### What a step is
+
+The test must repeat each step, so the histories say what it was:
+
+- **The action** is the first `action` that the chosen alternative of the innermost `any` calls. If that calls none, it is the action around the `any`. If there is no `any`, it is the first one that `historyStep` calls. If there is none at all, the name is `historyStep`.
+- **Its data** are its arguments, and the choices with `nondet` that it makes itself.
+
+A definition with another word, such as `def`, gives a step no name, and neither does a condition in an `if` or a `val`. If an action gets another one as an argument, as `send` in `tick(send)` or `pay` in `logged(pay, 3)`, the one in the argument counts.
+
+These arguments are not in the data: one without a name, `_`; an operator; an action; a variable that the action assigns to. An argument that JSON cannot hold, such as the set `Nat`, is an error. Call the parameter `_` to leave it out.
+
+In this step, the actions are `send` and `enter`, and `enter` has the data `what`:
+
+```quint
+action step = any {
+  send,
+  nondet what = Set("last", "old", "guess").oneOf()
+  enter(what),
+}
+```
+
+- Give each alternative an action of its own. A test cannot tell two steps with the same name and data apart. If they lead from one state to different ones, goint says so.
+- The names of the actions, of their parameters and of the choices are a part of the test. If you rename one, the test must change, too.
+- Two values with the same name in one step are an error.
+
+### Which steps they have
+
+goint takes each state apart into **facts**, such as `sold = 1` and `page.get("ann") = Paying`. The data of an action are facts, too. Together, the histories have, wherever the spec allows such a step:
+
+1. each fact with each action
+2. **each pair of facts with each action**
+3. a step that notices each [mutant](mutants.md) of the modules that the histories use: the mutant does not allow this step
+
+So there is a step for each combination of two circumstances, although nobody has thought of it: a payment of Bob while the show is sold out, and an old code after a wrong entry.
+
+Many mutants only allow more than the design, such as one that takes a check away. No step of the design can notice these, and goint lists them in a note. To test the code for them, let the histories say [what the code must refuse](go.md#what-the-code-must-refuse).
+So the mutants are a part of what the file depends on: if you change one, run `goint generate` again.
+
+These are the facts:
+
+| Part of the state | Facts |
+|---|---|
+| A field, an entry of a map, a place in a list or a tuple | Those of its value |
+| A variant | Which one it is, and those of its value |
+| A set | Its size, and each element as a whole |
+| A list, a map | Its size, and each key of a map |
+
+They are about the state before the step. But if no step reads a variable, they are about its value after the step. Such a variable is only for the test, for example with the answer that the code must give.
+
+goint takes the nearest step for each of them, and the shortest run to it. Of several that are equally near, it takes the one whose states come first in the order of their values, one variable after another by name.
+At the end, it leaves out the runs that add nothing. So the choice depends only on the spec, and is the same on every computer.
+
+### The limit
+
+All histories of a module together have at most 100,000 steps. If they need more, this is an error, and it says how many. Then you can do this:
+
+- **Set the limit yourself**, with `maxSteps` in [`goint.yaml`](goint-yaml.md#test-data) or `MaxSteps` in `mbt.Spec`. It depends on how fast your code is. If not everything fits, goint takes the steps with each fact and those that notice a mutant, and then
+  fills the rest with pairs from all parts of the model. It says how much is missing, and with a test in Go, the log of the test does (`go test -v`). If there is no room for each fact and each mutant once, it is still an error.
+- **Make the model smaller.** The number of the steps grows with the number of different facts.
+
+### What they do not promise
+
+- A mistake that needs three circumstances at once can stay hidden.
+- They have no step that the spec leaves out. So let it say [what the code must refuse](go.md#what-the-code-must-refuse).
+- That an element is *not* in a set is no fact.
+- They do not have every way to a state. Code that remembers more than the spec can go wrong on another one.
+
+### With a variable `kind`
+
+If the module has a variable with the name `kind`, you choose the steps yourself, as in older versions of goint. Then the histories only have every value that `kind` gets in some state, and each step has only the state after it.
+So a second variable, often `did`, must tell the test what to do. There is no limit on the steps, and `maxSteps` is an error.
+
+**We do not recommend this.** If `kind` lacks something that matters, some steps are never tried, and nothing says so. For example, with only the name of the action in `kind`, an entry of a code comes once, and not
+after each number of wrong entries. A server that locks a code too late then passes.
+
+To change such a module, delete `kind` and `did`, and take the action and its data from the step.
+
+This is the rule for `kind`:
 
 1. A history starts in the initial state.
 2. It goes on to the nearest state with a value of `kind` that no history has yet, again and again, until it can reach none.
 3. If a state with a new value can still be reached from the initial state, another history starts.
-
-Of several ways of the same length, goint takes the one whose states come first in the order of their values, one variable after another by name. So the choice depends on the states and steps,
-and not on how the spec writes them.
 
 ## `goint generate`
 
@@ -91,18 +162,20 @@ A file has an object with `version`, and either `cases` or `histories`:
 
 ```json
 {"version": 1, "histories": [
-[{"did": "init", "sent": 1, "wrong": 0},
- {"did": "guess", "wrong": 1},
- {"did": "guess", "wrong": 2}],
-[{"did": "init", "sent": 1, "wrong": 0},
- {"did": "send", "sent": 2}]
+[{"sent": 1, "wrong": 0},
+ {"step": {"action": "enter", "with": {"what": "guess"}}, "wrong": 1},
+ {"step": {"action": "enter", "with": {"what": "guess"}}, "wrong": 2}],
+[{"sent": 1, "wrong": 0},
+ {"step": {"action": "send", "with": {}}, "sent": 2}]
 ]}
 ```
 
 `cases` is the value of the definition.
 
-`histories` is a list of histories, and a history is a list of states, which are objects. The first state has every variable of the module except `kind`. Each other one has only those that the step
-changed, so it can be empty. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, goint refuses to write the file.
+`histories` is a list of histories, and a history is a list of states, which are objects. The first state has every variable of the module. Each other one has only those that the step
+changed, and `step` with the name of the action and its data. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, or one has the name `step` in a file with steps, goint refuses to write the file.
+
+For a module with a variable `kind`, there is no `step`, and the states do not have `kind`.
 
 | Quint | JSON |
 |---|---|
@@ -123,4 +196,4 @@ A reader should fail if the data has a field that the test does not know, and if
 - `version` goes up with every change that a reader could misread. A reader must refuse a version that it does not know.
 - goint can add a key beside `version` without a new version. A reader must ignore one that it does not know.
 - A file is the same on every system.
-- Another version of goint can choose other histories for the same spec. They still have every value of `kind`.
+- Another version of goint can choose other histories for the same spec. They still follow the rules [above](#which-steps-they-have).

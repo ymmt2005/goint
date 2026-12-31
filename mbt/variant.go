@@ -24,11 +24,7 @@ func (v Variant) Decode(to any) error {
 	if !ok || !closed {
 		return fmt.Errorf("the variant %s has no value", v)
 	}
-	err := decode(jsontext.Value(value), to)
-	if err == nil {
-		err = complete(jsontext.Value(value), to)
-	}
-	if err != nil {
+	if err := decodeAll(jsontext.Value(value), to); err != nil {
 		return fmt.Errorf("the value of the variant %s: %w", v, err)
 	}
 	return nil

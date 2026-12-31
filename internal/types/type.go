@@ -112,6 +112,16 @@ func (t *Type) Value() *Type {
 	return t
 }
 
+// Same reports whether two types have the same values. They can be from different programs, and written with different names.
+func Same(a, b *Type) bool {
+	a, b = a.Value(), b.Value()
+	if a.Kind != b.Kind || (a.Rest == nil) != (b.Rest == nil) || a.Kind == syntax.TypeName && a.Decl.Name != b.Decl.Name {
+		return false
+	}
+	return slices.EqualFunc(a.Args, b.Args, Same) &&
+		slices.EqualFunc(a.Fields, b.Fields, func(f, g Field) bool { return f.Name == g.Name && Same(f.Type, g.Type) })
+}
+
 // finish returns the value of a type whose parts have no variables with values.
 func (t *Type) finish(seen map[*Type]bool) *Type {
 	t = t.Value()

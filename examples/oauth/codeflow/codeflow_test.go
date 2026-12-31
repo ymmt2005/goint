@@ -33,10 +33,7 @@ type (
 		Code   modelCode `json:"code"`
 	}
 	state struct {
-		Did struct {
-			Step    mbt.Variant `json:"step"`
-			Refused bool        `json:"refused"`
-		} `json:"did"`
+		Why            []string             `json:"why"`
 		Flows          map[string]modelFlow `json:"flows"`
 		Issued         []modelCode          `json:"issued"`
 		Tokens         []modelToken         `json:"tokens"`
@@ -132,7 +129,7 @@ func (w *world) open(person, to string, q url.Values) (page, next string, params
 	return string(b), "", nil, nil
 }
 
-// The steps have the names of the variants in code_flow_histories.qnt.
+// The steps have the data of the actions in code_flow_histories.qnt.
 
 type start struct {
 	Flow    string `json:"flow"`
@@ -256,24 +253,24 @@ func (w *world) knownCodes() map[modelCode]bool {
 }
 
 // take makes a step of the model happen.
-func (w *world) take(step mbt.Variant) error {
+func (w *world) take(step mbt.Step) error {
 	w.refused = false
-	switch step.Name() {
-	case "Start":
+	switch step.Action {
+	case "start":
 		return decoded(step, w.start)
-	case "Authorize":
+	case "tryToAuthorize":
 		return decoded(step, w.authorize)
-	case "Respond":
+	case "tryToRespond":
 		return decoded(step, w.respond)
-	case "Steal":
+	case "tryToSteal":
 		return decoded(step, w.steal)
 	}
-	return fmt.Errorf("there is no step %s", step)
+	return fmt.Errorf("there is no step %v", step)
 }
 
-func decoded[S any](step mbt.Variant, do func(S) error) error {
+func decoded[S any](step mbt.Step, do func(S) error) error {
 	var s S
-	if err := step.Decode(&s); err != nil {
+	if err := step.With(&s); err != nil {
 		return err
 	}
 	return do(s)
@@ -281,8 +278,8 @@ func decoded[S any](step mbt.Variant, do func(S) error) error {
 
 // compare compares what happened with the model.
 func (w *world) compare(want state) error {
-	if w.refused != want.Did.Refused {
-		return fmt.Errorf("refused: %v, want %v", w.refused, want.Did.Refused)
+	if w.refused != (len(want.Why) > 0) {
+		return fmt.Errorf("refused: %v, and the reasons for it are %v", w.refused, want.Why)
 	}
 	for person := range w.browsers {
 		if account, _, _, err := w.open(person, app+"/", nil); err != nil || account != w.accounts[person] {
@@ -320,7 +317,7 @@ func TestHistories(t *testing.T) {
 	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "code_flow_histories.qnt"}) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			w := newWorld(t)
-			h.Replay(t, func(n int) error { return w.take(h.States[n].Did.Step) }, w.compare)
+			h.Replay(t, func(n int) error { return w.take(h.Steps[n]) }, w.compare)
 		})
 	}
 }
