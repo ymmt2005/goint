@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../goint.schema.json
+testdata:
+  # All pairs of facts need 319,160 steps.
+  - module: s3t2l2m2
+    histories: true
+    maxSteps: 100000
+    out: oss/etcd/histories.json
+  # Five servers. Nobody can visit all states.
+  - module: s5c2t3l3m8
+    histories: true
+    maxStates: 1000000
+    out: oss/etcd/large.json

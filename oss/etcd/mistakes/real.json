@@ -1,0 +1,492 @@
+[
+ {
+  "name": "commit-index-from-wrong-end",
+  "file": "quorum/majority.go",
+  "edits": [
+   [
+    "\tpos := n - (n/2 + 1)\n",
+    "\tpos := min(n/2+1, n-1)\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/34907bc27526fe4dc1f707624370505ee238473c",
+  "how": "adapted",
+  "what": "The matched indexes were sorted ascending, but read as if they were sorted descending, so the leader took an index that fewer than a majority have. It shows when one server, such as the leader itself, has more entries than a majority."
+ },
+ {
+  "name": "vote-without-memory",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tif canVote && r.raftLog.isUpToDate(candLastID) {",
+    "\t\tif (canVote || r.state == StateFollower) && r.raftLog.isUpToDate(candLastID) {"
+   ],
+   [
+    "\t\t\t\tr.electionElapsed = 0\n\t\t\t\tr.Vote = m.GetFrom()\n",
+    "\t\t\t\tr.electionElapsed = 0\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/e25f6268d68a5acb00fac5894a1ab4bffe925529",
+  "how": "adapted",
+  "what": "A follower gave its vote to every candidate with a good log, without a look at the vote that it had given before in this term, and did not record the new one. It shows as soon as a follower votes."
+ },
+ {
+  "name": "candidate-silent-on-vote",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n",
+    "\t\t\tif r.state != StateCandidate {\n\t\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n\t\t\t}\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/e25f6268d68a5acb00fac5894a1ab4bffe925529",
+  "how": "adapted",
+  "what": "A candidate did not answer the vote request of another candidate of the same term, instead of refusing it."
+ },
+ {
+  "name": "leader-silent-on-vote",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n",
+    "\t\t\tif r.state != StateLeader {\n\t\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n\t\t\t}\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/55d0016d0abbf0dde5205a03c423256303b28edd",
+  "how": "adapted",
+  "what": "A leader did not answer a vote request of its own term, instead of refusing it."
+ },
+ {
+  "name": "refusal-makes-leader-send-to-all",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t\t\tpr.BecomeProbe()\n\t\t\t\t}\n\t\t\t\tr.sendAppend(m.GetFrom())\n",
+    "\t\t\t\t\tpr.BecomeProbe()\n\t\t\t\t}\n\t\t\t\tr.bcastAppend()\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/67700b177405b544c92ee3fcf897f1752021c3f3",
+  "how": "adapted",
+  "what": "When one follower refused entries, the leader sent entries to all followers, and not only to this one.",
+  "visible": false
+ },
+ {
+  "name": "leader-ignores-own-match",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.send(&pb.Message{To: new(r.id), Type: pb.MsgAppResp.Enum(), Index: new(li)})\n\treturn true\n",
+    "\t_ = li\n\treturn true\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/f913d14f8ceba3e366201fa372d83ff8db972d07",
+  "how": "adapted",
+  "what": "A leader did not count itself among the servers that have a new entry: its own match index stayed behind after it appended. So an entry was only committed with one more follower than needed."
+ },
+ {
+  "name": "proposal-commits-at-once",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tif !r.appendEntry(m.GetEntries()...) {\n\t\t\treturn ErrProposalDropped\n\t\t}\n",
+    "\t\tif !r.appendEntry(m.GetEntries()...) {\n\t\t\treturn ErrProposalDropped\n\t\t}\n\t\tr.raftLog.maybeCommit(r.raftLog.lastEntryID())\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/ef05ee7065d42c1efe5dbfc9490753988312af92",
+  "how": "adapted",
+  "what": "After a proposal, the leader committed its last entry at once, without a majority."
+ },
+ {
+  "name": "no-entry-of-new-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\temptyEnt := &pb.Entry{Data: nil}\n\tif !r.appendEntry(emptyEnt) {\n\t\t// This won't happen because we just called reset() above.\n\t\tr.logger.Panic(\"empty entry was dropped\")\n\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/f658794341593995eec1535991194285a4cb1e46",
+  "how": "adapted",
+  "what": "A new leader did not append an empty entry of its own term, so it could not commit the entries of older terms before the next proposal."
+ },
+ {
+  "name": "append-cuts-matching-log",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tcase ci == 0:\n\tcase ci <= l.committed:",
+    "\tcase ci == 0:\n\t\tl.append(a.entries...)\n\tcase ci <= l.committed:"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/b2431fac2875621bcd3e58631851bea349fd67df",
+  "how": "adapted",
+  "what": "A follower replaced everything after the previous entry of a message by the entries of the message, even if it had them already. An old message with fewer entries than the follower has then cut off the newer ones. (The old code also cut the log for a message without entries. Today's log cannot be cut without a new entry, so this part does not return.)"
+ },
+ {
+  "name": "commit-copied-from-leader",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tl.commitTo(min(committed, lastnewi))\n",
+    "\tl.committed = committed\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/b2431fac2875621bcd3e58631851bea349fd67df",
+  "how": "adapted",
+  "what": "A follower took over the commit index of a message as it was. So the index could go down with an old message, or beyond what the follower is known to share with the leader."
+ },
+ {
+  "name": "follower-keeps-no-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tcase pb.MsgApp:\n\t\tr.electionElapsed = 0\n\t\tr.lead = m.GetFrom()\n",
+    "\tcase pb.MsgApp:\n\t\tr.electionElapsed = 0\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/496d0c7eba4616739f69c9b05e48fe2f3d3600a8",
+  "how": "exact",
+  "what": "A follower that knew no leader did not learn it from an append message of the same term."
+ },
+ {
+  "name": "candidate-taken-for-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t} else {\n\t\t\t\tr.becomeFollower(m.GetTerm(), None)\n\t\t\t}\n",
+    "\t\t\t} else if m.GetType() == pb.MsgVote {\n\t\t\t\tr.becomeFollower(m.GetTerm(), m.GetFrom())\n\t\t\t} else {\n\t\t\t\tr.becomeFollower(m.GetTerm(), None)\n\t\t\t}\n"
+   ],
+   [
+    "\t\t\t(r.Vote == None && r.lead == None) ||\n",
+    "\t\t\t(r.Vote == None && (r.lead == None || r.lead == m.GetFrom())) ||\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/b3bf336b312b3596e44fb8e046a1c1c6d0499f41",
+  "how": "adapted",
+  "what": "A server that got a vote request of a higher term took the candidate for the leader of that term. (The second edit keeps the vote possible, since the old code did not look at the leader before a vote.)"
+ },
+ {
+  "name": "old-term-not-ignored",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\treturn nil\n\t}\n\n\tswitch m.GetType() {\n\tcase pb.MsgHup:\n",
+    "\t\tif m.GetType() == pb.MsgStorageAppendResp || m.GetType() == pb.MsgPreVote {\n\t\t\treturn nil\n\t\t}\n\t}\n\n\tswitch m.GetType() {\n\tcase pb.MsgHup:\n"
+   ],
+   [
+    "Term: m.Term, Type: voteRespMsgType(m.GetType()).Enum()})",
+    "Term: new(max(m.GetTerm(), r.Term)), Type: voteRespMsgType(m.GetType()).Enum()})"
+   ],
+   [
+    "\t\tr.becomeFollower(m.GetTerm(), m.GetFrom()) // always m.Term == r.Term\n\t\tr.handleAppendEntries(m)\n",
+    "\t\tr.becomeFollower(r.Term, m.GetFrom())\n\t\tr.handleAppendEntries(m)\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/6618455c7766ab4d63c4c3118dd61e730a15d15e",
+  "how": "adapted",
+  "what": "Messages of a lower term were handled like those of the current term, instead of being ignored."
+ },
+ {
+  "name": "commit-beyond-message",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tl.commitTo(min(committed, lastnewi))\n",
+    "\tl.commitTo(min(committed, l.lastIndex()))\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/b927fa87ce96a4c88b1c80c9c46589113d39666f",
+  "how": "exact",
+  "what": "A follower set its commit index up to the end of its own log, and not only up to the last entry of the message. It shows when the follower has old entries after those of the message, which can differ from those of the leader."
+ },
+ {
+  "name": "stale-refusal-moves-next",
+  "file": "tracker/progress.go",
+  "edits": [
+   [
+    "\t\tif rejected <= pr.Match {\n\t\t\treturn false\n\t\t}\n",
+    ""
+   ],
+   [
+    "\tif pr.Next-1 != rejected {\n\t\treturn false\n\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/91ff7cd6588440830884c09bf2318d63d9a22206",
+  "how": "adapted",
+  "what": "A late refusal of a follower that has accepted entries since then still moved the next index of the leader back and made it send entries again.",
+  "visible": false
+ },
+ {
+  "name": "term-on-forwarded-proposal",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tif m.GetType() != pb.MsgProp && m.GetType() != pb.MsgReadIndex {",
+    "\t\tif m.GetType() != pb.MsgReadIndex {"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/846008d50ad09243ccf054a294093169aa36dbaa",
+  "how": "adapted",
+  "what": "A follower put its term on a proposal that it passes on to the leader, though such a message must look like a local one without a term.",
+  "visible": false
+ },
+ {
+  "name": "ack-of-whole-log",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(mlastIndex)})\n",
+    "\tif _, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(r.raftLog.lastIndex())})\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/5fac53bd86ca820f0a14097a5c55b95fa44ee7f1",
+  "how": "exact",
+  "what": "A follower acknowledged the last index of its own log, and not only the last entry of the message. It shows when the follower has old entries after those of the message."
+ },
+ {
+  "name": "late-ack-lowers-match",
+  "file": "tracker/progress.go",
+  "edits": [
+   [
+    "\tif n <= pr.Match {\n\t\treturn false\n\t}\n\tpr.Match = n\n\tpr.Next = max(pr.Next, n+1) // invariant: Match < Next\n",
+    "\tpr.Match = n\n\tpr.Next = n + 1\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/57b327476b27e47179b6794919ac33f0ab026556",
+  "how": "adapted",
+  "what": "An acknowledgement that came late, with a lower index than an earlier one, lowered what the leader knows about the follower."
+ },
+ {
+  "name": "storage-keeps-replaced-entries",
+  "file": "storage.go",
+  "edits": [
+   [
+    "\t\tms.ents = append(ms.ents[:offset:offset], entries...)\n",
+    "\t\tms.ents = append(ms.ents, entries...)\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/255b5d1a22093dc8ac8fa2f1e98d83d097dd340c",
+  "how": "adapted",
+  "what": "The memory storage put new entries after all old ones, also if they replace some of them."
+ },
+ {
+  "name": "storage-append-before-snapshot",
+  "file": "storage.go",
+  "edits": [
+   [
+    "\tfirst := ms.firstIndex()\n\tlast := entries[0].GetIndex() + uint64(len(entries)) - 1\n\n\t// shortcut if there is no new entry.\n\tif last < first {\n\t\treturn nil\n\t}\n\t// truncate compacted entries\n\tif first > entries[0].GetIndex() {\n\t\tentries = entries[first-entries[0].GetIndex():]\n\t}\n\n",
+    ""
+   ],
+   [
+    "\t\tgetLogger().Panicf(\"missing log entry [last: %d, append at: %d]\",\n\t\t\tms.lastIndex(), entries[0].GetIndex())\n",
+    "\t\tms.ents = append(ms.ents, entries...)\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/eed45a61f418da7f2038ac62b7098945720ab27d",
+  "how": "adapted",
+  "what": "The memory storage did not leave out the entries that its snapshot already has, and appended all of them.",
+  "visible": false
+ },
+ {
+  "name": "stable-entries-again-after-restart",
+  "file": "rawnode.go",
+  "edits": [
+   [
+    "\tstepsOnAdvance []*pb.Message\n}\n",
+    "\tstepsOnAdvance []*pb.Message\n\tprevLastUnstable uint64\n}\n"
+   ],
+   [
+    "\trn.raft.msgs = nil\n\trn.raft.msgsAfterAppend = nil\n",
+    "\tif n := len(rd.Entries); n > 0 {\n\t\trn.prevLastUnstable = rd.Entries[n-1].GetIndex()\n\t}\n\trn.raft.msgs = nil\n\trn.raft.msgsAfterAppend = nil\n"
+   ],
+   [
+    "\trn.stepsOnAdvance = rn.stepsOnAdvance[:0]\n",
+    "\trn.stepsOnAdvance = rn.stepsOnAdvance[:0]\n\tif u := &rn.raft.raftLog.unstable; len(u.entries) == 0 && u.offset > rn.prevLastUnstable+1 {\n\t\tif ents, err := rn.raft.raftLog.storage.Entries(rn.prevLastUnstable+1, u.offset, noLimit); err == nil {\n\t\t\tu.entries, u.offset, u.offsetInProgress = ents, rn.prevLastUnstable+1, rn.prevLastUnstable+1\n\t\t}\n\t}\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/f04ad41fcebfa74e7c5e93deb7af06f7f91e446e",
+  "how": "adapted",
+  "what": "After a restart, a Ready without entries made the library forget that the entries on the disk are stable, and it gave them to the application once more.",
+  "visible": false
+ },
+ {
+  "name": "restart-at-term-zero",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.becomeFollower(r.Term, None)\n\n\tvar nodesStrs []string\n",
+    "\tr.becomeFollower(0, None)\n\n\tvar nodesStrs []string\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/98379fc87226cd2b32e8fd61ca9ba3bcfee23061",
+  "how": "exact",
+  "what": "A server that restarted began at term 0 without a vote, instead of the term and the vote on its disk."
+ },
+ {
+  "name": "stable-without-term",
+  "file": "log_unstable.go",
+  "edits": [
+   [
+    "\tgt, ok := u.maybeTerm(id.index)\n\tif !ok {\n\t\t// Unstable entry missing.",
+    "\t_, ok := u.maybeTerm(id.index)\n\tif !ok {\n\t\t// Unstable entry missing."
+   ],
+   [
+    "\tif gt != id.term {\n\t\t// Term mismatch between unstable entry and specified entry. Ignore.\n\t\t// This is possible if part or all of the unstable log was replaced\n\t\t// between that time that a set of entries started to be written to\n\t\t// stable storage and when they finished.\n\t\tu.logger.Infof(\"entry at (index,term)=(%d,%d) mismatched with \"+\n\t\t\t\"entry at (%d,%d) in unstable log; ignoring\", id.index, id.term, id.index, gt)\n\t\treturn\n\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/ee0757a9bb96b4f28e76e8734fed2b4ca4416212",
+  "how": "adapted",
+  "what": "When the application had stored entries, the library marked them as stable without a look at their term. If other entries had replaced them in the meantime, these were never stored.",
+  "visible": false
+ },
+ {
+  "name": "vote-forgotten-in-same-term",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif r.Term != term {\n\t\tr.Term = term\n\t\tr.Vote = None\n\t}\n\tr.lead = None\n",
+    "\tr.Term = term\n\tr.Vote = None\n\tr.lead = None\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/9d2a465fbf4e84b869f292d3b9bf99a5236b028d",
+  "how": "exact",
+  "what": "A server forgot its vote when it changed its role within a term, such as from a candidate to a follower or a leader. It could then vote for another one in the same term."
+ },
+ {
+  "name": "no-short-answer-below-commit",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif a.prev.index < r.raftLog.committed {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(r.raftLog.committed)})\n\t\treturn\n\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/8e6b9897b599f4d0cc43fe4e7d1bc04eb51ca2a8",
+  "how": "exact",
+  "what": "A follower handled an append message from before its commit index like any other, and refused it or acknowledged only its entries, instead of answering with its commit index."
+ },
+ {
+  "name": "any-sender-taken-for-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\tif m.GetType() == pb.MsgApp || m.GetType() == pb.MsgHeartbeat || m.GetType() == pb.MsgSnap {\n",
+    "\t\t\tif m.GetType() != pb.MsgVote && m.GetType() != pb.MsgPreVote {\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/951f0abb0f6a385474374d95a91e951b682625e0",
+  "how": "exact",
+  "what": "A server that got an answer of a higher term, which is not a message of a leader, took its sender for the leader of that term.",
+  "visible": false
+ },
+ {
+  "name": "vote-although-leader-known",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t(r.Vote == None && r.lead == None) ||\n",
+    "\t\t\tr.Vote == None ||\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/0c8029a3d8eb00329cca86360f093dd3bef8a961",
+  "how": "exact",
+  "what": "A follower that already knew the leader of the term, but had not voted in it, still gave its vote when a vote request of this term came late."
+ },
+ {
+  "name": "next-below-match",
+  "file": "tracker/progress.go",
+  "edits": [
+   [
+    "\tpr.Next = max(min(rejected, matchHint+1), pr.Match+1)\n",
+    "\tpr.Next = max(min(rejected, matchHint+1), 1)\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/64394821e366dc213268cfe8e1267ce03083becb",
+  "how": "exact",
+  "what": "A late refusal could move the next index of the leader back below what the follower is known to have.",
+  "visible": false
+ },
+ {
+  "name": "no-append-after-wait",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t\t} else if r.id != m.GetFrom() && pr.CanBumpCommit(r.raftLog.committed) {\n\t\t\t\t\t// This node may be missing the latest commit index, so send it.\n\t\t\t\t\t// NB: this is not strictly necessary because the periodic heartbeat\n\t\t\t\t\t// messages deliver commit indices too. However, a message sent now\n\t\t\t\t\t// may arrive earlier than the next heartbeat fires.\n\t\t\t\t\tr.sendAppend(m.GetFrom())\n\t\t\t\t}\n",
+    "\t\t\t\t}\n"
+   ],
+   [
+    "\t\t\t\tif r.id != m.GetFrom() {\n\t\t\t\t\tfor r.maybeSendAppend(m.GetFrom(), false /* sendIfEmpty */) {\n\t\t\t\t\t}\n\t\t\t\t}\n",
+    ""
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/dfab82fe0c3f31c2fc9116339789a6fd3b63ba3f",
+  "how": "adapted",
+  "what": "When an acknowledgement ended the time in which the leader must wait before it sends more to a follower, the leader did not send the entries that had been waiting.",
+  "visible": false
+ },
+ {
+  "name": "inflights-not-freed",
+  "file": "tracker/inflights.go",
+  "edits": [
+   [
+    "\t// free i inflights and set new start index\n",
+    "\tif i == in.count {\n\t\treturn\n\t}\n\t// free i inflights and set new start index\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/dcd623a18816c408e19fea6dbfad931d53815657",
+  "how": "adapted",
+  "what": "An acknowledgement of the newest message on its way, or of a later one, freed no place in the window of the messages on their way, so the leader stopped sending to the follower too early.",
+  "visible": false
+ },
+ {
+  "name": "panic-on-refusal-hint",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\thintIndex, hintTerm := r.raftLog.findConflictByTerm(hintIndex, m.GetLogTerm())\n",
+    "\thintIndex, hintTerm := r.raftLog.findConflictByTerm(hintIndex, m.GetLogTerm())\n\tif _, err := r.raftLog.term(hintIndex); err != nil {\n\t\tpanic(fmt.Sprintf(\"term(%d) must be valid, but got %v\", hintIndex, err))\n\t}\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/0c22de09081964a3d24c171279d3c8d8be721cf0",
+  "how": "adapted",
+  "what": "A follower that refuses an append message panicked if the entry that it names as a hint is not in its log any more.",
+  "visible": false
+ },
+ {
+  "name": "ready-not-taken-until-advance",
+  "file": "rawnode.go",
+  "edits": [
+   [
+    "\tstepsOnAdvance []*pb.Message\n}\n",
+    "\tstepsOnAdvance []*pb.Message\n\tnotAccepted    bool\n}\n"
+   ],
+   [
+    "\trd := rn.readyWithoutAccept()\n\trn.acceptReady(rd)\n\treturn rd\n",
+    "\trn.notAccepted = true\n\treturn rn.readyWithoutAccept()\n"
+   ],
+   [
+    "func (rn *RawNode) Advance(_ Ready) {\n",
+    "func (rn *RawNode) Advance(rd Ready) {\n\tif rn.notAccepted {\n\t\trn.notAccepted = false\n\t\trn.acceptReady(rd)\n\t}\n"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/5fa684b47c32290d32c4e23be4144c1ae959ab46",
+  "how": "adapted",
+  "what": "Ready did not mark its content as handed over, only Advance did. What the library produced by a call between the two, such as the answer to a message, was lost.",
+  "visible": false
+ },
+ {
+  "name": "forwarder-named-as-sender",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif m.GetFrom() == None {\n\t\tm.From = new(r.id)\n\t}\n\tif m.GetType() == pb.MsgVote ||",
+    "\tm.From = new(r.id)\n\tif m.GetType() == pb.MsgVote ||"
+   ]
+  ],
+  "source": "https://github.com/etcd-io/raft/commit/8608063ae1cf75315192f7469352332c923e3549",
+  "how": "exact",
+  "what": "A server that passes a message on to the leader, such as a proposal, put itself in as the sender in place of the first one.",
+  "visible": false
+ }
+]

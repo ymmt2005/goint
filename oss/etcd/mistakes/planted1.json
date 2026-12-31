@@ -1,0 +1,438 @@
+[
+ {
+  "name": "election-lost-too-early",
+  "file": "quorum/majority.go",
+  "edits": [
+   [
+    "if votedCnt+missing >= q {",
+    "if votedCnt+missing > q {"
+   ]
+  ]
+ },
+ {
+  "name": "commit-quorum-of-even-size",
+  "file": "quorum/majority.go",
+  "edits": [
+   [
+    "pos := n - (n/2 + 1)",
+    "pos := n / 2"
+   ]
+  ]
+ },
+ {
+  "name": "commit-goes-back",
+  "file": "log.go",
+  "edits": [
+   [
+    "if l.committed < tocommit {",
+    "if l.committed != tocommit {"
+   ]
+  ]
+ },
+ {
+  "name": "known-entries-truncate",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tcase ci == 0:\n",
+    "\tcase ci == 0:\n\t\tif len(a.entries) > 0 {\n\t\t\tl.append(a.entries...)\n\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-only-with-new-entries",
+  "file": "log.go",
+  "edits": [
+   [
+    "\t\tl.append(a.entries[ci-offset:]...)\n\t}\n\tl.commitTo(min(committed, lastnewi))\n",
+    "\t\tl.append(a.entries[ci-offset:]...)\n\t\tl.commitTo(min(committed, lastnewi))\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "conflict-not-noticed",
+  "file": "log.go",
+  "edits": [
+   [
+    "if id := pbEntryID(ents[i]); !l.matchTerm(id) {",
+    "if id := pbEntryID(ents[i]); id.index > l.lastIndex() || id.term < l.zeroTermOnOutOfBounds(l.term(id.index)) {"
+   ]
+  ]
+ },
+ {
+  "name": "place-before-not-compared",
+  "file": "log.go",
+  "edits": [
+   [
+    "if !l.matchTerm(a.prev) {",
+    "if a.prev.index > l.lastIndex() {"
+   ]
+  ]
+ },
+ {
+  "name": "refused-append-commits",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tif !l.matchTerm(a.prev) {\n\t\treturn 0, false\n",
+    "\tif !l.matchTerm(a.prev) {\n\t\t// The commit index of the leader holds in any case.\n\t\tl.commitTo(min(committed, l.lastIndex()))\n\t\treturn 0, false\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-beyond-the-new-entries",
+  "file": "log.go",
+  "edits": [
+   [
+    "l.commitTo(min(committed, lastnewi))",
+    "l.commitTo(min(committed, l.lastIndex()))"
+   ]
+  ]
+ },
+ {
+  "name": "commit-before-append",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tci := l.findConflict(a.entries)\n",
+    "\tl.commitTo(min(committed, lastnewi, l.lastIndex()))\n\tci := l.findConflict(a.entries)\n"
+   ],
+   [
+    "\tl.commitTo(min(committed, lastnewi))\n\treturn lastnewi, true",
+    "\treturn lastnewi, true"
+   ]
+  ]
+ },
+ {
+  "name": "answer-with-the-last-index",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif a.prev.index < r.raftLog.committed {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(r.raftLog.committed)})",
+    "\tif a.prev.index < r.raftLog.committed {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(r.raftLog.lastIndex())})"
+   ]
+  ]
+ },
+ {
+  "name": "vote-refused-because-of-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "inLease := r.checkQuorum && r.lead != None && r.electionElapsed < r.electionTimeout",
+    "inLease := r.lead != None && r.electionElapsed < r.electionTimeout"
+   ]
+  ]
+ },
+ {
+  "name": "answer-to-a-lower-term",
+  "file": "raft.go",
+  "edits": [
+   [
+    "if (r.checkQuorum || r.preVote) && (m.GetType() == pb.MsgHeartbeat || m.GetType() == pb.MsgApp) {",
+    "if m.GetType() == pb.MsgHeartbeat || m.GetType() == pb.MsgApp {"
+   ]
+  ]
+ },
+ {
+  "name": "old-ack-counts",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tcase m.GetTerm() < r.Term:\n",
+    "\tcase m.GetTerm() < r.Term && m.GetType() != pb.MsgAppResp:\n"
+   ]
+  ]
+ },
+ {
+  "name": "old-vote-counts",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tcase m.GetTerm() < r.Term:\n",
+    "\tcase m.GetTerm() < r.Term && m.GetType() != pb.MsgVoteResp:\n"
+   ]
+  ]
+ },
+ {
+  "name": "up-to-date-needs-both",
+  "file": "log.go",
+  "edits": [
+   [
+    "return their.term > our.term || their.term == our.term && their.index >= our.index",
+    "return their.term >= our.term && their.index >= our.index"
+   ]
+  ]
+ },
+ {
+  "name": "ack-goes-back",
+  "file": "tracker/progress.go",
+  "edits": [
+   [
+    "\tif n <= pr.Match {\n",
+    "\tif n == pr.Match {\n"
+   ]
+  ]
+ },
+ {
+  "name": "stale-refusal-lowers-match",
+  "file": "tracker/progress.go",
+  "edits": [
+   [
+    "\t\tif rejected <= pr.Match {\n\t\t\treturn false\n\t\t}\n",
+    "\t\tif rejected <= pr.Match {\n\t\t\t// The follower lost what it had acknowledged.\n\t\t\tpr.Match = rejected - 1\n\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-of-an-older-term",
+  "file": "log.go",
+  "edits": [
+   [
+    "if at.term != 0 && at.index > l.committed && l.matchTerm(at) {",
+    "if at.term != 0 && at.index > l.committed {"
+   ]
+  ]
+ },
+ {
+  "name": "disk-state-needs-a-commit",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif !IsEmptyHardState(hs) {\n\t\tr.loadState(hs)",
+    "\tif hs.GetCommit() > 0 {\n\t\tr.loadState(hs)"
+   ]
+  ]
+ },
+ {
+  "name": "proposal-waits-for-older-entries",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tif r.leadTransferee != None {\n\t\t\tr.logger.Debugf(\"%x [term %d] transfer leadership to %x is in progress; dropping proposal\"",
+    "\t\tif r.pendingConfIndex > r.raftLog.applied {\n\t\t\tr.logger.Debugf(\"%x [term %d] possible unapplied conf change; dropping proposal\", r.id, r.Term)\n\t\t\treturn ErrProposalDropped\n\t\t}\n\t\tif r.leadTransferee != None {\n\t\t\tr.logger.Debugf(\"%x [term %d] transfer leadership to %x is in progress; dropping proposal\""
+   ]
+  ]
+ },
+ {
+  "name": "disk-keeps-the-old-tail",
+  "file": "storage.go",
+  "edits": [
+   [
+    "\t\tms.ents = append(ms.ents[:offset:offset], entries...)\n",
+    "\t\tents := append([]*pb.Entry(nil), ms.ents...)\n\t\tn := copy(ents[offset:], entries)\n\t\tms.ents = append(ents, entries[n:]...)\n"
+   ]
+  ]
+ },
+ {
+  "name": "refusals-survive-a-new-candidacy",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.trk.ResetVotes()\n\tr.trk.Visit(func(id uint64, pr *tracker.Progress) {\n",
+    "\tif r.state != StateCandidate {\n\t\tr.trk.ResetVotes()\n\t}\n\tr.trk.Visit(func(id uint64, pr *tracker.Progress) {\n"
+   ]
+  ]
+ },
+ {
+  "name": "votes-survive-a-leadership",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.trk.ResetVotes()\n\tr.trk.Visit(func(id uint64, pr *tracker.Progress) {\n",
+    "\tr.trk.Visit(func(id uint64, pr *tracker.Progress) {\n"
+   ]
+  ]
+ },
+ {
+  "name": "match-survives-a-leadership",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\tMatch:     0,\n",
+    "\t\t\tMatch:     pr.Match,\n"
+   ]
+  ]
+ },
+ {
+  "name": "unstable-offset-stays",
+  "file": "log_unstable.go",
+  "edits": [
+   [
+    "\t\tu.entries = ents\n\t\tu.offset = fromIndex\n\t\tu.offsetInProgress = u.offset\n",
+    "\t\tu.entries = ents\n\t\tu.offsetInProgress = u.offset\n"
+   ]
+  ]
+ },
+ {
+  "name": "last-entry-remembered",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tmaxApplyingEntsSize entryEncodingSize\n\t// applyingEntsSize is",
+    "\tmaxApplyingEntsSize entryEncodingSize\n\t// last is what lastEntryID returned before, which saves a look into the storage.\n\tlast entryID\n\t// applyingEntsSize is"
+   ],
+   [
+    "\tindex := l.lastIndex()\n\tt, err := l.term(index)\n\tif err != nil {\n\t\tl.logger.Panicf(\"unexpected error when getting the last term at %d: %v\", index, err)\n\t}\n\treturn entryID{term: t, index: index}\n",
+    "\tindex := l.lastIndex()\n\tif index != 0 && l.last.index == index {\n\t\treturn l.last\n\t}\n\tt, err := l.term(index)\n\tif err != nil {\n\t\tl.logger.Panicf(\"unexpected error when getting the last term at %d: %v\", index, err)\n\t}\n\tl.last = entryID{term: t, index: index}\n\treturn l.last\n"
+   ]
+  ]
+ },
+ {
+  "name": "term-of-an-entry-remembered",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tmaxApplyingEntsSize entryEncodingSize\n\t// applyingEntsSize is",
+    "\tmaxApplyingEntsSize entryEncodingSize\n\t// stored is the entry whose term was read from the storage before.\n\tstored entryID\n\t// applyingEntsSize is"
+   ],
+   [
+    "\t// The valid term range is [firstIndex-1, lastIndex].",
+    "\tif i != 0 && i == l.stored.index {\n\t\treturn l.stored.term, nil\n\t}\n\n\t// The valid term range is [firstIndex-1, lastIndex]."
+   ],
+   [
+    "\tt, err := l.storage.Term(i)\n\tif err == nil {\n\t\treturn t, nil\n",
+    "\tt, err := l.storage.Term(i)\n\tif err == nil {\n\t\tl.stored = entryID{term: t, index: i}\n\t\treturn t, nil\n"
+   ]
+  ]
+ },
+ {
+  "name": "vote-alone-not-written",
+  "file": "node.go",
+  "edits": [
+   [
+    "return a.GetTerm() == b.GetTerm() && a.GetVote() == b.GetVote() && a.GetCommit() == b.GetCommit()",
+    "return a.GetTerm() == b.GetTerm() && a.GetCommit() == b.GetCommit()"
+   ]
+  ]
+ },
+ {
+  "name": "commit-alone-not-written",
+  "file": "node.go",
+  "edits": [
+   [
+    "return a.GetTerm() == b.GetTerm() && a.GetVote() == b.GetVote() && a.GetCommit() == b.GetCommit()",
+    "return a.GetTerm() == b.GetTerm() && a.GetVote() == b.GetVote()"
+   ]
+  ]
+ },
+ {
+  "name": "term-alone-not-written",
+  "file": "node.go",
+  "edits": [
+   [
+    "return a.GetTerm() == b.GetTerm() && a.GetVote() == b.GetVote() && a.GetCommit() == b.GetCommit()",
+    "return a.GetVote() == b.GetVote() && a.GetCommit() == b.GetCommit()"
+   ]
+  ]
+ },
+ {
+  "name": "limit-of-uncommitted-entries",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif c.MaxUncommittedEntriesSize == 0 {\n\t\tc.MaxUncommittedEntriesSize = noLimit\n\t}\n\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "candidate-gives-up-halfway",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tcase pb.MsgApp:\n\t\tr.becomeFollower(m.GetTerm(), m.GetFrom()) // always m.Term == r.Term\n",
+    "\tcase pb.MsgApp:\n\t\t// The term is the same, so there is nothing to reset.\n\t\tr.state, r.lead = StateFollower, m.GetFrom()\n"
+   ]
+  ]
+ },
+ {
+  "name": "own-vote-not-counted",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\tr.send(&pb.Message{To: new(id), Term: new(term), Type: voteRespMsgType(voteMsg).Enum()})\n\t\t\tcontinue\n",
+    "\t\t\tcontinue\n"
+   ]
+  ]
+ },
+ {
+  "name": "disk-keeps-the-old-vote",
+  "file": "storage.go",
+  "edits": [
+   [
+    "\tms.hardState = st\n",
+    "\tif ms.hardState != nil && st.GetVote() == 0 {\n\t\t// Nothing new about the vote.\n\t\tst = &pb.HardState{Term: st.Term, Vote: ms.hardState.Vote, Commit: st.Commit}\n\t}\n\tms.hardState = st\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-of-a-refused-message-remembered",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// leaderCommit is the highest commit index that a leader told.\n\tleaderCommit uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\ta := logSliceFromMsgApp(m)\n",
+    "\ta := logSliceFromMsgApp(m)\n\tr.leaderCommit = max(r.leaderCommit, m.GetCommit())\n"
+   ],
+   [
+    "r.raftLog.maybeAppend(a, m.GetCommit())",
+    "r.raftLog.maybeAppend(a, r.leaderCommit)"
+   ]
+  ]
+ },
+ {
+  "name": "same-answer-left-out",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// answered is the index of the last acknowledgement.\n\tanswered uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tif len(a.entries) == 0 && mlastIndex != 0 && mlastIndex == r.answered {\n\t\t\treturn // the leader knows already\n\t\t}\n\t\tr.answered = mlastIndex\n"
+   ]
+  ]
+ },
+ {
+  "name": "ack-below-the-probe",
+  "file": "tracker/progress.go",
+  "edits": [
+   [
+    "\tif n <= pr.Match {\n",
+    "\tif n <= pr.Match || pr.State == StateProbe && n+1 < pr.Next {\n"
+   ]
+  ]
+ },
+ {
+  "name": "overtaken-message-ignored",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// appendedAfter is the place of the last accepted MsgApp. Those before it are old.\n\tappendedAfter uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\ta := logSliceFromMsgApp(m)\n",
+    "\ta := logSliceFromMsgApp(m)\n\tif a.prev.index < r.appendedAfter {\n\t\treturn\n\t}\n"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.appendedAfter = a.prev.index\n"
+   ]
+  ]
+ },
+ {
+  "name": "own-vote-means-same-term",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.reset(r.Term + 1)\n",
+    "\tif r.state == StateFollower && r.Vote == r.id {\n\t\t// The term is still ours after a restart.\n\t\tr.reset(r.Term)\n\t} else {\n\t\tr.reset(r.Term + 1)\n\t}\n"
+   ]
+  ]
+ }
+]

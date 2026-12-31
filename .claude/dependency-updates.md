@@ -63,7 +63,10 @@ export GOTOOLCHAIN="$(go mod edit -json | jq -r '.Toolchain // ""')"
 go version
 "$(go env GOROOT)/bin/gofmt" -l $(git ls-files '*.go')
 go vet ./... && go test ./...
+for m in oss/*/go.mod; do (cd "$(dirname "$m")" && go mod tidy && go vet ./... && go test ./...); done
 ```
+
+The examples in `oss/` are modules of their own that use goint, so they change with it. The versions of the systems that they test stay as they are: the lists of mistakes fit only to these.
 
 ## Pull request
 

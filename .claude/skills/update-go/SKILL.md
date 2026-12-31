@@ -43,7 +43,7 @@ go mod edit -go=1.M               # only if the user has decided to
 go mod tidy
 ```
 
-If the `go` line changes, these say it too: `README.md`, `manual/src/installation.md`, `manual/src/go.md`, and the modules that `mbt/gotest_test.go` writes. Notes of old releases stay as they are.
+If the `go` line changes, these say it too: `README.md`, `manual/src/installation.md`, `manual/src/go.md`, the modules that `mbt/gotest_test.go` writes, and each `go.mod` in `oss/` that has an older one. Notes of old releases stay as they are.
 
 `go-version-file: go.mod` in the workflows takes the `toolchain` line. Look in the log of the pull request at the version that `actions/setup-go` has installed.
 
