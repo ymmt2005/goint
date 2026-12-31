@@ -1,4 +1,4 @@
-// A model with 90,601 states, for tests of the memory.
+// A model with 90,601 states, for tests of the limits.
 module grid {
   var a: int
   var b: int

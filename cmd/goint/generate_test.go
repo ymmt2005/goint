@@ -477,6 +477,7 @@ func TestGenerateSteps(t *testing.T) {
 		{"few", exitNo, "Set maxSteps to 16 or more", nil},
 		{"large", 0, "1 MB, written\n", nil},
 		{"pairs", 0, "% of the pairs of facts do not fit into 100000 steps. Set maxSteps to 120200 to have all of them, or to 100000 to accept this.\n  Most facts come from ", nil},
+		{"pairs", 0, ", up to date\n  [warning] ", []string{"-check"}},
 		{"sample", 0, warning, nil},
 		{"all", 0, warning, []string{"--max-states=9"}},
 		{"memory", 0, "\n  The memory was not enough.", []string{"--max-memory=0.045"}},

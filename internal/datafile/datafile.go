@@ -388,10 +388,12 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 		}
 		has = report.Count(kinds, "kind") + " of steps"
 	} else {
+		var chosen *picked
 		var err error
-		if runs, has, notes, w.lack, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
+		if runs, chosen, notes, err = byPairs(p, m, program.Vars, mutants, o, w.stop, g, names); err != nil {
 			return nil, err
 		}
+		has, w.lack = report.Count(chosen.steps, "step"), chosen.lack
 		switch {
 		case w.lack == nil:
 		case o.MaxSteps > 0:
@@ -414,26 +416,26 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 	}, nil
 }
 
-// byPairs chooses the histories of a module without a variable kind. has says what they have, and lack what they do not have.
-func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, has string, notes []string, lack *stepsError, err error) {
+// byPairs chooses the histories of a module without a variable kind. runs has them with their states.
+func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, picked *picked, notes []string, err error) {
 	if err := checkCalls(m, g.Calls); err != nil {
-		return nil, "", nil, nil, err
+		return nil, nil, nil, err
 	}
 	picker, err := newPicker(stop, g, names)
 	if err != nil {
-		return nil, "", nil, nil, err
+		return nil, nil, nil, err
 	}
 	unnoticed, err := picker.noticeAll(o, m.Name, vars, mutantsOf(p, m, mutants))
 	if err != nil {
-		return nil, "", nil, nil, err
+		return nil, nil, nil, err
 	}
-	picked, err := picker.pick(o.MaxSteps, o.MaxStepsKey)
+	picked, err = picker.pick(o.MaxSteps, o.MaxStepsKey)
 	if err != nil {
-		return nil, "", nil, nil, err
+		return nil, nil, nil, err
 	}
 	for _, h := range picked.histories {
 		if err := stop(); err != nil {
-			return nil, "", nil, nil, err
+			return nil, nil, nil, err
 		}
 		runs = append(runs, picker.run(h))
 	}
@@ -442,7 +444,7 @@ func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []
 		_, calls := g.Steps(picker.order[picked.unclear.state()])
 		notes = append(notes, unclearCall(g.Calls[calls[picked.unclear.step()]]))
 	}
-	return runs, report.Count(picked.steps, "step"), notes, picked.lack, nil
+	return runs, picked, notes, nil
 }
 
 func countHistories(n int) string {

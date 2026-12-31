@@ -336,7 +336,7 @@ func TestPickByRule(t *testing.T) {
 		_, full, _, _ := simple.pick(1 << 30)
 		pairs := 0
 		for q, s := range simple.first {
-			if !simple.steps[s].pairs[q] {
+			if !simple.steps[s].pairs[q] && !strings.Contains(q, `"always"`) {
 				pairs++
 			}
 		}
@@ -733,16 +733,18 @@ func TestDefaultLimit(t *testing.T) {
 	if _, err := grid(200, 0, false); err == nil || err.Error() != advice {
 		t.Errorf("got %v", err)
 	}
+	// manual/src/data-files.md shows this.
+	const missing = `"missing": {"pairs": 31595, "of": 80400}, `
 	var texts [][]byte
 	for _, c := range []struct {
 		limit   int
 		warning string
 		notes   []string
-		missing bool
+		missing string
 	}{
-		{0, advice, nil, true},
-		{defaultMaxSteps, "", []string{lack + " 120200 have room for all of them"}, true},
-		{120200, "", nil, false},
+		{0, advice, nil, missing},
+		{defaultMaxSteps, "", []string{lack + " 120200 have room for all of them"}, missing},
+		{120200, "", nil, ""},
 	} {
 		d, err := grid(200, c.limit, true)
 		if err != nil {
@@ -751,17 +753,8 @@ func TestDefaultLimit(t *testing.T) {
 		if d.Warning != c.warning || !slices.Equal(d.Notes, c.notes) || d.Limit != check.NoLimit {
 			t.Errorf("limit %d: got the warning %q and the notes %q", c.limit, d.Warning, d.Notes)
 		}
-		var file struct {
-			Missing struct {
-				Pairs int `json:"pairs"`
-				Of    int `json:"of"`
-			} `json:"missing"`
-		}
-		if err := json.Unmarshal(d.JSON, &file); err != nil {
-			t.Fatal(err)
-		}
-		if m := file.Missing; (m.Pairs > 0) != c.missing || c.missing && !strings.HasPrefix(lack, percent(m.Pairs, m.Of)+" ") {
-			t.Errorf("limit %d: the file says that %d of %d pairs are missing", c.limit, m.Pairs, m.Of)
+		if want := `{"version": 1, ` + c.missing + `"histories": [`; !strings.HasPrefix(string(d.JSON), want) {
+			t.Errorf("limit %d: the file begins with %.80s, want %s", c.limit, d.JSON, want)
 		}
 		texts = append(texts, d.JSON)
 	}

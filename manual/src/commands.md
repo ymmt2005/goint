@@ -78,8 +78,8 @@ unless goint uses random runs since the memory was not enough. The key maxStates
 
 Exit codes:
   0  every file is written, or up to date with -check
-  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit,
-     unless random runs can take the place of the search
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit that leaves
+     no data. If there is less data because of a limit, that is only a warning
   2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
      to write
 

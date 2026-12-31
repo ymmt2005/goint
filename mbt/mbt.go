@@ -76,7 +76,7 @@ type Spec struct {
 	Module string
 	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many, unless it is far more.
 	//
-	// If you set it, also to 100,000, the test runs with what fits, as goint generate does with a warning. Then the log says what is missing, which go test shows with -v.
+	// If you set it, also to 100,000, the test runs with what fits. Then the log says what is missing, which go test shows with -v.
 	// The test still fails if there is no room for each fact and each mutant once, or if the module has a variable kind, since that has no such limit.
 	MaxSteps int
 	// MaxStates is for a model that is too large to visit all of its states. If it has more, or needs too much memory, the histories are random runs, with 40,000 steps or MaxSteps in all.
@@ -264,6 +264,9 @@ func (s Step) String() string { return s.Action + " " + string(s.with) }
 
 // Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
 // https://ymmt2005.github.io/goint/data-files.html#histories. For a module with a variable kind, they have each value of that instead.
+//
+// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/data-files.html#the-limit. With a [Spec], the test fails instead,
+// unless the limit is set.
 //
 // For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/data-files.html#if-the-model-is-too-large.
 //

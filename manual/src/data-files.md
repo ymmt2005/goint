@@ -139,7 +139,7 @@ All histories of a module together have at most 100,000 steps. If they need more
 
 With `mbt.Spec`, the test fails with this message until you set `MaxSteps`. A warning would be only in the log of the test, and nobody reads that if the test passes.
 
-The number for all of them has no room for the extra steps of rule 4. goint looks for it up to 2,000,000 steps, or up to 20 times a larger limit, and then gives up. You can do this:
+The number of steps for all pairs, 120200 in this example, has no room for the extra steps of rule 4. goint looks for it up to 2,000,000 steps, or up to 20 times a larger limit, and then gives up. You can do this:
 
 - **Set the limit yourself**, with `maxSteps` in [`goint.yaml`](goint-yaml.md#test-data) or `MaxSteps` in `mbt.Spec`. It depends on how fast your code is. Then there is no warning any more, and no test fails. If something is missing, goint still says how much, and with a test in Go, the log of the test does (`go test -v`).
 - **Make the model smaller.** The number of the steps grows with the number of different facts.
@@ -271,7 +271,7 @@ A file has an object with `version`, and either `cases` or `histories`:
 changed, and `step` with the name of the action and its data. A variable has the name of its declaration, without the names of modules or instances. If two variables have the same name, or one has the name `step` in a file with steps, goint refuses to write the file.
 
 If the histories are [random runs](#if-the-model-is-too-large), the object has the key `sample`, too, such as `"sample": {"from": 6380}`. The number says from how many runs goint chose.
-If pairs of facts are missing because of [the limit](#the-limit), it has the key `missing`, such as `"missing": {"pairs": 31595, "of": 81202}`. Otherwise, a file has none of these keys.
+If pairs of facts are missing because of [the limit](#the-limit), it has the key `missing`, such as `"missing": {"pairs": 31595, "of": 80400}`. Otherwise, a file has none of these keys.
 
 For a module with a variable `kind`, there is no `step`, and the states do not have `kind`.
 

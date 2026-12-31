@@ -550,7 +550,8 @@ func (p *picker) fit(first map[pair]place, limit int, key string) (hs []history,
 		all[at] = struct{}{}
 		if q.alone() {
 			alone[at] = struct{}{}
-		} else {
+		} else if q.x != always {
+			// With always, it is the other fact alone, once more.
 			pairs++
 		}
 	}
