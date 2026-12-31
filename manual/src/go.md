@@ -59,7 +59,7 @@ This is the first one in `tickets_histories.qnt`:
 
 `historyInit` and `historyStep` are like `init` and `step`, and here they are the same.
 
-goint chooses few and short runs, and you need not say which.
+goint chooses the runs, and you need not say which.
 Together, they have **each pair of facts with each action**, if the shop can get there.
 For example, a payment is an action, that all tickets are sold is one fact, and that Bob is on the page to pay is another.
 So some run has a payment of Bob when all tickets are sold, and that is the dangerous case.
@@ -87,7 +87,7 @@ This is `shop_test.go`:
 Suppose that `Pay` does not look for a seat:
 
 ```text
---- FAIL: TestShop/3 (0.00s)
+--- FAIL: TestShop/2 (0.00s)
     shop_test.go:45: state 4: a ticket for bob: true, want false
         The spec up to there, with what each step changed:
           0: page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0
@@ -131,16 +131,18 @@ A shop that forgets to look at her page still refuses, since there is no seat.
 Only a run in which she chooses again while there is a seat finds the mistake.
 
 [The test](https://github.com/ymmt2005/goint/tree/main/manual/examples/tickets/refusals_test.go) is like the one above, and also compares whether the shop refuses with `why`.
-If `Pay` only looks whether a buyer has chosen before, Bob can pay twice:
+If `Pay` only looks whether a buyer has chosen before, Ann can pay twice:
 
 ```text
---- FAIL: TestRefusals/6 (0.00s)
-    refusals_test.go:43: state 3: the shop refuses tryToPay {"b": "bob"}: false, and the reasons for it are [wrong page]
+--- FAIL: TestRefusals/5 (0.00s)
+    refusals_test.go:43: state 5: the shop refuses tryToPay {"b": "ann"}: false, and the reasons for it are [wrong page]
         The spec up to there, with what each step changed:
           0: page = {"ann": "Choosing", "bob": "Choosing"}, sold = 0, why = []
-          1: tryToChoose {"b": "bob"}: page = {"ann": "Choosing", "bob": "Paying"}
-          2: tryToPay {"b": "bob"}: page = {"ann": "Choosing", "bob": "Done"}, sold = 1
-          3: tryToPay {"b": "bob"}: why = ["wrong page"]
+          1: tryToChoose {"b": "ann"}: page = {"ann": "Paying", "bob": "Choosing"}
+          2: tryToChoose {"b": "bob"}: page = {"ann": "Paying", "bob": "Paying"}
+          3: tryToPay {"b": "ann"}: page = {"ann": "Done", "bob": "Paying"}, sold = 1
+          4: tryToChoose {"b": "ann"}: why = ["sold out", "wrong page"]
+          5: tryToPay {"b": "ann"}: why = ["wrong page"]
 ```
 
 ## Good to know

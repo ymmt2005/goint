@@ -469,7 +469,7 @@ func TestGenerateSteps(t *testing.T) {
 	}{
 		{"all", 0, "from 36 states, written\n"},
 		{"some", 0, "% of the pairs of facts do not fit into 40 steps. "},
-		{"few", exitNo, "Set maxSteps to 40 or more"},
+		{"few", exitNo, "Set maxSteps to 16 or more"},
 		{"large", 0, "1 MB, written\n"},
 	} {
 		code, stdout, stderr := goint(t, "generate", filepath.Join(dir, c.list+".yaml"), "--root", dir)

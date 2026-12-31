@@ -560,9 +560,9 @@ func TestSteps(t *testing.T) {
 		fatal, log string
 	}{
 		{0, "", "no step can notice these mutants: it counts too far"},
-		{62, "", "no step can notice these mutants: it counts too far"},
-		{40, "", "testdata/steps.qnt: 12% of the pairs of facts do not fit into 40 steps. 62 have room for all of them"},
-		{38, "testdata/steps.qnt: the histories need 39 steps to have each mutant and each fact once, and the limit is 38. Set MaxSteps to 39 or more.", ""},
+		{43, "", "no step can notice these mutants: it counts too far"},
+		{40, "", "testdata/steps.qnt: 2% of the pairs of facts do not fit into 40 steps. 43 have room for all of them"},
+		{37, "testdata/steps.qnt: the histories need 38 steps to have each mutant and each fact once, and the limit is 37. Set MaxSteps to 38 or more.", ""},
 	} {
 		var logs string
 		steps := 0

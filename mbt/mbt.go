@@ -73,7 +73,7 @@ type Spec struct {
 	File string
 	// Module is the name of a module in it. It can be empty if there is only one, or if it has the name of the file.
 	Module string
-	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many.
+	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many, unless it is far more.
 	//
 	// If you set it, also to 100,000, the test runs with what fits. Then the log says what is missing, which go test shows with -v.
 	// The test still fails if there is no room for each fact and each mutant once, or if the module has a variable kind, since that has no such limit.

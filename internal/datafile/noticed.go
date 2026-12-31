@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -122,7 +123,7 @@ func (p *picker) notice(program *core.Program, vars []int) (place, bool, error) 
 	var mu sync.Mutex
 	var stopped atomic.Bool
 	defer p.watch(&stopped)()
-	err = p.eachState(func(int) func(int) (bool, error) {
+	err = p.eachState(runtime.GOMAXPROCS(0), func(int) func(int) (bool, error) {
 		x, l := model.Explainer(&stopped), looks{stop: p.stop}
 		from := make(exec.State, len(vars))
 		var allowed []bool
@@ -143,8 +144,7 @@ func (p *picker) notice(program *core.Program, vars []int) (place, bool, error) 
 				byCall = append(byCall, k)
 			}
 			slices.SortFunc(byCall, func(a, b int) int { return cmp.Compare(calls[a], calls[b]) })
-			// A step that runs into a mistake with the mutant is not allowed. The only other error is that nothing at all is, or that the search must stop.
-			err := x.Calls(check.Step, from, true, func(to exec.State, c exec.Call) {
+			allow := func(to exec.State, c exec.Call) {
 				c.Action = cmp.Or(c.Action, stepName)
 				n, ok := slices.BinarySearchFunc(p.g.Calls, c, exec.Call.Compare)
 				if !ok {
@@ -157,7 +157,13 @@ func (p *picker) notice(program *core.Program, vars []int) (place, bool, error) 
 					}
 					allowed[k] = allowed[k] || p.same(next[k], to, vars)
 				}
-			})
+			}
+			// A step that runs into a mistake with the mutant is not allowed, but others can be. To go on after a mistake takes much longer, and few states have one.
+			err := x.Calls(check.Step, from, false, allow)
+			if err != nil && err != exec.ErrStopped {
+				// The only other error is that nothing at all is allowed.
+				err = x.Calls(check.Step, from, true, allow)
+			}
 			if err == exec.ErrStopped {
 				return false, cmp.Or(p.stop(), err)
 			}

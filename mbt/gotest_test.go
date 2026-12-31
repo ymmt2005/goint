@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -192,11 +193,16 @@ func TestManual(t *testing.T) {
 		if err == nil || !ok {
 			t.Fatalf("there is no failure, or the manual shows none\n%s", out)
 		}
-		for line := range strings.Lines(shown) {
-			line, _, _ = strings.Cut(strings.TrimSpace(line), " (0.")
-			if !strings.Contains(string(out), line) {
-				t.Errorf("go test does not say %q:\n%s", line, out)
+		// The lines must follow each other, since another history can have some of them, too. The page has no indents of go test, and another time.
+		seconds := regexp.MustCompile(` \([0-9.]+s\)$`)
+		plain := func(text string) (out string) {
+			for line := range strings.Lines(text) {
+				out += seconds.ReplaceAllString(strings.TrimSpace(line), "") + "\n"
 			}
+			return out
+		}
+		if !strings.Contains(plain(string(out)), plain(shown)) {
+			t.Errorf("go test does not say this:\n%s\nIt says:\n%s", shown, out)
 		}
 	}
 }

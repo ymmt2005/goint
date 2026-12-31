@@ -59,7 +59,7 @@ So let CI check it:
 ```console
 $ goint generate -check
 [ok] manual/examples/tickets/testdata/quint/prices.json: 12 cases, up to date
-[ok] manual/examples/tickets/testdata/quint/histories.json: 5 histories with 14 steps, from 9 states, up to date
+[ok] manual/examples/tickets/testdata/quint/histories.json: 4 histories with 12 steps, from 9 states, up to date
 ```
 
 It writes nothing, and fails if a file is not what the spec gives now.

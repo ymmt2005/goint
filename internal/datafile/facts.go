@@ -6,8 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"sync"
 
+	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -52,23 +52,90 @@ func eachFact(at string, v value.Value, yield func(fact string)) {
 	}
 }
 
-// facts gives a number to each fact. Several workers use it, so the numbers depend on chance, and nothing else may depend on them.
+// facts has the facts of all parts of the steps of a graph. Each has a number: those of the calls and of the states after a step come before those of the states before a step. Otherwise, the numbers depend on chance, so nothing else may
+// depend on them.
 type facts struct {
-	mu      sync.Mutex
 	numbers map[string]uint32
-	// of has how many facts there are for each source, which is a variable or something in the data of a step.
-	of map[string]int
+	// source has for each fact the variable, or the name of the data of a step.
+	source []string
+	// lists has the numbers of the facts for each part: those of a variable before the step, those of a variable after it, and those of the call. The second index is the number of the value or the call.
+	lists [][][]uint32
 }
+
+// part is a part of a step, and its value.
+type part struct{ which, value uint32 }
 
 // always is a fact of each step.
 const always = 0
 
-func newFacts() *facts { return &facts{numbers: map[string]uint32{"": always}, of: map[string]int{}} }
+func (f *facts) list(p part) []uint32 { return f.lists[p.which][p.value] }
 
-// add appends the numbers of the facts of a value to a list. at is what the facts say it is. look returns an error if goint must stop: a value that needs little memory can have many facts, since equal parts of it are there once.
-func (f *facts) add(look func() error, to []uint32, source, at string, v value.Value) (_ []uint32, err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// newFacts takes everything apart that the steps of a graph have. before and after are the variables with facts about the state before and after a step.
+func newFacts(stop func() error, g *check.Graph, names []string, before, after []int) (*facts, error) {
+	f := &facts{numbers: map[string]uint32{"": always}, source: []string{""}, lists: make([][][]uint32, 2*len(names)+1)}
+	l := looks{stop: stop}
+	calls := make([][]uint32, len(g.Calls))
+	for i, c := range g.Calls {
+		calls[i] = []uint32{always}
+		for _, a := range c.Data {
+			var err error
+			if calls[i], err = f.add(&l, calls[i], a.Name, "("+a.Name+")", a.Value); err != nil {
+				return nil, err
+			}
+		}
+	}
+	f.lists[2*len(names)] = calls
+	// The start and the ends of the graph can have large values that no step has, so this goes from the states to the values.
+	starts, ends := make([]bool, g.Len()), make([]bool, g.Len())
+	for state := range starts {
+		if err := l.look(); err != nil {
+			return nil, err
+		}
+		next := g.Next(uint32(state))
+		starts[state] = len(next) > 0
+		for _, to := range next {
+			ends[to] = true
+		}
+	}
+	values := func(which, v int, at string, has []bool) error {
+		var lists [][]uint32
+		for state, ok := range has {
+			if err := l.look(); err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			x, n := g.Value(uint32(state), v)
+			if more := int(n) + 1 - len(lists); more > 0 {
+				lists = append(lists, make([][]uint32, more)...)
+			}
+			if lists[n] == nil {
+				var err error
+				if lists[n], err = f.add(&l, nil, names[v], at, x); err != nil {
+					return err
+				}
+			}
+		}
+		f.lists[which] = lists
+		return nil
+	}
+	for _, v := range after {
+		if err := values(len(names)+v, v, names[v]+"'", ends); err != nil {
+			return nil, err
+		}
+	}
+	for _, v := range before {
+		if err := values(v, v, names[v], starts); err != nil {
+			return nil, err
+		}
+	}
+	return f, nil
+}
+
+// add appends the numbers of the facts of a value to a list. at is what the facts say it is. It returns an error if goint must stop: a value that needs little memory can have many facts, since equal
+// parts of it are there once.
+func (f *facts) add(l *looks, to []uint32, source, at string, v value.Value) (_ []uint32, err error) {
 	defer func() {
 		switch e := recover().(type) {
 		case nil:
@@ -79,14 +146,14 @@ func (f *facts) add(look func() error, to []uint32, source, at string, v value.V
 		}
 	}()
 	eachFact(at, v, func(fact string) {
-		if err := look(); err != nil {
+		if err := l.look(); err != nil {
 			panic(stopped{err})
 		}
 		n, ok := f.numbers[fact]
 		if !ok {
 			n = uint32(len(f.numbers))
 			f.numbers[fact] = n
-			f.of[source]++
+			f.source = append(f.source, source)
 		}
 		to = append(to, n)
 	})
@@ -95,9 +162,31 @@ func (f *facts) add(look func() error, to []uint32, source, at string, v value.V
 
 // most returns the sources with the most facts, with how many they have.
 func (f *facts) most() (out []string) {
-	names := slices.SortedFunc(maps.Keys(f.of), func(a, b string) int { return cmp.Or(cmp.Compare(f.of[b], f.of[a]), cmp.Compare(a, b)) })
+	of := map[string]int{}
+	for _, name := range f.source[always+1:] {
+		of[name]++
+	}
+	names := slices.SortedFunc(maps.Keys(of), func(a, b string) int { return cmp.Or(cmp.Compare(of[b], of[a]), cmp.Compare(a, b)) })
 	for _, name := range names[:min(3, len(names))] {
-		out = append(out, fmt.Sprintf("%s (%d)", name, f.of[name]))
+		out = append(out, fmt.Sprintf("%s (%d)", name, of[name]))
 	}
 	return out
+}
+
+// pairs calls yield for each pair of facts of a combination.
+func (f *facts) pairs(l *looks, q combination, yield func(pair)) error {
+	xs, ys := f.list(q.a), f.list(q.b)
+	for i, x := range xs {
+		zs := ys
+		if q.a == q.b {
+			zs = ys[i:]
+		}
+		for _, y := range zs {
+			if err := l.look(); err != nil {
+				return err
+			}
+			yield(pair{q.action, min(x, y), max(x, y)})
+		}
+	}
+	return nil
 }

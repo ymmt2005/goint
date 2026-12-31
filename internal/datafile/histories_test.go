@@ -540,7 +540,7 @@ func TestInterrupted(t *testing.T) {
 	}
 }
 
-// TestSameHistories checks that the number of workers changes nothing.
+// TestSameHistories checks that the number of workers changes nothing, also not in the note about a call that can lead to different states. In the last spec, each state has such a call.
 func TestSameHistories(t *testing.T) {
 	const text = `module main {
   var at: int -> int
@@ -553,7 +553,8 @@ func TestSameHistories(t *testing.T) {
   }
 }`
 	pairs := strings.ReplaceAll(regexp.MustCompile(`, kind' = .*\n`).ReplaceAllString(text, " }\n"), "  var kind: (int, bool)\n", "")
-	for name, text := range map[string]string{"kind": text, "pairs": pairs} {
+	const unclear = "module main {\n  var n: int\n  action go(k) = any { n' = n + 1, n' = n + 2 }\n  action historyInit = n' = 0\n  action historyStep = all { n < 3000, go(n) }\n}"
+	for name, text := range map[string]string{"kind": text, "pairs": pairs, "unclear": unclear} {
 		var want string
 		for i, workers := range []int{1, 2, 3, 8, 16} {
 			t.Run(name+"/"+strconv.Itoa(workers), func(t *testing.T) {
@@ -563,10 +564,10 @@ func TestSameHistories(t *testing.T) {
 					t.Fatal(err)
 				}
 				if i == 0 {
-					want = string(d.JSON)
+					want = fmt.Sprintf("%s %q", d.JSON, d.Notes)
 				}
-				if string(d.JSON) != want {
-					t.Error("the histories differ from those with one worker")
+				if fmt.Sprintf("%s %q", d.JSON, d.Notes) != want {
+					t.Error("the histories or the notes differ from those with one worker")
 				}
 			})
 		}

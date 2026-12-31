@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"maps"
 	"math"
+	"math/bits"
 	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
 
 	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/exec"
 )
 
 // pair is a pair of facts together with an action. A fact with itself stands for the fact alone.
@@ -29,28 +31,37 @@ func placeOf(state, step int) place { return place(state)<<32 | place(step) }
 func (p place) state() uint32 { return uint32(p >> 32) }
 func (p place) step() uint32  { return uint32(p) }
 
+// history has the steps of a history, from the initial state on.
+type history []place
+
 // picker chooses histories that have each pair of facts with each action, wherever the graph has such a step.
 //
-// Each pair is there in the step that is nearest to the start. That is a minimum, so the workers can look for it in any order, and the result depends only on the graph.
+// First, it finds the targets: the nearest step for each pair. That is a minimum, so the workers can look for it in any order, and the result depends only on the graph. Then, it makes histories that lead to targets and go on
+// from there, until they have all pairs. Many targets need no history of their own, since another one has their pairs on its way.
 type picker struct {
 	stop  func() error
 	g     *check.Graph
 	names []string
 	facts *facts
+	// large is how many facts a big value has at least. A smaller one fits into a few words of a bitset, so looking at it again costs less than remembering it. A big one can be the same in most states, and then looking at it in each would take most of the time.
+	large int
 	// actions has a number for the action of each call.
 	actions []uint32
 	// before and after are the variables with facts about the state before and after a step.
 	before, after []int
-	// order has the states as a breadth-first search finds them. The others have an entry for each place in order: the step that leads there, and how many come before.
-	order []uint32
-	by    []place
-	depth []uint32
+	// order has the states as a breadth-first search finds them, and depth how many steps lead to each of them.
+	order, depth []uint32
+	// into has the last steps of all shortest ways to the states, one state after another, and intoEnd where those of each state end.
+	into    []place
+	intoEnd []uint64
+	// index has the place in order for each state.
+	index []uint32
 	// mutants has a pair for each mutant that the step at a place is the nearest one to notice.
 	mutants map[place][]pair
 }
 
 func newPicker(stop func() error, g *check.Graph, names []string) (*picker, error) {
-	p := &picker{stop: stop, g: g, names: names, facts: newFacts(), mutants: map[place][]pair{}}
+	p := &picker{stop: stop, g: g, names: names, large: 64, mutants: map[place][]pair{}}
 	for v, reads := range g.Reads {
 		if reads {
 			p.before = append(p.before, v)
@@ -70,21 +81,55 @@ func newPicker(stop func() error, g *check.Graph, names []string) (*picker, erro
 		}
 		p.actions = append(p.actions, n)
 	}
+	var err error
+	if p.facts, err = newFacts(stop, g, names, p.before, p.after); err != nil {
+		return nil, err
+	}
 	n := g.Len()
-	p.order, p.by, p.depth = make([]uint32, 1, n), make([]place, 1, n), make([]uint32, 1, n)
+	p.order, p.depth, p.index = make([]uint32, 1, n), make([]uint32, 1, n), make([]uint32, n)
 	seen := make([]bool, n)
 	seen[0] = true
 	l := looks{stop: stop}
 	for i := 0; i < len(p.order); i++ {
-		for k, to := range g.Next(p.order[i]) {
+		for _, to := range g.Next(p.order[i]) {
 			if err := l.look(); err != nil {
 				return nil, err
 			}
 			if !seen[to] {
 				seen[to] = true
-				p.order, p.by, p.depth = append(p.order, to), append(p.by, placeOf(i, k)), append(p.depth, p.depth[i]+1)
+				p.index[to] = uint32(len(p.order))
+				p.order, p.depth = append(p.order, to), append(p.depth, p.depth[i]+1)
 			}
 		}
+	}
+	// One pass counts the steps into each state, and the next one writes them.
+	p.intoEnd = make([]uint64, n+1)
+	each := func(yield func(to uint32, at place)) error {
+		for i, state := range p.order {
+			for k, to := range g.Next(state) {
+				if err := l.look(); err != nil {
+					return err
+				}
+				if to := p.index[to]; p.depth[to] == p.depth[i]+1 {
+					yield(to, placeOf(i, k))
+				}
+			}
+		}
+		return nil
+	}
+	if err := each(func(to uint32, _ place) { p.intoEnd[to+1]++ }); err != nil {
+		return nil, err
+	}
+	for i := range n {
+		p.intoEnd[i+1] += p.intoEnd[i]
+	}
+	p.into = make([]place, p.intoEnd[n])
+	// Now each entry is where the steps into the state begin, and moves to where they end.
+	if err := each(func(to uint32, at place) {
+		p.into[p.intoEnd[to]] = at
+		p.intoEnd[to]++
+	}); err != nil {
+		return nil, err
 	}
 	return p, nil
 }
@@ -102,9 +147,8 @@ func (l *looks) look() error {
 	return nil
 }
 
-// eachState calls the functions that begin returns for the places of all states in order, on all cores. Each worker gets its states in ascending order. The function returns false to end its worker.
-func (p *picker) eachState(begin func(worker int) func(state int) (bool, error)) error {
-	workers := runtime.GOMAXPROCS(0)
+// eachState calls the functions that begin returns for the places of all states in order. Each worker gets its states in ascending order. The function returns false to end its worker.
+func (p *picker) eachState(workers int, begin func(worker int) func(state int) (bool, error)) error {
 	errs := make([]error, workers)
 	var next atomic.Int64
 	var failed atomic.Bool
@@ -135,319 +179,317 @@ func (p *picker) eachState(begin func(worker int) func(state int) (bool, error))
 	return cmp.Or(errs...)
 }
 
-// scanner finds the pairs of steps.
+// bitset is a set of facts: words has the places in bits that are not 0.
+type bitset struct {
+	bits  []uint64
+	words []uint32
+}
+
+// scanner finds the pairs of the steps from a state that it has not found yet.
 type scanner struct {
 	*picker
 	looks
-	// seen has the combinations of two values that this scanner has taken apart. They cannot have a new pair.
-	seen map[combination]struct{}
-	// ofValue and ofCall have the facts of values and calls.
-	ofValue map[part][]uint32
-	ofCall  [][]uint32
-	// numbers are those of the values of before in the state at, and done has the actions of its steps so far.
-	at      int
-	numbers []uint32
-	done    []uint32
-}
-
-// part is a part of a step, and its value: a variable before the step, one after it, or the call.
-type part struct{ which, value uint32 }
-
-type combination struct {
-	action uint32
-	a, b   part
+	// had has the pairs that it has found, for each action. A key is a fact x and the place of 64 facts y in bits, and the value has a bit for each y. Most steps have no new pair, and one look says so for many of them.
+	had []map[uint64]uint64
+	// all has the facts of the step, and one those of a single value.
+	all, one bitset
+	// shared has the facts of the state before the step, which all steps from there have, and own the others. done has the actions of the steps so far.
+	shared, own, done []uint32
+	// big has the values of the step with many facts, and small the others. Big ones have many words even as bits, so crossed has the combinations with them, and goint looks at each only once.
+	big, small []part
+	crossed    map[combination]struct{}
 }
 
 func (p *picker) scanner() *scanner {
-	return &scanner{
-		picker: p, looks: looks{stop: p.stop}, seen: map[combination]struct{}{}, ofValue: map[part][]uint32{}, ofCall: make([][]uint32, len(p.g.Calls)),
-		at: -1, numbers: make([]uint32, len(p.before)),
-	}
+	words := len(p.facts.numbers)/64 + 1
+	return &scanner{picker: p, looks: looks{stop: p.stop}, had: make([]map[uint64]uint64, p.actions[len(p.actions)-1]+1), all: bitset{bits: make([]uint64, words)}, one: bitset{bits: make([]uint64, words)}, crossed: map[combination]struct{}{}}
 }
 
-func (s *scanner) factsOf(p part) (fs []uint32, err error) {
+// scan calls yield for each new pair of the steps from a state, with the number of the step. The state is a place in order.
+func (s *scanner) scan(i int, yield func(step int, q pair)) error {
+	state := s.order[i]
+	next, calls := s.g.Steps(state)
+	if len(calls) == 0 {
+		return s.look()
+	}
 	vars := uint32(len(s.names))
-	if p.which == 2*vars {
-		if s.ofCall[p.value] == nil {
-			fs = []uint32{always}
-			for _, a := range s.g.Calls[p.value].Data {
-				if fs, err = s.facts.add(s.look, fs, a.Name, "("+a.Name+")", a.Value); err != nil {
-					return nil, err
-				}
-			}
-			s.ofCall[p.value] = fs
-		}
-		return s.ofCall[p.value], nil
+	s.shared, s.all.words, s.done, s.big, s.small = s.shared[:0], s.all.words[:0], s.done[:0], s.big[:0], s.small[:0]
+	for _, v := range s.before {
+		_, n := s.g.Value(state, v)
+		s.shared = s.take(s.shared, part{uint32(v), n})
 	}
-	fs, ok := s.ofValue[p]
-	if !ok {
-		name := s.names[p.which%vars]
-		at := name
-		if p.which >= vars {
-			at += "'"
+	big, small := len(s.big), len(s.small)
+	s.all.set(s.shared)
+	for k, c := range calls {
+		action := s.actions[c]
+		s.big, s.small = s.big[:big], s.small[:small]
+		s.own = s.take(s.own[:0], part{2 * vars, c})
+		for _, v := range s.after {
+			_, n := s.g.Value(next[k], v)
+			s.own = s.take(s.own, part{vars + uint32(v), n})
 		}
-		if fs, err = s.facts.add(s.look, nil, name, at, s.g.ValueOf(int(p.which%vars), p.value)); err != nil {
-			return nil, err
+		if err := s.cross(action, k, yield); err != nil {
+			return err
 		}
-		s.ofValue[p] = fs
-	}
-	return fs, nil
-}
-
-// pairsOf calls yield for the pairs of facts of two parts. The same one can come more than once.
-func (s *scanner) pairsOf(c combination, yield func(pair)) error {
-	xs, err := s.factsOf(c.a)
-	if err != nil {
-		return err
-	}
-	ys, err := s.factsOf(c.b)
-	if err != nil {
-		return err
-	}
-	for i, x := range xs {
-		zs := ys
-		if c.a == c.b {
-			zs = ys[i:]
+		words := len(s.all.words)
+		s.all.set(s.own)
+		// The numbers of these facts are below those of the state before, so this finds all pairs with one of them.
+		if err := s.pairs(&s.all, action, s.own, k, yield); err != nil {
+			return err
 		}
-		for _, y := range zs {
-			// A single value can have many facts, so this counts each pair.
-			if err := s.look(); err != nil {
+		s.all.clear(s.own)
+		s.all.words = s.all.words[:words]
+		// The pairs of facts about the state before are the same for each step with this action.
+		if !slices.Contains(s.done, action) {
+			s.done = append(s.done, action)
+			if err := s.pairs(&s.all, action, s.shared, k, yield); err != nil {
 				return err
 			}
-			yield(pair{c.action, min(x, y), max(x, y)})
+		}
+	}
+	s.all.clear(s.shared)
+	return s.look()
+}
+
+// take adds the facts of a value to others, unless they are many.
+func (s *scanner) take(facts []uint32, a part) []uint32 {
+	list := s.facts.list(a)
+	if len(list) >= s.large {
+		s.big = append(s.big, a)
+		return facts
+	}
+	s.small = append(s.small, a)
+	return append(facts, list...)
+}
+
+// cross calls yield for each new pair of a step with a fact of a big value.
+func (s *scanner) cross(action uint32, step int, yield func(int, pair)) error {
+	for i, a := range s.big {
+		for _, others := range [][]part{s.big[i:], s.small} {
+			for _, b := range others {
+				q := combination{action, a, b}
+				if _, ok := s.crossed[q]; ok {
+					continue
+				}
+				s.crossed[q] = struct{}{}
+				// The smaller fact of a pair can be in any of the two.
+				for _, q := range [][2]part{{a, b}, {b, a}} {
+					others := s.facts.list(q[1])
+					s.one.set(others)
+					if err := s.pairs(&s.one, action, s.facts.list(q[0]), step, yield); err != nil {
+						return err
+					}
+					s.one.clear(others)
+					s.one.words = s.one.words[:0]
+				}
+			}
 		}
 	}
 	return nil
 }
 
-// combinations calls yield for each two parts of a step. If again is true, it leaves out those that the last steps from the same state had with this action.
-func (s *scanner) combinations(at place, again bool, yield func(combination) error) error {
-	state := s.order[at.state()]
-	next, calls := s.g.Steps(state)
-	to, call := next[at.step()], calls[at.step()]
-	action := s.actions[call]
-	if s.at != int(at.state()) {
-		s.at, s.done = int(at.state()), s.done[:0]
-		for i, v := range s.before {
-			_, s.numbers[i] = s.g.Value(state, v)
-		}
+func (s *scanner) hadOf(action uint32) map[uint64]uint64 {
+	if s.had[action] == nil {
+		s.had[action] = map[uint64]uint64{}
 	}
-	vars := uint32(len(s.names))
-	own := []part{{2 * vars, call}}
-	for _, v := range s.after {
-		_, n := s.g.Value(to, v)
-		own = append(own, part{vars + uint32(v), n})
-	}
-	for i, a := range own {
-		for _, b := range own[i:] {
-			if err := yield(combination{action, a, b}); err != nil {
-				return err
-			}
-		}
-		for j, v := range s.before {
-			if err := yield(combination{action, part{uint32(v), s.numbers[j]}, a}); err != nil {
-				return err
-			}
-		}
-	}
-	// The pairs of facts about the state before are the same for each step with this action.
-	if again && slices.Contains(s.done, action) {
-		return s.look()
-	}
-	s.done = append(s.done, action)
-	for i, v := range s.before {
-		for j, w := range s.before[i:] {
-			if err := yield(combination{action, part{uint32(v), s.numbers[i]}, part{uint32(w), s.numbers[i+j]}}); err != nil {
-				return err
-			}
-		}
-	}
-	return s.look()
+	return s.had[action]
 }
 
-// scan calls yield for the pairs of a step. It leaves out some that it has had for a step before.
-func (s *scanner) scan(at place, yield func(pair)) error {
-	for _, m := range s.mutants[at] {
-		yield(m)
-	}
-	return s.combinations(at, true, func(c combination) error {
-		if _, ok := s.seen[c]; ok {
-			return nil
+func (s *bitset) set(facts []uint32) {
+	for _, f := range facts {
+		if s.bits[f/64] == 0 {
+			s.words = append(s.words, f/64)
 		}
-		s.seen[c] = struct{}{}
-		return s.pairsOf(c, yield)
-	})
+		s.bits[f/64] |= 1 << (f % 64)
+	}
+}
+
+func (s *bitset) clear(facts []uint32) {
+	for _, f := range facts {
+		s.bits[f/64] &^= 1 << (f % 64)
+	}
+}
+
+// pairs calls yield for each new pair of one of some facts with a fact of the step that does not have a smaller number.
+func (s *scanner) pairs(in *bitset, action uint32, facts []uint32, step int, yield func(int, pair)) error {
+	had := s.hadOf(action)
+	for _, x := range facts {
+		for _, w := range in.words {
+			// A single value can have many facts, so this counts all words.
+			if err := s.look(); err != nil {
+				return err
+			}
+			b := in.bits[w]
+			if w < x/64 {
+				continue
+			} else if w == x/64 {
+				b &= ^uint64(0) << (x % 64)
+			}
+			key := uint64(x)<<32 | uint64(w)
+			old := had[key]
+			if b &^= old; b == 0 {
+				continue
+			}
+			had[key] = old | b
+			for ; b != 0; b &= b - 1 {
+				yield(step, pair{action, x, w*64 + uint32(bits.TrailingZeros64(b))})
+			}
+		}
+	}
+	return nil
 }
 
 // nearest returns the nearest step for each pair, and that for a step whose call can also lead to another state.
 func (p *picker) nearest() (first map[pair]place, unclear *place, err error) {
-	found := make([]map[pair]place, runtime.GOMAXPROCS(0))
-	again := make([]*place, len(found))
-	if err := p.eachState(func(w int) func(int) (bool, error) {
-		s, first := p.scanner(), map[pair]place{}
-		found[w] = first
+	type found struct {
+		pair
+		at place
+	}
+	// In blocks, since a slice that grows needs its memory twice, and this can be most of what goint has.
+	const block = 1 << 14
+	// The number of cores can change at any time.
+	workers := runtime.GOMAXPROCS(0)
+	founds, again := make([][][]found, workers), make([]*place, workers)
+	if err := p.eachState(workers, func(w int) func(int) (bool, error) {
+		s := p.scanner()
 		// last has the last state with each call, so that nothing has to be cleared.
 		last := make([]int, len(p.g.Calls))
 		return func(i int) (bool, error) {
 			_, calls := p.g.Steps(p.order[i])
 			for k, c := range calls {
-				at := placeOf(i, k)
 				if again[w] == nil && last[c] == i+1 {
+					at := placeOf(i, k)
 					again[w] = &at
 				}
 				last[c] = i + 1
-				if err := s.scan(at, func(q pair) {
-					// This worker has no nearer one, since it goes on in the order of the places.
-					if _, ok := first[q]; !ok {
-						first[q] = at
-					}
-				}); err != nil {
-					return false, err
-				}
 			}
-			return true, nil
+			// This worker has no nearer step for a pair, since it goes on in the order of the places.
+			return true, s.scan(i, func(step int, q pair) {
+				last := len(founds[w]) - 1
+				if last < 0 || len(founds[w][last]) == block {
+					founds[w] = append(founds[w], make([]found, 0, block))
+					last++
+				}
+				founds[w][last] = append(founds[w][last], found{q, placeOf(i, step)})
+			})
 		}
 	}); err != nil {
 		return nil, nil, err
 	}
-	first = found[0]
+	first = map[pair]place{}
+	for at, mutants := range p.mutants {
+		for _, m := range mutants {
+			first[m] = at
+		}
+	}
 	l := looks{stop: p.stop}
-	for i, f := range found {
-		if a := again[i]; a != nil && (unclear == nil || *a < *unclear) {
+	for _, a := range again {
+		if a != nil && (unclear == nil || *a < *unclear) {
 			unclear = a
 		}
-		if i == 0 {
-			continue
-		}
-		found[i] = nil
-		for q, at := range f {
-			if err := l.look(); err != nil {
-				return nil, nil, err
-			}
-			if old, ok := first[q]; !ok || at < old {
-				first[q] = at
+	}
+	for _, blocks := range founds {
+		for i, fs := range blocks {
+			blocks[i] = nil
+			for _, f := range fs {
+				if err := l.look(); err != nil {
+					return nil, nil, err
+				}
+				if old, ok := first[f.pair]; !ok || f.at < old {
+					first[f.pair] = f.at
+				}
 			}
 		}
 	}
 	return first, unclear, nil
 }
 
-// cover has the pairs of some runs. A run is the shortest way to a step, and the step.
-type cover struct {
-	s *scanner
-	// combinations counts the steps of the runs with each combination. A step on the way of several runs is only one. pairs counts the combinations with each pair, and the mutants. No count is 0.
-	combinations map[combination]uint32
-	pairs        map[pair]uint32
-	// through has for each place in order how many steps of the runs start there.
-	through []uint32
-	// aloneOnly leaves out the pairs of two facts.
-	aloneOnly bool
+// end returns the place of the state that a step leads to.
+func (p *picker) end(at place) int { return int(p.index[p.g.Next(p.order[at.state()])[at.step()]]) }
+
+// path returns a shortest way to a step, and the step. There can be several ways. The choice says nothing about them and is always the same for a step, so that histories with the same steps in the end come there on different ways.
+func (p *picker) path(to place) history {
+	n := int(p.depth[to.state()])
+	random := exec.NewRandom(uint64(to))
+	h := make(history, n+1)
+	h[n] = to
+	for i := n; i > 0; i-- {
+		state := h[i].state()
+		ways := p.into[p.intoEnd[state-1]:p.intoEnd[state]]
+		h[i-1] = ways[random.Next()%uint64(len(ways))]
+	}
+	return h
 }
 
-func (p *picker) cover(aloneOnly bool) *cover {
-	return &cover{p.scanner(), map[combination]uint32{}, map[pair]uint32{}, make([]uint32, len(p.order)), aloneOnly}
+// addExtra adds steps after the last one with something new, as far as there is room for them: the code can break something inside in a step, and only a later one shows it. Each history gets two steps that change a variable that some step reads,
+// and then one that changes only others. Such a variable is only for the test, for example with an answer of the code. Most steps that change nothing else are refusals, which seldom show what is broken.
+//
+// Each time, it takes the call that the histories have the least.
+func (p *picker) addExtra(hs []history, room int) (steps int, err error) {
+	used := make([]int, len(p.g.Calls))
+	l := looks{stop: p.stop}
+	for _, h := range hs {
+		for _, at := range h {
+			if err := l.look(); err != nil {
+				return 0, err
+			}
+			used[p.call(at)]++
+		}
+	}
+	type kind struct {
+		state uint32
+		read  bool
+	}
+	queues := map[kind]*queue{}
+	for i, h := range hs {
+		state := p.order[p.end(h[len(h)-1])]
+		for _, read := range []bool{true, true, false} {
+			if steps == room {
+				return steps, nil
+			}
+			next, calls := p.g.Steps(state)
+			q := queues[kind{state, read}]
+			if q == nil {
+				q = newQueue(len(next))
+				queues[kind{state, read}] = q
+			}
+			best, ok, err := q.first(func(k int) (int, bool, error) {
+				return used[calls[k]], next[k] != state && p.changesRead(state, next[k]) == read, l.look()
+			})
+			if err != nil {
+				return 0, err
+			}
+			if !ok {
+				continue
+			}
+			used[calls[best]]++
+			hs[i] = append(hs[i], placeOf(int(p.index[state]), best))
+			state = next[best]
+			steps++
+		}
+	}
+	return steps, nil
 }
 
-// add adds a run, and reports whether it has a new pair.
-func (c *cover) add(run place) (isNew bool, err error) { return c.change(run, true) }
-
-// remove takes out a run that is there, and reports whether a pair is missing then.
-func (c *cover) remove(run place) (missing bool, err error) { return c.change(run, false) }
-
-func (c *cover) change(run place, more bool) (changed bool, err error) {
-	before := len(c.pairs)
-	if err := c.step(run, more); err != nil {
-		return false, err
-	}
-	for i := run.state(); i != 0; i = c.s.by[i].state() {
-		// The way to this state is there for the first step from it, and until the last one goes.
-		if more {
-			c.through[i]++
-		}
-		others := c.through[i] > 1
-		if !more {
-			c.through[i]--
-		}
-		if others {
-			break
-		}
-		if err := c.step(c.s.by[i], more); err != nil {
-			return false, err
-		}
-	}
-	return len(c.pairs) != before, nil
+// call returns the number of the call of a step.
+func (p *picker) call(at place) uint32 {
+	_, calls := p.g.Steps(p.order[at.state()])
+	return calls[at.step()]
 }
 
-func (c *cover) step(at place, more bool) error {
-	pairs := func(q pair) {
-		if !c.aloneOnly || q.alone() {
-			tally(c.pairs, q, more)
-		}
-	}
-	for _, m := range c.s.mutants[at] {
-		pairs(m)
-	}
-	return c.s.combinations(at, false, func(q combination) error {
-		if !tally(c.combinations, q, more) {
-			return nil
-		}
-		return c.s.pairsOf(q, pairs)
+// changesRead reports whether two states differ in a variable that some step reads.
+func (p *picker) changesRead(a, b uint32) bool {
+	return slices.ContainsFunc(p.before, func(v int) bool {
+		_, x := p.g.Value(a, v)
+		_, y := p.g.Value(b, v)
+		return x != y
 	})
-}
-
-// tally adds 1 to the count of a key, or takes it away. It reports whether the key is new, or gone.
-func tally[K comparable](in map[K]uint32, k K, more bool) bool {
-	n := in[k]
-	switch {
-	case more:
-		in[k] = n + 1
-		return n == 0
-	case n == 1:
-		delete(in, k)
-		return true
-	}
-	in[k] = n - 1
-	return false
-}
-
-// drop takes out each run without which the others still have all pairs, from the last one on. It returns the rest, and how many steps they have.
-func (c *cover) drop(runs []place) (kept []place, steps int, err error) {
-	for _, run := range slices.Backward(runs) {
-		missing, err := c.remove(run)
-		if err != nil {
-			return nil, 0, err
-		}
-		if !missing {
-			continue
-		}
-		if _, err := c.add(run); err != nil {
-			return nil, 0, err
-		}
-		kept = append(kept, run)
-		steps += c.s.length(run)
-	}
-	slices.Reverse(kept)
-	return kept, steps, nil
-}
-
-// length returns how many steps a run has.
-func (p *picker) length(run place) int { return int(p.depth[run.state()]) + 1 }
-
-// needed returns those of some runs that together have all their pairs, without one that adds nothing.
-func (p *picker) needed(runs map[place]struct{}, aloneOnly bool) (kept []place, steps int, err error) {
-	c, all := p.cover(aloneOnly), slices.Sorted(maps.Keys(runs))
-	for _, run := range all {
-		if _, err := c.add(run); err != nil {
-			return nil, 0, err
-		}
-	}
-	return c.drop(all)
 }
 
 // picked are the histories that a picker has chosen.
 type picked struct {
-	runs  []place
-	steps int
+	histories []history
+	steps     int
 	// lack is an error that the user has accepted with a limit, or nil.
 	lack *stepsError
 	// unclear is a step whose call can also lead to another state, or nil.
@@ -464,93 +506,107 @@ func (p *picker) pick(limit int, key string) (*picked, error) {
 	if err != nil {
 		return nil, err
 	}
+	// So the pairs need no memory while goint chooses.
+	pairs := len(first)
+	out := &picked{unclear: unclear}
+	if out.histories, out.steps, out.lack, err = p.fit(first, limit, key); err != nil {
+		return nil, err
+	}
+	more, err := p.addExtra(out.histories, limit-out.steps)
+	if err != nil {
+		return nil, err
+	}
+	out.steps += more
+	if out.lack != nil {
+		// The extra steps can have some of the missing pairs.
+		c, err := p.coverOf(out.histories)
+		if err != nil {
+			return nil, err
+		}
+		if missing := pairs - len(c.pairs); missing > 0 {
+			out.lack.Part = percent(missing, pairs)
+			if !own {
+				return nil, out.lack
+			}
+		} else {
+			out.lack = nil
+		}
+	}
+	// The first history that fails is a short one then.
+	slices.SortStableFunc(out.histories, func(a, b history) int { return cmp.Compare(len(a), len(b)) })
+	return out, nil
+}
+
+// choose returns histories with all pairs of some steps, or only with those of a fact alone. It begins with the nearest step, and once more with the farthest one, and takes what has fewer steps. ok is false if goint gave up both times.
+func (p *picker) choose(targets []place, aloneOnly bool, limit int) (best []history, least int, ok bool, err error) {
+	far := slices.Clone(targets)
+	slices.Reverse(far)
+	for _, targets := range [][]place{targets, far} {
+		c := p.cover(aloneOnly)
+		hs, steps, left, err := c.fill(nil, 0, targets, enough(limit), math.MaxInt)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		if len(left) == 0 && (!ok || steps < least) {
+			best, least, ok = hs, steps, true
+		}
+	}
+	return best, least, ok, nil
+}
+
+// fit returns histories with all pairs. If they do not fit into the limit, it returns others with as many as fit, and the error without its Part. If not even the mutants and the facts alone fit, that is the error.
+func (p *picker) fit(first map[pair]place, limit int, key string) (hs []history, steps int, lack *stepsError, err error) {
 	all, alone := map[place]struct{}{}, map[place]struct{}{}
+	l := looks{stop: p.stop}
 	for q, at := range first {
+		if err := l.look(); err != nil {
+			return nil, 0, nil, err
+		}
 		all[at] = struct{}{}
 		if q.alone() {
 			alone[at] = struct{}{}
 		}
 	}
-	total := len(first)
-	first = nil
-	out := &picked{unclear: unclear}
-	if out.runs, out.steps, err = p.needed(all, false); err != nil || out.steps <= limit {
-		return out, err
+	targets := slices.Sorted(maps.Keys(all))
+	lack = &stepsError{Limit: limit, Key: key, Most: p.facts.most()}
+	hs, steps, ok, err := p.choose(targets, false, limit)
+	if err != nil || ok && steps <= limit {
+		return hs, steps, nil, err
 	}
-	lack := &stepsError{Limit: limit, Need: out.steps, Most: p.facts.most(), Key: key}
+	lack.Need = steps
 
-	// Each mutant and each fact alone must be there. After them, the runs for pairs come in an order in which near and far ones are mixed, and which is always the same.
-	runs, steps, err := p.needed(alone, true)
+	// Each mutant and each fact alone must be there. After them, the steps for pairs come in an order in which near and far ones are mixed, and which is always the same.
+	hs, steps, ok, err = p.choose(slices.Sorted(maps.Keys(alone)), true, limit)
+	switch {
+	case err != nil:
+		return nil, 0, nil, err
+	case !ok:
+		lack.Few = true
+		return nil, 0, nil, lack
+	case steps > limit:
+		// A choice with more can have fewer steps.
+		if lack.Few = true; lack.Need == 0 || steps < lack.Need {
+			lack.Need = steps
+		}
+		return nil, 0, nil, lack
+	}
+	mixed := func(at place) uint64 { return exec.NewRandom(uint64(at)).Next() }
+	slices.SortFunc(targets, func(a, b place) int { return cmp.Compare(mixed(a), mixed(b)) })
+	// Without an end, one history could have all the room, and the pairs would come from a single part of the model.
+	const longest = 100
+	c, err := p.coverOf(hs)
 	if err != nil {
-		return nil, err
+		return nil, 0, nil, err
 	}
-	if steps > limit {
-		lack.Few, lack.Need = true, steps
-		return nil, lack
-	}
-	c := p.cover(false)
-	for _, run := range runs {
-		if _, err := c.add(run); err != nil {
-			return nil, err
-		}
-		delete(all, run)
-	}
-	rest := slices.SortedFunc(maps.Keys(all), func(a, b place) int { return cmp.Or(cmp.Compare(mixed(a), mixed(b)), cmp.Compare(a, b)) })
-	for more := true; more; {
-		more = false
-		// These are the runs that were too long. The others are there, or have nothing new.
-		var long []place
-		for _, run := range rest {
-			if steps+p.length(run) > limit {
-				long = append(long, run)
-				continue
-			}
-			isNew, err := c.add(run)
-			if err != nil {
-				return nil, err
-			}
-			if isNew {
-				runs, steps, more = append(runs, run), steps+p.length(run), true
-			} else if _, err := c.remove(run); err != nil {
-				return nil, err
-			}
-		}
-		rest = long
-		if more {
-			// This can make room for more.
-			slices.Sort(runs)
-			if runs, steps, err = c.drop(runs); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if out.runs, out.steps = runs, steps; len(c.pairs) == total {
-		return out, nil
-	}
-	lack.Part = percent(total-len(c.pairs), total)
-	if !own {
-		return nil, lack
-	}
-	out.lack = lack
-	return out, nil
+	hs, steps, _, err = c.fill(hs, steps, targets, limit, longest)
+	return hs, steps, lack, err
 }
 
-// mixed gives a place a number that says nothing about where it is.
-func mixed(p place) uint64 {
-	x := uint64(p)
-	x = (x ^ x>>30) * 0xbf58476d1ce4e5b9
-	x = (x ^ x>>27) * 0x94d049bb133111eb
-	return x ^ x>>31
-}
-
-// run returns the states of a run, and the call that leads to each but the first.
-func (p *picker) run(at place) run {
-	n := p.length(at)
-	r := run{states: make([]uint32, n+1), calls: make([]uint32, n)}
-	for i := n; i > 0; i-- {
-		next, calls := p.g.Steps(p.order[at.state()])
-		r.states[i], r.calls[i-1] = next[at.step()], calls[at.step()]
-		at = p.by[at.state()]
+// run returns the states of a history, and the call that leads to each but the first.
+func (p *picker) run(h history) run {
+	r := run{states: []uint32{p.order[0]}}
+	for _, at := range h {
+		r.states, r.calls = append(r.states, p.order[p.end(at)]), append(r.calls, p.call(at))
 	}
 	return r
 }

@@ -80,20 +80,31 @@ These are the facts:
 
 They are about the state before the step. But if no step reads a variable, they are about its value after the step. Such a variable is only for the test, for example with the answer that the code must give.
 
-goint takes the nearest step for each of them, and the shortest run to it. Of several that are equally near, it takes the one whose states come first in the order of their values, one variable after another by name.
-At the end, it leaves out the runs that add nothing. So the choice depends only on the spec, and is the same on every computer.
+goint chooses the histories like this:
+
+1. For each fact, pair or mutant, it looks for the nearest step that has it. Of these steps, it takes the nearest one that has something new, and a shortest way to it. There can be several shortest ways. Then the choice looks like chance, but is always
+   the same for a step. So the histories come to the same state on different ways, and code can remember more about the way than the spec does.
+2. The history goes on while a next step has something new, too. Each time, goint takes the one with the most of it, and the first of several. So a history can be long.
+3. When nothing is missing any more, goint leaves out the histories that add nothing.
+   Then it does all this once more, but begins with the farthest one of these steps. It takes the choice with fewer steps.
+4. It adds up to three more steps to each of the others, if [the limit](#the-limit) has room for them. Code can break something inside of it in one step, and only a later step shows that. The first two change a variable that some step
+   reads. The last one changes only others, such as one with the answer that the test expects. Each time, goint takes the action with the data that the histories have the least, and the first of several.
+
+The short histories come first, so that the first one that fails is easy to read. The choice depends only on the spec, and is the same on every computer.
+Where several steps are equally good, the first one in a breadth-first search counts, or the last one if goint begins with the farthest step. From a state, it goes to the next states in the order of their values, one variable after another by name, and then by the action and its data.
 
 ### The limit
 
-All histories of a module together have at most 100,000 steps. If they need more, this is an error, and it says how many. Then you can do this:
+All histories of a module together have at most 100,000 steps. If they need more, this is an error, and it says how many. But goint gives up at 2,000,000 steps, or at 20 times a larger limit. The number has no room for the extra steps of rule 4. Then you can do this:
 
 - **Set the limit yourself**, with `maxSteps` in [`goint.yaml`](goint-yaml.md#test-data) or `MaxSteps` in `mbt.Spec`. It depends on how fast your code is. If not everything fits, goint takes the steps with each fact and those that notice a mutant, and then
-  fills the rest with pairs from all parts of the model. It says how much is missing, and with a test in Go, the log of the test does (`go test -v`). If there is no room for each fact and each mutant once, it is still an error.
+  fills the rest with pairs from all parts of the model. A history for these goes on for at most 100 steps. It says how much is missing, and with a test in Go, the log of the test does (`go test -v`). If there is no room for each fact and each mutant once, it is still an error.
 - **Make the model smaller.** The number of the steps grows with the number of different facts.
 
 ### What they do not promise
 
 - A mistake that needs three circumstances at once can stay hidden.
+- So can one whose damage shows only after more than three other steps, or only if the same step comes twice in a row.
 - They have no step that the spec leaves out. So let it say [what the code must refuse](go.md#what-the-code-must-refuse).
 - That an element is *not* in a set is no fact.
 - They do not have every way to a state. Code that remembers more than the spec can go wrong on another one.

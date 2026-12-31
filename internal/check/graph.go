@@ -110,11 +110,6 @@ func (g *Graph) Value(state uint32, variable int) (v value.Value, number uint32)
 	return g.vars[variable].value(number), number
 }
 
-// ValueOf returns the value of a variable with a number that Value has returned.
-func (g *Graph) ValueOf(variable int, number uint32) value.Value {
-	return g.vars[variable].value(number)
-}
-
 // Visit is Run, and also returns the graph, or nil after a limit. It does not decide temporal properties.
 func Visit(ctx context.Context, p *core.Program, o Options) (*Result, *Graph, error) {
 	var g *Graph

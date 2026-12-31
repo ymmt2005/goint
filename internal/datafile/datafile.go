@@ -367,8 +367,11 @@ func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []
 	if err != nil {
 		return nil, "", nil, err
 	}
-	for _, at := range picked.runs {
-		runs = append(runs, picker.run(at))
+	for _, h := range picked.histories {
+		if err := stop(); err != nil {
+			return nil, "", nil, err
+		}
+		runs = append(runs, picker.run(h))
 	}
 	if picked.lack != nil {
 		notes = append(notes, picked.lack.accepted())

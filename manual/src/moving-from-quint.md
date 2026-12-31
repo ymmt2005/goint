@@ -45,7 +45,7 @@ We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow]
 
 | Runs | Steps | Mistakes found |
 |---|--:|--:|
-| goint | 1,261 | 9 |
+| goint | 730 | 9 |
 | `quint run`, with each of 3 seeds | 1,700 | 8 |
 | `quint run`, with each of 3 seeds | 10,000 | 8 |
 

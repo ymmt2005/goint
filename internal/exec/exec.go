@@ -138,7 +138,7 @@ type Worker struct {
 	skip bool
 
 	// random is the source of the choices of a Runner.
-	random source64
+	random Random
 	// choices has a choice for each nondet around the current place, and choosing counts them.
 	choices  []*value.Choice
 	choosing int

@@ -162,6 +162,14 @@ and [examples/login](../examples/login) an example.
 
 - **goint chooses the histories, and not the author of the spec.** A variable `kind`, with which the author says what makes two steps different, is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
   mistakes in real code than the best `kind` that we had. If there are too many, that is an error, and not a smaller choice without a word.
+- **A history goes on after the step that it is for**, while a next step has something new, and then for up to three more steps. In our first version, each history ended at its step, so no later step could show what this one had broken inside of the code.
+  AI agents that did not know how goint chooses planted mistakes in code, and we ran the histories of both versions against it. In our implementation of MongoDB's [storage model](https://github.com/mongodb-labs/vldb25-dist-txns), the first version found 31 of 40 mistakes with 13,722 steps, and this one 37
+  with 8,064. In the Raft library of [etcd](https://github.com/etcd-io/raft), with three servers, it was 24 of 40 with 64,037 steps, and now 32 with 41,997.
+- **goint chooses twice, and takes the choice with fewer steps**: once it begins with the nearest step that has something new, and once with the farthest one. Each of them can need several times as many steps as the other, and nothing in a model says which. In our implementation of
+  MongoDB's model, the nearest one is better, and in Raft the farthest one.
+- **The limit on the steps also protects the memory.** All steps of a deep model can be billions, more than any memory has room for. So goint gives up at 2,000,000, or at 20 times a larger limit. If the user accepts a limit, a history for pairs goes on for at most 100 steps.
+  Otherwise, the first one could take all the room, and the rest of the model would have none. Histories that end at once have more different pairs in some models, but found fewer mistakes in Raft and in our implementation of MongoDB's model.
+- **Histories take different ways to the same state**, since code can remember more about the way than the spec does. The gain is small: with 127 other mistakes in our implementation of MongoDB's storage model, 112 instead of 107, and in Raft and TiDB no difference that is worth a word.
 - **A step of a history has the name that Quint gives it** in `mbt::actionTaken`, but all arguments and choices of the action as its data. Quint names only the choices, and a test cannot repeat `moveTo(1)` without the number. We know these differences.
   In the first ones, a test needs to know what to do, and Quint's name does not say it:
   - If the chosen alternative of an `any` names no action, goint takes the one around it. Quint has an empty name, or for an `any` in an argument of an action, the name of that action.
