@@ -7,6 +7,7 @@ It takes the flags of the commands of Quint that say what to check, so most call
 |---|---|
 | `quint verify --backend=tlc spec.qnt` | `goint verify spec.qnt`. It needs no Java, Apalache or TLC |
 | `quint run spec.qnt` | `goint run spec.qnt` |
+| `quint run --mbt --out-itf=... spec.qnt` | [`goint generate`](#in-place-of-quint-run---mbt), with a `goint.yaml`. In Go, `mbt.Spec` in the test is enough |
 | `quint test spec.qnt` | `goint test spec.qnt` |
 | `quint typecheck spec.qnt` | `goint typecheck spec.qnt` |
 | `quint verify --backend=apalache` | Stay with Quint. goint does no symbolic checking |
@@ -19,7 +20,7 @@ You write the modules and the temporal properties into a `goint.yaml` once, and 
 ## What to change
 
 - **Leave out the flags about Java and servers**, such as `--server-endpoint` and `--tlc-config`, and those about output, such as `--verbosity`, `--out` and `--hide`.
-  `--n-threads` and `--mbt` are not there, either. For tests, there is [something better](#in-place-of-quint-run---mbt).
+  `--n-threads` and `--mbt` are not there, either. For tests, [`goint generate`](#in-place-of-quint-run---mbt) takes the place of `--mbt`.
   `--out-itf` works, also for `goint verify`.
 - **Write `observation` in place of `--witnesses`**, which is deprecated in Quint, too.
 - **Look at the exit codes in your scripts.**
@@ -39,7 +40,64 @@ goint is [compared with Quint and TLC](https://github.com/ymmt2005/goint#does-it
 ## In place of `quint run --mbt`
 
 `quint run --mbt` makes random runs of a spec and adds the action and the choices of each step, so that a test can repeat them.
-[`mbt.Spec`](go.md#histories) and [`goint generate`](other-languages.md) also give runs to a test, but they look at every state first, and then choose.
+[`goint generate`](other-languages.md) also gives runs to a test, but it looks at every state first, and then chooses. goint calls these runs *histories*.
+In Go, [`mbt.Spec`](go.md#histories) gives the same ones to a test, without a file.
+
+### How to move
+
+**1. Give the spec an end.** `quint run` stops after some steps, and goint wants to visit every state. If `goint verify spec.qnt` finishes, the spec is ready.
+If not, add a limit to what grows, such as `sent < 2`. Also, `init` must allow exactly one state.
+
+**2. Write the module into a `goint.yaml`**, in place of the flags:
+
+```yaml
+testdata:
+  - module: tickets
+    histories: true
+    out: testdata/quint/histories.json
+```
+
+`goint generate` writes the file. `out` starts at the root of the repository.
+
+| `quint run --mbt` | `goint generate` |
+|---|---|
+| `--main` | `module` |
+| `--out-itf` | `out`. All runs are in one file |
+| `--init`, `--step` | The actions `historyInit` and `historyStep` in the module. Without them, goint takes `init` and `step` |
+| `--invariant` | Nothing. goint checks all invariants of the module |
+| `--max-samples`, `--n-traces`, `--seed` | Nothing. goint chooses how many runs there are, and the same spec gives the same ones with the same version of goint |
+| `--max-steps` | Nothing. `maxSteps` is something else: a limit for all runs together |
+
+**3. Change how the test reads a step.** This is the same step in both files. Bob pays for the last ticket, while Ann is about to pay, too. In the file of Quint:
+
+```json
+{"#meta": {"index": 3},
+ "mbt::actionTaken": "pay",
+ "mbt::nondetPicks": {"b": {"tag": "Some", "value": "bob"}},
+ "page": {"#map": [["ann", {"tag": "Paying", "value": {"#tup": []}}], ["bob", {"tag": "Done", "value": {"#tup": []}}]]},
+ "sold": {"#bigint": "1"}}
+```
+
+And in that of goint:
+
+```json
+{"step": {"action": "pay", "with": {"b": "bob"}, "answer": true}, "page": {"ann": "Paying", "bob": "Done"}, "sold": 1}
+```
+
+- The action and its data are in `step`. The first state has none, and no action `init`.
+- **`with` has the names of the parameters**, as in `action pay(b)`, and not those of the choices in `step`. Here, both are `b`.
+- **A state only has the variables that the step has changed.** Keep the others from the state before.
+- The values are [plain JSON](data-files.md), so the test needs no reader for the ITF format.
+
+[This test in Python](other-languages.md#read-them) does all of it, and [this one in Go](go.md#histories).
+
+**4. Say what the code must refuse and answer.** Runs of Quint cannot have this. Add [`//goint:refuses`](histories.md#what-the-code-must-refuse) above a condition and [`//goint:answer`](histories.md#what-the-code-must-answer) above the `all { ... }` of an action.
+That is where the `answer` above comes from. Then delete the variables that are only for the test, such as the result of the last action.
+
+**5. Commit the file, and check it in CI** with [`goint generate -check`](ci.md), in place of a call of `quint run --mbt` before each test.
+It fails if somebody has changed the spec and not the file.
+
+### How many mistakes they find
 
 We put 11 mistakes, one at a time, into the Go code of [examples/oauth/codeflow](https://github.com/ymmt2005/goint/tree/main/examples/oauth/codeflow), an OAuth server and its client:
 

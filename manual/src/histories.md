@@ -287,4 +287,4 @@ Your code stays as it is. The driver becomes the loop over the steps:
 
 There is no package for Rust. A test there reads the JSON files, as [in any other language](other-languages.md).
 
-[Moving from Quint](moving-from-quint.md#in-place-of-quint-run---mbt) compares how many mistakes both find.
+[Moving from Quint](moving-from-quint.md#in-place-of-quint-run---mbt) has the steps of the move, and compares how many mistakes both find.
