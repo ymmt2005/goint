@@ -62,7 +62,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/sim` | Random runs, and `run` tests |
 | `internal/datafile` | The data for tests |
 | `internal/suite` | Reads `goint.yaml` |
-| `internal/mutant` | Reads the mutants in the comments of a spec |
+| `internal/mutant` | Reads the comments of a spec that goint acts on: the mutants, and what the code must refuse and answer. For histories, it puts definitions in the place of the latter |
 | `internal/paths` | Which file or directory a path stands for |
 | `internal/itf`, `internal/report` | Traces for other tools, and for people |
 | `internal/temporal` | [Temporal properties](temporal.md) as formulas on a graph, the checkers of a loop and of a proof, and what puts conditions with the same value together. Small, since an `[ok]` depends on it |
@@ -166,6 +166,9 @@ and [examples/login](../examples/login) an example.
 - **Comments say what the code must refuse and answer.** Before, a module with histories had to repeat each condition of the design as a reason, and to do nothing if there was one. The three examples had files with 139 lines for that. Now the design itself is enough, and has fewer states, since no variable remembers the reasons:
   for the example with OAuth, 5,208 instead of 28,775. goint finds the same planted mistakes in the code of the examples.
   - goint cannot tell a rule of the code from a limit of the model. Both are a condition. So the author must say it, and goint lists the conditions without the comment.
+  - **Below a refusal, goint skips what has no value**: a condition with a mistake forbids nothing, and where a choice has nothing to choose from, the call ends. At first, only conditions with a comment could have a mistake there. But it is usual that a condition protects the next line,
+    such as "the flow exists", and the code stops at the first one, too. A mistake in the spec that is not below a refusal is still an error.
+  - goint evaluates an answer at the end of the whole step. Before that, something after the action can still forbid it, also for the values that the answer does not allow for.
   - For the histories, goint reads each comment as a `val` in front of the condition. So names, types and effects need no rules of their own, and Quint and the other commands see only a comment.
 - **A history goes on after the step that it is for**, while a next step has something new, and then for up to three more steps. In our first version, each history ended at its step, so no later step could show what this one had broken inside of the code.
   AI agents that did not know how goint chooses planted mistakes in code, and we ran the histories of both versions against it. In our implementation of MongoDB's [storage model](https://github.com/mongodb-labs/vldb25-dist-txns), the first version found 31 of 40 mistakes with 13,722 steps, and this one 37
@@ -181,7 +184,7 @@ and [examples/login](../examples/login) an example.
   - goint keeps the best of each 10 runs. So a rare mutant is noticed more often. With 40 planted mistakes that nobody had looked at before the rule was fixed, five tries found 39.2 on average in Raft with five servers, and as many
     steps of runs without this choice 33.8. In TiKV, it was 37.8 and 36.6.
   - It never keeps the same run twice. A model with an end has few different runs, and a file with thousands of copies would only look like much.
-  - A run takes a step that changes nothing only once from the same state. Otherwise, a model that can refuse a lot spends its runs on refusals. But a step that changes something can come again, such as a message that arrives twice.
+  - A run takes a step that changes nothing only once from the same state, and one step of four is a call that the code must refuse, if there are such calls and others. Otherwise, a model that can refuse a lot spends its runs on refusals. With 100 steps, the histories for our examples then found 17 of 22 planted mistakes, and 19 with a share for refusals. A half or an eighth gave the same. But a step that changes something can come again, such as a message that arrives twice.
   - A run has up to 100 steps. With 25 or 50, the runs found fewer mistakes in Raft, and lengths by chance from 20 to 300 were no better. 40,000 steps is a default that a test repeats in seconds. More steps find more.
   - There is no seed to set. A test should not change from day to day, and the next seed is no better than this one.
 - **The choice has an order for everything.** Where several steps are equally good, the first one in a breadth-first search counts, or the last one if goint begins with the farthest step. From a state, the search goes to the next states in the order of their values, one variable after another by name, and then
@@ -190,7 +193,7 @@ and [examples/login](../examples/login) an example.
 - **A step of a history has the name that Quint gives it** in `mbt::actionTaken`, but all arguments and choices of the action as its data. Quint names only the choices, and a test cannot repeat `moveTo(1)` without the number. We know these differences.
   In the first ones, a test needs to know what to do, and Quint's name does not say it:
   - If the chosen alternative of an `any` names no action, goint takes the one around it. Quint has an empty name, or for an `any` in an argument of an action, the name of that action.
-  - If nothing names an action, the name is `historyStep`. Without any `any`, Quint says `step` also for an action with a name.
+  - If nothing names an action, the name is that of the step: `step`, or `historyStep`. Without any `any`, Quint says `step` also for an action with a name.
   - An `any` in an operator that gets another operator, or in an action that gets another action, has the name of what it chooses. Quint has an empty name.
   - If an operator that is an argument is a lambda, an action in it counts, as `up` in `apply(k => up(k))`. Quint says `apply`.
   - A condition that is declared as `action` counts only where it is a part of the step, as in `all { check(1), ... }`. In an `if`, in a `val` or as an argument, it does not.

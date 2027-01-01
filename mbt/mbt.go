@@ -29,7 +29,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -253,26 +252,20 @@ type Step struct {
 //
 // The struct needs a field for each of them, and no other one, as for [Cases].
 func (s Step) With(to any) error {
-	if p := reflect.ValueOf(to); p.Kind() == reflect.Pointer && !p.IsNil() {
-		p.Elem().SetZero()
-	}
-	if err := decodeAll(s.with, to); err != nil {
+	if err := decodeNew(s.with, to); err != nil {
 		return fmt.Errorf("the data of the action %s: %w", s.Action, err)
 	}
 	return nil
 }
 
-// Answer sets a value to what the code must answer: the value of //goint:answer in the spec. to is a pointer to it. It is an error if the step has no answer, as if the code must refuse it.
+// Answer sets a value to what the code must answer: the value of //goint:answer in the spec. to is a pointer to it. It is an error if the step has no answer, such as one that the code must refuse.
 //
 // Like With, it first sets the value to its zero value, and a struct needs a field for each one of a record.
 func (s Step) Answer(to any) error {
 	if s.answer == nil {
 		return fmt.Errorf("the action %s has no answer", s.Action)
 	}
-	if p := reflect.ValueOf(to); p.Kind() == reflect.Pointer && !p.IsNil() {
-		p.Elem().SetZero()
-	}
-	if err := decodeAll(s.answer, to); err != nil {
+	if err := decodeNew(s.answer, to); err != nil {
 		return fmt.Errorf("the answer of the action %s: %w", s.Action, err)
 	}
 	return nil

@@ -81,18 +81,22 @@ The short histories come first, so that the first one that fails is easy to read
 - A step has all reasons: of each false condition with the comment, and of each alternative that refuses the call. They have no order.
 - Without a text, the reason is the condition itself. A text has no `"` and no `//` in it. Spaces do not matter.
 - If the condition is in an action that another one calls, the whole step is refused. So the comment can be at one place for several actions.
-- goint looks at the conditions in their order. After a false one with the comment, a mistake such as a missing key in another one with it is no reason, and no mistake either. In a condition without the comment, it is a mistake in the spec.
-- If the spec has such a comment, goint lists all conditions in the steps that have none.
+- goint looks at the conditions in their order. After a false one with the comment, it skips what has no value, since the code need not come so far:
+  - A condition with a mistake in it, such as a missing key, forbids nothing, and is no reason.
+  - If a `nondet` has nothing to choose from, or the condition of an `if` has a mistake, the call has only the data up to this place.
+- After a false one with the comment, goint still looks at all choices that follow. So a call that the code must refuse costs as much time as one that it allows.
+- If the spec has such a comment, goint lists all conditions in the steps that have none, and each comment that refuses no call. For example, a condition can always be true, or stand in an `all { ... }` that is only a value, such as in a `def`.
 - The comment must not stand above an assignment, or above a part of an `and` or `or`.
 
 **`//goint:answer EXPRESSION`** stands above what an action does, such as an `all { ... }`. The value is what the code must answer.
 
 - It is a value in the state before the step. It can have all names that are known at this place, such as parameters and a `val` above it.
-- goint evaluates it only for steps that the spec allows. A refused step has no answer.
+- goint evaluates it only for steps that the spec allows, also if a condition after the action forbids one. A refused step has no answer.
 - A step can have only one answer. Different alternatives of an `any` or an `if` can each have one.
 - It is on one line, and has no comment in it.
 
-A comment in a wrong place is an error, also for `goint check` and `goint typecheck`. Whether the types are right, goint only sees when it makes histories.
+A comment in a wrong place is an error, also for `goint check` and `goint typecheck`.
+Some mistakes show only when goint makes histories: wrong types or names in an answer, a `//goint:refuses` above an assignment, and a `//goint:answer` above something that only has conditions.
 A module with a [variable `kind`](#with-a-variable-kind) cannot have these comments.
 goint uses names such as `goint_r1` and `goint_a1` for them inside, so no spec can have such a name.
 
@@ -115,7 +119,7 @@ goint must visit every state to know which pairs of facts there are. If a model 
 It chooses them like this:
 
 1. It makes 10 random runs.
-   - Each step is one of those that are possible in the state, all with the same chance.
+   - Each step is one of those that are possible in the state, all with the same chance. But if the code must refuse some of them, and others not, one step of four is a refusal. Otherwise, a model with a hundred wrong calls for each right one would come nowhere.
    - A run takes a step that changes nothing, such as a call that the code refuses, only once from the same state.
    - It ends after 100 steps, or when no other step is left.
 2. It keeps one of the 10: the one that notices the most mutants that no run before it has noticed. Of several, it is the one with the most new pairs of facts for each of its steps, and then the longest one. It never keeps the same run twice.
@@ -136,7 +140,7 @@ If the model has more states than that, goint uses random runs. This also saves 
 - **A pair of facts that is missing is not reported.** goint does not know which ones there are.
 - **goint checks the invariants only in the states of its random runs**, also of those that it does not keep. Check the model with `goint verify` or `goint run`.
   If goint meets a false invariant while it searches up to `maxStates`, that is an error, too. Which states of the last level it still looks at depends on chance.
-- **Mutants that no kept run notices are in a note**, and so are actions that no history has. All steps have the same chance, so an action without a choice is rare beside one with a thousand.
+- **Mutants that no kept run notices are in a note**, and so are actions and reasons to refuse that no history has. All steps have the same chance, so an action without a choice is rare beside one with a thousand.
 - **It can take minutes.** Each step looks at all that are possible next. With thousands of them, or values with hundreds of parts, choose a smaller `maxSteps`.
 - **More steps find more.** 40,000 is a default, and not a number that is right for every model.
 - **Test a small model, too**, with a second entry. Its histories have every pair of facts, and the large one has situations that need more of everything.

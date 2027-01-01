@@ -338,7 +338,7 @@ func (s *scanner) pairs(in *bitset, action uint32, facts []uint32, step int, yie
 	return nil
 }
 
-// nearest returns the nearest step for each pair, and that for a step whose call can also lead to another state.
+// nearest returns the nearest step for each pair, and that for a step whose call can also lead to another state or answer.
 func (p *picker) nearest() (first map[pair]place, unclear *place, err error) {
 	type found struct {
 		pair
@@ -492,7 +492,7 @@ type picked struct {
 	steps     int
 	// lack says which pairs are missing, or is nil.
 	lack *stepsError
-	// unclear is a step whose call can also lead to another state, or nil.
+	// unclear is a step whose call can also lead to another state or answer, or nil.
 	unclear *place
 }
 

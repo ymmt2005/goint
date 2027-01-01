@@ -274,7 +274,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 	o.init, o.step = initName, stepName
 	if has := func(name string) bool {
 		return slices.ContainsFunc(m.Operators(), func(d resolve.Operator) bool { return d.Name == name })
-	}; !has(initName) && !has(stepName) && has("init") && has("step") {
+	}; !has(initName) && !has(stepName) {
 		o.init, o.step = "init", "step"
 	}
 	for _, name := range []string{o.init, o.step} {
@@ -313,7 +313,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 			return nil, fmt.Errorf("%s does nothing here, since the module %s has a variable %s. Then the histories have each value of that, and no limit", o.MaxStepsKey, m.Name, kindName)
 		}
 	}
-	marks := marksOf(program.Conditions[1].Action)
+	marks := marksOf(program)
 	if kind >= 0 && (marks.refuses || marks.answers) {
 		return nil, fmt.Errorf("goint would not look at //goint:refuses and //goint:answer, since the module %s has a variable %s. Delete the variable", m.Name, kindName)
 	}
@@ -367,14 +367,15 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 			return nil, err
 		} else {
 			d.Unchecked = unchecked
-			return d.with(marks), nil
+			d.Notes = append(d.Notes, marks.notes(g.Idle)...)
+			return d, nil
 		}
 	}
 	limit := r.Limit
 	if r.Complete {
 		limit = check.HeapLimit
 	}
-	d, err := sampled(ctx, p, m, program, conditions, mutants, o, names)
+	d, err := sampled(ctx, p, m, program, conditions, mutants, o, names, marks)
 	if v := (*violated)(nil); errors.As(err, &v) {
 		return nil, violation(v.invariant, v.trace)
 	}
@@ -382,15 +383,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 		return nil, mistake(err)
 	}
 	d.Unchecked, d.Limit = unchecked, limit
-	return d.with(marks), nil
-}
-
-// with adds what the user should know about the conditions of the steps.
-func (d *Data) with(m *marks) *Data {
-	if n := m.note(); n != "" {
-		d.Notes = append(d.Notes, n)
-	}
-	return d
+	return d, nil
 }
 
 // fromGraph chooses the histories from all states. kind is the variable with this name, or -1.
@@ -482,7 +475,7 @@ func countHistories(n int) string {
 
 // checkCalls returns an error if a test could do nothing with the steps.
 func checkCalls(m *resolve.Module, step string, calls []exec.Call) error {
-	if len(calls) == 0 {
+	if !slices.ContainsFunc(calls, func(c exec.Call) bool { return len(c.Refused) == 0 }) {
 		return fmt.Errorf("the module %s has no histories: %s allows no step, so a test would test nothing", m.Name, step)
 	}
 	for _, c := range calls {

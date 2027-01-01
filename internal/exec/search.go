@@ -37,9 +37,17 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		v := c.value(fn, a.Cond)
 		out.add(v.info)
 		cond := v.run
-		if a.Refuses != "" && c.m.Explain {
-			c.m.refuses = true
-			out.run = refusal(cond, a.Refuses, next)
+		if c.m.Explain {
+			if a.Refuses != "" {
+				c.m.refuses = true
+				out.run = c.refusal(cond, a, next)
+				break
+			}
+			out.run = func(w *Worker, f frame) {
+				if w.accepts(cond, f) {
+					next(w, f)
+				}
+			}
 			break
 		}
 		out.run = func(w *Worker, f frame) {
@@ -158,6 +166,10 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		}
 		out.run = func(w *Worker, f frame) {
 			of := set(w, f).(value.Set)
+			if len(w.reasons) > 0 && empty(of) {
+				w.over(w, nil)
+				return
+			}
 			if finite, ok := of.(*value.FiniteSet); ok {
 				// This is the same without an iterator, which would need memory each time.
 				for _, v := range finite.Elems() {
@@ -192,6 +204,13 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		out.run = next
 	}
 	return out
+}
+
+func empty(s value.Set) bool {
+	for range s.All() {
+		return false
+	}
+	return true
 }
 
 func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
@@ -303,6 +322,10 @@ func (s *splitter) split(slots int, a core.Action, p place) {
 			s.split(slots, a.In, p)
 			return
 		case *core.Answer:
+			if s.c.m.Explain {
+				// A search does not need it, but whoever wants to know what the steps depend on.
+				p.reads = p.reads.union(s.c.value(p.fn, a.Is).reads)
+			}
 			s.split(slots, a.In, p)
 			return
 		case *core.LetAction:

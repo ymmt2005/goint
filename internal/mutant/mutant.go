@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/paths"
@@ -40,17 +41,30 @@ type Mutant struct {
 type edit struct {
 	start, end int
 	new        string
-	// mark is a //goint:refuses or //goint:answer whose expression is gone, or nil.
-	mark *mark
+	// around are the //goint:refuses and //goint:answer whose expressions have the code that changes. gone is the one of them that has nothing else, if there is no new code.
+	around []*mark
+	gone   *mark
 }
 
 // Source returns the text of the file with the mutant. All code that stays is in the same line as before, so that a mistake in it has the right one.
-func (m *Mutant) Source() string {
-	src := m.Pos.File.Src
-	before := src[:m.start]
-	if m.mark != nil {
-		before = src[:m.mark.Pos.Offset] + src[m.mark.End:m.start]
+func (m *Mutant) Source() string { return m.source(m.Pos.File.Src[:m.start]) }
+
+// SourceForMarks is Source for WithMarks. A //goint:refuses or //goint:answer above the code that the mutant changes is already a definition, or gone with its code.
+func (m *Mutant) SourceForMarks() string {
+	var before strings.Builder
+	last := 0
+	for i, a := range m.around {
+		before.WriteString(m.Pos.File.Src[last:a.Pos.Offset])
+		if a != m.gone {
+			before.WriteString(a.definition(syntax.Loose + strconv.Itoa(i)))
+		}
+		last = a.End
 	}
+	return m.source(before.String() + m.Pos.File.Src[last:m.start])
+}
+
+func (m *Mutant) source(before string) string {
+	src := m.Pos.File.Src
 	// Without the spaces, two words could become one.
 	return before + " " + m.new + " " + strings.Repeat("\n", strings.Count(src[m.start:m.end], "\n")) + src[m.end:]
 }
@@ -402,10 +416,14 @@ func (r *reader) edit(b *block) (e edit, ok bool) {
 	case 0:
 		r.bad(b.Span, "the mutant %q: line %d does not have the code after //@-", b.name, line)
 	case 1:
-		// An assignment is no condition, so a reason to refuse would have no place there.
-		if len(new) == 0 || len(new) > 1 && new[1].Text == "'" {
-			if i := slices.IndexFunc(r.marks, func(m *mark) bool { return m.of.start == e.start && m.of.end <= e.end }); i >= 0 {
-				e.mark = r.marks[i]
+		for _, m := range r.marks {
+			if m.of.start > e.start || e.start >= m.of.end {
+				continue
+			}
+			e.around = append(e.around, m)
+			if len(new) == 0 && m.of.start == e.start && m.of.end <= e.end {
+				// The comment would be above what comes next.
+				e.gone = m
 			}
 		}
 		return e, true

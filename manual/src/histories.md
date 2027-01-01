@@ -101,7 +101,7 @@ goint cannot know which is which.
 So it lists the conditions without the comment as soon as the spec has one with it:
 
 ```text
-no history has a call that only one of these conditions forbids, since they have no //goint:refuses: code_flow.qnt:78, 104
+no history has a call that only one of these conditions forbids, since they have no //goint:refuses: code_flow.qnt:78, 104, …
 ```
 
 Go through them once. If each is a limit or something impossible, you are done. The note stays, since a new condition could join them.
@@ -118,7 +118,12 @@ nondet b = BUYERS.filter(b => page.get(b) == Paying).oneOf()
 pay(b)
 ```
 
-Then no history would have a payment by anybody else, and goint could not tell you.
+Then no history would have a payment by anybody else. If the condition in `pay` has a comment, goint says that it refuses no call:
+
+```text
+goint found no call that the code must refuse because of these //goint:refuses: tickets.qnt:37
+```
+
 So let `step` choose from everybody, and put the condition into the action, with a comment above.
 
 ## What the code must answer
@@ -169,6 +174,8 @@ These messages do not stop anything. `goint generate` prints them, and with `mbt
 | Message | What it means | What to do |
 |---|---|---|
 | *no step can notice these mutants* | In every state, the mutant does the same as the design, or only allows more | If it takes a check away that the code must have, put `//goint:refuses` above the condition. Otherwise, nothing |
+| *goint found no call that the code must refuse because of these //goint:refuses* | The condition is never false when everything else allows the call | [Let `step` offer more calls](#when-no-refusal-comes). If the condition is always true, delete the comment |
+| *the code must refuse calls for these reasons, but no history has such a call* | Only with random runs: a reason is so rare that none of the kept runs has it | More steps, or a small model as well |
 | *no history has a call that only one of these conditions forbids* | These conditions have no `//goint:refuses` | [Go through them once](#which-conditions-need-the-comment) |
 
 These are warnings of `goint generate`, which writes the file all the same. A test with `mbt.Spec` fails until you decide:
@@ -186,7 +193,6 @@ And with these, there are no histories:
 | *[violation] … so there are no histories* | An invariant is false, so the design is wrong | Look at it with `goint verify`, and repair it first |
 | *… must stand above what an action does* | `//goint:answer` is above the `action`, for example | Put it inside, [above the `all { ... }`](#what-the-code-must-answer) |
 | *… can lead from one state to different ones, or has different answers there* | Two steps look the same to the test, and only one is right | Give each alternative an action of its own, or make the choice a parameter |
-| *The code must refuse this call … goint also looks at the conditions without //goint:refuses* | A condition below a refusal has no value. For example, the flow must exist, and the next line reads it | Put the comment above that condition, too, or write it so that it always has a value |
 
 ## When the histories get too long
 

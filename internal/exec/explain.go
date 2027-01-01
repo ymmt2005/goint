@@ -19,6 +19,8 @@ type Explainer struct {
 	branches map[int][]*Branch
 	// Tried is how many ways through an action it took so far.
 	Tried int
+	// Each is called for each call that Calls has to keep for a while, or is nil. It can look at the memory, and make the explainer stop.
+	Each func()
 }
 
 // Explainer returns an explainer. It stops soon after stop becomes true.
@@ -148,7 +150,7 @@ func (x *Explainer) step(condition int, path map[*core.Any]int, from, to State) 
 // walk calls arrive at the end of each way through an action.
 func (x *Explainer) walk(condition int, path map[*core.Any]int, from State, arrive func(w *Worker)) error {
 	w := x.w
-	w.path, w.notes, w.reasons, w.answer = path, w.notes[:0], w.reasons[:0], nil
+	w.path, w.notes, w.reasons, w.answer = path, w.notes[:0], w.reasons[:0], pending{}
 	fn := w.m.conditions[condition]
 	end := func(w *Worker, _ frame) {
 		x.Tried++
@@ -157,6 +159,7 @@ func (x *Explainer) walk(condition int, path map[*core.Any]int, from State, arri
 		}
 		arrive(w)
 	}
+	w.over = end
 	return w.in(from, func() {
 		w.returns = append(w.returns, back{end, nil})
 		fn.search.run(w, w.push(fn.slots))
@@ -176,6 +179,20 @@ type Call struct {
 	Refused []string
 	// Answer is what the code must answer, or nil if the spec does not say it.
 	Answer value.Value
+
+	by []refusing
+}
+
+// refusing is a condition that refuses a call. used notes that it does so at all.
+type refusing struct {
+	reason string
+	used   *atomic.Bool
+}
+
+// pending is an answer that nobody has evaluated yet.
+type pending struct {
+	is expr
+	f  frame
 }
 
 // Compare gives calls an order that depends only on what they say.
@@ -201,7 +218,8 @@ func (c Call) CompareData(d Call) int {
 
 // Calls calls yield for each way through an action from a state, with the state after it. yield must copy the state to keep it, and must not use the explainer.
 //
-// If no way allows a call, but one would without the conditions that can refuse it, it also calls yield for that, with the same state.
+// If no way allows a call, but one would without the conditions that can refuse it, it also calls yield for that, with the same state. Below such a condition that is false, what has no value does not matter, since the code need not come so far:
+// there, a condition with a mistake forbids nothing, and a way ends where a mistake or an empty set leaves nothing to go on with.
 //
 // If skip is true, a mistake only ends the ways that run into it, and Calls goes on with the next choice.
 func (x *Explainer) Calls(condition int, from State, skip bool, yield func(to State, c Call)) error {
@@ -211,71 +229,123 @@ func (x *Explainer) Calls(condition int, from State, skip bool, yield func(to St
 	if err := x.walk(condition, nil, from, func(w *Worker) {
 		c := w.call()
 		if len(w.reasons) > 0 {
-			c.Refused = slices.Clone(w.reasons)
+			c.by = slices.Clone(w.reasons)
 			refused = append(refused, c)
+			if x.Each != nil {
+				x.Each()
+			}
+			w.poll()
 			return
 		}
-		c.Answer = w.answer
+		if w.answer.is != nil {
+			// Only here is it sure that the spec allows the step.
+			c.Answer = w.answer.is(w, w.answer.f)
+		}
 		if w.m.refuses {
 			c.Refused = []string{}
 			allowed = append(allowed, c)
 		}
 		yield(w.next, c)
 	}); err != nil {
-		if r := x.w.reasons; len(r) > 0 {
-			// Otherwise, nobody would know why goint came to this place, which no other command does.
-			return fmt.Errorf("%w\nThe code must refuse this call (%s). To find out whether it is a call at all, goint also looks at the conditions without //goint:refuses", err, strings.Join(r, ", "))
-		}
 		return err
 	}
+	return x.w.join(allowed, refused, func(c Call) { yield(from, c) })
+}
+
+// join calls yield for each call that is refused and not allowed, with all reasons. Several alternatives can refuse the same one.
+func (w *Worker) join(allowed, refused []Call, yield func(c Call)) error {
 	if len(refused) == 0 {
 		return nil
 	}
-	slices.SortFunc(allowed, Call.CompareData)
-	slices.SortStableFunc(refused, Call.CompareData)
+	compare := func(a, b Call) int {
+		if w.stop.Load() {
+			// This ends the sorting soon. There can be millions of calls.
+			return 0
+		}
+		return a.CompareData(b)
+	}
+	slices.SortFunc(allowed, compare)
+	slices.SortStableFunc(refused, compare)
 	for i := 0; i < len(refused); {
-		// Several alternatives can refuse the same call.
+		if w.stop.Load() {
+			return ErrStopped
+		}
 		c, end := refused[i], i+1
 		for ; end < len(refused) && refused[end].CompareData(c) == 0; end++ {
-			c.Refused = append(c.Refused, refused[end].Refused...)
+			c.by = append(c.by, refused[end].by...)
 		}
 		i = end
 		if _, ok := slices.BinarySearchFunc(allowed, c, Call.CompareData); ok {
 			continue
 		}
+		for _, r := range c.by {
+			r.used.Store(true)
+			c.Refused = append(c.Refused, r.reason)
+		}
+		c.by = nil
 		slices.Sort(c.Refused)
 		c.Refused = slices.Compact(c.Refused)
-		yield(from, c)
+		yield(c)
 	}
 	return nil
 }
 
+// Refuses reports whether the condition at a place, which has a reason to refuse a call, was the reason for a call of an explainer so far.
+func (m *Model) Refuses(at syntax.Pos) bool { return m.refusals[at] != nil && m.refusals[at].Load() }
+
 // refusal is a condition with a reason to refuse the call. If it is false, the rest of the step still shows whether there is such a call, and which other reasons there are.
-func refusal(cond expr, reason string, next step) step {
+func (c *compiler) refusal(cond expr, g *core.Guard, next step) step {
+	if c.m.refusals == nil {
+		c.m.refusals = map[syntax.Pos]*atomic.Bool{}
+	}
+	used := c.m.refusals[g.Pos]
+	if used == nil {
+		used = &atomic.Bool{}
+		c.m.refusals[g.Pos] = used
+	}
 	return func(w *Worker, f frame) {
-		before := len(w.reasons)
-		if !w.accepts(cond, f) {
-			if !w.tests {
-				return
-			}
-			w.reasons = append(w.reasons, reason)
+		if w.accepts(cond, f) {
+			next(w, f)
+			return
 		}
-		next(w, f)
+		if !w.tests {
+			return
+		}
+		before := len(w.reasons)
+		w.reasons = append(w.reasons, refusing{g.Refuses, used})
+		w.below(next, f)
 		w.reasons = w.reasons[:before]
 	}
 }
 
-// accepts evaluates a condition that can refuse the call. After another one has done so, a mistake is no further reason, since the code need not come so far.
-func (w *Worker) accepts(cond expr, f frame) (ok bool) {
-	if len(w.reasons) == 0 {
-		return truth(cond(w, f))
-	}
-	sp, active, notes := w.sp, w.active, len(w.notes)
+// below goes on below a refusal. Where a mistake leaves nothing to go on with, the way ends there, with the call so far.
+func (w *Worker) below(s step, f frame) {
+	sp, active, choosing, notes, reasons, returns := w.sp, w.active, w.choosing, len(w.notes), len(w.reasons), slices.Clone(w.returns)
 	defer func() {
 		switch r := recover().(type) {
 		case nil:
 		case *value.Error, *Mistake:
-			w.sp, w.active, w.notes, ok = sp, active, w.notes[:notes], true
+			w.over(w, nil)
+			w.sp, w.active, w.choosing, w.notes, w.reasons = sp, active, choosing, w.notes[:notes], w.reasons[:reasons]
+			w.returns = append(w.returns[:0], returns...)
+		default:
+			panic(r)
+		}
+	}()
+	s(w, f)
+}
+
+// accepts evaluates a condition. Below a refusal, one with a mistake forbids nothing.
+func (w *Worker) accepts(cond expr, f frame) (ok bool) {
+	if len(w.reasons) == 0 {
+		return truth(cond(w, f))
+	}
+	sp, active, choosing, notes := w.sp, w.active, w.choosing, len(w.notes)
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case *value.Error, *Mistake:
+			w.sp, w.active, w.choosing, w.notes, ok = sp, active, choosing, w.notes[:notes], true
 		default:
 			panic(r)
 		}
@@ -283,19 +353,24 @@ func (w *Worker) accepts(cond expr, f frame) (ok bool) {
 	return truth(cond(w, f))
 }
 
-// answered notes the answer of an action that is over. Before, it could be one that the action does not allow.
+// answered notes the answer of an action that is over. Its value has to wait for the end of the step, since the spec can still forbid that.
 func answered(is expr, pos syntax.Pos, next step) step {
+	another := func(w *Worker, _ frame) value.Value {
+		w.failAt(pos, "goint", "the step has another answer already. Only one //goint:answer can belong to it")
+		return nil
+	}
 	return func(w *Worker, f frame) {
 		if !w.tests || len(w.reasons) > 0 {
 			next(w, f)
 			return
 		}
-		if w.answer != nil {
-			w.failAt(pos, "goint", "the step has another answer already. Only one //goint:answer can belong to it")
+		before := w.answer
+		// All that follows runs inside of this call, so the frame stays as it is.
+		if w.answer = (pending{is, f}); before.is != nil {
+			w.answer.is = another
 		}
-		w.answer = is(w, f)
 		next(w, f)
-		w.answer = nil
+		w.answer = before
 	}
 }
 
@@ -392,6 +467,10 @@ func tried(alternative step) step {
 
 // attempt goes on with a choice. If the worker skips mistakes, one there only ends this choice. The caller forgets the notes.
 func (w *Worker) attempt(s step, f frame) {
+	if len(w.reasons) > 0 {
+		w.below(s, f)
+		return
+	}
 	if !w.skip {
 		s(w, f)
 		return

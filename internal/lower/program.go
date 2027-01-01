@@ -62,7 +62,7 @@ func Program(p *resolve.Program, info *types.Info) (*core.Program, error) {
 			b.summary(d).effect.change(func(a atom) set { return b.moved(a, main) })
 		}
 	}
-	out.Vars, out.Assumptions, out.Names = b.order, b.assumptions, b.named
+	out.Vars, out.Assumptions, out.Names, out.Refusals = b.order, b.assumptions, b.named, b.refusals
 	return out, b.result()
 }
 
@@ -87,7 +87,7 @@ func (b *builder) conditionOf(i int, c resolve.Condition, main resolve.Place) *c
 	}
 	f := &core.Func{Name: fmt.Sprintf("condition %d", i), Pos: c.Expr.Pos, Value: r.value}
 	if c.Action {
-		f.Action = r.asAction()
+		f.Action = r.asAction(c.Expr.Pos)
 	}
 	// After another mistake, this may only follow from it.
 	if noValue := f.Value == nil && (f.Action == nil || !c.Action); noValue && !b.wrong {

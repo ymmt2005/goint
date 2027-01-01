@@ -1,12 +1,23 @@
 package syntax
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
-// A mark is a definition in front of an expression that goint has made of a comment with //goint:refuses or //goint:answer. Its name has a number that is unique in its file. No spec can use such a name.
+// These begin the name of a definition in front of an expression that stands for a comment with //goint:refuses or //goint:answer. Its name has a number that is unique in its file. No spec can use such a name.
 const (
 	RefusesMark = "goint_r"
 	AnswerMark  = "goint_a"
 )
+
+// Loose begins the number of a mark around the code that a mutant changes. If it has no place there any more, it means nothing.
+const Loose = "0"
+
+// IsLoose reports whether a mark is a loose one.
+func IsLoose(name string) bool {
+	return MarkOf(name) != "" && strings.HasPrefix(name[len(RefusesMark):], Loose)
+}
 
 var mark = regexp.MustCompile(`^(goint_[ra])[0-9]+$`)
 

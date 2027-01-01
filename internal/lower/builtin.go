@@ -147,8 +147,8 @@ func (b *builder) translate(c *call, out *result) {
 	var values []core.Value
 	var actions []core.Action
 	hasValue, hasAction, isAction := true, true, false
-	for _, r := range c.of {
-		values, actions = append(values, r.value), append(actions, r.asAction())
+	for i, r := range c.of {
+		values, actions = append(values, r.value), append(actions, r.asAction(c.at.arg(i).Pos))
 		hasValue = hasValue && r.value != nil
 		hasAction = hasAction && actions[len(actions)-1] != nil
 		isAction = isAction || r.action != nil
@@ -165,11 +165,6 @@ func (b *builder) translate(c *call, out *result) {
 			out.value = &core.Logic{Name: "and", Args: values}
 		}
 		if hasAction {
-			for i, a := range actions {
-				if g, ok := a.(*core.Guard); ok && g.Pos.File == nil {
-					g.Pos = c.at.arg(i).Pos
-				}
-			}
 			out.action = &core.All{Parts: actions}
 		}
 	case "actionAny":

@@ -19,16 +19,14 @@ type marks struct {
 }
 
 // marksOf looks at all actions that a step can take.
-func marksOf(step core.Action) *marks {
-	m := &marks{}
+func marksOf(p *core.Program) *marks {
+	m := &marks{refuses: len(p.Refusals) > 0}
 	seen := map[*core.Func]bool{}
 	var walk func(a core.Action)
 	walk = func(a core.Action) {
 		switch a := a.(type) {
 		case *core.Guard:
-			if a.Refuses != "" {
-				m.refuses = true
-			} else if a.Pos.File != nil {
+			if a.Refuses == "" {
 				m.others = append(m.others, a.Pos)
 			}
 		case *core.Answer:
@@ -64,21 +62,29 @@ func marksOf(step core.Action) *marks {
 			}
 		}
 	}
-	walk(step)
+	walk(p.Conditions[1].Action)
 	return m
 }
 
-// note names the conditions without a reason to refuse. Somebody can have forgotten one, and then the histories do not have the refusal.
-func (m *marks) note() string {
-	if !m.refuses || len(m.others) == 0 {
-		return ""
+// notes names the conditions without a reason to refuse, and those that have one and never refuse a call, whose places are idle. Otherwise, somebody could think that the histories have these refusals.
+func (m *marks) notes(idle []syntax.Pos) (notes []string) {
+	if len(idle) > 0 {
+		notes = append(notes, "goint found no call that the code must refuse because of these //goint:refuses: "+lines(idle))
 	}
+	if m.refuses && len(m.others) > 0 {
+		notes = append(notes, "no history has a call that only one of these conditions forbids, since they have no //goint:refuses: "+lines(m.others))
+	}
+	return notes
+}
+
+// lines returns the files and lines of some places.
+func lines(at []syntax.Pos) string {
 	type line struct {
 		path string
 		line int
 	}
 	var lines []line
-	for _, p := range m.others {
+	for _, p := range at {
 		n, _ := p.Line()
 		lines = append(lines, line{p.File.Path, n})
 	}
@@ -95,5 +101,5 @@ func (m *marks) note() string {
 			fmt.Fprintf(&b, ", %d", l.line)
 		}
 	}
-	return "no history has a call that only one of these conditions forbids, since they have no //goint:refuses: " + b.String()
+	return b.String()
 }

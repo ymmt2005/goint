@@ -73,7 +73,7 @@ func withMutant(o Options, module string, m *mutant.Mutant) (*core.Program, erro
 	p, err := resolve.LoadWith(o.File, mutant.WithMarks(func(path string) ([]byte, error) {
 		// No mutant changes an import, so each file has the path of the first time.
 		if path == m.Pos.File.Path {
-			return []byte(m.Source()), nil
+			return []byte(m.SourceForMarks()), nil
 		}
 		return o.Read(path)
 	}))
@@ -138,7 +138,7 @@ func watch(stop func() error, stopped *atomic.Bool) (end func()) {
 	}
 }
 
-// notice looks for the nearest step that notices a mutant, which is one that the mutant does not allow. It reports whether there is one.
+// notice looks for the nearest step that notices a mutant: with it, the step is not there, or has another answer, or the code need not refuse the call. It reports whether there is one.
 func (p *picker) notice(m *mutated) (place, bool, error) {
 	vars := m.vars
 	var best atomic.Uint64

@@ -52,7 +52,7 @@ func TestMarks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.NewReplacer(`//goint:answer m`, `val goint_a1= (m)`, `//goint:refuses  too   many`, `val goint_r2="too many"`, "//goint:refuses\n", "val goint_r3=\"\"\n").Replace(src)
+	want := strings.NewReplacer(`//goint:answer m`, `val goint_a1= (m);`, `//goint:refuses  too   many`, `val goint_r2="too many";`, "//goint:refuses\n", "val goint_r3=\"\";\n").Replace(src)
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -103,6 +103,8 @@ func TestMarkMistakes(t *testing.T) {
 func TestMarkTypes(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
 		{"  action step = all {\n//goint:refuses\n n < 2, \n//goint:refuses\n n' = n + 1, s' = s }\n", "m.qnt:9:2: [goint] //goint:refuses must stand above a condition, but this does something"},
+		// Below another mistake, this is not one more.
+		{"  action bad = all { n' = 1, n' = 2 }\n  action step =\n//goint:answer n\n bad\n", "m.qnt:5:16: [QNT202]"},
 		{"  action step =\n//goint:answer unknown\n all { n < 2, n' = n + 1, s' = s }\n", "m.qnt:6:16:"},
 		{"  action step =\n//goint:answer n + s\n all { n < 2, n' = n + 1, s' = s }\n", "m.qnt:6:"},
 		{"  action step =\n//goint:answer n' = 1\n all { n < 2, n' = n + 1, s' = s }\n", "m.qnt:6:"},
@@ -112,8 +114,8 @@ func TestMarkTypes(t *testing.T) {
 		if _, err := read(t, src); err != "" {
 			t.Errorf("%s%s", c.body, err)
 		}
-		if _, err := load(src); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%sgot %v, want %q", c.body, err, c.want)
+		if _, err := load(src); err == nil || !strings.Contains(err.Error(), c.want) || strings.Count(err.Error(), "\n") > 0 {
+			t.Errorf("%sgot %v, want only %q", c.body, err, c.want)
 		}
 	}
 }
@@ -134,7 +136,7 @@ func TestMutantsWithMarks(t *testing.T) {
 		return l
 	}
 	lines := strings.SplitAfter(src, "\n")
-	good, odd := 0, 0
+	good := 0
 	for i := range tokens {
 		if line(i) < 5 {
 			continue
@@ -147,7 +149,7 @@ func TestMutantsWithMarks(t *testing.T) {
 					code = append(code, "//@- "+l+"\n")
 				}
 			}
-			for _, change := range []string{"", "true", "true,", "n < 5", "n' = 0,", "n < 5, n' = 0", "all { n' = 0, s' = s }"} {
+			for _, change := range []string{"", "true", "true,", "n < 5", "n' = 0,", "' = 2", "' = 2,", "n < 5, n' = 0", "all { n' = 0, s' = s }"} {
 				mutant := "//goint:mutant x\n//@breaks y\n" + strings.Join(code, "")
 				if change != "" {
 					mutant += "//@+ " + change + "\n"
@@ -167,12 +169,7 @@ func TestMutantsWithMarks(t *testing.T) {
 				if _, err := load(plain.String()); err != nil {
 					continue
 				}
-				text, err := load(ms[0].Source())
-				if err != nil && strings.Contains(err.Error(), "must stand above") {
-					// The mutant makes something else of the code, such as an assignment of half a condition.
-					odd++
-					continue
-				}
+				text, err := load(ms[0].SourceForMarks())
 				good++
 				if err != nil {
 					t.Errorf("%v\n%s\ngives\n%s", err, mutant, text)
@@ -184,7 +181,7 @@ func TestMutantsWithMarks(t *testing.T) {
 			}
 		}
 	}
-	if good < 50 || odd > good/4 {
-		t.Errorf("%d mutants are specs, and %d make something else of the code", good, odd)
+	if good < 50 {
+		t.Errorf("only %d mutants are specs", good)
 	}
 }

@@ -4,8 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/check"
@@ -72,7 +75,7 @@ func TestMutantsOfMarks(t *testing.T) {
 		{"no limit, but something else", "sum + n <= 2,", "true,", true},
 		{"too much", "sum + n <= 2,", "sum + n <= 3,", true},
 		{"too little", "sum + n <= 2,", "sum + n <= 1,", true},
-		{"another answer in the end", "sum' = sum + n, open' = open,", "sum' = sum + n + 0, open' = open,", false},
+		{"nothing else", "sum' = sum + n, open' = open,", "sum' = sum + n + 0, open' = open,", false},
 		{"another state", "sum' = sum + n, open' = open,", "sum' = sum + n, open' = false,", true},
 		// The code must refuse the same calls, and the reasons are only for people.
 		{"another reason", "sum + n <= 2,", "open and sum + n <= 2,", false},
@@ -88,14 +91,13 @@ func TestMutantsOfMarks(t *testing.T) {
 			text = strings.ReplaceAll(text, "sum + n  <=  2", "sum + n <= 2")
 			i := strings.Index(text, "      "+c.old)
 			text = text[:i] + lines + text[i:]
-			for _, states := range []int{0, 2} {
-				read := func(string) ([]byte, error) { return []byte(text), nil }
-				d, err := Make(t.Context(), Options{File: "main.qnt", Module: "main", Histories: true, Read: read, MaxStates: states, Sample: states > 0, MaxSteps: 300})
+			for _, sampled := range []bool{false, true} {
+				d, err := makeMarked(t, text, sampled)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := !strings.Contains(strings.Join(d.Notes, "; "), "these mutants: m"); got != c.noticed || states > 0 != strings.Contains(string(d.JSON), `"sample"`) {
-					t.Errorf("with at most %d states, it is noticed: %v\n%q", states, got, d.Notes)
+				if got := !strings.Contains(strings.Join(d.Notes, "; "), "these mutants: m"); got != c.noticed {
+					t.Errorf("random runs: %v: it is noticed: %v\n%q", sampled, got, d.Notes)
 				}
 			}
 		})
@@ -104,28 +106,24 @@ func TestMutantsOfMarks(t *testing.T) {
 	notes := func(text string) string {
 		t.Helper()
 		var all []string
-		for _, states := range []int{0, 1} {
-			read := func(string) ([]byte, error) { return []byte(text), nil }
-			d, err := Make(t.Context(), Options{File: "main.qnt", Module: "main", Histories: true, Read: read, MaxStates: states, Sample: states > 0, MaxSteps: 300})
+		for _, sampled := range []bool{false, true} {
+			d, err := makeMarked(t, text, sampled)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if states > 0 != strings.Contains(string(d.JSON), `"sample"`) {
-				t.Errorf("with at most %d states: got %.80s", states, d.JSON)
 			}
 			all = append(all, fmt.Sprint(strings.Contains(strings.Join(d.Notes, "; "), "these mutants: m")))
 		}
 		return strings.Join(all, " ")
 	}
 	const spec = "module main {\n  var n: int\n  action init = n' = 0\n  action turn = n' = 1 - n\n%s\n  action step = %s\n}"
-	const mutant = "//goint:mutant m\n//@breaks x\n//@- "
+	const change = "//goint:mutant m\n//@breaks x\n//@- "
 
 	// A call that changes nothing can be refused, too.
-	if got := notes(fmt.Sprintf(spec, "  action look = all {\n//goint:refuses closed\n"+mutant+"n == 0,\n n == 0, n' = n }", "any { turn, look }")); got != "false false" {
+	if got := notes(fmt.Sprintf(spec, "  action look = all {\n//goint:refuses closed\n"+change+"n == 0,\n n == 0, n' = n }", "any { turn, look }")); got != "false false" {
 		t.Errorf("nobody notices that a call without an effect is not refused: %s", got)
 	}
 	// With the mutant, a way ends with a mistake. No design has this call, so nothing is different, also not in the next way.
-	const place = mutant + "[0, 0, 1][k] == 0\n//@+ [0, 0][k] == 0\n [0, 0, 1][k] == 0"
+	const place = change + "[0, 0, 1][k] == 0\n//@+ [0, 0][k] == 0\n [0, 0, 1][k] == 0"
 	for _, c := range []struct{ body, more string }{
 		{"  action go(k) = all {\n//goint:refuses large\n k < 2,\n" + place + ",\n n' = 1 - n }", "turn"},
 		{"  action inner(k) =\n//goint:answer k\n all { n' = 1 - n }\n  action go(k) = all { k > 0, inner(k),\n" + place + " }", "turn"},
@@ -152,6 +150,7 @@ func TestMutantsOfMarks(t *testing.T) {
 // TestMarksInWays checks the comments in the parts of an action.
 func TestMarksInWays(t *testing.T) {
 	const text = `module main {
+  type T = A(int) | B
   var n: int
   var other: int
   action historyInit = all { n' = 0, other' = 0 }
@@ -179,26 +178,40 @@ func TestMarksInWays(t *testing.T) {
 		{"all { if (k == 1) all { n' = 1 } else inner(k), other' = 0 }", `"refused": ["inner"]`, ""},
 		// The first condition says why, so the second one need not have a value.
 		{"all {\n//goint:refuses large\n k < 2,\n//goint:refuses place\n [0, 0][k] == 0, n' = k, other' = 0 }", `"refused": ["large"]`, ""},
-		{"all {\n//goint:refuses large\n k < 2,\n [0, 0][k] == 0, n' = k, other' = 0 }", "", "The code must refuse this call (large)."},
-		{"all {\n//goint:refuses place\n [0, 0][k] == 0, n' = k, other' = 0 }", "", "main.qnt:20:"},
+		// Below a refusal, a mistake forbids nothing, and ends the way where nothing is left to go on with.
+		{"all {\n//goint:refuses large\n k < 2,\n [0, 0][k] == 0, n' = k, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, if ([0, 0][k] == 0) n' = k else n' = 9, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, match [A(0), B][k] { | A(x) => n' = x | B => n' = k }, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"{ val x = [0, 0][k]\n all {\n//goint:refuses large\n k < 2, inner(x), other' = 0 } }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, { nondet j = Set([0, 1][k]).oneOf() n' = j }, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, { nondet j = Set(5).filter(x => k < 2).oneOf() n' = j }, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, { nondet j = Set(4, 5).oneOf() if ([7][(k - 1) * (5 - j)] == 7) n' = j else n' = 0 }, other' = 0 }", `"with": {"j": 5, "k": 2}, "refused": ["large"]`, ""},
+		// Another way can still allow the call.
+		{"any { all {\n//goint:refuses large\n k < 2, if ([0, 0][k] == 0) n' = k else n' = 9, other' = 0 }, all { n' = 7, other' = 0 } }", `"with": {"k": 2}}, "n": 7}`, ""},
+		// One that is false without a reason means that there is no such call.
+		{"any { all {\n//goint:refuses large\n k < 2, k != 2, n' = k, other' = 0 }, all {\n//goint:refuses small\n k > 1, n' = 7, other' = 0 } }", `"with": {"k": 2}}, "n": 7}`, ""},
+		// Something after the action can still forbid the step, and then there is no answer.
+		{"all { {\n//goint:answer [7, 8][k]\n all { n' = k } }, k < 2, other' = 0 }", `"with": {"k": 1}, "answer": 8}`, ""},
+		{"all { {\n//goint:answer [7, 8][k]\n all { n' = k } },\n//goint:refuses large\n k < 2, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses place\n [0, 0][k] == 0, n' = k, other' = 0 }", "", "main.qnt:21:"},
 		// The answer is a value in the state before, also below a refusal, where there is none.
 		{"\n//goint:answer [7, 8][k]\n all {\n//goint:refuses large\n k < 2, n' = k, other' = 0 }", `"with": {"k": 1}, "answer": 8}`, ""},
-		{"\n//goint:answer [7, 8][k]\n all { n' = k, other' = 0 }", "", "main.qnt:19:"},
+		{"\n//goint:answer [7, 8][k]\n all { n' = k, other' = 0 }", "", "main.qnt:20:"},
 		{"any {\n//goint:answer \"a\"\n all { k == 1, n' = k, other' = 0 },\n//goint:answer \"b\"\n all { k == 2, n' = k, other' = 0 } }", `"with": {"k": 2}, "answer": "b"}`, ""},
 		// Nothing happens in a step that the code refuses, so an assignment need not have a value.
 		{"all {\n//goint:refuses large\n k < 2, n' = [0, 0][k], other' = 0 }", `"refused": ["large"]`, ""},
 		{"any {\n given(k == 1, k, n' = k), all { k == 9, n' = 9, other' = 9 } }", `"with": {"b": true, "v": 1}, "answer": 1}, "n": 1}`, ""},
 		{"any {\n given(k == 1, k, n' = k), all { k == 9, n' = 9, other' = 9 } }", `"with": {"b": false, "v": 2}, "refused": ["b"]}`, ""},
-		{"any {\n given(all { n' = 1, true }, k, n' = k), all { k == 9, n' = 9, other' = 9 } }", "", "main.qnt:19:2: [goint] //goint:refuses must stand above a condition"},
+		{"any {\n given(all { n' = 1, true }, k, n' = k), all { k == 9, n' = 9, other' = 9 } }", "", "main.qnt:20:2: [goint] //goint:refuses must stand above a condition"},
 		{"any {\n given(k == 1, k + (n' = 1), n' = k), all { k == 9, n' = 9, other' = 9 } }", "", "main.qnt:"},
 		{"\n//goint:answer given\n all { n' = k, other' = 0 }", "", "an operator is no value"},
-		{"\n//goint:answer (x => x)\n all { n' = k, other' = 0 }", "", "main.qnt:19:"},
-		{"\n//goint:answer x => x\n all { n' = k, other' = 0 }", "", "main.qnt:19:"},
-		{"\n//goint:answer Nat\n all { n' = k, other' = 0 }", "", "main.qnt:19:16: "},
-		{"\n//goint:answer enabled(n' = 1)\n all { n' = k, other' = 0 }", "", "main.qnt:19:"},
-		{"\n//goint:answer next(n)\n all { n' = k, other' = 0 }", "", "main.qnt:19:"},
+		{"\n//goint:answer (x => x)\n all { n' = k, other' = 0 }", "", "main.qnt:20:"},
+		{"\n//goint:answer x => x\n all { n' = k, other' = 0 }", "", "main.qnt:20:"},
+		{"\n//goint:answer Nat\n all { n' = k, other' = 0 }", "", "main.qnt:20:16: "},
+		{"\n//goint:answer enabled(n' = 1)\n all { n' = k, other' = 0 }", "", "main.qnt:20:"},
+		{"\n//goint:answer next(n)\n all { n' = k, other' = 0 }", "", "main.qnt:20:"},
 		{"\n//goint:answer 1.to(2)\n all { n' = k, other' = 0 }", `"answer": [1, 2]`, ""},
-		{"\n//goint:answer 1\n all {\n//goint:answer 2\n all { n' = k }, other' = 0 }", "", "main.qnt:19:16: [goint] the step has another answer already"},
+		{"\n//goint:answer 1\n all {\n//goint:answer 2\n all { n' = k }, other' = 0 }", "", "main.qnt:20:16: [goint] the step has another answer already"},
 	} {
 		d, err := makeText(t, fmt.Sprintf(text, c.body), true)
 		if err != nil {
@@ -217,9 +230,8 @@ func TestMarksInWays(t *testing.T) {
 func TestUnclearAnswer(t *testing.T) {
 	const text = "module main {\n  var n: int\n  action init = n' = 0\n  action go = any {\n//goint:answer 1\n all { n' = 1 - n },\n//goint:answer %d\n all { n' = 1 - n } }\n  action step = go\n}"
 	for second, want := range map[int]bool{1: false, 2: true} {
-		for _, states := range []int{0, 1} {
-			read := func(string) ([]byte, error) { return fmt.Appendf(nil, text, second), nil }
-			d, err := Make(t.Context(), Options{File: "main.qnt", Module: "main", Histories: true, Read: read, MaxStates: states, Sample: states > 0, MaxSteps: 50})
+		for _, sampled := range []bool{false, true} {
+			d, err := makeMarked(t, fmt.Sprintf(text, second), sampled)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -248,6 +260,12 @@ func TestActionsOfHistories(t *testing.T) {
 			t.Errorf("%s: no %s in\n%s", c.more, c.want, d.JSON)
 		}
 	}
+	// Without any of these names, the message has the ones that everybody uses.
+	for text, want := range map[string]string{"action init = n' = 1": "step", "action step = n' = 1": "init"} {
+		if _, err := makeText(t, "module main {\n  var n: int\n  "+text+"\n}", true); err == nil || !strings.HasSuffix(err.Error(), "no definition action "+want) {
+			t.Errorf("only %s: got %v", text, err)
+		}
+	}
 	const kind = "module main {\n  var kind: int\n  action init = kind' = 1\n  action step = all {\n//goint:refuses\n kind == 1, kind' = 2 }\n}"
 	if _, err := makeText(t, kind, true); err == nil || !strings.Contains(err.Error(), "goint would not look at //goint:refuses") {
 		t.Errorf("a variable kind: got %v", err)
@@ -259,8 +277,15 @@ type world struct {
 	a, b, i      int
 	nextA, nextB int
 	reasons      []string
-	answer       string
+	// j is a choice, if there is one.
+	j string
+	// over is true after a mistake below a refusal.
+	over bool
+	// answer is mistake if it has no value.
+	answer string
 }
+
+const mistake = "no value"
 
 var errWorld = errors.New("a mistake in the spec")
 
@@ -311,7 +336,7 @@ func guard(r *rand.Rand) act {
 	return act{"\n" + comment + c.text, func(w world) ([]world, error) {
 		ok, err := c.is(w)
 		switch {
-		case err != nil && reason != "" && len(w.reasons) > 0:
+		case err != nil && len(w.reasons) > 0:
 			return []world{w}, nil
 		case err != nil:
 			return nil, err
@@ -335,6 +360,10 @@ func all(parts ...act) act {
 		for _, p := range parts {
 			var after []world
 			for _, w := range worlds {
+				if w.over {
+					after = append(after, w)
+					continue
+				}
 				more, err := p.run(w)
 				if err != nil {
 					return nil, err
@@ -361,10 +390,13 @@ func body(r *rand.Rand, depth int) act {
 		c, x, y := randomCond(r), body(r, depth-1), body(r, depth-1)
 		out = act{"if (" + c.text + ") " + x.text + " else " + y.text, func(w world) ([]world, error) {
 			ok, err := c.is(w)
-			if err != nil {
+			switch {
+			case err != nil && len(w.reasons) > 0:
+				w.over = true
+				return []world{w}, nil
+			case err != nil:
 				return nil, err
-			}
-			if ok {
+			case ok:
 				return x.run(w)
 			}
 			return y.run(w)
@@ -389,19 +421,41 @@ func body(r *rand.Rand, depth int) act {
 	if r.IntN(5) > 0 {
 		return out
 	}
-	n := r.IntN(2)
-	return act{fmt.Sprintf("{\n//goint:answer a + i * %d\n%s }", n, out.text), func(w world) ([]world, error) {
+	n, fails := r.IntN(2), r.IntN(8) == 0
+	text := fmt.Sprintf("a + i * %d", n)
+	if fails {
+		text = "[" + text + ", 9][b]"
+	}
+	return act{"{\n//goint:answer " + text + "\n" + out.text + " }", func(w world) ([]world, error) {
 		worlds, err := out.run(w)
 		for i, w := range worlds {
-			if len(w.reasons) > 0 {
-				continue
+			switch {
+			case w.answer != "" || fails && w.b > 1:
+				worlds[i].answer = mistake
+			case fails && w.b == 1:
+				worlds[i].answer = "9"
+			default:
+				worlds[i].answer = fmt.Sprint(w.a + w.i*n)
 			}
-			if w.answer != "" {
-				return nil, errWorld
-			}
-			worlds[i].answer = fmt.Sprint(w.a + w.i*n)
 		}
 		return worlds, err
+	}}
+}
+
+// choice puts a choice around an action. The set is empty for b == 0, and a mistake for b == 2.
+func choice(x act) act {
+	return act{"{ nondet j = [Set(), Set(0, 1)][b].oneOf()\n all { j != i, " + x.text + " } }", func(w world) (out []world, err error) {
+		switch {
+		case w.b != 1 && len(w.reasons) > 0:
+			w.over = true
+			return []world{w}, nil
+		case w.b == 2:
+			return nil, errWorld
+		case w.b == 0:
+			return nil, nil
+		}
+		w.j = fmt.Sprintf(", %d", 1-w.i)
+		return x.run(w)
 	}}
 }
 
@@ -410,22 +464,29 @@ func callsIn(steps map[string][]act, a, b int) ([]string, error) {
 	var out []string
 	for name, acts := range steps {
 		for i := range 2 {
-			var allowed bool
-			var refused []string
+			allowed, refused := map[string]bool{}, map[string][]string{}
 			for _, x := range acts {
 				worlds, err := x.run(world{a: a, b: b, i: i})
 				if err != nil {
 					return nil, err
 				}
 				for _, w := range worlds {
-					if refused = append(refused, w.reasons...); len(w.reasons) == 0 {
-						allowed = true
-						out = append(out, fmt.Sprintf("%s(%d) to %d, %d, answer %s", name, i, w.nextA, w.nextB, w.answer))
+					call := fmt.Sprintf("%s(%d%s)", name, i, w.j)
+					if len(w.reasons) > 0 {
+						refused[call] = append(refused[call], w.reasons...)
+						continue
 					}
+					if w.answer == mistake {
+						return nil, errWorld
+					}
+					allowed[call] = true
+					out = append(out, fmt.Sprintf("%s to %d, %d, answer %s", call, w.nextA, w.nextB, w.answer))
 				}
 			}
-			if slices.Sort(refused); !allowed && len(refused) > 0 {
-				out = append(out, fmt.Sprintf("%s(%d) refused %q", name, i, slices.Compact(refused)))
+			for call, reasons := range refused {
+				if slices.Sort(reasons); !allowed[call] {
+					out = append(out, fmt.Sprintf("%s refused %q", call, slices.Compact(reasons)))
+				}
 			}
 		}
 	}
@@ -436,9 +497,13 @@ func callsIn(steps map[string][]act, a, b int) ([]string, error) {
 // TestRefusalsByRule compares the steps of random specs with those of a slow evaluator that has nothing in common with goint.
 func TestRefusalsByRule(t *testing.T) {
 	var refusals, answers, mistakes int
-	for seed := range uint64(1500) {
+	for seed := range uint64(2500) {
 		r := rand.New(rand.NewPCG(seed, 50))
-		p, q := all(guard(r), guard(r), body(r, 2)), body(r, 3)
+		in := body(r, 2)
+		if r.IntN(3) == 0 {
+			in = choice(in)
+		}
+		p, q := all(guard(r), guard(r), in), body(r, 3)
 		// The second way to the same action can have a condition around it.
 		around := all(guard(r), p)
 		text := "module main {\n var a: int\n var b: int\n action historyInit = all { a' = 0, b' = 0 }\n action p(i: int): bool = " + p.text + "\n action q(i: int): bool = " + q.text +
@@ -490,13 +555,17 @@ func TestRefusalsByRule(t *testing.T) {
 			next, calls := g.Steps(state)
 			for k, c := range calls {
 				c := g.Calls[c]
-				i := c.Data[0].Value
+				call := fmt.Sprintf("%s(%v", c.Action, c.Data[0].Value)
+				if len(c.Data) > 1 {
+					call += fmt.Sprintf(", %v", c.Data[1].Value)
+				}
+				call += ")"
 				if len(c.Refused) > 0 {
 					refusals++
 					if next[k] != state || c.Answer != nil {
 						t.Fatalf("seed %d: %v is refused, and does something\n%s", seed, c, text)
 					}
-					got = append(got, fmt.Sprintf("%s(%v) refused %q", c.Action, i, c.Refused))
+					got = append(got, fmt.Sprintf("%s refused %q", call, c.Refused))
 					continue
 				}
 				answer := ""
@@ -508,7 +577,7 @@ func TestRefusalsByRule(t *testing.T) {
 				for v, name := range g.Vars {
 					to[name], _ = g.Value(next[k], v)
 				}
-				got = append(got, fmt.Sprintf("%s(%v) to %v, %v, answer %s", c.Action, i, to["a"], to["b"], answer))
+				got = append(got, fmt.Sprintf("%s to %v, %v, answer %s", call, to["a"], to["b"], answer))
 			}
 			if slices.Sort(got); !slices.Equal(got, want) {
 				t.Fatalf("seed %d, a = %d, b = %d: got\n%s\nwant\n%s\n%s", seed, a, b, strings.Join(got, "\n"), strings.Join(want, "\n"), text)
@@ -530,10 +599,8 @@ func reachesMistake(steps map[string][]act) bool {
 			return true
 		}
 		for _, c := range all {
-			var name string
 			var to [2]int
-			if n, _ := fmt.Sscanf(strings.ReplaceAll(c, "(", " ("), "%s", &name); n == 1 && strings.Contains(c, " to ") {
-				_, rest, _ := strings.Cut(c, " to ")
+			if _, rest, ok := strings.Cut(c, " to "); ok {
 				if _, err := fmt.Sscanf(rest, "%d, %d,", &to[0], &to[1]); err != nil {
 					panic(err)
 				}
@@ -545,4 +612,317 @@ func reachesMistake(steps map[string][]act) bool {
 		}
 	}
 	return false
+}
+
+// makeMarked makes the histories of a spec from all of its steps, or from random runs.
+func makeMarked(t *testing.T, text string, sampled bool) (*Data, error) {
+	t.Helper()
+	o := Options{File: "main.qnt", Module: "main", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }, MaxSteps: 300}
+	if sampled {
+		o.MaxStates, o.Sample = 1, true
+	}
+	d, err := Make(t.Context(), o)
+	if err == nil && sampled != strings.Contains(string(d.JSON), `"sample"`) {
+		t.Errorf("random runs: %v, but got %.80s", sampled, d.JSON)
+	}
+	return d, err
+}
+
+// TestIdleMarks has comments that do nothing. Without a note, somebody would think that the histories test them.
+func TestIdleMarks(t *testing.T) {
+	const text = `module main { type T = A | B
+  var n: int
+  action init = n' = 0
+  def small(k) = all {
+    //goint:refuses small
+    k < 2,
+    k > 0,
+  }
+  action more = n < 2
+  action go(k: int): bool = all {
+    //goint:refuses large
+    k < 2,
+    %s
+    n' = 1 - n,
+  }
+  action step = { nondet k = Set(1, 2).oneOf() go(k) }
+}`
+	const idle, others = "goint found no call that the code must refuse because of these //goint:refuses: ", "no history has a call that only one of these conditions forbids, since they have no //goint:refuses: "
+	for _, c := range []struct {
+		part string
+		want []string
+	}{
+		{"", nil},
+		// It is always true.
+		{"//goint:refuses never\nn < 9,", []string{idle + "main.qnt:14"}},
+		// A condition below forbids the call.
+		{"//goint:refuses odd\nk != 5,\nk != 2,\n//goint:refuses\nn == n,", []string{idle + "main.qnt:12, 14, 17", others + "main.qnt:15"}},
+		// An all that is only a value refuses nothing.
+		{"small(k) or true,", []string{idle + "main.qnt:6", others + "main.qnt:13"}},
+		{"if (small(k)) true else true,", []string{idle + "main.qnt:6", others + "main.qnt:13"}},
+		// Each of these is a condition, too.
+		{"more,", []string{others + "main.qnt:9"}},
+		{"any { n < 2, n > 5 },", []string{others + "main.qnt:13"}},
+		{"match (if (n < 5) A else B) { | A => n < 3 | B => n < 4 },", []string{others + "main.qnt:13"}},
+		{"{ nondet j = Set(1).oneOf()\n j > 0 },", []string{others + "main.qnt:14"}},
+	} {
+		for _, sampled := range []bool{false, true} {
+			d, err := makeMarked(t, fmt.Sprintf(text, c.part), sampled)
+			if err != nil {
+				t.Errorf("%s: %v", c.part, err)
+				continue
+			}
+			if !slices.Equal(d.Notes, c.want) {
+				t.Errorf("%s, random runs: %v: got the notes %q, want %q", c.part, sampled, d.Notes, c.want)
+			}
+		}
+	}
+}
+
+// TestIdleLines has places in two files, and two on one line.
+func TestIdleLines(t *testing.T) {
+	files := map[string]string{
+		"dir/main.qnt": "module main {\n import lib.* from \"./lib\"\n action init = n' = 0\n action step = all {\n //goint:refuses a\n n < 9,\n n < 8, n < 7,\n turn }\n}",
+		"dir/lib.qnt":  "module lib {\n var n: int\n action turn = all {\n n < 6,\n n < 5,\n n' = 1 - n }\n}",
+	}
+	d, err := Make(t.Context(), Options{File: "dir/main.qnt", Module: "main", Histories: true, Read: func(path string) ([]byte, error) { return []byte(files[filepath.ToSlash(path)]), nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := filepath.ToSlash(strings.Join(d.Notes, "\n")); !strings.HasSuffix(got, "refuses: dir/main.qnt:6\nno history has a call that only one of these conditions forbids, since they have no //goint:refuses: dir/lib.qnt:4, 5, and dir/main.qnt:7") {
+		t.Errorf("got the notes\n%s", got)
+	}
+}
+
+// TestOnlyRefusals has a model whose every call is refused, so that a test would test nothing.
+func TestOnlyRefusals(t *testing.T) {
+	const text = "module main {\n  var n: int\n  action init = n' = 0\n  action step = all {\n//goint:refuses never\n n > 0, n' = 1 }\n}"
+	for _, sampled := range []bool{false, true} {
+		if _, err := makeMarked(t, text, sampled); err == nil || !strings.Contains(err.Error(), "step allows no step") {
+			t.Errorf("random runs: %v: got %v", sampled, err)
+		}
+	}
+}
+
+// TestFactsOfMarks has variables and choices with names that are also words for what the comments say. Each value of them counts.
+func TestFactsOfMarks(t *testing.T) {
+	const text = `module main {
+  var VAR: int
+  action init = VAR' = 0
+  action step = {
+    nondet CHOICE = Set(1, 2, 3).oneOf()
+    //goint:answer 3 - VAR
+    all {
+      //goint:refuses the first
+      CHOICE != 1,
+      //goint:refuses the second
+      CHOICE != 2 or VAR != 2,
+      VAR' = CHOICE,
+    }
+  }
+}`
+	// Here, the variable can have the reasons as its value.
+	const reasons = `module main {
+  var VAR: Set[str]
+  action init = VAR' = Set()
+  action step = {
+    nondet CHOICE = Set(1, 2, 3).oneOf()
+    all {
+      //goint:refuses the first
+      CHOICE != 1 or VAR == Set(),
+      VAR' = if (CHOICE == 2) Set("the first") else Set(),
+    }
+  }
+}`
+	make := func(text, variable, choice string) string {
+		t.Helper()
+		d, err := makeMarked(t, strings.NewReplacer("VAR", variable, "CHOICE", choice).Replace(text), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(d.JSON)
+	}
+	d := make(text, "n", "k")
+	for _, call := range []string{`{"k": 2}, "answer": 3}`, `{"k": 3}, "answer": 3}`, `{"k": 3}, "answer": 1}`, `{"k": 2}, "answer": 0}`, `{"k": 3}, "answer": 0}`, `{"k": 2}, "refused": ["the second"]}`} {
+		if !strings.Contains(d, `"with": `+call) {
+			t.Errorf("no %s in\n%s", call, d)
+		}
+	}
+	// Without the names, all must be the same.
+	plain := strings.NewReplacer(`"answer"`, "", `"refused"`, "", `"n"`, "", `"k"`, "").Replace
+	for _, text := range []string{text, reasons} {
+		want := plain(make(text, "n", "k"))
+		for _, name := range []string{"answer", "refused"} {
+			for _, names := range [][2]string{{name, "k"}, {"n", name}} {
+				if got := plain(make(text, names[0], names[1])); got != want {
+					t.Errorf("with the names %s, the histories are others:\n%s\nwant\n%s", names, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestReasons checks the reason that goint takes from a condition.
+func TestReasons(t *testing.T) {
+	const text = "module main {\n  var n: int\n  action init = n' = 0\n  action go(k: int): bool = all {\n//goint:refuses\n %s,\n n' = k }\n  action step = { nondet k = Set(-1, 1).oneOf() go(k) }\n}"
+	for cond, want := range map[string]string{
+		"k  >\n\t0":                "k > 0",
+		"k > // not too\n 0":       "k > 0",
+		"k /* the\n number */ > 0": "k > 0",
+		"-k < 0":                   "-k < 0",
+		"- k < 0":                  "- k < 0",
+		"[k][0] > 0":               "[k][0] > 0",
+		"{ k } > 0":                "{ k } > 0",
+		"(if (k > 0) \"a  // b\" else \"\") != \"\"":     "(if (k > 0) \\\"a  // b\\\" else \\\"\\\") != \\\"\\\"",
+		"all {\n//goint:refuses inner\n k > 0, k > -9 }": "all { k > 0, k > -9 }",
+	} {
+		d, err := makeMarked(t, fmt.Sprintf(text, cond), false)
+		if err != nil {
+			t.Errorf("%s: %v", cond, err)
+			continue
+		}
+		if !strings.Contains(string(d.JSON), `"refused": ["`+want+`"]`) {
+			t.Errorf("%s: no reason %s in\n%s", cond, want, d.JSON)
+		}
+	}
+}
+
+// TestRareRefusals has a hundred wrong calls for each right one. Random runs must still come somewhere.
+func TestRareRefusals(t *testing.T) {
+	const text = `module main {
+  var n: int
+  action init = n' = 0
+  action add(k: int): bool = all {
+    //goint:refuses wrong
+    k == n,
+    n' = n + 1,
+  }
+  action step = { nondet k = 0.to(99).oneOf() add(k) }
+}`
+	d, err := makeMarked(t, text, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, all := strings.Count(string(d.JSON), `"refused"`), strings.Count(string(d.JSON), `"step"`)
+	if !strings.Contains(string(d.JSON), `"n": 15`) || refused < all/10 || refused > all/2 {
+		t.Errorf("%d of %d steps are refused:\n%s", refused, all, d.JSON)
+	}
+}
+
+// TestLostReasons has more reasons than the histories have steps.
+func TestLostReasons(t *testing.T) {
+	var conds strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&conds, "//goint:refuses r%03d\nk != %d,\n", i, i)
+	}
+	text := "module main {\n var n: int\n action init = n' = 0\n action go(k: int): bool = all {\n" + conds.String() + "n' = 1 - n }\n" + `
+  action big(j: int): bool = n' = n
+  // Nothing allows it, so it is not possible.
+  action never = all {
+//goint:refuses never
+    n > 5, n' = n }
+  // The code must refuse most calls of go, and half of those of rare. The others are two of two thousand that are possible.
+  action rare(k: int): bool = all {
+//goint:refuses odd
+    k == 0, n' = n }
+  action step = any { { nondet k = 0.to(100).oneOf() go(k) }, { nondet j = 1.to(2000).oneOf() big(j) }, never, { nondet k = Set(0, 1).oneOf() rare(k) } }
+}`
+	d, err := makeMarked(t, text, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const note = "the code must refuse calls for these reasons, but no history has such a call: "
+	if len(d.Notes) != 2 || d.Notes[0] != "these actions were possible, but no history has them: rare" || !strings.HasPrefix(d.Notes[1], note) {
+		t.Fatalf("got the notes %q", d.Notes)
+	}
+	lost := strings.Split(strings.TrimPrefix(d.Notes[1], note), ", ")
+	for i := range 100 {
+		reason := fmt.Sprintf("r%03d", i)
+		if has := strings.Contains(string(d.JSON), `"`+reason+`"`); has == slices.Contains(lost, reason) {
+			t.Errorf("a history has %s: %v, and the note says the same", reason, has)
+		}
+	}
+}
+
+// TestManyRefusals has a state with eight million calls that the code must refuse. goint must end soon when it has to.
+func TestManyRefusals(t *testing.T) {
+	const text = `module main {
+  var n: int
+  action init = n' = 0
+  action go(a: int, b: int, c: int): bool = all {
+    //goint:refuses closed
+    n > 0,
+    n' = n,
+  }
+  action step = { nondet a = 1.to(200).oneOf() nondet b = 1.to(200).oneOf() nondet c = 1.to(200).oneOf() go(a, b, c) }
+}`
+	o := Options{File: "main.qnt", Module: "main", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }, MaxHeap: 200 << 20}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := Make(t.Context(), o)
+	runtime.ReadMemStats(&after)
+	// All calls need more than 9 GB.
+	if l := (*LimitError)(nil); !errors.As(err, &l) || after.TotalAlloc-before.TotalAlloc > 3<<30 {
+		t.Errorf("got %v after %d MB", err, (after.TotalAlloc-before.TotalAlloc)>>20)
+	}
+}
+
+// TestMistakeWithManyWorkers has a mistake in an answer, in the last of many states. What counts is the mistake, and not that the other goroutines had to stop.
+func TestMistakeWithManyWorkers(t *testing.T) {
+	const text = `module main {
+  var n: int
+  action init = n' = 0
+  action step = { nondet k = 0.to(300).oneOf()
+    //goint:answer if (n == 300) [0][k + 1] else 0
+    n' = k }
+}`
+	for range 20 {
+		if _, err := makeMarked(t, text, false); err == nil || !strings.Contains(err.Error(), "main.qnt:5") {
+			t.Fatalf("got %v", err)
+		}
+	}
+}
+
+// TestReadsOfAnswers has a variable that only an answer reads. What it was before a step matters then.
+func TestReadsOfAnswers(t *testing.T) {
+	const text = `module main {
+  var n: int
+  action init = n' = 0
+  action step = { nondet k = 0.to(5).oneOf()
+    //goint:answer n > 9
+    n' = k }
+}`
+	d, err := makeMarked(t, text, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs := map[[2]string]bool{}
+	for history := range strings.SplitSeq(string(d.JSON), "[{") {
+		before := "0"
+		for line := range strings.Lines(history) {
+			if _, k, ok := strings.Cut(line, `{"k": `); ok {
+				k = k[:1]
+				pairs[[2]string{before, k}] = true
+				before = k
+			}
+		}
+	}
+	if len(pairs) != 36 {
+		t.Errorf("only %d of 36 pairs of a value before a step and a choice:\n%s", len(pairs), d.JSON)
+	}
+	p, err := resolve.LoadWith("main.qnt", mutant.WithMarks(func(string) ([]byte, error) { return []byte(text), nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.Main("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := compile.Module(p, m, []string{"init", "step"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if walks, err := check.NewWalks(program, nil, "step", new(atomic.Bool)); err != nil || !walks.Reads[0] {
+		t.Errorf("for random runs, nobody reads the variable: %v", err)
+	}
 }

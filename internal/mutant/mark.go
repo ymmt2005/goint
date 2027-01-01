@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/resolve"
@@ -34,13 +35,13 @@ const (
 	answer  = "answer"
 )
 
-// definition returns the text for the mark with a number. An answer stays in its column, so that a mistake in it has the right place.
-func (m *mark) definition(number int) string {
+// definition returns the text for the mark with a number. The semicolon keeps it apart from what follows, which can begin with a - or a [. An answer stays in its column, so that a mistake in it has the right place.
+func (m *mark) definition(number string) string {
 	if m.kind == refuses {
-		return fmt.Sprintf(`val %s%d="%s"`, syntax.RefusesMark, number, m.text)
+		return fmt.Sprintf(`val %s%s="%s";`, syntax.RefusesMark, number, m.text)
 	}
-	text := fmt.Sprintf("val %s%d=", syntax.AnswerMark, number)
-	return text + strings.Repeat(" ", max(0, m.at-m.Pos.Offset-len(text)-1)) + "(" + m.text + ")"
+	text := fmt.Sprintf("val %s%s=", syntax.AnswerMark, number)
+	return text + strings.Repeat(" ", max(0, m.at-m.Pos.Offset-len(text)-1)) + "(" + m.text + ");"
 }
 
 // startMark reads a comment that is a mark.
@@ -94,7 +95,7 @@ func withMarks(src string, marks []*mark) string {
 	last := 0
 	for i, m := range marks {
 		b.WriteString(src[last:m.Pos.Offset])
-		b.WriteString(m.definition(i + 1))
+		b.WriteString(m.definition(strconv.Itoa(i + 1)))
 		last = m.End
 	}
 	return b.String() + src[last:]
@@ -118,7 +119,7 @@ func (r *reader) checkMarks() {
 			continue
 		}
 		// The definition is in place of the comment, so everything after it has moved by the same distance.
-		moved := len(m.definition(1)) - (m.End - m.Pos.Offset)
+		moved := len(m.definition("1")) - (m.End - m.Pos.Offset)
 		next := r.tokens[slices.IndexFunc(r.tokens, func(t syntax.Token) bool { return t.Pos > m.Pos.Offset })].Pos
 		if m.of.start, m.of.end = next, of.End-moved; seen[next] {
 			r.bad(m.Span, "there is another comment with //goint:refuses or //goint:answer above the same code")
@@ -134,7 +135,7 @@ func marked(f *syntax.File, kind string) (of *syntax.Expr) {
 		if e == nil {
 			return
 		}
-		if e.Kind == syntax.Let && syntax.MarkOf(e.Def.Name) != "" {
+		if e.Kind == syntax.Let && syntax.MarkOf(e.Def.Name) != "" && !syntax.IsLoose(e.Def.Name) {
 			if kind == answer || inAll {
 				of = e.Body
 			}

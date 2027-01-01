@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 )
 
@@ -15,6 +16,14 @@ func decodeAll(data jsontext.Value, to any) error {
 		return err
 	}
 	return complete(data, to)
+}
+
+// decodeNew is decodeAll for a value that may have something of an earlier one in it.
+func decodeNew(data jsontext.Value, to any) error {
+	if p := reflect.ValueOf(to); p.Kind() == reflect.Pointer && !p.IsNil() {
+		p.Elem().SetZero()
+	}
+	return decodeAll(data, to)
 }
 
 // complete returns an error if a field of a Go value got nothing from the data that the value is from. The JSON package does not say it, but it writes each field that it knows. So a key that it writes

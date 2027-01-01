@@ -545,7 +545,7 @@ func (b *builder) share(at resolve.Place, d *syntax.Decl, ps []passed, span synt
 		r := b.inside(lets, e, in)
 		f.Value = r.value
 		if !b.relation && (isAction(d) || r.value == nil) {
-			f.Action = r.asAction()
+			f.Action = r.asAction(e.Pos)
 		}
 	})
 	args := make([]core.Value, len(ps))
