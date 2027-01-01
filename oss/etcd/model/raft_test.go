@@ -267,7 +267,7 @@ func (c *cluster) Same(want *model.Raft) error {
 	return nil
 }
 
-func TestModel(t *testing.T) { modeltest.Check[model.Setting, *model.Raft](t, ".") }
+func TestModel(t *testing.T) { modeltest.Check[*model.Raft](t, ".") }
 
 func TestRaft(t *testing.T) {
 	for _, setting := range []string{"pair", "quick"} {

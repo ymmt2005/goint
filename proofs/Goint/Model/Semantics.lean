@@ -51,6 +51,11 @@ def apply : Prim → List Value → Option Value
   | .atKey, [.map es, k, zero] => some ((es.lookup k).getD zero)
   | .put, [.map es, k, v] => some (.map (Value.put k v es))
   | .delete, [.map es, k] => some (.map (es.filter (·.1 ≠ k)))
+  | .wrap t, [v] => some (.case t v)
+  | .is _, [.nil] => some (.bool false)
+  | .is t, [.case u _] => some (.bool (t = u))
+  | .unwrap _, [.nil, zero] => some zero
+  | .unwrap t, [.case u v, zero] => some (if t = u then v else zero)
   | _, _ => none
 
 end Prim
@@ -102,6 +107,10 @@ theorem Prim.normal {op : Prim} {vs : List Value} {r : Value} (h : op.apply vs =
     | none => simpa [hl] using hv.2.2
     | some v => simpa [hl] using (hv.1.2 _ (mem_of_lookup hl)).2
   case h_34 => exact ⟨keys_put _ _ _ ▸ sorted_insert hv.1.1, fun e hm => (mem_put hm).elim (· ▸ hv.2) (hv.1.2 e)⟩
+  case h_36 => exact hv
+  case h_39 => exact hv.2
+  case h_40.isTrue.refl => exact hv.1
+  case h_40.isFalse.refl => exact hv.2
   case h_35 => exact ⟨hv.1.1.sublist (List.filter_sublist.map _), fun e hm => hv.1.2 e (List.mem_filter.mp hm).1⟩
 
 /-- The value of a function of package spec that asks about each element, from the elements and the answers. -/
@@ -222,6 +231,7 @@ def Assigns.eval : Assigns → Store → Option (List ((Option String × List St
 /-- All ways in which a statement can end. There is none if it is not possible. -/
 def Stmt.run : Stmt → Store → List End
   | .skip, σ => [.next σ]
+  | .mistake, _ => [.mistake]
   | .seq a b, σ => (a.run σ).flatMap (End.bind b.run)
   | .assign as, σ =>
     match as.eval σ >>= List.foldlM (fun τ ((x, way), v) => τ.change (Value.write v way) x) σ with

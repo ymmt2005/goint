@@ -59,6 +59,7 @@ theorem bind_keeps {ends : List End} {f : Store → List End} {s : Value} (h : �
 /-- **Theorem 1.** A pure body ends in exactly one way, and does not change the state. -/
 theorem pure_run : (b : Stmt) → b.pure → ∀ σ, ∃ e, b.run σ = [e] ∧ e.keeps σ.state
   | .skip, _, σ => ⟨.next σ, by simp [Stmt.run], rfl⟩
+  | .mistake, _, σ => ⟨.mistake, by simp [Stmt.run], trivial⟩
   | .ret, _, σ => ⟨.ret none σ, by simp [Stmt.run], rfl⟩
   | .give e, _, σ => by
     unfold Stmt.run; split

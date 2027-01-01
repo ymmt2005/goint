@@ -4,12 +4,13 @@
 package modeltest
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"maps"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -25,24 +26,26 @@ import (
 // In a model with more states, the runs are random.
 const maxStates, randomRuns, randomSteps = 50_000, 500, 100
 
-// A Model is a pointer to the state.
-type Model[C any] interface {
-	Init(C)
-	Step()
-}
+// A Model is a pointer to the state. It also has Init, with a setting if the model has Settings.
+type Model interface{ Step() }
 
 // Check looks at the invariants and the observations of the model in a directory, in each of its Settings. If there are too many states, it only looks at the first ones, and at no observation.
-func Check[C any, M Model[C]](t *testing.T, dir string) {
+func Check[M Model](t *testing.T, dir string) {
 	if !prepared(t, dir) {
 		return
 	}
-	for _, name := range slices.Sorted(maps.Keys(spec.Settings.(map[string]C))) {
-		t.Run(name, func(t *testing.T) {
-			x := explore[C, M](t, name)
+	var names []string
+	for _, k := range reflect.ValueOf(spec.Settings).MapKeys() {
+		names = append(names, k.String())
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		t.Run(cmp.Or(name, "no setting"), func(t *testing.T) {
+			x := explore[M](t, name)
 			typ := reflect.TypeFor[M]()
 			for i := range typ.NumMethod() {
 				m, seen := typ.Method(i), false
-				if m.Type.NumIn() != 1 || m.Name == "Step" {
+				if m.Type.NumIn() != 1 || m.Name == "Init" || m.Name == "Step" {
 					continue
 				}
 				invariant := m.Type.NumOut() == 1 && m.Type.Out(0).Kind() == reflect.Bool
@@ -69,11 +72,11 @@ func Check[C any, M Model[C]](t *testing.T, dir string) {
 // Run tests real code against the model in a directory, in one of its Settings. start makes new real code for each run.
 //
 // For each action that Step calls, R has a method with the same name and the same parameters, and an error at the end, which says that the code refuses the call.
-func Run[C any, M Model[C], R interface{ Same(M) error }](t *testing.T, dir, setting string, start func(t *testing.T) R) {
+func Run[M Model, R interface{ Same(M) error }](t *testing.T, dir, setting string, start func(t *testing.T) R) {
 	if !prepared(t, dir) {
 		return
 	}
-	x := explore[C, M](t, setting)
+	x := explore[M](t, setting)
 	total, runs := 0, 0
 	run := func(run []step) {
 		total, runs = total+len(run), runs+1
@@ -137,7 +140,7 @@ type step struct {
 	from, to int
 }
 
-type explorer[M interface{ Step() }] struct {
+type explorer[M Model] struct {
 	t *testing.T
 	// A state is a value, so == and the keys of a map of Go compare its contents.
 	states []M
@@ -146,14 +149,18 @@ type explorer[M interface{ Step() }] struct {
 	next   map[int][]step
 }
 
-func explore[C any, M Model[C]](t *testing.T, setting string) *explorer[M] {
-	c, ok := spec.Settings.(map[string]C)[setting]
-	if !ok {
+func explore[M Model](t *testing.T, setting string) *explorer[M] {
+	c := reflect.ValueOf(spec.Settings).MapIndex(reflect.ValueOf(setting))
+	if !c.IsValid() {
 		t.Fatalf("the model has no setting %q", setting)
 	}
 	x := &explorer[M]{t: t, index: map[any]int{}, next: map[int][]step{}}
 	s := reflect.New(reflect.TypeFor[M]().Elem()).Interface().(M)
-	s.Init(c)
+	if init := reflect.ValueOf(s).MethodByName("Init"); init.Type().NumIn() == 0 {
+		init.Call(nil)
+	} else {
+		init.Call([]reflect.Value{c})
+	}
 	x.add(s, step{})
 	for i := 0; i < len(x.states) && x.complete(); i++ {
 		x.steps(i)
@@ -222,13 +229,13 @@ func prepared(t *testing.T, dir string) bool {
 	}
 	const again = "GOINT_MODELTEST"
 	if os.Getenv(again) != "" {
-		t.Fatalf("%s has no model with Settings", dir)
+		t.Fatalf("%s has no model", dir)
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmp, replace := t.TempDir(), map[string]string{}
+	tmp, replace, last, settings := t.TempDir(), map[string]string{}, "", `map[string]bool{"": true}`
 	for i, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -237,7 +244,7 @@ func prepared(t *testing.T, dir string) bool {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text, err = mark(f, text)
+		text, has, err := mark(f, text)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -245,10 +252,26 @@ func prepared(t *testing.T, dir string) bool {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if has {
+			settings = "Settings"
+		}
 		replace[f] = filepath.Join(tmp, fmt.Sprint(i, ".go"))
 		if err := os.WriteFile(replace[f], text, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		if bytes.Contains(text, []byte("spec.Do(")) {
+			last = replace[f]
+		}
+	}
+	if last == "" {
+		t.Fatalf("%s has no Step that calls an action", dir)
+	}
+	text, err := os.ReadFile(last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(last, fmt.Appendf(text, "\nfunc init() { spec.Settings = %s }\n", settings), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	overlay, err := json.Marshal(map[string]any{"Replace": replace})
 	if err != nil {
@@ -266,12 +289,12 @@ func prepared(t *testing.T, dir string) bool {
 	return false
 }
 
-// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x), and gives the Settings to spec.
-func mark(name string, text []byte) ([]byte, error) {
+// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x), and says whether the file has the Settings.
+func mark(name string, text []byte) ([]byte, bool, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out, at := []byte{}, 0
 	for _, d := range file.Decls {
@@ -301,11 +324,8 @@ func mark(name string, text []byte) ([]byte, error) {
 			at = to
 		}
 	}
-	out = append(out, text[at:]...)
-	for _, d := range file.Decls {
-		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
-			out = append(out, "\nfunc init() { spec.Settings = Settings }\n"...)
-		}
-	}
-	return out, nil
+	return append(out, text[at:]...), slices.ContainsFunc(file.Decls, func(d ast.Decl) bool {
+		g, ok := d.(*ast.GenDecl)
+		return ok && g.Tok == token.VAR
+	}), nil
 }

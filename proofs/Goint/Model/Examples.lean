@@ -62,6 +62,28 @@ def x (body : List Stmt) : List (Option Value) := ((block body).run ⟨.struct [
 -- switch 7 / zero { default: }, as v := 7 / zero and no if
 #guard x [set "zero" 0, set "v" (op .quo [7, var "zero"])] = [none]
 
+/-! ### Interfaces -/
+
+/-- `Approved{User: user}` as a `Phase`. Its only field is User. -/
+def approved (user : Int) : Value := .case "Approved" (.struct [("User", .int user)])
+def redeemed (user : Int) : Value := .case "Redeemed" (.struct [("User", .int user)])
+def noUser : Value := .struct [("User", .int 0)]
+/-- `v, ok := from.(Approved)`, and then x is v.User, or -1 if ok is false. -/
+def user (v : Value) : List (Option Value) := x [
+  .assign (.cons (.var "v") (op (.unwrap "Approved") [.lit v, .lit noUser]) (.cons (.var "ok") (op (.is "Approved") [.lit v]) .nil)),
+  .ite (var "ok") (set "x" (.field (var "v") "User")) (.seq (set "y" (.field (var "v") "User")) (set "x" (op .sub [var "y", 1])))]
+
+#guard user (approved 5) = [some (.int 5)]
+#guard user (redeemed 5) = [some (.int (-1))]
+#guard user .nil = [some (.int (-1))]
+-- Two cases with the same data are not equal.
+#guard [approved 5, redeemed 5, approved 6, .nil].map (fun v => Prim.eq.apply [approved 5, v]) = [true, false, false, false].map fun b => some (.bool b)
+-- switch v := from.(type) { case Approved: x = v.User; case Redeemed: x = -v.User }. For nil, Go goes on. Here, it is a mistake.
+def sign (v : Value) : List (Option Value) := x [set "t" (.lit v), set "x" 0,
+  .ite (op (.is "Approved") [var "t"]) (.seq (set "v" (op (.unwrap "Approved") [var "t", .lit noUser])) (set "x" (.field (var "v") "User")))
+    (.ite (op (.is "Redeemed") [var "t"]) (.seq (set "v" (op (.unwrap "Redeemed") [var "t", .lit noUser])) (set "x" (op .neg [.field (var "v") "User"]))) .mistake)]
+#guard [approved 5, redeemed 5, .nil].map sign = [[some (.int 5)], [some (.int (-5))], [none]]
+
 /-! ## Package spec -/
 
 def list (is : List Int) : Expr := .lit (.list (ints is))
@@ -99,6 +121,8 @@ def message (log : List Int) : Expr := .struct (.cons "To" 1 (.cons "Log" (list 
 #guard value (op .all [op .setOf [message [1, 2], message [1]]]) = some (.list ([[1], [1, 2]].map fun l => .struct [("To", .int 1), ("Log", .list (ints l))]))
 #guard value (op .all [op .setOf [op .setOf [3, 1], op .setOf [2], op .setOf [1, 2]]]) = some (.list ([[1, 2], [1, 3], [2]].map fun s => .set (ints s)))
 #guard (Value.bool false).code < (Value.bool true).code
+-- nil, and then the names of the cases, and then their data
+#guard value (op .all [op .setOf ([redeemed 1, approved 2, .nil, approved 1].map .lit)]) = some (.list [.nil, approved 1, approved 2, redeemed 1])
 -- spec.Exists(spec.SetOf(1, 0), func(y int) bool { return 1/y == 1 }). 1 decides, but 0 is a mistake.
 #guard value (.each .exists "y" (op .setOf [1, 0]) (.give (op .eq [op .quo [1, var "y"], 1]))) = none
 -- x := spec.OneOf(spec.Below(3)); spec.Require(x != 1)

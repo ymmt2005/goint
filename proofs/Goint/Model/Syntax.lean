@@ -24,6 +24,10 @@ inductive Prim where
   | setOf | below | all | has | union | intersect | minus | subsetOf | add1 | remove
   /-- `Keys()`, `Has(k)`, `At(k)`, `Set(k, v)` and `Delete(k)` of a map. The last argument of `atKey` is the zero value of the type of the values, for a key that is not there. -/
   | keys | hasKey | atKey | put | delete
+  /-- A value of the case t as a value of its interface. Go does this without a word. -/
+  | wrap (t : String)
+  /-- Whether an interface has the case t, and its value. The last argument of `unwrap` is the value that is not set, for another case. Both together are `v, ok := x.(t)`. -/
+  | is (t : String) | unwrap (t : String)
 deriving Repr, DecidableEq
 
 /-- The functions of package spec that take a function and ask it about each element of a set. -/
@@ -65,6 +69,8 @@ inductive Assigns where
   | cons (p : Place) (e : Expr) (rest : Assigns)
 inductive Stmt where
   | skip
+  /-- A type switch without a default is this for nil, if it has no case for that. -/
+  | mistake
   | seq (a b : Stmt)
   /-- `p1, p2 = e1, e2`, and also `:=` and `var`. -/
   | assign (as : Assigns)
@@ -98,7 +104,7 @@ def Assigns.local : Assigns → Bool
 
 /-- A pure body neither assigns to the state nor chooses. An expression can only call functions with such a body. -/
 def Stmt.pure : Stmt → Bool
-  | skip | ret | give _ => true
+  | skip | mistake | ret | give _ => true
   | seq a b => a.pure && b.pure
   | assign as => as.local
   | ite _ a b => a.pure && b.pure
@@ -123,7 +129,7 @@ def Assigns.ok : Assigns → Bool
   | .nil => true
   | .cons _ e rest => e.ok && rest.ok
 def Stmt.ok : Stmt → Bool
-  | .skip | .ret | .never => true
+  | .skip | .mistake | .ret | .never => true
   | .seq a b => a.ok && b.ok
   | .assign as => as.ok
   | .ite c a b => c.ok && a.ok && b.ok

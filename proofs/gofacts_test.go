@@ -8,6 +8,33 @@ import (
 	"testing"
 )
 
+type (
+	phase    interface{ isPhase() }
+	approved struct{ User int }
+	redeemed struct{ User int }
+)
+
+func (approved) isPhase() {}
+func (redeemed) isPhase() {}
+
+func user(from phase) int {
+	v, ok := from.(approved)
+	if ok {
+		return v.User
+	}
+	return v.User - 1
+}
+
+func sign(from phase) (x int) {
+	switch v := from.(type) {
+	case approved:
+		x = v.User
+	case redeemed:
+		x = -v.User
+	}
+	return x
+}
+
 // TestGoFacts has the facts about Go as in Examples.lean, which says the same about the definition of models. A new fact belongs in both.
 func TestGoFacts(t *testing.T) {
 	type inner struct{ F, E int }
@@ -26,6 +53,11 @@ func TestGoFacts(t *testing.T) {
 		{"division and remainder", func() any { return []int{-seven / 2, -seven % 2, seven / -2, seven % -2} }, "[-3 -1 -3 1]"},
 		{"min and max", func() any { return []int{min(seven, -2), max(seven, -2)} }, "[-2 7]"},
 		{"the order of strings", func() any { return slices.IsSorted([]string{"", "B", "a", "ab", "b", "z", "é", "日"}) }, "true"},
+		{"v, ok := x.(approved) for approved, redeemed and nil", func() any { return []int{user(approved{5}), user(redeemed{5}), user(nil)} }, "[5 -1 -1]"},
+		{"two cases with the same data", func() any {
+			return []bool{phase(approved{5}) == approved{5}, phase(approved{5}) == phase(redeemed{5}), phase(approved{0}) == nil}
+		}, "[true false false]"},
+		{"a type switch", func() any { return []int{sign(approved{5}), sign(redeemed{5})} }, "[5 -5]"},
 		{"unused division by zero", func() any { n := seven / zero; n = 0; return n }, mistake},
 		{"switch 7 / zero without a case", func() any {
 			switch seven / zero {
@@ -50,7 +82,8 @@ func TestGoFacts(t *testing.T) {
 			}
 			return x
 		}, "18"},
-		// Go goes on in the next two. For a model, they are mistakes.
+		// Go goes on in the next three. For a model, they are mistakes.
+		{"a type switch without nil", func() any { return sign(nil) }, "0"},
 		{"the largest number + 1", func() any { return math.MaxInt64 + int64(one) }, fmt.Sprint(math.MinInt64)},
 		{"the smallest number / -1", func() any { return math.MinInt64 / -int64(one) }, fmt.Sprint(math.MinInt64)},
 		{"the smallest number % -1", func() any { return math.MinInt64 % -int64(one) }, "0"},

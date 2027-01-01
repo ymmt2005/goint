@@ -116,13 +116,14 @@ TopLevelDecl = ConstDecl | TypeDecl | SettingsDecl | FunctionDecl .
 SettingsDecl = "var" "Settings" "=" "map" "[" "string" "]" TypeName LiteralValue .
 
 TypeDecl     = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
-TypeSpec     = identifier Type .
+TypeSpec     = identifier ( Type | InterfaceType ) .
 Type         = "bool" | "int" | "string" | TypeName | StructType | CollectionType .
 StructType   = "struct" "{" { IdentifierList Type ";" } "}" .
 CollectionType = "spec.List" "[" Type "]" | "spec.Set" "[" Type "]" | "spec.Map" "[" Type "," Type "]" .
+InterfaceType = "interface" "{" identifier "(" ")" "}" .          // See "Interfaces".
 
 FunctionDecl = "func" [ Receiver ] identifier Parameters [ Type ] Block .
-Receiver     = "(" identifier [ "*" ] TypeName ")" .
+Receiver     = "(" [ identifier ] [ "*" ] TypeName ")" .
 Parameters   = "(" [ ParameterDecl { "," ParameterDecl } [ "," ] ] ")" .
 ParameterDecl = IdentifierList Type .
 ```
@@ -133,12 +134,13 @@ There are no type parameters, no embedded fields, no fields with the name `_`, a
 
 ```ebnf
 Block        = "{" { Statement ";" } "}" .
-Statement    = VarDecl | ShortVarDecl | Assignment | IncDecStmt | IfStmt | SwitchStmt | ForStmt | ReturnStmt | Block
+Statement    = VarDecl | ShortVarDecl | Assignment | IncDecStmt | IfStmt | SwitchStmt | TypeSwitchStmt | ForStmt | ReturnStmt | Block
              | Call | Change | Require | RefuseIf | OneOf | Any | MustObserve .
 
 VarDecl      = "var" IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
-ShortVarDecl = IdentifierList ":=" ExpressionList .
-Assignment   = PlaceList ( "=" ExpressionList | ( "+=" | "-=" | "*=" | "/=" | "%=" ) Expression ) .
+ShortVarDecl = IdentifierList ":=" ( ExpressionList | TypeAssertion ) .
+Assignment   = PlaceList ( "=" ( ExpressionList | TypeAssertion ) | ( "+=" | "-=" | "*=" | "/=" | "%=" ) Expression ) .
+TypeAssertion = PrimaryExpr "." "(" TypeName ")" .                // v, ok := x.(T)
 IncDecStmt   = Place ( "++" | "--" ) .
 PlaceList    = Place { "," Place } .
 Place        = identifier { "." identifier } .
@@ -147,6 +149,8 @@ Change       = Place "." ( "Set" | "Delete" | "Append" | "Add" | "Remove" ) "(" 
 IfStmt       = "if" [ SimpleStmt ";" ] Expression Block [ "else" ( IfStmt | Block ) ] .
 SwitchStmt   = "switch" [ SimpleStmt ";" ] [ Expression ] "{" { SwitchCase ":" { Statement ";" } } "}" .
 SwitchCase   = "case" ExpressionList | "default" .
+TypeSwitchStmt = "switch" [ SimpleStmt ";" ] [ identifier ":=" ] PrimaryExpr "." "(" "type" ")" "{" { TypeCase ":" { Statement ";" } } "}" .
+TypeCase     = "case" ( TypeName | "nil" ) { "," ( TypeName | "nil" ) } | "default" .
 SimpleStmt   = ShortVarDecl | Assignment | IncDecStmt .
 ForStmt      = "for" [ identifier ":=" ] "range" Expression Block                   // The expression is an int,
              | "for" identifier "," identifier ":=" "range" Expression ".All()" Block     // a spec.List: index and element
@@ -171,7 +175,7 @@ PrimaryExpr  = Constant | identifier | "(" Expression ")" | Literal | Call | Lib
              | PrimaryExpr "." identifier .
 Literal      = TypeName LiteralValue .                           // The type is a struct.
 Call         = [ PrimaryExpr "." ] identifier "(" [ ExpressionList [ "," ] ] ")" .
-Library      = ( "min" | "max" ) "(" ExpressionList ")" | "spec." identifier "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
+Library      = ( "min" | "max" ) "(" ExpressionList ")" | "spec." identifier [ "[" Type "]" ] "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
 ```
 
 A `Constant` is any expression for which Go has a constant value of one of the types above. Go works it out. The order `<`, `min`, `max` and arithmetic are only for `int`.
@@ -191,7 +195,7 @@ A `Constant` is any expression for which Go has a constant value of one of the t
 | `spec.ForAll(s, f)`, `spec.Exists(s, f)` | Whether f is true for all elements, or for some |
 | `spec.Filter(s, f)`, `spec.Apply(s, f)` | The elements for which f is true, or the set of all results |
 
-f is a function literal with one parameter. The empty set is that of `var s spec.Set[T]`, since Go cannot know the type of `spec.SetOf()`.
+f is a function literal with one parameter. Go must know the type of the elements. So the empty set is `spec.SetOf[T]()`, and a set with several cases of an [interface](#interfaces) is `spec.SetOf[Phase](Waiting{}, Denied{})`.
 
 Nothing in the column `Library` is a statement, so `s.Union(t)` alone in a line is refused: its value would be lost. A `Call` is of a function or a method of this package.
 
@@ -201,7 +205,7 @@ A program with this syntax is a model if it also follows these rules. Each of th
 
 **Names and types.** The grammar alone cannot say what a name is, so this rule is about what `go/types` finds:
 
-- Each name stands for one of these: a constant, a type, a field, a function or a method of this package, a parameter or a local variable, `bool`, `int`, `string`, `true`, `false`, `iota`, `min`, `max`, or something of the package `spec` that this document lists. So `nil`, `len`, `append`, `make` and `panic` are not possible.
+- Each name stands for one of these: a constant, a type, a field, a function or a method of this package, a parameter or a local variable, `bool`, `int`, `string`, `true`, `false`, `iota`, `min`, `max`, `nil` as the value of an interface, or something of the package `spec` that this document lists. So `len`, `append`, `make` and `panic` are not possible.
 - Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state. So a function is not a value, except as an argument of `Any`, `ForAll` and the relatives of `ForAll`.
 - A type is not a function: there are no conversions, except in constants.
 - A constant string is valid UTF-8.
@@ -240,6 +244,38 @@ a pointer receiver.
 
 **Invariants.** Each exported pure method of the state without a parameter and with the result `bool` is one. There must be at least one. Such a method with a small letter is an error if nothing calls it, since it is most likely an invariant that nobody checks.
 
+### Interfaces
+
+A value that is one of several **cases**, each with its own data, has an interface as its type, and a struct for each case. Here, only an approved or a redeemed code knows a person:
+
+```go
+// Phase is the state of a device code. It is nil if the device has not asked for a code yet.
+type Phase interface{ isPhase() }
+
+type (
+	Waiting  struct{}
+	Approved struct{ User Person }
+	Denied   struct{}
+	Expired  struct{}
+	Redeemed struct{ User Person }
+)
+
+func (Waiting) isPhase()  {}
+func (Approved) isPhase() {}
+func (Denied) isPhase()   {}
+func (Expired) isPhase()  {}
+func (Redeemed) isPhase() {}
+```
+
+- The interface has exactly one method, with a small letter, no parameters and no result. This is its **mark**. No other interface has it.
+- The cases are the types with this mark. Each of them is a struct, and there is at least one. The body of the mark is empty, its receiver is a value, and nothing calls it. A type has at most one mark.
+- An interface has its cases in it. So no case has a field that leads back to the interface.
+- A value of a case can be wherever Go allows one of the interface.
+- `v, ok := x.(Approved)` is a statement of its own, or stands before the `;` of an `if` or a `switch`. Without `ok`, goint refuses it: the author has to say what follows for another case.
+- A `switch x := x.(type)` has all cases, or a `default`. Go says nothing about one that is missing. The cases are those of the interface and `nil`, and not the interface itself.
+
+If no case has data, constants of a type such as `type Page string` are enough.
+
 ## Meaning
 
 ### Values
@@ -252,6 +288,7 @@ a pointer receiver.
 | `spec.List[T]` | The finite lists of values of T | The empty list |
 | `spec.Set[T]` | The finite sets of values of T | The empty set |
 | `spec.Map[K, V]` | The finite maps from K to V | The empty map |
+| An interface | nil, and each case with a value of its struct | nil |
 
 Values have an **order**, which a loop over a set follows:
 
@@ -259,6 +296,7 @@ Values have an **order**, which a loop over a set follows:
 - Strings are in the order of `<` in Go, which compares their bytes.
 - Structs are in the order of the first field that differs, and lists in that of the first element that does. A list is before a longer one that begins with it.
 - Sets are in the order of the lists of their elements. Maps are in that of the lists of their entries, each of them a key and its value.
+- In an interface, nil is the first value. Then the cases are in the order of their names, and those with the same name in the order of their structs.
 
 ### Expressions
 
@@ -269,6 +307,7 @@ An expression has a value in a store, or it is a **mistake**. A **store** is the
 - `min` and `max` are those of Go.
 - `m.At(k)` is the value of V that is not set if m does not have the key. Two maps are different if one has a key with this value, and the other one does not have the key.
 - `l.At(i)` is a mistake if i is not from 0 to the length minus 1, and `l.Slice(i, j)` if not 0 ≤ i ≤ j ≤ the length. `l.Slice(i, j)` has the elements from i to before j, as in Go.
+- Two values of an interface are equal if both are nil, or if they have the same case with the same value. So `Approved{Victim}` is not `Redeemed{Victim}`.
 - A call evaluates the arguments, and then runs the body with only these as local variables. Its value is what the body returns.
 - `ForAll` and its relatives call f for every element, also if one of them decides already. So a mistake for one element is a mistake of the whole, and the order does not matter.
 
@@ -295,6 +334,8 @@ A statement in a store has a list of **ends**. Each end is one of these:
 | `s.Add(x)`, `s.Remove(x)` | As `s = ` *s with x*, or *without x* |
 | `if s; c { a } else { b }` | s, and then those of a or b |
 | `switch s; v { case c, d: a; ... default: z }` | s. Then v gets its value once, also if there is no case. Then an `if` with `v == c \|\| v == d` follows for each case from the top, with z as the last `else`. Without v, the conditions are c and d |
+| `v, ok := x.(T)` | As `v, ok := `*the value of x, and* `true` if x has the case T, or else *the value of T that is not set, and* `false` |
+| `switch v := x.(type) { case T: a; case U, nil: b; ... default: z }` | x gets its value once. Then follow those of the clause with the case that x has, or else those of z. It is a **mistake** if x is nil, and there is neither a `case nil` nor a `default`. In a clause with a single case that is not nil, v has the type of this case, and otherwise that of x |
 | `for i := range n { a }` | n gets its value once. Then a runs for i = 0, ..., n-1, and not at all if n is negative. An assignment to i ends with the round. A return ends the loop |
 | `for i, x := range l.All() { a }` | As `for i := range l.Len() { x := l.At(i); a }`, with the value that l has before the loop |
 | `for x := range s.All() { a }` | The same with the list of the elements of s, in the [order of values](#values) |
@@ -326,7 +367,12 @@ A function **leads** from a state to the state of each of its ends, with next or
 
 ### Where Go goes on
 
-If a number does not fit in an `int`, goint stops with a mistake, and Go goes on with a wrong number. Both can also run out of memory.
+In these cases, goint stops with a mistake, and Go goes on:
+
+- A number does not fit in an `int`. Go goes on with a wrong one.
+- A type switch meets nil, and has neither a `case nil` nor a `default`. Go goes on after the switch.
+
+Both can also run out of memory.
 
 ## Settings
 
@@ -616,6 +662,9 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 | `switch v { ... }` | An assignment of v to a new variable, and then `ite` for each case |
 | `x++`, `x op= e`, `>`, `>=`, `!=` | What they are the same as, see [What statements do](#what-statements-do) |
 | `m.Set(k, v)` and every other `Change` | An assignment to the same place |
+| A value of a case T where the interface is wanted | `wrap T`, since Go does this without a word |
+| `v, ok := x.(T)` | An assignment of `unwrap T` and `is T` |
+| `switch v := x.(type) { ... }` | An assignment of x to a new variable, and then `ite` with `is` for each case. Without a `default`, the last `else` is `mistake` |
 | `for i, x := range l.All()` | An assignment of l to a new variable, and then `range` over its length. For a set, l is the list of its elements |
 | `min(a, b, c)` | `min` of a and `min(b, c)` |
 | `spec.Any(f, g)` | `any f (any g never)` |
@@ -647,6 +696,8 @@ But running the compiled model is the only way to find out whether goint agrees 
 | A loop over a set | In the [order of values](#values) | Without an order, goint would have to see that it does not matter. This is hard to explain. The order has to be simple, since a model can see it |
 | What an invariant is | Each exported pure method `func (s *S) Name() bool` | Nobody has to list them. One with a small letter that nothing calls is an error. A type `spec.Invariant` in place of `bool` would say it, but needs conversions |
 | Lists, sets and maps | Values, with methods that change them in their place | Maps and slices of Go are shared, and have no `==`, so a set could not have a message with a list. With maps of Go only in the state, there would be two kinds of maps to learn |
+| One of several cases | [An interface with a struct for each](#interfaces) | This is how Go programs do it, such as `go/ast`. One struct with a field for the kind, and the fields of all cases, needs nothing new, and Raft has it. But then a case can have data that does not belong to it |
+| nil | The value of an interface that is not set | A key that is not in a map must have some value. To refuse nil would need a case for this in each interface |
 | A change that is lost | An error, unless something reads the variable afterwards | This mistake is easy to make. To look at each field would find more, but would be hard to explain |
 | Choices inside an action | Allowed in a model, but not for a test | A test could follow what the real code did instead |
 | Which runs a test makes | Those that goint chooses for Quint | It is the same core. Every call in every state would be enough for Theorem 3, but is too much for most models |
@@ -661,7 +712,6 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 
 | In Quint | Idea for Go | What is hard |
 |---|---|---|
-| Sum types with data, and `match` | An interface of the package, a struct for each case, and `switch m := m.(type)` | goint must see that the `switch` has all cases |
 | Tuples | Structs | Nothing |
 | `powerset`, `setOfMaps`, `allListsUpTo` | `spec.Subsets(s)`, `spec.Maps(k, v)`, `spec.ListsUpTo(s, n)` | Little |
 | Operators with operators as parameters, and polymorphic ones | Functions with a parameter such as `func(T) bool`, and type parameters | Functions are no values here |
@@ -735,6 +785,12 @@ We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has list
 - **A server is a plain value.** An action takes it out of the map, changes it, and puts it back.
 - **It is longer.** The model has 274 lines without comments and empty lines, and the spec in Quint has 145.
 
+### The device flow of OAuth
+
+We ported [`device.qnt`](../examples/oauth/device.qnt) for its phases, which are [the example above](#interfaces). [The model](../examples/oauth/device/model.go) has 483 states, as in Quint, and each of its mutants breaks what it names. In the actions, `v, ok := x.(T)` was enough, and the only type switch is in a function that asks a question.
+
+**A condition needs parentheses** around a struct without data: `if phase == (Waiting{}) {`. Without them, Go takes the `{` for the beginning of the block. It says so, and `RefuseIf(phase != Waiting{})` needs none.
+
 ### What is not known
 
-Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). `code_flow` and Raft needed none of it.
+Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). The three ports needed none of it.

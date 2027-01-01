@@ -18,6 +18,10 @@ inductive Value where
   | set (elems : List Value)
   /-- Each key is there once, in the order of `code`. -/
   | map (entries : List (Value × Value))
+  /-- An interface that nothing has set. -/
+  | nil
+  /-- An interface with a value of one of its cases, which are types with these names. -/
+  | case (type : String) (v : Value)
 deriving Repr, Inhabited
 
 /-- The types that a model can use. A named type is the same as the type that it stands for. -/
@@ -27,6 +31,8 @@ inductive Ty where
   | list (elem : Ty)
   | set (elem : Ty)
   | map (key elem : Ty)
+  /-- An interface, with the name and the type of each case. -/
+  | interface (cases : List (String × Ty))
 
 /-- The value of a variable that nothing has set. -/
 def Ty.zero : Ty → Value
@@ -37,6 +43,7 @@ def Ty.zero : Ty → Value
   | list _ => .list []
   | set _ => .set []
   | map _ _ => .map []
+  | interface _ => .nil
 where fields : List (String × Ty) → List (String × Value)
   | [] => []
   | (f, t) :: rest => (f, t.zero) :: fields rest
@@ -49,7 +56,7 @@ def int64 (n : Int) : Option Value := if -(2 ^ 63) ≤ n ∧ n < 2 ^ 63 then som
 /-!
 ## The order of values
 
-It makes two sets with the same elements the same value, and two maps with the same entries. A loop over a set follows it, so a model can see it: false is before true, numbers go up, strings are as for `<` of Go, structs go by their first field that differs, and lists by their first element that does. A list is after its own beginning. Sets and maps are as the lists of their elements and entries.
+It makes two sets with the same elements the same value, and two maps with the same entries. A loop over a set follows it, so a model can see it: false is before true, numbers go up, strings are as for `<` of Go, structs go by their first field that differs, and lists by their first element that does. A list is after its own beginning. Sets and maps are as the lists of their elements and entries. In an interface, nil is the first, and then its cases go by the name of their type.
 -/
 
 /-- Go compares the bytes of two strings. In UTF-8, this is the same as comparing the characters. -/
@@ -64,6 +71,8 @@ def code : Value → List Int
   | set vs => 4 :: elems vs
   | map es => 5 :: entries es
   | list vs => 6 :: elems vs
+  | nil => [7]
+  | case t v => 8 :: (text t ++ v.code)
 where
   fields : List (String × Value) → List Int
     | [] => [0]
@@ -119,6 +128,18 @@ theorem code_inj : ∀ (a b : Value) {r s : List Int}, a.code ++ r = b.code ++ s
   | list a, b, _, _, h => by
     cases b with
     | list b => simp only [code, List.cons_append, List.cons.injEq, true_and] at h; simpa using elems_inj a b h
+    | _ => simp [code] at h
+  | nil, b, _, _, h => by
+    cases b with
+    | nil => simpa [code] using h
+    | _ => simp [code] at h
+  | case t a, b, _, _, h => by
+    cases b with
+    | case u b =>
+      simp only [code, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
+      obtain ⟨ht, h⟩ := text_inj h
+      obtain ⟨hv, h⟩ := code_inj a b h
+      exact ⟨by rw [ht, hv], h⟩
     | _ => simp [code] at h
 theorem fields_inj : ∀ (a b : List (String × Value)) {r s : List Int}, code.fields a ++ r = code.fields b ++ s → a = b ∧ r = s
   | [], b, _, _, h => by cases b <;> simp_all [code.fields]
@@ -267,7 +288,8 @@ theorem lookup_update (x y : String) (v : β) (l : List (String × β)) : (updat
 -/
 
 def Normal : Value → Prop
-  | bool _ | int _ | string _ => True
+  | bool _ | int _ | string _ | nil => True
+  | case _ v => v.Normal
   | struct fs => fields fs
   | list vs => elems vs
   | set vs => Sorted vs ∧ elems vs

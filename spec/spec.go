@@ -4,9 +4,9 @@
 package spec
 
 import (
+	"cmp"
 	"fmt"
 	"iter"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -112,16 +112,62 @@ type Set[T comparable] struct{ l List[T] }
 
 func SetOf[T comparable](elems ...T) Set[T] { return Set[T]{ListOf(sorted(elems)...)} }
 
-// sorted returns the elements once each, in a fixed order.
+// sorted returns the elements once each, in the order of values that docs/gointml.md defines.
 func sorted[T comparable](elems []T) []T {
-	if len(elems) < 2 {
-		return elems
+	elems = slices.SortedFunc(slices.Values(elems), func(a, b T) int { return order(reflect.ValueOf(&a).Elem(), reflect.ValueOf(&b).Elem()) })
+	return slices.Compact(elems)
+}
+
+func order(a, b reflect.Value) int {
+	switch a.Kind() {
+	case reflect.Bool:
+		if a.Bool() == b.Bool() {
+			return 0
+		} else if b.Bool() {
+			return -1
+		}
+		return 1
+	case reflect.Int:
+		return cmp.Compare(a.Int(), b.Int())
+	case reflect.String:
+		return strings.Compare(a.String(), b.String())
+	case reflect.Struct:
+		for i := range a.NumField() {
+			if c := order(a.Field(i), b.Field(i)); c != 0 {
+				return c
+			}
+		}
+		return 0
+	case reflect.Interface:
+		if a.IsNil() || b.IsNil() {
+			return cmp.Compare(size(!a.IsNil()), size(!b.IsNil()))
+		}
+		if c := strings.Compare(a.Elem().Type().Name(), b.Elem().Type().Name()); c != 0 {
+			return c
+		}
+		return order(a.Elem(), b.Elem())
+	case reflect.Pointer: // the cells of a list, a set or a map
+		if a.Pointer() == b.Pointer() {
+			return 0
+		}
+		return slices.CompareFunc(elements(a), elements(b), order)
 	}
-	text := make(map[T]string, len(elems))
-	for _, e := range elems {
-		text[e] = fmt.Sprint(e)
+	panic("a model has no " + a.Type().String())
+}
+
+func size(b bool) int {
+	if b {
+		return 1
 	}
-	return slices.SortedFunc(maps.Keys(text), func(a, b T) int { return strings.Compare(text[a], text[b]) })
+	return 0
+}
+
+func elements(c reflect.Value) (out []reflect.Value) {
+	for ; !c.IsNil(); c = c.Elem().Field(0) {
+		out = append(out, c.Elem().Field(1))
+	}
+	slices.Reverse(out)
+	return out
 }
 
 func Below(n int) Set[int] {
@@ -143,12 +189,15 @@ func (s Set[T]) Has(x T) bool {
 func (s Set[T]) Len() int { return s.l.Len() }
 
 // Add puts x into the set s. Copies of s stay as they are.
-func (s *Set[T]) Add(x T)              { *s = SetOf(append(s.list(), x)...) }
-func (s Set[T]) Union(t Set[T]) Set[T] { return SetOf(append(s.list(), t.list()...)...) }
-func (s Set[T]) Minus(t Set[T]) Set[T] { return Filter(s, func(x T) bool { return !t.Has(x) }) }
-func (s *Set[T]) Remove(x T)           { *s = Filter(*s, func(y T) bool { return y != x }) }
-func (s Set[T]) String() string        { return fmt.Sprint(s.l) }
-func (s Set[T]) list() []T             { return s.l.slice() }
+func (s *Set[T]) Add(x T)                  { *s = SetOf(append(s.list(), x)...) }
+func (s Set[T]) Union(t Set[T]) Set[T]     { return SetOf(append(s.list(), t.list()...)...) }
+func (s Set[T]) Intersect(t Set[T]) Set[T] { return Filter(s, t.Has) }
+func (s Set[T]) SubsetOf(t Set[T]) bool    { return ForAll(s, t.Has) }
+func (s Set[T]) Minus(t Set[T]) Set[T]     { return Filter(s, func(x T) bool { return !t.Has(x) }) }
+func (s *Set[T]) Remove(x T)               { *s = Filter(*s, func(y T) bool { return y != x }) }
+func (s Set[T]) All() iter.Seq[T]          { return slices.Values(s.list()) }
+func (s Set[T]) String() string            { return fmt.Sprint(s.l) }
+func (s Set[T]) list() []T                 { return s.l.slice() }
 
 func ForAll[T comparable](s Set[T], f func(T) bool) bool { return Filter(s, f).Len() == s.Len() }
 func Exists[T comparable](s Set[T], f func(T) bool) bool { return Filter(s, f).Len() > 0 }

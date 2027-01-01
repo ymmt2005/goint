@@ -210,7 +210,7 @@ func sameValue[T comparable](what string, got, want T) error {
 	return nil
 }
 
-func TestModelAlone(t *testing.T) { modeltest.Check[model.Setting, *model.CodeFlow](t, "model") }
+func TestModelAlone(t *testing.T) { modeltest.Check[*model.CodeFlow](t, "model") }
 
 // TestModel makes the runs of the model happen with real requests, and compares the server and the client with the model after each call.
 func TestModel(t *testing.T) { modeltest.Run(t, "model", "private", newModelWorld) }
