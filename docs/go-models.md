@@ -7,7 +7,7 @@ A Go programmer who wants to check a design has to learn Quint first, and then h
 ```go
 // Pay takes a payment, and says whether the buyer has got a ticket. Without a seat, the buyer gets the money back.
 func (s *Shop) Pay(buyer string) bool {
-	spec.Require(s.Page[buyer] == Paying)
+	spec.RefuseIf(s.Page[buyer] != Paying)
 	s.Page[buyer] = Done
 	if s.Sold >= Seats {
 		return false
@@ -26,7 +26,7 @@ The definition has two forms. This document is for reading. [The one in Lean](..
 
 - **Nobody has to learn Quint.** Whoever knows Go can read a model at once. To write one, they learn the few functions of the package `spec`, and what is refused.
 - **The test shares the types of the model.** It gets a `*shop.Shop` to compare with, and the arguments and answers are values of Go. With Quint, the test has to declare the variables, the data of each step and the answers a second time, and to decode them.
-- **Refusals need no comments.** A `Require` in an action is what the real code must refuse, and what an action returns is its answer. Quint needs `//goint:refuses` and `//goint:answer` for that.
+- **Refusals need no comments.** `RefuseIf` in an action is what the real code must refuse, and what an action returns is its answer. Quint needs `//goint:refuses` and `//goint:answer` for that.
 
 **It is not for finding more mistakes.** A model in Go uses the same core as a spec in Quint, for checking the invariants and for choosing the runs of a test. So both do the same with the same design.
 
@@ -76,8 +76,8 @@ func (s *Shop) Step() {
 
 // Choose lets a buyer go on to pay if there is a seat.
 func (s *Shop) Choose(buyer string) {
-	spec.Require(s.Page[buyer] == Choosing)
-	spec.Require(s.Sold < Seats)
+	spec.RefuseIf(s.Page[buyer] != Choosing)
+	spec.RefuseIf(s.Sold >= Seats)
 	s.Page[buyer] = Paying
 }
 
@@ -97,7 +97,8 @@ A model is one package, without its tests. The go command says which files belon
 ```ebnf
 SourceFile   = PackageClause ";" [ ImportDecl ";" ] { TopLevelDecl ";" } .
                                                         // The only import is "github.com/ymmt2005/goint/spec".
-TopLevelDecl = ConstDecl | TypeDecl | FunctionDecl .
+TopLevelDecl = ConstDecl | TypeDecl | SettingsDecl | FunctionDecl .
+SettingsDecl = "var" "Settings" "=" "map" "[" "string" "]" TypeName LiteralValue .
 
 TypeDecl     = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
 TypeSpec     = identifier Type .
@@ -112,14 +113,14 @@ Parameters   = "(" [ ParameterDecl { "," ParameterDecl } ] ")" .
 ParameterDecl = IdentifierList Type .
 ```
 
-There are no variables outside of functions, no type parameters, no embedded fields, and no fields with the name `_`.
+The only variable outside of functions is [`Settings`](#settings). There are no type parameters, no embedded fields, and no fields with the name `_`.
 
 ### Statements
 
 ```ebnf
 Block        = "{" { Statement ";" } "}" .
 Statement    = VarDecl | ShortVarDecl | Assignment | IncDecStmt | IfStmt | SwitchStmt | ForStmt | ReturnStmt | Block
-             | Call | Delete | Require | OneOf | Any .
+             | Call | Delete | Require | RefuseIf | OneOf | Any | MustObserve .
 
 VarDecl      = "var" IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
 ShortVarDecl = IdentifierList ":=" ( ExpressionList | Lookup ) .
@@ -138,6 +139,8 @@ ReturnStmt   = "return" [ Expression ] .
 
 Delete       = "delete" "(" Place "," Expression ")" .
 Require      = "spec.Require" "(" Expression ")" .
+RefuseIf     = "spec.RefuseIf" "(" Expression ")" .
+MustObserve  = "spec.MustObserve" "(" Expression ")" .
 OneOf        = identifier ":=" "spec.OneOf" "(" Expression ")" .
 Any          = "spec.Any" "(" [ Way { "," Way } ] ")" .
 Way          = "func" "(" ")" Block | identifier "." identifier .     // s.Commit is func() { s.Commit() }
@@ -185,7 +188,7 @@ A program with this syntax is a model if it also follows these rules. Each of th
 
 **No recursion.** No function calls itself, directly or through others. With loops only over a number, everything comes to an end.
 
-**Pure functions.** A function is *pure* if it neither assigns to the state nor deletes from it, and does not use `Require`, `OneOf`, `Any` or a call as a statement. Every other function is an **action**.
+**Pure functions.** A function is *pure* if it neither assigns to the state nor deletes from it, and does not use `Require`, `RefuseIf`, `OneOf`, `Any`, `MustObserve` or a call as a statement. Every other function is an **action**.
 
 - An expression can only call pure functions. So it does not matter in which order Go evaluates the parts of an expression, which Go leaves open in some cases.
 - An action can be called only as a statement. What it returns is lost there, but [a test sees it](#testing-real-code).
@@ -199,8 +202,10 @@ A program with this syntax is a model if it also follows these rules. Each of th
 
 A set does not hold a map. It never changes, so everybody can share it. Its elements, and the keys of a map, have a type that Go can compare with `==`, so there are no maps and no sets in them.
 
-**There is one state.** Exactly one type has the methods `Init()` and `Step()`, and is a struct: the state. The name of this type appears only in its declaration and in receivers, as `*T`. So no variable, field or literal can be a second state. The receiver appears only in `s.Field` and `s.Method()`. No other type has methods with
+**There is one state.** Exactly one type has the methods `Init` and `Step`, and is a struct: the state. They return nothing, and only `Init` can have a parameter, which is the [setting](#settings). The name of this type appears only in its declaration and in receivers, as `*T`. So no variable, field or literal can be a second state. The receiver appears only in `s.Field` and `s.Method()`. No other type has methods with
 a pointer receiver.
+
+**Who says no.** `Require` is what the world cannot do, and is only in `Step`, in `Init`, and in functions that only these call. `RefuseIf` is what the system refuses, and is only in the actions that `Step` calls, and in functions that only these call.
 
 **Invariants.** Each exported pure method of the state without a parameter and with the result `bool` is one. There must be at least one. Such a method with a small letter is an error if nothing calls it, since it is most likely an invariant that nobody checks.
 
@@ -262,10 +267,11 @@ The package `spec` adds these:
 | Statement | Ends |
 |---|---|
 | `spec.Require(c)` | next(store) if c is true. **None** if it is false |
+| `spec.RefuseIf(c)` | As `spec.Require(!c)` |
 | `x := spec.OneOf(s)` | next(store) for each element of s as x. None if s is empty |
 | `spec.Any(f, g)` | Those of f and those of g. A return in f or g ends only this function, and the statement after the `Any` follows |
 
-A mistake in one way is an end like the others. It stays there although another way is possible. After a `Require` that is false, nothing comes, so no mistake either.
+A mistake in one way is an end like the others. It stays there although another way is possible. After a `Require` that is false or a `RefuseIf` that is true, nothing comes, so no mistake either.
 
 ### Models
 
@@ -275,7 +281,7 @@ A function **leads** from a state to the state of each of its ends, with next or
 - A state is **reachable** if it is initial, or if `Step` leads to it from a reachable state.
 - A model is **right** if there is an initial state, `Init` has no mistake, `Step` has none in any reachable state, and each invariant has the value true in each reachable state.
 
-`[ok]` means that the model is right. A state in which no step is possible is no mistake. If no step is possible in any state, or if some action never is, goint warns, as it does for a spec: the model is right, but it most likely says less than its author thinks.
+`[ok]` means that the model is right, and that some reachable state has each of its [observations](#observations). With [settings](#settings), this is so for each of them. A state in which no step is possible is no mistake. If no step is possible in any state, or if some action never is, goint warns, as it does for a spec: the model is right, but it most likely says less than its author thinks.
 
 ### Where Go goes on
 
@@ -286,6 +292,51 @@ In these cases, goint stops with a mistake, and Go goes on:
 
 Both can also run out of memory.
 
+## Settings
+
+A design is often in use in more than one place, or must be checked with more than one size. Then the model has a map with a name for each:
+
+```go
+// Setting is what can be different where the design is in use. It must hold in each of the Settings.
+type Setting struct {
+	// Leak: others can read the responses to the client.
+	Leak bool
+	// Consent: the server asks people before it issues a code.
+	Consent bool
+}
+
+var Settings = map[string]Setting{
+	"private": {},
+	"leak":    {Leak: true, Consent: true},
+}
+
+func (s *CodeFlow) Init(setting Setting) {
+	s.Setting = setting
+	...
+```
+
+- `Settings` is the only variable outside of functions. It is a literal with constant keys, and its type is a map from `string` to a struct. Nothing in the model reads or changes it.
+- If there is one, `Init` has one parameter, of the type of its values. Otherwise, `Init` has none. The setting holds no map.
+- goint checks the model once for each setting, and names it in the result. The model must be right in every one.
+- A test says in which setting the real code is in use.
+
+A rule that is the same in every setting does not belong there. Most rules need no name at all, since a [mutant](#mutants) can take them away. A rule in two places needs a constant, which one mutant can change.
+
+## Observations
+
+A design in which nothing works keeps every invariant. So a model can say what some state must reach:
+
+```go
+// VictimSignsIn is the ordinary case.
+func (s *CodeFlow) VictimSignsIn() {
+	spec.MustObserve(s.Tokens.Has(Token{Victim, Code{Victim, Flow1}}))
+}
+```
+
+An **observation** is an exported method of the state without a parameter and without a result, and `spec.MustObserve(c)` is its only statement. This call is nowhere else, and nothing calls an observation. In each setting, c must be true in some reachable state, and have no mistake in any. c is pure.
+
+If somebody writes it as an invariant by mistake, it is mostly false in the first state, and goint says so.
+
 ## Mutants
 
 [Mutants](https://ymmt2005.github.io/goint/mutants.html) are the same comments as in Quint, and need nothing else to learn:
@@ -293,7 +344,7 @@ Both can also run out of memory.
 ```go
 // Pay takes a payment, and says whether the buyer has got a ticket. Without a seat, the buyer gets the money back.
 func (s *Shop) Pay(buyer string) bool {
-	spec.Require(s.Page[buyer] == Paying)
+	spec.RefuseIf(s.Page[buyer] != Paying)
 	s.Page[buyer] = Done
 
 	//goint:mutant a payment does not look for a seat
@@ -312,9 +363,9 @@ All other comments mean nothing. The form of the lines, their order, and where t
 
 - **Code is compared as tokens of Go**, with the semicolons that Go adds at the end of a line. The one after the last line of `//@-` or `//@+` does not count. If a mutant takes out whole statements and puts nothing there, the semicolon after them is gone, too.
 - **With the mutant, the package must be a model again**, by the syntax and the rules above. But a name, an import or a function may be left without a use. Go refuses the first two, and an author should not have to repair this in a comment.
-- **A mutant does not change what a function is.** The actions and the invariants are those of the model without it. So an action without its `Require` does not become an invariant, and a pure function must stay pure.
-- **`//@breaks` has names of invariants.** With the mutant, each of them must be false in some reachable state. A mistake, such as a write to a nil map, is not enough: then there is no answer, and the mutant fails.
-- **There is no `//@model`.** The package is the model, so it checks all mutants in it. This can change with [constants](#decisions).
+- **A mutant does not change what a function is.** The actions and the invariants are those of the model without it. So an action without its `RefuseIf` does not become an invariant, and a pure function must stay pure.
+- **`//@breaks` has names of invariants.** With the mutant, each of them must be false in some reachable state of at least one [setting](#settings). Nobody has to say which one. A mistake, such as a write to a nil map, is not enough: then there is no answer, and the mutant fails.
+- **There is no `//@model`.** The package is the model, so it checks all mutants in it. A mutant can also change a constant or an entry of `Settings`.
 - **A mutant must not touch the comment of a declaration.** Above anything at the top level of a file, it needs a blank line after it. It can stand above the comment of the declaration:
 
 ```go
@@ -331,10 +382,10 @@ Without the blank line, the mutant would be a part of the documentation. `gofmt`
 
 **No mutant is lost.** What is an error in Quint is one here, too. So is a mutant in a file of the directory that does not belong to the model, such as a test, and a second one with the same name in the package.
 
-**`//goint:refuses` and `//goint:answer` are errors**, and goint says what to write instead: a `Require` in the action, and a result.
+**`//goint:refuses` and `//goint:answer` are errors**, and goint says what to write instead: a `RefuseIf` in the action, and a result.
 
 A mutant also counts for [the runs of a test](#testing-real-code). A call **notices** it if the same call in the same state is refused only with or only without the mutant, has another answer, or leads to another state.
-In Quint, a check that is gone can only be noticed if it has a `//goint:refuses`. Here, each `Require` in an action does. No call can notice a mutant in `Init`, in `Step` itself or in an invariant, since the real code has nothing of these. goint lists the mutants that no call notices.
+In Quint, a check that is gone can only be noticed if it has a `//goint:refuses`. Here, each `RefuseIf` does. No call can notice a mutant in `Init`, in `Step` itself or in an invariant, since the real code has nothing of these. goint lists the mutants that no call notices.
 
 In Lean, there is nothing new: a model with a mutant is another model.
 
@@ -342,17 +393,17 @@ In Lean, there is nothing new: a model with a mutant is another model.
 
 The model and the real code are in one language and one module, so nothing has to translate names, types or values.
 
-**Step says what the world tries, and an action says what the system allows.** So a `Require` has a different meaning in the two:
+**`Step` says what the world tries, and an action says what the system does.** So each has its own word for no:
 
-| `Require(c)` is false | |
+| | |
 |---|---|
-| In `Step`, before a call | This does not happen. It is a limit of the model, such as `s.Sent < 2`, and the test does not try it |
-| In an action | **The real code must refuse it.** The test tries it, and expects an error and no change |
+| `spec.Require(c)` in `Step`, and c is false | This does not happen. It is a limit of the model or of the world, such as what an attacker cannot know, and the test does not try it |
+| `spec.RefuseIf(c)` in an action, and c is true | **The real code must refuse it.** The test tries it, and expects an error and no change |
 
-In Quint, both are conditions of an action, and the comment [`//goint:refuses`](https://ymmt2005.github.io/goint/choosing-histories.html#refusals-and-answers) says which ones the real code must refuse. Here, the place says it, so nobody can forget the comment. What an action returns is its answer, for which Quint needs `//goint:answer`.
+In Quint, both are conditions of an action, and the comment [`//goint:refuses`](https://ymmt2005.github.io/goint/choosing-histories.html#refusals-and-answers) says which ones the real code must refuse. What an action returns is its answer, for which Quint needs `//goint:answer`.
 
-Only one of the two possible mixups is loud. If a limit of the model is in an action, the test fails, since the real code does not refuse the call. But **if a rule of the system is in `Step`, no test tries it**, and nothing looks wrong. An `if` around a call and a smaller set for `OneOf` do the same as a `Require` there. So the test
-lists the calls that some way of `Step` left out, for the author to look at, as goint does for conditions without the comment in Quint.
+Either word in the wrong place is an error. But somebody can still write a rule of the system as a `Require` in `Step`. Then no test tries it, and nothing looks wrong. An `if` around a call and a smaller set for `OneOf` do the same as a `Require`. So the test lists the calls that some way of `Step` left out, for the author to look at, as goint does for conditions
+without the comment in Quint.
 
 The test needs a type with a method for each action that `Step` calls. It has the same name, the same parameters and the same results, and an error at the end that says that the code refuses the call. One more method compares the real code with a state of the model:
 
@@ -363,12 +414,14 @@ type real struct{ *tickets.Shop }
 func (r real) Same(want *shop.Shop) error { ... }
 
 func TestShop(t *testing.T) {
-	modeltest.Run(t, "../shop", func(t *testing.T) real { return real{&tickets.Shop{Seats: shop.Seats}} })
+	modeltest.Run(t, "../shop", "", func(t *testing.T) real { return real{&tickets.Shop{Seats: shop.Seats}} })
 }
 ```
 
+The third argument is the name of the [setting](#settings), or empty if the model has none.
+
 goint finds the runs, with the answer of the model and its state after each call. The test makes the same calls in the real code. After each call, the answer must be that of the model, and `Same` must find no difference. After a call that the model refuses, its state is the one before, also if the action has assigned something before its
-`Require`.
+`RefuseIf`.
 
 **What a test tries.** goint chooses the runs as [for a spec in Quint](https://ymmt2005.github.io/goint/choosing-histories.html): each pair of facts about the state and the call with each action, a call that notices each [mutant](#mutants), and some steps more after that. A model in Go has the same kinds of values, except for a map that is nil, so hardly anything new is needed.
 The limit for the steps and the random runs for a model that is too large are the same, too.
@@ -429,8 +482,8 @@ func (s *Shop) Step() {
 
 // Buy holds a seat, and asks for the payment.
 func (s *Shop) Buy(buyer string) {
-	spec.Require(s.Orders[buyer] == None)
-	spec.Require(len(s.Orders) < Seats)
+	spec.RefuseIf(s.Orders[buyer] != None)
+	spec.RefuseIf(len(s.Orders) >= Seats)
 	s.Orders[buyer] = Paying
 }
 
@@ -486,8 +539,9 @@ So the payments of several buyers overlap in every order, and each order gives t
 
 - **Help to hold real code between two steps.** The test does it itself, as above. [The design](design.md#testing-code-against-a-spec) says why `mbt` has nothing for it.
 - **Real code that may do one of several things.** The test would have to follow what it did.
-- **All reasons for a refusal.** In Quint, a step has the reasons of each condition that forbids it, whatever their order. Here, the action ends at the first `Require` that is false, as Go would. If the real code looks at the conditions in another order, it gives another reason, and is still right.
-  So a test can only see that the code refuses, and every error counts as that, also one from a broken connection. If the reason matters, let the action return it, and have no `Require` for it.
+- **All reasons for a refusal.** In Quint, a step has the reasons of each condition that forbids it, whatever their order. Here, the action ends at the first `RefuseIf` that is true, as Go would. If the real code looks at the conditions in another order, it gives another reason, and is still right.
+  So a test can only see that the code refuses, and every error counts as that, also one from a broken connection. If the reason matters, let the action return it, and have no `RefuseIf` for it.
+  The test must also stop by itself if something else breaks, such as the connection. Otherwise, this looks like a refusal.
 
 ## What is proved, and what is not
 
@@ -525,6 +579,8 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 | `x++`, `x op= e`, `v, ok = m[k]`, `>`, `>=`, `!=` | What they are the same as, see [What statements do](#what-statements-do) |
 | `map[K]V{a: b, c: d}` | A `put` of each key into an empty map |
 | `spec.Any(f, g)` | `any f (any g never)` |
+| `spec.RefuseIf(c)` | `require` with the negation of c |
+| `Init(setting)` | One model for each setting, with the value of it in `Init` |
 
 ### How goint would be tested
 
@@ -535,7 +591,7 @@ The reference is the definition in Lean, and not a second evaluator in Go. The s
 Go could be the meaning, and not only agree with it: `OneOf` and `Any` can try all ways by running the compiled `Step` again and again. goint would read the source only for the rules. Then no translation could be wrong, and goint would have no copy of the rules of Go. This is the strongest alternative. What speaks for reading the
 source:
 
-- **The calls and their arguments** are needed for a trace and for the test of real code, and also which `Require` has failed. Compiled Go does not tell them.
+- **The calls and their arguments** are needed for a trace and for the test of real code, and also which `RefuseIf` was true. Compiled Go does not tell them.
 - **Mistakes that Go hides**, such as a number that does not fit.
 - **Speed.** Two-phase commit with 50,816 states took 3.6 s on one core as compiled Go, with states encoded by hand, and 0.1 s in the prototype on 16 cores. The program can also stay one file that needs no Go.
 
@@ -552,12 +608,38 @@ But running the compiled model is the only way to find out whether goint agrees 
 | Lists | There are none | Slices share memory, as maps do. A type `spec.List[T]` that never changes would be like `spec.Set`. Models with queues need it, so it should come before a release |
 | Choices inside an action | Allowed in a model, but not for a test | A test could follow what the real code did instead |
 | Which runs a test makes | Those that goint chooses for Quint | It is the same core. Every call in every state would be enough for Theorem 3, but is too much for most models |
-| Constants, such as the number of buyers | Go constants, so there is one size of a model | A small model for the test of real code and a larger one for the search need two sizes, and a variant is the same model with another constant. This should be settled before anything is built |
+| Sizes, and other assumptions | [A map of settings](#settings) | A comment for each variant would be one more thing to learn. A map is ordinary Go |
+| A refusal | `spec.RefuseIf(c)`, and `spec.Require(c)` only for the world | With one word for both, readers asked who requires it |
+| An observation | [A method with `spec.MustObserve(c)`](#observations) | A comment, or a prefix for the name. With a prefix, an invariant could be taken for an observation by mistake, and goint would say `[ok]` |
 | Mutants | [The comments of Quint](#mutants), with a blank line above a declaration | One form for both languages. A form with `//goint:` in each line would not need the blank line, but would be a second one to learn, and would put mutants into the documentation |
+
+## What Quint can do and this language cannot yet
+
+The aim is that a model in Go can say everything that a spec in Quint can, as far as goint supports it. This is what is missing, with a first idea for each. **None of these is decided.**
+
+| In Quint | Idea for Go | What is hard |
+|---|---|---|
+| Lists: `List[T]`, `append`, `nth`, `slice`, `replaceAt`, ... | `spec.List[T]`, which never changes, as `spec.Set` does | Little |
+| Sets of sets, sets of lists, and these as keys | Let `==` compare the contents of a `spec.Set` and a `spec.List`, so that Go can use them as elements and keys | The package `spec` has to keep one copy of each value, so that Go's own `==` is right |
+| Maps in sets, in lists and in a `OneOf` | `spec.Map[K, V]`, which never changes, next to the maps of Go | Two kinds of maps are one more thing to learn |
+| Sum types with data, and `match` | An interface of the package, a struct for each case, and `switch m := m.(type)` | goint must see that the `switch` has all cases |
+| Tuples | Structs | Nothing |
+| `powerset`, `setOfMaps`, `allListsUpTo` | `spec.Subsets(s)`, `spec.Maps(k, v)`, `spec.ListsUpTo(s, n)` | They need the three above |
+| `fold`, `foldl`, `foldr` | `for x := range l.All()` over a list, and a list of the elements of a set in a fixed order | The order must be the same in goint and in Go |
+| `chooseSome`, `getOnlyElement` | The first element of that list | Nothing |
+| Operators with operators as parameters, and polymorphic ones | Functions with a parameter such as `func(T) bool`, and type parameters | Functions are no values here |
+| Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
+| `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
+| `run`, `then`, `expect`, `fail` | A test of Go that calls the methods of the model | What `RefuseIf` and `OneOf` do in compiled Go |
+| `assume` | A condition on the settings | Nothing |
+| Numbers without a limit, `^` | Not planned. An `int` that does not fit is a mistake | |
+| `Int` and `Nat` as sets, for `goint run` | Not planned. `goint verify` cannot use them either | |
+
+Each row needs its meaning in Lean, and a port of a real design that uses it. [The designs in oss](../oss/README.md) need the first ones: Raft has lists, and Kafka sets of records with more in them.
 
 ## Left out
 
-These could come later, without a change for models that exist: `break` and `continue`, arrays, conversions, `+` and `<` for strings, other number types, several results, actions in other packages, observations, and temporal properties.
+These could come as well, for the sake of Go and not of Quint: `break` and `continue`, arrays, conversions, `+` and `<` for strings, other number types, and several results.
 
 These are not planned: goroutines, channels, `select`, `defer`, `panic` and `recover`, pointers, interfaces, type parameters, other imports. **A model is not the real code.** What makes real code hard to check, such as locks and the network, does not belong in it.
 
@@ -591,12 +673,15 @@ We also built the shop that [many goroutines use](#code-that-many-goroutines-use
 
 **The connection is not short any more**: 90 lines, for 64 lines of real code and 51 of the model. Most of it is the payment service and the goroutines. A package for tests could have a part of that.
 
+### The code flow of OAuth
+
+We ported [`code_flow.qnt`](../examples/oauth/code_flow.qnt), a design with an attacker, and [its test](../examples/oauth/codeflow), and ran it as compiled Go with a throwaway package `spec`. The port is not in this repository yet.
+
+- **It means the same.** The design and its seven variants in Quint have the same numbers of states in Go. The test passes with the real server and client, and it finds the same planted bugs.
+- **The first version asked the reader for too much.** It had `Require` for two different things, a switch for a rule that the design always needs, and comments for the variants and the observations. `RefuseIf`, [settings](#settings) and `MustObserve` came from the questions of its first reader. Mutants are the only comments for goint that are left.
+- **The test has no types of its own for the model any more**, and no code that chooses a function for each step.
+- **All refusals came out right** without a comment.
+
 ### What is not known
 
-Whether a model in Go is as good to write and to read when the design is larger. The models here are small, and we wrote the shop with a lock for this experiment. **So the next step is to port [`code_flow.qnt`](../examples/oauth/code_flow.qnt) with [its test](../examples/oauth/codeflow)**, which has an attacker, sets of records, and variants of the design.
-It should answer these questions:
-
-- **Is it ordinary Go?** If the author has to think about what goint refuses, or has to write many calls of `spec` where Quint has one line, they have learned another language after all.
-- **Is the language enough?** The design has seven variants, which are one model with other constants. [Constants](#decisions) are still open. It may also need lists.
-- **Does the test get simpler with the types of the model?** It has its own types for the flows, the codes and the tokens now, and for the data of each step.
-- **Do the refusals come out right without comments?** The design has conditions that the real code must refuse, and others that say what the attacker cannot know. Here, the first ones belong in the actions, and the others in `Step`.
+Whether a model in Go is still good to read with what [Quint can do and this language cannot yet](#what-quint-can-do-and-this-language-cannot-yet). `code_flow` needed none of it. The next step is lists, with a port of Raft.
