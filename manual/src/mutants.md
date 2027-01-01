@@ -125,5 +125,5 @@ go run github.com/ymmt2005/goint/cmd/mutants-to-comments@v0.4.0 specs/goint.yaml
 - If a comment cannot do the same, it says why. One reason is that a mutant has several changes. Make it one change of several lines, or see [A rule in two places](#a-rule-in-two-places). Another is that a list has the module with another `init` or `step`, too.
 - If a directory has several lists, name all of them in one call. Only then does the program know when a mutant needs a `//@model`, or when a comment cannot do the same.
 
-It does not change the lists. Once it leaves no mutant, or you have written the others by hand, delete the key `mutants` there yourself.
-goint 0.5.0 does not say which mutants are still missing, although the program promises that. If you still want the comments of the list, keep them as normal comments in the spec.
+It does not change the lists. Each line with `left:` names a mutant that you must write by hand. Once none is missing, delete the key `mutants` in the lists yourself.
+At its end, the program says that `goint check` names the mutants that are still in a list. Only goint 0.4.0 does that. Newer versions refuse the whole list. If you still want the comments of the list, keep them as normal comments in the spec.
