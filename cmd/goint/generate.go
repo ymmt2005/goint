@@ -131,7 +131,11 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		j, err := jobs[i], a.err
 		if err == nil {
-			is, ok, putErr := put(j.path, a.data.JSON, *checkOnly)
+			limit := ""
+			if a.data.Limit != check.NoLimit {
+				limit = j.limitText(common, a.data.Limit)
+			}
+			is, ok, putErr := put(j.path, a.data.JSON, *checkOnly, limit)
 			if putErr != nil {
 				return fail(putErr)
 			}
@@ -191,14 +195,18 @@ func makeAll(ctx context.Context, jobs []*dataJob, common verification, heap uin
 		full := false
 		if l := (*datafile.LimitError)(nil); errors.As(err, &l) {
 			full = l.Limit == check.HeapLimit
-			at := common.limitText(l.Limit)
-			if l.Limit == check.StatesLimit && j.MaxStates != 0 {
-				at = fmt.Sprintf("maxStates: %d", j.MaxStates)
-			}
-			err = fmt.Errorf("goint stopped at %s, so there is no data", at)
+			err = fmt.Errorf("goint stopped at %s, so there is no data", j.limitText(common, l.Limit))
 		}
 		return dataAnswer{d, err}, full
 	})
+}
+
+// limitText says what the search for a job stopped at.
+func (j *dataJob) limitText(common verification, l check.Limit) string {
+	if l == check.StatesLimit && j.MaxStates != 0 {
+		return fmt.Sprintf("maxStates: %d", j.MaxStates)
+	}
+	return common.limitText(l)
 }
 
 // dataJobs returns the jobs of a list.
@@ -244,8 +252,8 @@ func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
 	return jobs, nil
 }
 
-// put writes a file, or only compares it. It says what the file is now, and whether that is right.
-func put(path string, data []byte, checkOnly bool) (is string, ok bool, err error) {
+// put writes a file, or only compares it. It says what the file is now, and whether that is right. limit is what the search stopped at, if the data are random runs.
+func put(path string, data []byte, checkOnly bool, limit string) (is string, ok bool, err error) {
 	old, err := os.ReadFile(path)
 	missing := errors.Is(err, fs.ErrNotExist)
 	switch {
@@ -256,6 +264,9 @@ func put(path string, data []byte, checkOnly bool) (is string, ok bool, err erro
 		return "", false, err
 	case checkOnly && missing:
 		return "the file is not there. Run goint generate", false, nil
+	case checkOnly && limit != "":
+		// Another computer can have more memory, and another command another limit.
+		return fmt.Sprintf("not up to date. goint stopped at %s, and compared random runs. If it did not stop there for the file, take a larger limit. Otherwise, the spec has changed, or another version of goint wrote it, so run goint generate", limit), false, nil
 	case checkOnly:
 		return "not up to date. The spec has changed, or another version of goint wrote it. Run goint generate", false, nil
 	}

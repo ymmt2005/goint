@@ -507,7 +507,7 @@ func TestUnusedValues(t *testing.T) {
 		"start": "module main {\n  var n: int\n  var s: Set[int]\n  action go = all { n < 2, n' = n + 1, s' = Set() }\n  action historyInit = all { n' = 0, s' = 1.to(1000000) }\n  action historyStep = go\n}",
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := pickerOf(t, callsOf(t, text))
+			p := pickerOf(t, graphOf(t, text))
 			if n := len(p.facts.numbers); n > 10 {
 				t.Errorf("got %d facts", n)
 			}
@@ -522,7 +522,7 @@ func TestLooks(t *testing.T) {
 	const wide = "module main {\n  var n: int\n  action go(k) = n' = n\n  action historyInit = n' = 0\n  action historyStep = { nondet k = 1.to(20000).oneOf() go(k) }\n}"
 	looks := 0
 	picker := func(text string) *picker {
-		p := pickerOf(t, callsOf(t, text))
+		p := pickerOf(t, graphOf(t, text))
 		p.stop = func() error { looks++; return nil }
 		return p
 	}
@@ -552,7 +552,7 @@ func TestLooks(t *testing.T) {
 
 // TestKnownPairs checks that goint does not look at the pairs of a large value again for each next step from a state, and not at all if there is no room for the step.
 func TestKnownPairs(t *testing.T) {
-	p := pickerOf(t, callsOf(t, `module main {
+	p := pickerOf(t, graphOf(t, `module main {
   var s: Set[int]
   action remove(k) = all { s.size() > 98, s.contains(k), s' = s.exclude(Set(k)) }
   action historyInit = s' = 1.to(100)
@@ -636,7 +636,7 @@ func TestNotice(t *testing.T) {
 		if len(mutants) != 1 {
 			t.Fatalf("got %d mutants", len(mutants))
 		}
-		picker := pickerOf(t, callsOf(t, text))
+		picker := pickerOf(t, graphOf(t, text))
 		mutants[0].Pos.File.Path = "main.qnt"
 		design, err := compile.Module(p, m, []string{initName, stepName}, nil)
 		if err != nil {
@@ -657,24 +657,6 @@ func TestNotice(t *testing.T) {
 			t.Errorf("%s for %s: got %s, want %s", c.new, c.old, got, c.want)
 		}
 	}
-}
-
-// callsOf is graphOf with the calls.
-func callsOf(t *testing.T, text string) *check.Graph {
-	t.Helper()
-	p, m, err := specgen.Load(map[string]string{"main.qnt": text})
-	if err != nil {
-		t.Fatal(err)
-	}
-	program, err := compile.Module(p, m, []string{initName, stepName}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, g, err := check.Visit(t.Context(), program, check.Options{Calls: stepName})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return g
 }
 
 // longPairs is a spec with 2 * n + 2 states, in which each n needs the whole way from the start.
@@ -811,7 +793,7 @@ func TestFarMore(t *testing.T) {
 
 // TestShare checks that a limit leaves room for each part of the model. In this one, a history could go on for 10,000 steps.
 func TestShare(t *testing.T) {
-	g := callsOf(t, `module main {
+	g := graphOf(t, `module main {
   var part: int
   action first(k) = all { part == 0, k < 10, part' = k }
   action second(j, k) = all { part == 1, part' = part }
@@ -871,7 +853,7 @@ func TestNotes(t *testing.T) {
 		t.Errorf("got %v, %v", d, err)
 	}
 	// did is only for the test. So the histories have each value of it after a step, and none before.
-	g := callsOf(t, spec("all { n < 9, inside }"))
+	g := graphOf(t, spec("all { n < 9, inside }"))
 	if p := pickerOf(t, g); len(p.after) != 1 || g.Vars[p.after[0]] != "did" {
 		t.Errorf("got %v after a step", p.after)
 	}
