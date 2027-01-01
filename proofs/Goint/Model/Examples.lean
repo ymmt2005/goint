@@ -131,6 +131,9 @@ def message (log : List Int) : Expr := .struct (.cons "To" 1 (.cons "Log" (list 
 #guard value (.each .exists "y" (op .setOf [1, 0]) (.give (op .eq [op .quo [1, var "y"], 1]))) = none
 -- x := spec.OneOf(spec.Below(3)); spec.Require(x != 1)
 #guard x [.oneOf "x" (op .below [3]), .require (op .not [op .eq [var "x", 1]])] = [some (.int 0), some (.int 2)]
+-- for i := range spec.Below(2).All() { in := spec.OneOf(spec.SetOf(true, false)); if in { x.Add(i) } }. This is every subset.
+#guard x [set "x" (op .setOf []), .range "i" 2 (block [.oneOf "in" (op .setOf [.lit (.bool true), .lit (.bool false)]), .ite (var "in") (set "x" (op .add1 [var "x", var "i"])) .skip])]
+  = [[], [1], [0], [0, 1]].map fun s => some (.set (ints s))
 -- Without an element, and without a function
 #guard x [.oneOf "x" (op .setOf [])] = []
 #guard x [anyOf []] = []

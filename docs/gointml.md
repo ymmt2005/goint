@@ -713,7 +713,7 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 | In Quint | Idea for Go | What is hard |
 |---|---|---|
 | Tuples | Structs | Nothing |
-| `powerset`, `setOfMaps`, `allListsUpTo` | `spec.Subsets(s)`, `spec.Maps(k, v)`, `spec.ListsUpTo(s, n)` | Little |
+| Operators inside an operator, such as `more(a, b)` in [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt) | A function literal with a name, `more := func(a, b int) bool { ... }` | Functions are no values here |
 | Operators with operators as parameters, and polymorphic ones | Functions with a parameter such as `func(T) bool`, and type parameters | Functions are no values here |
 | Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
 | `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
@@ -723,6 +723,37 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 | `Int` and `Nat` as sets, for `goint run` | Not planned. `goint verify` cannot use them either | |
 
 Each row needs its meaning in Lean, and a port of a real design that uses it.
+
+### All subsets, maps and lists
+
+There are no functions for `powerset`, `setOfMaps` and `allListsUpTo`, since loops can do the same, and no model in this repository needs them. This chooses any servers, from none to all, which a network cuts off at once:
+
+```go
+var cut spec.Set[Server]
+for server := range s.Servers.All() {
+	isCut := spec.OneOf(spec.SetOf(true, false))
+	if isCut {
+		cut.Add(server)
+	}
+}
+```
+
+A map gets a value for each key in such a loop, and a list one element in each round, after a choice of its length. An invariant cannot choose, but it can ask about all subsets:
+
+```go
+func subsets(servers spec.Set[Server]) spec.Set[spec.Set[Server]] {
+	all := spec.SetOf(spec.SetOf[Server]())
+	for server := range servers.All() {
+		for some := range all.All() {
+			some.Add(server)
+			all.Add(some)
+		}
+	}
+	return all
+}
+```
+
+Mostly there is a simpler model. If messages arrive one by one, one server in each step is enough. And whether a set is a majority needs only its size.
 
 ## Left out
 
