@@ -13,7 +13,6 @@ import (
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
-	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/specgen"
 )
 
@@ -32,7 +31,7 @@ func graphOf(t *testing.T, text string) *check.Graph {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, g, err := check.Visit(t.Context(), program, check.Options{})
+	_, g, err := check.Visit(t.Context(), program, check.Options{Calls: stepName})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +49,6 @@ func TestLongText(t *testing.T) {
 		"several tables":    "module main {\n  pure val cases = { a: Set(1), b: " + large + " }\n}",
 		"one case":          "module main {\n  pure val cases = [" + large + "]\n}",
 		"the first state":   fmt.Sprintf(history, set, large, "Set()"),
-		"a later state":     fmt.Sprintf(history, set, "Set()", large),
 		"a list of a state": fmt.Sprintf(history, "List["+set+"]", "["+large+"]", "[]"),
 	} {
 		// The rest needs less than this.
@@ -67,7 +65,11 @@ func TestLongText(t *testing.T) {
 	for name, write := range map[string]func(w *writer){
 		"a value": func(w *writer) { w.value(n) },
 		"runs": func(w *writer) {
-			w.runs(v, []exec.Call{{}}, v.Vars, []run{{[]uint32{0, 1}, []uint32{0}}})
+			w.runs(v, v.Calls, v.Vars, []run{{[]uint32{0, 1}, []uint32{0}}})
+		},
+		// The graph has no such step, but the writer only needs the numbers.
+		"a later state": func(w *writer) {
+			w.runs(v, v.Calls, v.Vars, []run{{[]uint32{1, 0}, []uint32{0}}})
 		},
 	} {
 		w := &writer{stop: func() error { return nil }, most: most}
@@ -153,34 +155,69 @@ func (c *countdown) Err() error {
 func TestInterrupted(t *testing.T) {
 	// With several workers, the number of looks depends on chance.
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-	for name, text := range map[string]string{"pairs": strings.Replace(longPairs(200), "  action go", "  //goint:mutant never\n  //@breaks small\n  //@- n + 1\n  //@+ 1 + n\n  action go", 1)} {
-		t.Run(name, func(t *testing.T) {
-			const most = 1 << 40
-			o := Options{File: "main.qnt", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }}
-			after := func(looks int64) (*Data, int64, error) {
-				c := &countdown{Context: t.Context()}
-				c.left.Store(looks)
-				d, err := Make(c, o)
-				return d, looks - c.left.Load(), err
-			}
-			d, looks, err := after(most)
+	text := strings.Replace(longPairs(200), "  action go", "  //goint:mutant never\n  //@breaks small\n  //@- n + 1\n  //@+ 1 + n\n  action go", 1)
+	const most = 1 << 40
+	o := Options{File: "main.qnt", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }}
+	after := func(looks int64) (*Data, int64, error) {
+		c := &countdown{Context: t.Context()}
+		c.left.Store(looks)
+		d, err := Make(c, o)
+		return d, looks - c.left.Load(), err
+	}
+	d, looks, err := after(most)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It looks at each part of the text.
+	if parts := int64(len(d.JSON) / partSize); parts < 3 || looks < parts {
+		t.Errorf("only %d looks for %d parts", looks, parts)
+	}
+	for n := range looks {
+		if d, _, err := after(n); err != context.Canceled {
+			t.Errorf("at look %d of %d: got %v, %v", n, looks, d != nil, err)
+		}
+	}
+	if _, _, err := after(looks); err != nil {
+		t.Errorf("after the last look: got %v", err)
+	}
+	t.Logf("%d looks", looks)
+}
+
+// TestOtherSpelling has the same model twice: with another order of the variables, actions and alternatives, and with variables from other modules, whose names come in another order. The files must be the same, so that they do not
+// change when somebody only moves something.
+func TestOtherSpelling(t *testing.T) {
+	const one = `module main {
+  var a: int
+  var b: int
+  action right(by: int): bool = all { a + by <= 4, a' = a + by, b' = b }
+  action up = all { b < 4, a' = a, b' = b + 1 }
+  action back = all { a == 4, b == 4, a' = 0, b' = 0 }
+  action historyInit = all { a' = 0, b' = 0 }
+  action historyStep = { nondet by = Set(1, 2).oneOf() any { right(by), up, back } }
+}`
+	const other = `module of_b { var b: int }
+module of_a { var a: int }
+module main {
+  import of_b.*
+  import of_a as z
+  action back = all { b == 4, z::a == 4, b' = 0, z::a' = 0 }
+  action up = all { b < 4, b' = 1 + b, z::a' = z::a }
+  action historyStep = any { back, up, { nondet by = Set(2, 1).oneOf() right(by) }, up }
+  action right(by: int): bool = all { b' = b, z::a + by <= 4, z::a' = z::a + by }
+  action historyInit = all { z::a' = 0, b' = 0 }
+}`
+	for _, limit := range []int{0, 20} {
+		var got []string
+		for _, text := range []string{one, other} {
+			d, err := Make(t.Context(), Options{File: "main.qnt", Module: "main", Histories: true, MaxSteps: limit, Read: func(string) ([]byte, error) { return []byte(text), nil }})
 			if err != nil {
 				t.Fatal(err)
 			}
-			// It looks at each part of the text.
-			if parts := int64(len(d.JSON) / partSize); parts < 3 || looks < parts {
-				t.Errorf("only %d looks for %d parts", looks, parts)
-			}
-			for n := range looks {
-				if d, _, err := after(n); err != context.Canceled {
-					t.Errorf("at look %d of %d: got %v, %v", n, looks, d != nil, err)
-				}
-			}
-			if _, _, err := after(looks); err != nil {
-				t.Errorf("after the last look: got %v", err)
-			}
-			t.Logf("%d looks", looks)
-		})
+			got = append(got, string(d.JSON))
+		}
+		if got[0] != got[1] {
+			t.Errorf("with the limit %d, another spelling gives other histories:\n%s\nand\n%s", limit, got[0], got[1])
+		}
 	}
 }
 

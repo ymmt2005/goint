@@ -462,7 +462,8 @@ func TestGenerateSteps(t *testing.T) {
   var text: List[int]
   action historyInit = text' = []
   action historyStep = all { text.length() < 1, text' = range(0, 200000) }
-}`, "pairs.yaml": strings.Replace(list, "module: m", "module: pairs", 1), "pairs.qnt": "module pairs {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action right = all { a < 200, a' = a + 1, b' = b }\n  action up = all { b < 200, a' = a, b' = b + 1 }\n  action historyStep = any { right, up }\n}"})
+}`, "pairs.yaml": strings.Replace(list, "module: m", "module: pairs", 1), "pairs.qnt": "module pairs {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action right = all { a < 200, a' = a + 1, b' = b }\n  action up = all { b < 200, a' = a, b' = b + 1 }\n  action historyStep = any { right, up }\n}", "start.yaml": strings.Replace(list, "module: m", "module: start", 1) + "    maxStates: 9\n",
+		"start.qnt": "module start {\n  var n: int\n  action historyInit = { nondet k = 1.to(3000).oneOf() n' = k }\n  action historyStep = n' = n\n}"})
 	const warning = "\n  [warning] The model is too large to choose from all of its steps."
 	const hint = "Set maxStates of this entry"
 	for _, c := range []struct {
@@ -472,6 +473,8 @@ func TestGenerateSteps(t *testing.T) {
 		flags []string
 	}{
 		{"all", 0, "from 36 states, written\n", nil},
+		// The file is right, so the message must not say that the spec has changed without a word about the limit.
+		{"all", exitNo, "goint stopped at --max-states=9, and compared random runs", []string{"--max-states=9", "-check"}},
 		{"some", 0, "% of the pairs of facts do not fit into 40 steps. ", nil},
 		{"few", exitNo, "Set maxSteps to 16 or more", nil},
 		{"large", 0, "1 MB, written\n", nil},
@@ -479,10 +482,11 @@ func TestGenerateSteps(t *testing.T) {
 		{"pairs", 0, ", up to date\n  [warning] ", []string{"-check"}},
 		{"sample", 0, warning, nil},
 		{"all", 0, warning, []string{"--max-states=9"}},
+		{"start", exitNo, "goint stopped at maxStates: 9, so there is no data", nil},
 		{"memory", 0, "\n  The memory was not enough.", []string{"--max-memory=0.045"}},
 	} {
 		code, stdout, stderr := goint(t, append([]string{"generate", filepath.Join(dir, c.list+".yaml"), "--root", dir}, c.flags...)...)
-		if code != c.code || !strings.Contains(stdout, c.want) || strings.Contains(stdout, hint) != (c.list == "all" && c.flags != nil) {
+		if code != c.code || !strings.Contains(stdout, c.want) || strings.Contains(stdout, hint) != (c.want == warning && c.list == "all") {
 			t.Errorf("%s: exit code %d, want %d with %q\n%s%s", c.list, code, c.code, c.want, stdout, stderr)
 		}
 	}

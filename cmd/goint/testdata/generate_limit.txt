@@ -1,6 +1,6 @@
 $ goint generate testdata/data --root testdata/data -check --max-states=2
 [ok] out/testdata/quint/numbers.json: 3 cases, up to date
-[failure] out/testdata/quint/counter.json: not up to date. The spec has changed, or another version of goint wrote it. Run goint generate
+[failure] out/testdata/quint/counter.json: not up to date. goint stopped at --max-states=2, and compared random runs. If it did not stop there for the file, take a larger limit. Otherwise, the spec has changed, or another version of goint wrote it, so run goint generate
 [failure] out/testdata/quint/changed.json: not up to date. The spec has changed, or another version of goint wrote it. Run goint generate
 [failure] out/testdata/quint/missing.json: the file is not there. Run goint generate
 [failure] out/too_far.json: there is no data

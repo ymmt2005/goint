@@ -100,6 +100,18 @@ func TestVersion1(t *testing.T) {
 	}
 }
 
+// TestVariableStep has a file of goint 0.3, in which a variable can have the name step.
+func TestVariableStep(t *testing.T) {
+	type state struct {
+		Did  string `json:"did"`
+		Step int    `json:"step"`
+	}
+	h := Histories[state](t, source(`{"version": 1, "histories": [[{"did": "init", "step": 0}, {"did": "go", "step": 1}]]}`))[0]
+	if want := []state{{"init", 0}, {"go", 1}}; !reflect.DeepEqual(h.States, want) || h.Steps != nil {
+		t.Errorf("got %v and the steps %v", h.States, h.Steps)
+	}
+}
+
 func TestVariant(t *testing.T) {
 	type both struct {
 		A string `json:"a"`
