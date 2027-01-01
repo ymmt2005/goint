@@ -14,12 +14,18 @@ First read `.claude/dependency-updates.md`. Its rules hold here.
 
 ## The rule
 
-Go supports the two newest minor versions. A new one counts when its first release is old enough.
+goint supports what the Go project supports: the newest minor version and the one before. But it needs Go 1.27 or later, since `encoding/json/v2` is only an experiment in Go 1.26. A new minor version counts when its first release is old enough.
 
 - The `toolchain` line is the newest patch release of the newest minor version.
-- The `go` line stays, unless Go does not support its version any more, or the user wants a newer one, for example because goint can use something new. In the first case, propose the older one of the two supported versions.
+- The `go` line is the minor version before the newest, but at least 1.27.
 
-Never lower one of them. Raising the `go` line takes something away from users, so it always needs a decision of the user, and the notes of the next release have to say it.
+| Newest minor version | `go` line | `toolchain` line |
+|---|---|---|
+| 1.27 | 1.27 | 1.27.P |
+| 1.28 | 1.27 | 1.28.P |
+| 1.29 | 1.28 | 1.29.P |
+
+Never lower one of them, and do not raise the `go` line above this rule only because goint could use something new. Raising it takes something away from users, so ask the user first, and say it in the notes of the next release.
 
 ## Find the releases
 
