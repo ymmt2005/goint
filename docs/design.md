@@ -161,7 +161,7 @@ that we found.
 [quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. The manual has [the rules](https://ymmt2005.github.io/goint/choosing-histories.html) and [the format](https://ymmt2005.github.io/goint/data-files.html),
 and [examples/login](../examples/login) an example.
 
-- **goint chooses the histories, and not the author of the spec.** A variable `kind`, with which the author says what makes two steps different, is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
+- **goint chooses the histories, and not the author of the spec.** Until version 0.3, the author said with a variable `kind` what makes two steps different. That is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
   mistakes in real code than the best `kind` that we had. If there are too many, goint says so, and never makes a smaller choice without a word.
 - **Comments say what the code must refuse and answer.** Before, a module with histories had to repeat each condition of the design as a reason, and to do nothing if there was one. The three examples had files with 139 lines for that. Now the design itself is enough, and has fewer states, since no variable remembers the reasons:
   for the example with OAuth, 5,208 instead of 28,775. goint finds the same planted mistakes in the code of the examples.

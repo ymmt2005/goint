@@ -414,7 +414,7 @@ func TestPickByRule(t *testing.T) {
 	}
 }
 
-// shop is a module without a variable kind. The tests put mutants above LINE.
+// shop is a module with buyers and a seat. The tests put mutants above LINE.
 const shop = `module main {
   var sold: int
   var seen: int
@@ -677,7 +677,7 @@ func callsOf(t *testing.T, text string) *check.Graph {
 	return g
 }
 
-// longPairs is longHistories without the variable kind.
+// longPairs is a spec with 2 * n + 2 states, in which each n needs the whole way from the start.
 func longPairs(n int) string {
 	return fmt.Sprintf(`module main {
   var n: int

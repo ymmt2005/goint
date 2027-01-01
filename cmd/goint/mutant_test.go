@@ -292,9 +292,9 @@ func TestSyntaxErrorElsewhere(t *testing.T) {
 
 // TestMistakeInMutant checks which commands look at the form of a mutant. Those that run a spec do not, so that one can try a change of a rule without its mutants.
 func TestMistakeInMutant(t *testing.T) {
-	const more = "run onceTest = init.then(step)\n  pure val cases = Set({ input: 1, answer: 2 })\n  var kind: int"
+	const more = "run onceTest = init.then(step)\n  pure val cases = Set({ input: 1, answer: 2 })"
 	dir := tree(t, map[string]string{
-		"counter.qnt": strings.NewReplacer("init = n' = 0", "init = all { n' = 0, kind' = 0 }", "@- n < 2", "@- n < 4", "n' = n + 1", "n' = n + 1, kind' = 0", "other = n' = 1", "other = all { n' = 1, kind' = 0 }").
+		"counter.qnt": strings.NewReplacer("@- n < 2", "@- n < 4").
 			Replace(spec("//@breaks small", more)) + "module more { pure val N = 1 }\n",
 		"a.qnt": fmt.Sprintf(checker, "a"), "goint.yaml": "testdata:\n  - module: counter\n    out: a.json\n",
 	})

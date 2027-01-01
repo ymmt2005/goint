@@ -1,4 +1,4 @@
-/// A counter without a variable kind, for tests of the steps and of the limit.
+/// A counter for tests of the steps and of the limit.
 module steps {
   var n: int
 

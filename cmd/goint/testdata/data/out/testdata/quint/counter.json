@@ -1,6 +1,6 @@
 {"version": 1, "histories": [
 [{"n": 0},
- {"n": 1},
- {"n": 2},
- {"n": 3}]
+ {"step": {"action": "historyStep", "with": {}}, "n": 1},
+ {"step": {"action": "historyStep", "with": {}}, "n": 2},
+ {"step": {"action": "historyStep", "with": {}}, "n": 3}]
 ]}

@@ -12,8 +12,8 @@ import (
 
 // marks says what a step of a spec has for its tests.
 type marks struct {
-	// refuses is true if a condition can refuse a call, and answers if an action has an answer.
-	refuses, answers bool
+	// refuses is true if a condition can refuse a call.
+	refuses bool
 	// others are the places of the conditions without a reason to refuse.
 	others []syntax.Pos
 }
@@ -30,7 +30,6 @@ func marksOf(p *core.Program) *marks {
 				m.others = append(m.others, a.Pos)
 			}
 		case *core.Answer:
-			m.answers = true
 			walk(a.In)
 		case *core.All:
 			for _, p := range a.Parts {

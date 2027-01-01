@@ -46,7 +46,7 @@ A variable has the name of its declaration, without the names of modules or inst
 If the histories are [random runs](choosing-histories.md#if-the-model-is-too-large), the object has the key `sample`, too, such as `"sample": {"from": 6380}`. The number says from how many runs goint chose.
 If pairs of facts are missing because of [the limit](choosing-histories.md#the-limit), it has the key `missing`, such as `"missing": {"pairs": 31595, "of": 80400}`. Otherwise, a file has none of these keys.
 
-For a module with a variable `kind`, there is no `step`, and the states do not have `kind`.
+Files of goint before 0.4.0 have no `step`.
 
 | Quint | JSON |
 |---|---|

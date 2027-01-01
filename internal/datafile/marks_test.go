@@ -297,10 +297,6 @@ func TestActionsOfHistories(t *testing.T) {
 			t.Errorf("only %s: got %v", text, err)
 		}
 	}
-	const kind = "module main {\n  var kind: int\n  action init = kind' = 1\n  action step = all {\n//goint:refuses\n kind == 1, kind' = 2 }\n}"
-	if _, err := makeText(t, kind, true); err == nil || !strings.Contains(err.Error(), "goint would not look at //goint:refuses") {
-		t.Errorf("a variable kind: got %v", err)
-	}
 }
 
 // world is a way through a part of an action, for a slow evaluator that follows the rules of the manual.
@@ -842,7 +838,7 @@ func TestOnlyRefusals(t *testing.T) {
 	}
 }
 
-// TestFactsOfMarks has variables and choices with names that are also words for what the comments say. Each value of them counts.
+// TestFactsOfMarks has variables and choices with names that are also words for what the comments say, or that had a meaning in goint 0.3. Each value of them counts.
 func TestFactsOfMarks(t *testing.T) {
 	const text = `module main {
   var VAR: int
@@ -887,10 +883,10 @@ func TestFactsOfMarks(t *testing.T) {
 		}
 	}
 	// Without the names, all must be the same.
-	plain := strings.NewReplacer(`"answer"`, "", `"refused"`, "", `"n"`, "", `"k"`, "").Replace
+	plain := strings.NewReplacer(`"answer"`, "", `"refused"`, "", `"kind"`, "", `"n"`, "", `"k"`, "").Replace
 	for _, text := range []string{text, reasons} {
 		want := plain(histories(text, "n", "k"))
-		for _, name := range []string{"answer", "refused"} {
+		for _, name := range []string{"answer", "refused", "kind"} {
 			for _, names := range [][2]string{{name, "k"}, {"n", name}} {
 				if got := plain(histories(text, names[0], names[1])); got != want {
 					t.Errorf("with the names %s, the histories are others:\n%s\nwant\n%s", names, got, want)

@@ -398,10 +398,9 @@ func TestGenerateUnchecked(t *testing.T) {
 }
 module runs {
   import design as d
-  var kind: int
-  action historyInit = all { d::init, kind' = 0 }
-  action historyStep = all { d::step, kind' = kind + 1 }
-  invariant positive = kind >= 0
+  action historyInit = d::init
+  action historyStep = d::step
+  invariant positive = d::n >= 0
 }`,
 	})
 	const line = "    not checked by these names, since an import hides them or gives them a prefix: d::small\n"
@@ -458,8 +457,8 @@ func TestGenerateSteps(t *testing.T) {
   action other = all { b < 5, a' = a, b' = b + 1 }
   action historyStep = any { more, other }
 }`, "all.yaml": list, "some.yaml": list + "    maxSteps: 40\n", "few.yaml": list + "    maxSteps: 4\n", "sample.yaml": list + "    maxStates: 9\n", "memory.yaml": strings.Replace(list, "module: m", "module: grid", 1) + "    maxStates: 1000000\n",
-		"grid.qnt": "module grid {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action historyStep = any { all { a < 600, a' = a + 1, b' = b }, all { b < 600, a' = a, b' = b + 1 } }\n}", "kind.yaml": strings.Replace(list, "module: m", "module: k", 1) + "    maxStates: 9\n",
-		"k.qnt": "module k {\n  var kind: int\n  action historyInit = kind' = 0\n  action historyStep = kind' = kind + 1\n}", "large.yaml": strings.Replace(list, "module: m", "module: large", 1), "large.qnt": `module large {
+		"grid.qnt":   "module grid {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action historyStep = any { all { a < 600, a' = a + 1, b' = b }, all { b < 600, a' = a, b' = b + 1 } }\n}",
+		"large.yaml": strings.Replace(list, "module: m", "module: large", 1), "large.qnt": `module large {
   var text: List[int]
   action historyInit = text' = []
   action historyStep = all { text.length() < 1, text' = range(0, 200000) }
@@ -481,7 +480,6 @@ func TestGenerateSteps(t *testing.T) {
 		{"sample", 0, warning, nil},
 		{"all", 0, warning, []string{"--max-states=9"}},
 		{"memory", 0, "\n  The memory was not enough.", []string{"--max-memory=0.045"}},
-		{"kind", exitNo, "goint stopped at maxStates: 9, so there is no data", nil},
 	} {
 		code, stdout, stderr := goint(t, append([]string{"generate", filepath.Join(dir, c.list+".yaml"), "--root", dir}, c.flags...)...)
 		if code != c.code || !strings.Contains(stdout, c.want) || strings.Contains(stdout, hint) != (c.list == "all" && c.flags != nil) {
@@ -494,9 +492,8 @@ func TestGenerateSteps(t *testing.T) {
 func TestGenerateMemory(t *testing.T) {
 	dir := tree(t, map[string]string{"m.qnt": `module m {
   var n: int
-  var kind: bool
-  action historyInit = all { n' = 0, kind' = false }
-  action historyStep = all { n < 9, n' = n + 1, kind' = n == 5 }
+  action historyInit = n' = 0
+  action historyStep = all { n < 9, n' = n + 1 }
 }`, "goint.yaml": "testdata:\n  - module: m\n    histories: true\n    out: m.json\n"})
 	// goint knows how much is in use only after a collection. From here on, that is more than the limits below, so it does not matter when the next one runs.
 	runtime.GC()

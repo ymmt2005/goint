@@ -537,7 +537,7 @@ func TestUnchecked(t *testing.T) {
 	}
 }
 
-// TestSteps checks the steps of a module without a variable kind, from a spec and from a file.
+// TestSteps checks the steps, from a spec and from a file.
 func TestSteps(t *testing.T) {
 	type state struct {
 		N   int     `json:"n"`

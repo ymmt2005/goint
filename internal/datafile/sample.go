@@ -388,7 +388,7 @@ func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program
 		return nil, err
 	}
 	w.sample = out.from
-	text, err := w.file("histories", "the histories", func() { w.runs(out, out.calls, names, -1, out.runs) })
+	text, err := w.file("histories", "the histories", func() { w.runs(out, out.calls, names, out.runs) })
 	if err != nil {
 		return nil, err
 	}
