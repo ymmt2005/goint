@@ -6,6 +6,30 @@ After `--`, everything is a file, also `-shop.qnt`.
 
 The words in brackets, such as `[ok]`, and the exit codes stay the same in later versions.
 
+## Exit codes
+
+A script can rely on these:
+
+| Command | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `check` | All is as it must be | Something is not | No answer | |
+| `verify` | The rules hold | A rule is broken | No answer | Stopped at a limit |
+| `run` | Found nothing | A rule is broken | No answer | |
+| `test` | All tests pass | A test fails | No answer | |
+| `typecheck` | No mistake | A mistake in a spec | No answer | |
+| `generate` | All files are written, or up to date with `-check` | One is not | No answer | |
+
+"No answer" is for wrong arguments and missing files, and also for these:
+
+- **`verify` and `run`:** a mistake in the spec. For `verify`, a temporal property that is too large, too.
+  So a script that expects a violation does not take a typing mistake for one.
+- **`test`:** a mistake that goint finds before it runs a test, such as a wrong name or type.
+  A test fails if it cannot run since a constant has no value, or if it runs into a mistake, such as a division by zero.
+- **`check`:** a mistake in a `goint.yaml`, in the syntax of a spec next to it, or in the form of a mutant in one.
+  With `DIR/...`, also in the form of a mutant in any other directory there, and in the syntax of a file that no list uses.
+
+`check` gives 1 for all other mistakes: the syntax of a file that a spec of the list imports from another directory, a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
+
 ## goint check
 
 Checks all that a [`goint.yaml`](goint-yaml.md) lists. See [Checking a project](project.md).
@@ -55,7 +79,7 @@ Flags:
 
 ## goint generate
 
-Writes test data. See [Testing code in other languages](other-languages.md).
+Writes test data. See [Tests in other languages](other-languages.md).
 
 <!-- in . -->
 ```console
@@ -68,10 +92,11 @@ goint check. The default is the current directory.
 
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
-  - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have each pair of facts about a state and a step. If these need too many steps, some are
-    missing. For a module that is too large, they are random runs. goint warns of both. With a variable kind,
-    they have each value that it can get.
+  - Its histories are runs with the state after each step. They start with init and go on with step, or
+    with historyInit and historyStep, and have each pair of facts about a state and a step. Comments with
+    //goint:refuses and //goint:answer add what the code must refuse and answer. If the pairs need too many
+    steps, some are missing. For a module that is too large, they are random runs. goint warns of both.
+    With a variable kind, they have each value that it can get.
 
 https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
 unless goint uses random runs since the memory was not enough. The key maxStates avoids that.

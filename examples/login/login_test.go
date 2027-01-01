@@ -48,31 +48,35 @@ func TestCases(t *testing.T) {
 			text = "right"
 		}
 		after, err := before.enter(text, now)
-		want := "signed in"
-		if c.Want.Answer != "SignedIn" {
-			if err := c.Want.Answer.Decode(&want); err != nil {
-				t.Fatal(err)
-			}
+		if got := view(after, now); got != c.Want.Code {
+			t.Errorf("%+v, right: %v: got %+v, want %+v", c.Code, c.Right, got, c.Want.Code)
 		}
-		if got := view(after, now); got != c.Want.Code || answer(err) != want {
-			t.Errorf("%+v, right: %v: got %+v and %q, want %+v and %q", c.Code, c.Right, got, answer(err), c.Want.Code, want)
+		if err := sameAnswer(err, c.Want.Answer); err != nil {
+			t.Errorf("%+v, right: %v: %v", c.Code, c.Right, err)
 		}
 	}
 }
 
-func answer(err error) string {
-	if err != nil {
-		return err.Error()
+// sameAnswer compares the error of the server with an answer of the spec, such as "SignedIn" or {"Refused": "used"}.
+func sameAnswer(got error, want mbt.Variant) error {
+	if want == "SignedIn" {
+		return got
 	}
-	return "signed in"
+	var why string
+	if err := want.Decode(&why); err != nil {
+		return err
+	}
+	if got == nil || got.Error() != why {
+		return fmt.Errorf("the server says %v, want %q", got, why)
+	}
+	return nil
 }
 
 // state has the variables of the spec.
 type state struct {
-	Code   specCode `json:"code"`
-	Sent   int      `json:"sent"`
-	Uses   int      `json:"uses"`
-	Answer string   `json:"answer"`
+	Code specCode `json:"code"`
+	Sent int      `json:"sent"`
+	Uses int      `json:"uses"`
 }
 
 // driver makes the steps of the spec happen in the server.
@@ -82,7 +86,6 @@ type driver struct {
 	// mailed are the codes that arrived, and uses is how often the last one signed the person in.
 	mailed []string
 	uses   int
-	answer string
 }
 
 const person = "ann"
@@ -99,7 +102,6 @@ func newDriver() *driver {
 }
 
 func (d *driver) step(s mbt.Step) error {
-	d.answer = ""
 	switch s.Action {
 	case "send":
 		d.server.Send(person)
@@ -113,7 +115,11 @@ func (d *driver) step(s mbt.Step) error {
 		if err := s.With(&in); err != nil {
 			return err
 		}
-		return d.enter(in.What)
+		var want mbt.Variant
+		if err := s.Answer(&want); err != nil {
+			return err
+		}
+		return d.enter(in.What, want)
 	default:
 		return fmt.Errorf("there is no step %v", s)
 	}
@@ -121,7 +127,7 @@ func (d *driver) step(s mbt.Step) error {
 	return s.With(&struct{}{})
 }
 
-func (d *driver) enter(what string) error {
+func (d *driver) enter(what string, want mbt.Variant) error {
 	last := len(d.mailed) - 1
 	text := what
 	switch what {
@@ -137,12 +143,11 @@ func (d *driver) enter(what string) error {
 	if err == nil {
 		d.uses++
 	}
-	d.answer = answer(err)
-	return nil
+	return sameAnswer(err, want)
 }
 
 func (d *driver) compare(want state) error {
-	got := state{Code: view(d.server.codes[person], d.now), Sent: len(d.mailed), Uses: d.uses, Answer: d.answer}
+	got := state{Code: view(d.server.codes[person], d.now), Sent: len(d.mailed), Uses: d.uses}
 	if got != want {
 		return fmt.Errorf("the server has %+v, want %+v", got, want)
 	}
@@ -151,7 +156,7 @@ func (d *driver) compare(want state) error {
 
 // TestHistories makes the runs of the spec happen in the server, and compares the server with the spec after each step.
 func TestHistories(t *testing.T) {
-	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login_histories.qnt"}) {
+	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "login.qnt", Module: "login_design"}) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			d := newDriver()
 			h.Replay(t, func(n int) error { return d.step(h.Steps[n]) }, d.compare)

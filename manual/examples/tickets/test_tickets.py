@@ -30,15 +30,16 @@ class TicketsTest(unittest.TestCase):
                 step = changes.pop("step", None)
                 self.assertEqual(step is None, n == 0)
                 if step is not None:
-                    self.assertEqual(step.keys(), {"action", "with"})
+                    self.assertLessEqual(step.keys(), {"action", "with", "refused", "answer"})
                     self.assertEqual(step["with"].keys(), {"b"})
-                    buyer = step["with"]["b"]
-                    if step["action"] == "choose":
-                        shop.choose(buyer)
-                    elif step["action"] == "pay":
-                        shop.pay(buyer)
+                    actions = {"choose": shop.choose, "pay": shop.pay}
+                    self.assertIn(step["action"], actions)
+                    call = actions[step["action"]]
+                    if "refused" in step:
+                        with self.assertRaises(ValueError, msg=step["refused"]):
+                            call(step["with"]["b"])
                     else:
-                        self.fail(f"there is no action {step['action']}")
+                        self.assertEqual(call(step["with"]["b"]), step.get("answer"))
                 # The first state has every variable, and each other one only those that changed.
                 want.update(changes)
                 self.assertEqual(want.keys(), {"sold", "page"})

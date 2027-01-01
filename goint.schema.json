@@ -112,7 +112,7 @@
       "required": ["module", "out"],
       "properties": {
         "module": {
-          "description": "The Quint module. For cases, it defines pure val cases. For histories, it has the actions historyInit and historyStep.",
+          "description": "The Quint module. For cases, it defines pure val cases. For histories, it has the actions init and step, or historyInit and historyStep if the test needs others.",
           "$ref": "#/$defs/name"
         },
         "histories": {

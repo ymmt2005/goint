@@ -57,6 +57,9 @@ type Options struct {
 	Partial bool
 	// MaxStepsKey is how messages call MaxSteps. It is MaxSteps if it is empty.
 	MaxStepsKey string
+
+	// init and step are the actions of the histories.
+	init, step string
 }
 
 // Data is what a module gives.
@@ -101,6 +104,11 @@ func Make(ctx context.Context, o Options) (*Data, error) {
 	mutants, err := mutant.ReadAll(p)
 	if err != nil {
 		return nil, err
+	}
+	if o.Histories && mutant.Marked(p) {
+		if p, err = resolve.LoadWith(o.File, mutant.WithMarks(o.Read, nil)); err != nil {
+			return nil, err
+		}
 	}
 	m, err := p.Main(o.Module)
 	if err != nil {
@@ -263,7 +271,13 @@ func plain(ctx context.Context, err error, text string) error {
 
 func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutants []*mutant.Mutant, o Options) (*Data, error) {
 	o.MaxStepsKey = cmp.Or(o.MaxStepsKey, "MaxSteps")
-	for _, name := range []string{initName, stepName} {
+	o.init, o.step = initName, stepName
+	if has := func(name string) bool {
+		return slices.ContainsFunc(m.Operators(), func(d resolve.Operator) bool { return d.Name == name })
+	}; !has(initName) && !has(stepName) {
+		o.init, o.step = "init", "step"
+	}
+	for _, name := range []string{o.init, o.step} {
 		if err := define(m, name, "action"); err != nil {
 			return nil, err
 		}
@@ -277,7 +291,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 	for _, i := range hidden {
 		unchecked = append(unchecked, i.Name)
 	}
-	program, err := compile.Module(p, m, []string{initName, stepName}, invariants)
+	program, err := compile.Module(p, m, []string{o.init, o.step}, invariants)
 	if err != nil {
 		return nil, err
 	}
@@ -293,11 +307,15 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 		return nil, fmt.Errorf("the module %s has a variable %s, and the histories need this name for what each step does", m.Name, stepKey)
 	}
 
-	calls := stepName
+	calls := o.step
 	if kind >= 0 {
 		if calls = ""; o.MaxSteps != 0 {
 			return nil, fmt.Errorf("%s does nothing here, since the module %s has a variable %s. Then the histories have each value of that, and no limit", o.MaxStepsKey, m.Name, kindName)
 		}
+	}
+	marks := marksOf(program)
+	if kind >= 0 && (marks.refuses || marks.answers) {
+		return nil, fmt.Errorf("goint would not look at //goint:refuses and //goint:answer, since the module %s has a variable %s. Delete the variable", m.Name, kindName)
 	}
 	conditions := make([]int, len(invariants))
 	for i := range conditions {
@@ -335,7 +353,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 		}
 	}
 	if r.Initial != 1 {
-		return nil, fmt.Errorf("%s allows %d states, and a history needs one to start from", initName, r.Initial)
+		return nil, fmt.Errorf("%s allows %d states, and a history needs one to start from", o.init, r.Initial)
 	}
 	if g != nil {
 		d, err := fromGraph(ctx, p, m, program, mutants, o, g, names, kind)
@@ -349,6 +367,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 			return nil, err
 		} else {
 			d.Unchecked = unchecked
+			d.Notes = append(d.Notes, marks.notes(g.Idle)...)
 			return d, nil
 		}
 	}
@@ -356,7 +375,7 @@ func histories(ctx context.Context, p *resolve.Program, m *resolve.Module, mutan
 	if r.Complete {
 		limit = check.HeapLimit
 	}
-	d, err := sampled(ctx, p, m, program, conditions, mutants, o, names)
+	d, err := sampled(ctx, p, m, program, conditions, mutants, o, names, marks)
 	if v := (*violated)(nil); errors.As(err, &v) {
 		return nil, violation(v.invariant, v.trace)
 	}
@@ -418,10 +437,11 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 
 // byPairs chooses the histories of a module without a variable kind. runs has them with their states.
 func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, picked *picked, notes []string, err error) {
-	if err := checkCalls(m, g.Calls); err != nil {
+	allowed := slices.ContainsFunc(g.Calls, func(c exec.Call) bool { return len(c.Refused) == 0 })
+	if err := checkCalls(m, o.step, g.Calls, allowed); err != nil {
 		return nil, nil, nil, err
 	}
-	picker, err := newPicker(stop, g, names)
+	picker, err := newPicker(stop, g, names, o.step)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -454,10 +474,14 @@ func countHistories(n int) string {
 	return fmt.Sprintf("%d histories", n)
 }
 
-// checkCalls returns an error if a test could do nothing with the steps.
-func checkCalls(m *resolve.Module, calls []exec.Call) error {
-	if len(calls) == 0 {
-		return fmt.Errorf("the module %s has no histories: %s allows no step, so a test would test nothing", m.Name, stepName)
+// checkCalls returns an error if a test could do nothing with the steps. allowed says whether the spec allows one at all.
+func checkCalls(m *resolve.Module, step string, calls []exec.Call, allowed bool) error {
+	if !allowed {
+		why := ""
+		if len(calls) > 0 {
+			why = ", and the code must refuse every call"
+		}
+		return fmt.Errorf("the module %s has no histories: %s allows no step%s, so a test would test nothing", m.Name, step, why)
 	}
 	for _, c := range calls {
 		for j, a := range c.Data {
@@ -470,7 +494,7 @@ func checkCalls(m *resolve.Module, calls []exec.Call) error {
 }
 
 func unclearCall(c exec.Call) string {
-	return fmt.Sprintf("%s can lead from one state to different ones, and nothing says which one the code must get to. Give each alternative an action of its own, and make each choice inside of it", exec.Event{Name: c.Action, Args: c.Data})
+	return fmt.Sprintf("%s can lead from one state to different ones, or has different answers there, and nothing says which one is right. Give each alternative an action of its own, and make each choice inside of it", exec.Event{Name: c.Action, Args: c.Data})
 }
 
 // run is a history: the states, and for a module without a variable kind the numbers of the calls that lead to each but the first.

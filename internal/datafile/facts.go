@@ -57,7 +57,7 @@ func eachFact(at string, v value.Value, yield func(fact string)) {
 // depend on them.
 type facts struct {
 	numbers map[string]uint32
-	// source has for each fact the variable, or the name of the data of a step.
+	// source has for each fact the variable, the name of the data of a step, or the comment that it comes from.
 	source []string
 	// lists has the numbers of the facts for each part: those of a variable before the step, those of a variable after it, and those of the call. The second index is the number of the value or the call.
 	lists [][][]uint32
@@ -87,7 +87,7 @@ func (f *facts) fill(l *looks, p part, source, at string, v value.Value) (err er
 	return err
 }
 
-// fillCall is fill for the data of a call.
+// fillCall is fill for a call: its data, the reasons to refuse it, and its answer.
 func (f *facts) fillCall(l *looks, number uint32, c exec.Call) (err error) {
 	lists := &f.lists[len(f.lists)-1]
 	if more := int(number) + 1 - len(*lists); more > 0 {
@@ -99,6 +99,21 @@ func (f *facts) fillCall(l *looks, number uint32, c exec.Call) (err error) {
 	facts := []uint32{always}
 	for _, a := range c.Data {
 		if facts, err = f.add(l, facts, a.Name, "("+a.Name+")", a.Value); err != nil {
+			return err
+		}
+	}
+	// Neither a variable nor the data can have these names.
+	if c.Refused != nil {
+		var reasons []value.Value
+		for _, r := range c.Refused {
+			reasons = append(reasons, value.NewStr(r))
+		}
+		if facts, err = f.add(l, facts, "//goint:refuses", "//goint:refuses", value.NewSet(reasons...)); err != nil {
+			return err
+		}
+	}
+	if c.Answer != nil {
+		if facts, err = f.add(l, facts, "//goint:answer", "//goint:answer", c.Answer); err != nil {
 			return err
 		}
 	}

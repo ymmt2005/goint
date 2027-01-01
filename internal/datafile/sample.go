@@ -53,9 +53,9 @@ type sample struct {
 	steps int
 	// from is how many runs there were to choose from.
 	from int
-	// possible has the actions that were possible in a state of any of these.
-	possible map[string]struct{}
-	// unclear is a call that can also lead to another state, or nil.
+	// possible has the actions that were possible in a state of any of these, and refused the reasons to refuse a call.
+	possible, refused map[string]struct{}
+	// unclear is a call that can also lead to another state or answer, or nil.
 	unclear *exec.Call
 }
 
@@ -98,9 +98,11 @@ func (s *sample) keep(w *check.Walk) {
 
 // sampler chooses from random runs: of each group, it keeps the whole run with the most new pairs of facts for each of its steps.
 type sampler struct {
-	stop          func() error
-	walks         *check.Walks
-	names         []string
+	stop  func() error
+	walks *check.Walks
+	names []string
+	// step is the name of a step without an action.
+	step          string
 	facts         *facts
 	before, after []int
 	// actions has a number for each action, and actionOf that of each call.
@@ -134,7 +136,7 @@ func (*violated) Error() string { return "an invariant is false" }
 
 // choose returns runs with so many steps, or fewer if the random runs are the same again and again.
 func (s *sampler) choose(room int) (*sample, error) {
-	out := &sample{walks: s.walks, numbers: map[uint32]uint32{}, had: map[string]struct{}{}, possible: map[string]struct{}{}}
+	out := &sample{walks: s.walks, numbers: map[uint32]uint32{}, had: map[string]struct{}{}, possible: map[string]struct{}{}, refused: map[string]struct{}{}}
 	// useless counts the last groups that had nothing new.
 	for useless := 0; out.steps < room && useless < maxUseless; {
 		// No group gives more than one run, so all of these are needed.
@@ -155,6 +157,7 @@ func (s *sampler) choose(room int) (*sample, error) {
 				out.unclear = w.Unclear
 			}
 			maps.Copy(out.possible, w.Possible)
+			maps.Copy(out.refused, w.Refused)
 			if err := s.fill(w); err != nil {
 				return nil, err
 			}
@@ -298,7 +301,7 @@ func (s *sampler) news(w *check.Walk) news {
 	return out
 }
 
-// notices returns the first step of a run that a mutant does not allow, or -1.
+// notices returns the first step of a run that notices a mutant, or -1: with it, the step is not there, or has another answer, or the code need not refuse the call.
 func (s *sampler) notices(m *mutated, w *check.Walk) (int, error) {
 	x := m.model.Explainer(&s.stopped)
 	from, next := make(exec.State, len(m.vars)), make(exec.State, len(m.vars))
@@ -308,8 +311,8 @@ func (s *sampler) notices(m *mutated, w *check.Walk) (int, error) {
 		}
 		call, allowed := s.walks.Call(c), false
 		if err := allows(x, from, func(to exec.State, d exec.Call) {
-			d.Action = cmp.Or(d.Action, stepName)
-			allowed = allowed || d.Compare(call) == 0 && slices.EqualFunc(to, next, value.Equal)
+			d.Action = cmp.Or(d.Action, s.step)
+			allowed = allowed || d.CompareData(call) == 0 && sameAnswer(d, call) && slices.EqualFunc(to, next, value.Equal)
 		}); err != nil {
 			return 0, err
 		}
@@ -321,10 +324,10 @@ func (s *sampler) notices(m *mutated, w *check.Walk) (int, error) {
 }
 
 // newSampler prepares the choice for a spec. design has its variables, with some names.
-func newSampler(stop func() error, program *core.Program, invariants []int, names []string, mutants []*mutated) (s *sampler, end func(), err error) {
-	s = &sampler{stop: stop, names: names, facts: emptyFacts(len(names)), actions: map[string]uint32{}, combinations: map[combination]struct{}{}, pairs: map[pair]struct{}{}, mutants: mutants}
+func newSampler(stop func() error, program *core.Program, invariants []int, names []string, step string, mutants []*mutated) (s *sampler, end func(), err error) {
+	s = &sampler{step: step, stop: stop, names: names, facts: emptyFacts(len(names)), actions: map[string]uint32{}, combinations: map[combination]struct{}{}, pairs: map[pair]struct{}{}, mutants: mutants}
 	end = watch(stop, &s.stopped)
-	if s.walks, err = check.NewWalks(program, invariants, stepName, &s.stopped); err != nil {
+	if s.walks, err = check.NewWalks(program, invariants, step, &s.stopped); err != nil {
 		end()
 		return nil, nil, cmp.Or(stop(), err)
 	}
@@ -342,10 +345,18 @@ func (s *sampler) notes(out *sample, others []string) (notes []string) {
 		notes = append(notes, "none of these histories notices these mutants: "+strings.Join(names, ", "))
 	}
 	for _, c := range out.calls {
-		delete(out.possible, c.Action)
+		if len(c.Refused) == 0 {
+			delete(out.possible, c.Action)
+		}
+		for _, reason := range c.Refused {
+			delete(out.refused, reason)
+		}
 	}
 	if len(out.possible) > 0 {
 		notes = append(notes, "these actions were possible, but no history has them: "+strings.Join(slices.Sorted(maps.Keys(out.possible)), ", "))
+	}
+	if len(out.refused) > 0 {
+		notes = append(notes, "the code must refuse calls for these reasons, but no history has such a call: "+strings.Join(slices.Sorted(maps.Keys(out.refused)), ", "))
 	}
 	if len(others) > 0 {
 		notes = append(notes, otherMutants(others))
@@ -357,14 +368,14 @@ func (s *sampler) notes(out *sample, others []string) (notes []string) {
 }
 
 // sampled makes the histories of a model that is too large to visit.
-func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program *core.Program, invariants []int, mutants []*mutant.Mutant, o Options, names []string) (*Data, error) {
+func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program *core.Program, invariants []int, mutants []*mutant.Mutant, o Options, names []string, marks *marks) (*Data, error) {
 	w, end := newWriter(ctx, o)
 	defer end()
 	compiled, others, err := compileMutants(o, m.Name, program.Vars, mutantsOf(p, m, mutants))
 	if err != nil {
 		return nil, err
 	}
-	s, rest, err := newSampler(w.stop, program, invariants, names, compiled)
+	s, rest, err := newSampler(w.stop, program, invariants, names, o.step, compiled)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +384,7 @@ func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCalls(m, out.calls); err != nil {
+	if err := checkCalls(m, o.step, out.calls, len(out.possible) > 0); err != nil {
 		return nil, err
 	}
 	w.sample = out.from
@@ -384,7 +395,7 @@ func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program
 	return &Data{
 		JSON:    text,
 		Summary: fmt.Sprintf("%s with %s, from random runs", countHistories(len(out.runs)), report.Count(out.steps, "step")),
-		Notes:   s.notes(out, others),
+		Notes:   append(s.notes(out, others), marks.notes(s.walks.Idle())...),
 		Warning: out.warning(),
 	}, nil
 }

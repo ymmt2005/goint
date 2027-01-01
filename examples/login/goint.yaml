@@ -6,6 +6,6 @@ models:
 testdata:
   - module: login_cases
     out: examples/login/testdata/quint/cases.json
-  - module: login_histories
+  - module: login_design
     histories: true
     out: examples/login/testdata/quint/histories.json

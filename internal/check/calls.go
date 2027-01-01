@@ -76,20 +76,27 @@ var callSeed = maphash.MakeSeed()
 
 func hashCall(c exec.Call) uint64 {
 	h := maphash.String(callSeed, c.Action)
-	at := ""
+	what := ""
 	defer func() {
 		switch e := recover().(type) {
 		case nil:
 		case *value.Error:
 			// It is a set that is too large to list. Nothing in the spec is wrong, so there is no place for this.
-			value.Fail(e.Code, "goint cannot write the value %s of the action %s: %s", at, c.Action, e.Message)
+			value.Fail(e.Code, "goint cannot write %s of the action %s: %s", what, c.Action, e.Message)
 		default:
 			panic(e)
 		}
 	}()
 	for _, a := range c.Data {
-		at = a.Name
+		what = "the value " + a.Name
 		h = value.Mix(value.Mix(h, maphash.String(callSeed, a.Name)), a.Value.Hash())
+	}
+	for _, r := range c.Refused {
+		h = value.Mix(h, maphash.String(callSeed, r))
+	}
+	if c.Answer != nil {
+		what = "the answer"
+		h = value.Mix(h, c.Answer.Hash())
 	}
 	return h
 }

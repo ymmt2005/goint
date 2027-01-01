@@ -53,6 +53,8 @@ type builder struct {
 	// defined are the definitions that the program needs, with their names.
 	defined map[key]bool
 	named   []string
+	// refusals are those of the program.
+	refusals []syntax.Pos
 	// assumed has the places whose assumptions are in the program.
 	assumed     map[resolve.Place]bool
 	assumptions []*core.Func
@@ -265,9 +267,9 @@ func (r result) isValue() bool {
 func (r result) acts() bool { return r.action != nil && len(r.effect.sets[update]) > 0 }
 
 // asAction returns nil if the expression is temporal.
-func (r result) asAction() core.Action {
+func (r result) asAction(at syntax.Pos) core.Action {
 	if r.action == nil && r.value != nil {
-		return &core.Guard{Cond: r.value}
+		return &core.Guard{Cond: r.value, Pos: at}
 	}
 	return r.action
 }
@@ -557,6 +559,12 @@ func (b *builder) function(k key, name string, pos syntax.Pos, fill func(*core.F
 
 func (b *builder) let(e *syntax.Expr, in scope) result {
 	d := e.Def
+	switch syntax.MarkOf(d.Name) {
+	case syntax.RefusesMark:
+		return b.refuses(e, in)
+	case syntax.AnswerMark:
+		return b.answer(e, in)
+	}
 	if d.Qualifier != "nondet" {
 		m, bindings := b.define(d, in)
 		return wrap(b.expr(e.Body, in.with(d, m)), bindings)
@@ -593,7 +601,7 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	}
 	out := result{effect: body.effect, live: true}
 	out.effect.sets[choice] = union(out.effect.sets[choice], set{{v: chosen}})
-	if a := body.asAction(); a != nil && of.value != nil {
+	if a := body.asAction(e.Body.Pos); a != nil && of.value != nil {
 		out.action = &core.Pick{Local: m.local, Of: of.value, In: a, Pos: d.Pos}
 	}
 	if b.relation && body.value != nil && of.value != nil {

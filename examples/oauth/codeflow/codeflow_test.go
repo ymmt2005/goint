@@ -33,7 +33,6 @@ type (
 		Code   modelCode `json:"code"`
 	}
 	state struct {
-		Why            []string             `json:"why"`
 		Flows          map[string]modelFlow `json:"flows"`
 		Issued         []modelCode          `json:"issued"`
 		Tokens         []modelToken         `json:"tokens"`
@@ -129,7 +128,7 @@ func (w *world) open(person, to string, q url.Values) (page, next string, params
 	return string(b), "", nil, nil
 }
 
-// The steps have the data of the actions in code_flow_histories.qnt.
+// The steps have the data of the actions in code_flow.qnt.
 
 type start struct {
 	Flow    string `json:"flow"`
@@ -255,14 +254,24 @@ func (w *world) knownCodes() map[modelCode]bool {
 // take makes a step of the model happen.
 func (w *world) take(step mbt.Step) error {
 	w.refused = false
+	if err := w.do(step); err != nil {
+		return err
+	}
+	if w.refused != (len(step.Refused) > 0) {
+		return fmt.Errorf("refused: %v, and the reasons for it are %q", w.refused, step.Refused)
+	}
+	return nil
+}
+
+func (w *world) do(step mbt.Step) error {
 	switch step.Action {
 	case "start":
 		return decoded(step, w.start)
-	case "tryToAuthorize":
+	case "authorize":
 		return decoded(step, w.authorize)
-	case "tryToRespond":
+	case "respond":
 		return decoded(step, w.respond)
-	case "tryToSteal":
+	case "steal":
 		return decoded(step, w.steal)
 	}
 	return fmt.Errorf("there is no step %v", step)
@@ -278,9 +287,6 @@ func decoded[S any](step mbt.Step, do func(S) error) error {
 
 // compare compares what happened with the model.
 func (w *world) compare(want state) error {
-	if w.refused != (len(want.Why) > 0) {
-		return fmt.Errorf("refused: %v, and the reasons for it are %v", w.refused, want.Why)
-	}
 	for person := range w.browsers {
 		if account, _, _, err := w.open(person, app+"/", nil); err != nil || account != w.accounts[person] {
 			return fmt.Errorf("the client shows the %s the account %q, want %q (%v)", person, account, w.accounts[person], err)
@@ -314,7 +320,7 @@ func same[K, V comparable](what string, got, want map[K]V) error {
 
 // TestHistories makes the runs of the model happen with real requests, and compares the server and the client with the model after each step.
 func TestHistories(t *testing.T) {
-	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "code_flow_histories.qnt"}) {
+	for i, h := range mbt.Histories[state](t, mbt.Spec{File: "../code_flow.qnt", Module: "code_flow_design"}) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			w := newWorld(t)
 			h.Replay(t, func(n int) error { return w.take(h.Steps[n]) }, w.compare)

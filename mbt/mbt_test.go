@@ -396,7 +396,7 @@ func TestSpec(t *testing.T) {
 	if got, want := Cases[any](t, Spec{File: dir + "login.qnt", Module: "login_cases"}), Cases[any](t, File(dir+"testdata/quint/cases.json")); !reflect.DeepEqual(got, want) {
 		t.Errorf("cases: got %v, want %v", got, want)
 	}
-	if got, want := Histories[map[string]any](t, Spec{File: dir + "login_histories.qnt"}), Histories[map[string]any](t, File(dir+"testdata/quint/histories.json")); !reflect.DeepEqual(got, want) {
+	if got, want := Histories[map[string]any](t, Spec{File: dir + "login.qnt", Module: "login_design"}), Histories[map[string]any](t, File(dir+"testdata/quint/histories.json")); !reflect.DeepEqual(got, want) {
 		t.Errorf("histories: got %v, want %v", got, want)
 	}
 
@@ -475,7 +475,7 @@ func TestSpecLimits(t *testing.T) {
 		t.Errorf("there is no limit: %+v", old)
 	}
 	runs := func(t testing.TB) {
-		Histories[map[string]any](t, Spec{File: "../examples/login/login_histories.qnt"})
+		Histories[map[string]any](t, Spec{File: "../examples/login/login.qnt", Module: "login_design"})
 	}
 	const large = "the model is too large to choose from all of its steps. Make it smaller, or set MaxStates"
 	for _, c := range []struct {
@@ -579,6 +579,31 @@ func TestSteps(t *testing.T) {
 			t.Errorf("%T: got %v, want %s", to, err, want)
 		}
 	}
+	// These are steps of a spec with //goint:refuses and //goint:answer.
+	marked := Histories[state](t, source(`{"version": 1, "histories": [[{"n": 0, "who": "Nobody"},
+		{"step": {"action": "add", "with": {}, "refused": ["too late", "too many"]}}, {"step": {"action": "add", "with": {}, "answer": {"ok": true}}, "n": 1}]]}`))[0].Steps
+	var answer struct {
+		OK bool `json:"ok"`
+	}
+	if len(marked[1].Refused) != 2 || len(marked[2].Refused) != 0 || marked[2].Answer(&answer) != nil || !answer.OK {
+		t.Errorf("got %v and the answer %v", marked, answer)
+	}
+	for want, err := range map[string]error{
+		"the action add has no answer": marked[1].Answer(&answer),
+		"the answer of the action add: the type has a field for /left": marked[2].Answer(&struct {
+			OK   bool `json:"ok"`
+			Left int  `json:"left"`
+		}{}),
+		"the answer of the action add: ": marked[2].Answer(nil),
+	} {
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+	if got, want := fmt.Sprint(marked[1], "; ", marked[2]), `add {} (refused: too late, too many); add {} (answer: {"ok": true})`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+
 	const last = "\n  1: add {\"by\": 2, \"of\": {\"Holds\": [\"ann\", 2]}}: n = 2\n  2: wait {}: nothing"
 	if got := failure(t, func(t testing.TB) {
 		h.Replay(t, func(n int) error {

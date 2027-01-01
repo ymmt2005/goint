@@ -45,8 +45,10 @@ type picker struct {
 	facts *facts
 	// large is how many facts a big value has at least. A smaller one fits into a few words of a bitset, so looking at it again costs less than remembering it. A big one can be the same in most states, and then looking at it in each would take most of the time.
 	large int
-	// actions has a number for the action of each call.
-	actions []uint32
+	// actions has a number for the action of each call, and data one for all that a test gives the code.
+	actions, data []uint32
+	// step is the name of a step without an action.
+	step string
 	// before and after are the variables with facts about the state before and after a step.
 	before, after []int
 	// order has the states as a breadth-first search finds them, and depth how many steps lead to each of them.
@@ -60,19 +62,23 @@ type picker struct {
 	mutants map[place][]pair
 }
 
-func newPicker(stop func() error, g *check.Graph, names []string) (*picker, error) {
-	p := &picker{stop: stop, g: g, names: names, large: 64, mutants: map[place][]pair{}}
+func newPicker(stop func() error, g *check.Graph, names []string, step string) (*picker, error) {
+	p := &picker{step: step, stop: stop, g: g, names: names, large: 64, mutants: map[place][]pair{}}
 	p.before, p.after = sides(g.Reads)
 	for i, c := range g.Calls {
-		// Calls are sorted by their actions.
-		n := uint32(0)
+		// Calls are sorted by their actions, and then by their data.
+		n, d := uint32(0), uint32(0)
 		if i > 0 {
 			n = p.actions[i-1]
 			if g.Calls[i-1].Action != c.Action {
 				n++
 			}
+			d = p.data[i-1]
+			if g.Calls[i-1].CompareData(c) != 0 {
+				d++
+			}
 		}
-		p.actions = append(p.actions, n)
+		p.actions, p.data = append(p.actions, n), append(p.data, d)
 	}
 	var err error
 	if p.facts, err = newFacts(stop, g, names, p.before, p.after); err != nil {
@@ -332,7 +338,7 @@ func (s *scanner) pairs(in *bitset, action uint32, facts []uint32, step int, yie
 	return nil
 }
 
-// nearest returns the nearest step for each pair, and that for a step whose call can also lead to another state.
+// nearest returns the nearest step for each pair, and that for a step whose call can also lead to another state or answer.
 func (p *picker) nearest() (first map[pair]place, unclear *place, err error) {
 	type found struct {
 		pair
@@ -345,16 +351,17 @@ func (p *picker) nearest() (first map[pair]place, unclear *place, err error) {
 	founds, again := make([][][]found, workers), make([]*place, workers)
 	if err := p.eachState(workers, func(w int) func(int) (bool, error) {
 		s := p.scanner()
-		// last has the last state with each call, so that nothing has to be cleared.
+		// last has the last state with the data of each call, so that nothing has to be cleared.
 		last := make([]int, len(p.g.Calls))
 		return func(i int) (bool, error) {
 			_, calls := p.g.Steps(p.order[i])
 			for k, c := range calls {
-				if again[w] == nil && last[c] == i+1 {
+				d := p.data[c]
+				if again[w] == nil && last[d] == i+1 {
 					at := placeOf(i, k)
 					again[w] = &at
 				}
-				last[c] = i + 1
+				last[d] = i + 1
 			}
 			// This worker has no nearer step for a pair, since it goes on in the order of the places.
 			return true, s.scan(i, func(step int, q pair) {
@@ -485,7 +492,7 @@ type picked struct {
 	steps     int
 	// lack says which pairs are missing, or is nil.
 	lack *stepsError
-	// unclear is a step whose call can also lead to another state, or nil.
+	// unclear is a step whose call can also lead to another state or answer, or nil.
 	unclear *place
 }
 

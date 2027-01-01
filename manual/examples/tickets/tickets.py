@@ -26,5 +26,7 @@ class Shop:
         if self.page[buyer] != "Paying":
             raise ValueError("not on this page")
         self.page[buyer] = "Done"
-        if self.sold < self.seats:
-            self.sold += 1
+        if self.sold >= self.seats:
+            return False
+        self.sold += 1
+        return True

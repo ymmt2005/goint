@@ -11,6 +11,7 @@ import (
 
 	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/exec"
+	"github.com/ymmt2005/goint/internal/syntax"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -29,10 +30,12 @@ type Graph struct {
 	// next has the states after graphChunk states in one list, and end where those after each state end in it.
 	next [][]uint32
 	end  []uint32
-	// Reads says for each variable whether some step reads it. To keep a value, as in x' = x, is to read it.
+	// Reads says for each variable whether some step reads it. To keep a value, as in x' = x, is to read it. With Options.Calls, an answer counts, too.
 	Reads []bool
 	// Calls are the different calls of all steps, in an order that depends only on the spec. It is nil without Options.Calls.
 	Calls []exec.Call
+	// Idle are the places of the conditions that refuse no call in any state, although they have a reason for it.
+	Idle []syntax.Pos
 	// calls has the number of the call for each entry of next.
 	calls [][]uint32
 }
@@ -75,7 +78,7 @@ func (g *Graph) Next(state uint32) []uint32 {
 	return g.next[state/graphChunk][from:g.end[state]]
 }
 
-// Steps returns Next, and for each of these states the number of a call in Calls. Steps to the same state have the order of their calls.
+// Steps returns Next, and for each of these states the number of a call in Calls. Steps to the same state have the order of their calls. One with a call that the code must refuse leads to the state itself.
 func (g *Graph) Steps(state uint32) (next, calls []uint32) {
 	from := g.start(state)
 	return g.next[state/graphChunk][from:g.end[state]], g.calls[state/graphChunk][from:g.end[state]]
@@ -187,6 +190,11 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 		if explained, err = exec.New(s.program, exec.Options{Explain: true, Off: s.off}); err != nil {
 			panic("goint: the spec compiles only once: " + err.Error())
 		}
+		for _, b := range explained.Branches(Step) {
+			for _, v := range b.Reads {
+				g.Reads[v] = true
+			}
+		}
 	}
 	s.chunks(n, func(w *worker) func(chunk, from, to int) {
 		// after has the states after one, each with the number of its call in the lower half.
@@ -209,6 +217,7 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 		}
 		if s.o.Calls != "" {
 			x, own := explained.Explainer(&s.stop), known.share()
+			x.Each = func() { s.halted() }
 			steps = func() error {
 				return x.Calls(Step, w.state, false, func(st exec.State, c exec.Call) {
 					c.Action = cmp.Or(c.Action, s.o.Calls)
@@ -222,7 +231,10 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 				s.vars.values(w.state, w.row, g.shape.columns)
 				after = after[:0]
 				if err := steps(); err != nil {
-					errs[w.number] = err
+					// Another worker can have found a mistake, and that one counts.
+					if err != exec.ErrStopped {
+						errs[w.number] = err
+					}
 					s.stop.Store(true)
 					return
 				}
@@ -252,6 +264,7 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 	}
 	if s.o.Calls != "" {
 		s.sortCalls(g, known)
+		g.Idle = explained.Idle()
 	}
 	return g, s.stopped(ctx)
 }

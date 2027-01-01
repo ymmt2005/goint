@@ -108,7 +108,7 @@ func sampleOf(t *testing.T, program *core.Program, mutants []*mutated, notices f
 		want, from := simpleSample(walks, names, room, func(w *check.Walk, step int) []string { return notices(walks, w, step) })
 		for _, workers := range []int{1, 5} {
 			before := runtime.GOMAXPROCS(workers)
-			s, end, err := newSampler(never, program, nil, names, mutants)
+			s, end, err := newSampler(never, program, nil, names, stepName, mutants)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -196,7 +196,7 @@ func TestSampleMutants(t *testing.T) {
 	for i, m := range [][3]string{{"//TAKE", "sold < 2", "sold < 1"}, {"//LOOK", "Set(7, 8)", "Set(8)"}, {"//LINE", "n + 1", "if (n == 1) 1 / 0 else 1"}, {"//LAST", "seen == 8", "seen > 6"}, {"//LAST", "sold' = 9", "sold' = 8"}} {
 		text = strings.Replace(text, m[0]+"\n", fmt.Sprintf("//goint:mutant m%d\n  //@breaks small\n  //@- %s\n  //@+ %s\n\n  %s\n", i, m[1], m[2], m[0]), 1)
 	}
-	o := Options{File: "main.qnt", Read: func(string) ([]byte, error) { return []byte(text), nil }}
+	o := Options{File: "main.qnt", init: initName, step: stepName, Read: func(string) ([]byte, error) { return []byte(text), nil }}
 	p, m, err := specgen.Load(map[string]string{"main.qnt": text})
 	if err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestSampleRareMutants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := Options{File: "main.qnt", Read: func(string) ([]byte, error) { return []byte(text), nil }}
+	o := Options{File: "main.qnt", init: initName, step: stepName, Read: func(string) ([]byte, error) { return []byte(text), nil }}
 	mutants, _, err := compileMutants(o, "main", program.Vars, all)
 	if err != nil || len(mutants) != rare {
 		t.Fatalf("got %d mutants, %v", len(mutants), err)

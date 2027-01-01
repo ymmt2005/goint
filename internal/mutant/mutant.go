@@ -1,4 +1,4 @@
-// Package mutant reads the mutants in the comments of a spec. A mutant is a rule of the spec with a deliberate mistake, which some property must notice:
+// Package mutant reads the comments of a spec that goint acts on. Most are mutants, and mark.go has the others. A mutant is a rule of the spec with a deliberate mistake, which some property must notice:
 //
 //	//goint:mutant a code never locks
 //	//@breaks fewGuesses
@@ -40,13 +40,26 @@ type Mutant struct {
 type edit struct {
 	start, end int
 	new        string
+	// gone is the //goint:refuses or //goint:answer whose expression goes, if no new one comes in its place.
+	gone *mark
 }
 
 // Source returns the text of the file with the mutant. All code that stays is in the same line as before, so that a mistake in it has the right one.
-func (m *Mutant) Source() string {
+func (m *Mutant) Source() string { return m.source(m.Pos.File.Src[:m.start]) }
+
+// sourceForMarks is Source for WithMarks. A //goint:refuses or //goint:answer has gone with its code.
+func (m *Mutant) sourceForMarks() string {
+	before := m.Pos.File.Src[:m.start]
+	if m.gone != nil {
+		before = before[:m.gone.Pos.Offset] + before[m.gone.End:]
+	}
+	return m.source(before)
+}
+
+func (m *Mutant) source(before string) string {
 	src := m.Pos.File.Src
 	// Without the spaces, two words could become one.
-	return src[:m.start] + " " + m.new + " " + strings.Repeat("\n", strings.Count(src[m.start:m.end], "\n")) + src[m.end:]
+	return before + " " + m.new + " " + strings.Repeat("\n", strings.Count(src[m.start:m.end], "\n")) + src[m.end:]
 }
 
 // For reports whether a module of a program can be the model of the mutant: it uses the module that the mutant changes, and has the name that the comment says, if any.
@@ -78,14 +91,18 @@ func (m *Mutant) Missing(in *resolve.Module) string {
 // Read returns the mutants of a file that syntax.Parse has read, in the order of the file. The error is a syntax.Errors with all mistakes. It does not know whether the names of
 // models and properties exist.
 func Read(f *syntax.File) ([]*Mutant, error) {
-	tokens, comments, err := syntax.Tokens(f.Src)
+	r, err := newReader(f)
 	if err != nil {
 		// syntax.Parse has seen all tokens, so this is a fault of goint.
 		panic(err)
 	}
-	r := &reader{file: f, tokens: tokens}
-	for _, c := range comments {
-		r.comment(c[0], c[1])
+	for _, t := range r.tokens {
+		if syntax.MarkOf(t.Text) != "" {
+			r.bad(syntax.Span{Pos: syntax.Pos{File: f, Offset: t.Pos}, End: t.End}, "goint uses the name %s itself. Choose another one", t.Text)
+		}
+	}
+	if len(r.errs) == 0 {
+		r.checkMarks()
 	}
 	mutants := r.mutants()
 	if len(r.errs) > 0 {
@@ -93,6 +110,19 @@ func Read(f *syntax.File) ([]*Mutant, error) {
 		return nil, r.errs
 	}
 	return mutants, nil
+}
+
+// newReader reads the comments of a file.
+func newReader(f *syntax.File) (*reader, error) {
+	tokens, comments, err := syntax.Tokens(f.Src)
+	if err != nil {
+		return nil, err
+	}
+	r := &reader{file: f, tokens: tokens}
+	for _, c := range comments {
+		r.comment(c[0], c[1])
+	}
+	return r, nil
 }
 
 // ReadAll returns the mutants of all files of a spec. The error is a syntax.Errors with all mistakes.
@@ -131,6 +161,7 @@ type reader struct {
 	file   *syntax.File
 	tokens []syntax.Token
 	blocks []*block
+	marks  []*mark
 	// open is the block that the last comment belongs to, and line is the line of that comment.
 	open *block
 	line int
@@ -200,11 +231,15 @@ func cut(text string) (word, rest string) {
 // start reads what comes after //goint:. It returns the block that the next lines belong to, also after a mistake, since what belongs to it is not another one.
 func (r *reader) start(at syntax.Span, text string) *block {
 	word, name := cut(text)
+	if word == refuses || word == answer {
+		r.startMark(at, word, name)
+		return nil
+	}
 	// Nobody sees whether there are two spaces between two words.
 	b := &block{Span: at, name: strings.Join(strings.Fields(name), " ")}
 	switch {
 	case word != "mutant":
-		r.bad(at, "goint does not know //goint:%s. There is only //goint:mutant", word)
+		r.bad(at, "goint does not know //goint:%s. There are //goint:mutant, //goint:refuses and //goint:answer", word)
 		return b
 	case name == "":
 		r.bad(at, "//goint:mutant needs the name of the mutant")
@@ -367,13 +402,19 @@ func (r *reader) edit(b *block) (e edit, ok bool) {
 	for i := first; i+len(old) <= len(r.tokens) && lineOf(r.tokens[i]) == line; i++ {
 		if slices.EqualFunc(r.tokens[i:i+len(old)], old, same) {
 			times++
-			e = edit{r.tokens[i].Pos, r.tokens[i+len(old)-1].End, text}
+			e = edit{start: r.tokens[i].Pos, end: r.tokens[i+len(old)-1].End, new: text}
 		}
 	}
 	switch times {
 	case 0:
 		r.bad(b.Span, "the mutant %q: line %d does not have the code after //@-", b.name, line)
 	case 1:
+		for _, m := range r.marks {
+			if (len(new) == 0 || strings.Contains(")]},", new[0].Text)) && m.of.start == e.start && m.of.end <= e.end {
+				// The comment would be above what comes next.
+				e.gone = m
+			}
+		}
 		return e, true
 	default:
 		r.bad(b.Span, "the mutant %q: line %d has the code after //@- %d times. Write more of the code around it", b.name, line, times)

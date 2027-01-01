@@ -102,6 +102,7 @@ module code_flow {
   /// The honest server gets a request from the browser of a user, and issues a code.
   action authorize(user: str, challenge: str): bool = all {
     isOwnRequest(user, challenge) or attackerCanAsk(challenge),
+    //goint:refuses no challenge
     PKCE implies (PKCE_OPTIONAL or challenge != NO_CHALLENGE),
 
     //goint:mutant the victim agrees to a request that the client made for somebody else
@@ -123,8 +124,9 @@ module code_flow {
   def verifies(code: Code, verifier: str): bool =
     PKCE implies (code.challenge == verifier or (PKCE_OPTIONAL and code.challenge == NO_CHALLENGE))
 
-  /// The token endpoint of the honest server accepts the code.
-  def accepts(code: Code, verifier: str): bool = and {
+  /// The token endpoint of the honest server exchanges a code for a token.
+  action exchange(holder: str, code: Code, verifier: str): bool = all {
+    //goint:refuses wrong verifier
     verifies(code, verifier),
 
     //goint:mutant a code works more than once
@@ -132,11 +134,9 @@ module code_flow {
     //@breaks codeWorksOnce
     //@- not(code.in(redeemed))
     //@+ true
-    not(code.in(redeemed)),
-  }
 
-  /// The honest server exchanges a code for a token.
-  action exchange(holder: str, code: Code): bool = all {
+    //goint:refuses used
+    not(code.in(redeemed)),
     redeemed' = redeemed.union(Set(code)),
     tokens' = tokens.union(Set({ holder: holder, code: code })),
     reused' = if (code.in(redeemed)) reused.union(Set(code)) else reused,
@@ -163,14 +163,15 @@ module code_flow {
       //@breaks victimIsSafe
       //@- ISS implies iss == server
       //@+ ISS implies iss.in(SERVERS)
+
+      //goint:refuses wrong iss
       ISS implies iss == server,
       if (server == "evil") all {
         knownCodes' = knownCodes.union(Set(code)),
         knownVerifiers' = knownVerifiers.union(Set(flow)),
         noExchange,
       } else all {
-        accepts(code, flow),
-        exchange(flows.get(flow).browser, code),
+        exchange(flows.get(flow).browser, code, flow),
         knownCodes' = knownCodes, knownVerifiers' = knownVerifiers,
       },
     },
@@ -180,8 +181,7 @@ module code_flow {
   /// The attacker sends a code to the honest server itself.
   action steal(code: Code, verifier: str): bool = all {
     code.in(knownCodes),
-    accepts(code, verifier),
-    exchange("attacker", code),
+    exchange("attacker", code, verifier),
     flows' = flows, issued' = issued, knownCodes' = knownCodes, knownVerifiers' = knownVerifiers,
   }
 

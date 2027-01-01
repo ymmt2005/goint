@@ -21,7 +21,7 @@ goint would not exist without Quint. The Quint team made formal specs something 
 manual and its examples are their work, and so are the editor plugins and the other tools, which all keep working on your specs. goint is an independent
 project that adds one more way to run them.
 
-**[Read the manual](https://ymmt2005.github.io/goint/)** · [Your first check](https://ymmt2005.github.io/goint/first-check.html) · [Moving from Quint](https://ymmt2005.github.io/goint/moving-from-quint.html) · [Releases](https://github.com/ymmt2005/goint/releases)
+**[Read the manual](https://ymmt2005.github.io/goint/)** · [Your first check](https://ymmt2005.github.io/goint/first-check.html) · [Testing code](https://ymmt2005.github.io/goint/testing-code.html) · [Moving from Quint](https://ymmt2005.github.io/goint/moving-from-quint.html) · [Releases](https://github.com/ymmt2005/goint/releases)
 
 ## Install
 

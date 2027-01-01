@@ -29,7 +29,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -242,33 +241,57 @@ type History[S any] struct {
 type Step struct {
 	// Action is the name of the action.
 	Action string
-	// with has its data.
-	with jsontext.Value
+	// Refused says why the code must refuse the step, with the reasons of //goint:refuses in the spec. Nothing changes then. It is empty if the code must do the step.
+	Refused []string
+	// with has its data, and answer that of Answer.
+	with, answer jsontext.Value
 }
 
 // With sets a struct to the data of the step: the arguments of the action, and the choices that it makes with nondet. to is a pointer to it.
 // First, it sets the whole struct to its zero value, so that nothing of another step stays.
 //
-// The struct needs a field for each of them, and no other one, as for [Cases].
+// The struct needs a field for each of them, and no other one, as for [Cases]. A step that the code must refuse can lack a choice, if there is nothing to choose from. Then give the field the option omitzero.
 func (s Step) With(to any) error {
-	if p := reflect.ValueOf(to); p.Kind() == reflect.Pointer && !p.IsNil() {
-		p.Elem().SetZero()
-	}
-	if err := decodeAll(s.with, to); err != nil {
+	if err := decodeNew(s.with, to); err != nil {
 		return fmt.Errorf("the data of the action %s: %w", s.Action, err)
 	}
 	return nil
 }
 
-func (s Step) String() string { return s.Action + " " + string(s.with) }
+// Answer sets a value to what the code must answer: the value of //goint:answer in the spec. to is a pointer to it. It is an error if the step has no answer, such as one that the code must refuse.
+//
+// Like With, it first sets the value to its zero value, and a struct needs a field for each one of a record.
+func (s Step) Answer(to any) error {
+	if s.answer == nil {
+		return fmt.Errorf("the action %s has no answer", s.Action)
+	}
+	if err := decodeNew(s.answer, to); err != nil {
+		return fmt.Errorf("the answer of the action %s: %w", s.Action, err)
+	}
+	return nil
+}
+
+func (s Step) String() string {
+	out := s.Action + " " + string(s.with)
+	if len(s.Refused) > 0 {
+		out += " (refused: " + strings.Join(s.Refused, ", ") + ")"
+	}
+	if s.answer != nil {
+		out += " (answer: " + string(s.answer) + ")"
+	}
+	return out
+}
 
 // Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
-// https://ymmt2005.github.io/goint/data-files.html#histories. For a module with a variable kind, they have each value of that instead.
+// https://ymmt2005.github.io/goint/choosing-histories.html. For a module with a variable kind, they have each value of that instead.
 //
-// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/data-files.html#the-limit. With a [Spec], the test fails instead,
+// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/choosing-histories.html#the-limit. With a [Spec], the test fails instead,
 // unless the limit is set.
 //
-// For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/data-files.html#if-the-model-is-too-large.
+// For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/choosing-histories.html#if-the-model-is-too-large.
+//
+// The runs begin with the action init of the module and go on with step, or with historyInit and historyStep if it has those. They also have calls that the code must refuse, and what it must answer,
+// if comments in the spec say so: https://ymmt2005.github.io/goint/histories.html.
 //
 // With a [Spec], the test fails if an invariant of the module is false in any state that goint visits, not only in the histories. An invariant that an import hides or gives a prefix, as in import design as d, is not
 // checked. The log of the test names it, which go test shows with -v. goint check should check it, in a model of its own.
@@ -351,8 +374,10 @@ const stepKey = "step"
 
 func readStep(text jsontext.Value) (Step, error) {
 	var in struct {
-		Action string         `json:"action"`
-		With   jsontext.Value `json:"with"`
+		Action  string         `json:"action"`
+		With    jsontext.Value `json:"with"`
+		Refused []string       `json:"refused"`
+		Answer  jsontext.Value `json:"answer"`
 	}
 	if err := decode(text, &in); err != nil {
 		return Step{}, err
@@ -360,7 +385,7 @@ func readStep(text jsontext.Value) (Step, error) {
 	if in.Action == "" || in.With.Kind() != '{' {
 		return Step{}, fmt.Errorf("%s has no action or no object with its data", text)
 	}
-	return Step{in.Action, in.With}, nil
+	return Step{in.Action, in.Refused, in.With, in.Answer}, nil
 }
 
 // Replay makes each step of the history happen in the code, and compares the code with the state after it.

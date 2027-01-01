@@ -26,7 +26,7 @@ type stepsError struct {
 	Few bool
 	// Missing is how many of the Pairs do not fit. Facts alone and mutants do not count.
 	Missing, Pairs int
-	// Most are the variables with the most facts.
+	// Most are the variables, the data and the comments with the most facts.
 	Most []string
 	// Key is how the user can set the limit.
 	Key string
