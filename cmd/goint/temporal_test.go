@@ -21,7 +21,10 @@ func TestTemporalGaps(t *testing.T) {
 	const model = "module model { import design.* from \"%\" }\nmodule named { import design as D from \"%\" }\n"
 	in := func(from string) string { return strings.ReplaceAll(model, "%", from) }
 	const gap = "no variant and no mutant breaks the temporal property both"
-	const breaks = "    mutants:\n      - {name: m, breaks: both, old: '1 - x', new: 'x'}\n"
+	// mutated is design with a mutant that breaks a property.
+	mutated := func(breaks string) string {
+		return strings.Replace(design, "  action step", "  //goint:mutant m\n  //@breaks "+breaks+"\n  //@- 1 - x\n  //@+ x\n  action step", 1)
+	}
 	for name, c := range map[string]struct {
 		files map[string]string
 		args  []string
@@ -32,7 +35,7 @@ func TestTemporalGaps(t *testing.T) {
 			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - {module: design, temporal: both}\n"}, code: exitNo, want: gap,
 		},
 		"a mutant does": {
-			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - module: design\n    temporal: both\n" + breaks}, want: "2 of 2",
+			files: map[string]string{"design.qnt": mutated("both"), "goint.yaml": "models:\n  - module: design\n    temporal: both\n"}, want: "2 of 2",
 		},
 		"nothing breaks one of another directory": {
 			files: map[string]string{"a/design.qnt": design, "b/model.qnt": in("../a/design"), "b/goint.yaml": "models:\n  - {module: model, temporal: both}\n  - {module: named, init: 'D::init', step: 'D::step', temporal: 'D::both'}\n"},
@@ -40,7 +43,7 @@ func TestTemporalGaps(t *testing.T) {
 		},
 		"a list of the other directory breaks it": {
 			files: map[string]string{
-				"a/design.qnt": design, "a/goint.yaml": "models:\n  - module: design\n    temporal: both\n" + breaks,
+				"a/design.qnt": mutated("both"), "a/goint.yaml": "models:\n  - module: design\n    temporal: both\n",
 				"b/model.qnt": in("../a/design"), "b/goint.yaml": "models:\n  - {module: model, temporal: both}\n  - {module: named, init: 'D::init', step: 'D::step', temporal: 'D::both'}\n",
 			},
 			args: []string{"./..."}, want: "4 of 4",
@@ -73,10 +76,10 @@ func TestTemporalGaps(t *testing.T) {
 			want:  "1 of 1",
 		},
 		"a wrong name, and a mutant that is as it must be": {
-			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - module: design\n    temporal: [bot, both]\n" + breaks}, code: exitNo, want: "1 of 2 checks",
+			files: map[string]string{"design.qnt": mutated("both"), "goint.yaml": "models:\n  - module: design\n    temporal: [bot, both]\n"}, code: exitNo, want: "1 of 2 checks",
 		},
 		"it is false without the mutant, too": {
-			files: map[string]string{"design.qnt": design, "goint.yaml": "models:\n  - module: design\n" + strings.ReplaceAll(breaks, "both", "other")},
+			files: map[string]string{"design.qnt": mutated("other"), "goint.yaml": "models:\n  - module: design\n"},
 			code:  exitNo, want: "[failure] design: holds: a temporal property is false",
 		},
 		"nothing breaks one that a variant keeps": {

@@ -29,26 +29,19 @@ $ goint check testdata/bad --max-states=100
     Checked invariants: natural
 [failure] nothing: holds: it has no invariant and no observation without a prefix, and the list names no temporal property
 [failure] missing: holds: no .qnt file in testdata/bad has the module missing
-[failure] stuck: holds: there is no answer
-    <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
+[ok] stuck: holds (1 state)
+    [warning] The step is not possible in any state, so only the initial states were checked
 [failure] stuck: mutant "nobody notices" breaks zero: nothing breaks zero
     [ok] No violation found (1 state, up to 0 steps, TIME)
     Checked invariants: zero
-[failure] stuck: mutant "one of two is noticed" breaks zero, forgotten: nothing breaks forgotten
-    [ok] No violation found (2 states, up to 1 step, TIME)
-    Checked invariants: forgotten
-[failure] stuck: mutant "a text that is not there" breaks zero: "n > 1" occurs 0 times in a.qnt, want 1
 [failure] stuck: mutant "a type is wrong" breaks zero: there is no answer
-    testdata/bad/a.qnt:34:22: [QNT000] this has the type str, but the next value of n must have the type int
+    testdata/bad/a.qnt:53:36: [QNT000] this has the type str, but the next value of n must have the type int
 [failure] stuck: mutant "a mistake while it runs" breaks zero: there is no answer
     State 0
       n = 0
 
-    [failure] testdata/bad/a.qnt:34:22: [QNT503] Division by zero
+    [failure] testdata/bad/a.qnt:53:23: [QNT503] Division by zero
         in the step, after 0 steps
-[failure] stuck: mutant "a name that is not there" breaks zeroo: there is no answer
-    <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
-[failure] stuck: mutant "a file that is not there" breaks zero: there is no file testdata/bad/other.qnt
 [failure] fine: breaks sane: nothing breaks sane
     [ok] No violation found (5 states, up to 4 steps, TIME)
     Checked invariants: sane
@@ -76,8 +69,7 @@ $ goint check testdata/bad --max-states=100
 [failure] testdata/bad/a.qnt:6:3: no variant and no mutant breaks the invariant positive
 [failure] testdata/bad/a.qnt:7:3: no variant and no mutant breaks the invariant inverse
 [failure] testdata/bad/a.qnt:14:3: no model that must hold has the invariant sane
-[failure] testdata/bad/a.qnt:40:3: no model that must hold has the invariant lonely
-[failure] testdata/bad/a.qnt:40:3: no variant and no mutant breaks the invariant lonely
-0 of 16 checks came out as they must, but the list has 6 gaps
-[warning] testdata/bad/goint.yaml: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml
+[failure] testdata/bad/a.qnt:58:3: no model that must hold has the invariant lonely
+[failure] testdata/bad/a.qnt:58:3: no variant and no mutant breaks the invariant lonely
+1 of 12 checks came out as they must, but the list has 6 gaps
 exit code 1

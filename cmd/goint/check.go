@@ -48,8 +48,8 @@ goint.schema.json describes the file.
 
 Exit codes:
   0  everything came out as it must
-  1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
-     the list that no spec has
+  1  something did not. This includes a wrong name or type in a spec, and a module or a name in the
+     list that no spec has
   2  there is no answer, since the arguments are wrong, goint cannot read the list, a spec next to it or a
      mutant in one, or there is nothing to check
 
@@ -134,7 +134,6 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 		jobs = append(jobs, js...)
 	}
-	dirs.warn(stderr)
 	// These are the mutants that nothing checks, also if a spec has a mistake.
 	idle, unread, err := found.strays(&dirs)
 	if err != nil {
@@ -367,9 +366,9 @@ func (d *directory) noModule(name string) error {
 
 // jobs returns the jobs of a list.
 func (d *directory) jobs(path string, common verification) ([]*job, error) {
-	s, err := d.all.read(path)
+	s, err := suite.Read(path)
 	if err != nil {
-		return nil, err
+		return nil, noFile(path, err)
 	}
 	if err := d.read(); err != nil {
 		return nil, err
@@ -388,7 +387,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 	for i, m := range s.Models {
 		models[i] = d.load(m, common)
 	}
-	d.assign(models, filepath.Base(path))
+	d.assign(models)
 	for _, m := range models {
 		v := m.v
 		add := func(what string, breaks []string, v verification, err error) *job {
@@ -475,7 +474,7 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 		for _, mu := range m.mutants {
 			breaking.read = mu.read
 			what := fmt.Sprintf("mutant %q breaks %s", mu.name, strings.Join(mu.breaks, ", "))
-			add(what, mu.breaks, breaking, mu.err)
+			add(what, mu.breaks, breaking, nil)
 		}
 	}
 	return jobs, nil
@@ -494,16 +493,15 @@ type model struct {
 	noticing []string
 }
 
-// change is a mutant of a model, from the list or from a comment in a spec.
+// change is a mutant of a model.
 type change struct {
 	name   string
 	breaks []string
-	// read reads the files with the change. If this is not possible, err says why.
+	// read reads the files with the change.
 	read func(path string) ([]byte, error)
-	err  error
 }
 
-// load finds the module of a model, and the mutants that the list has for it.
+// load finds the module of a model.
 func (d *directory) load(m suite.Model, common verification) *model {
 	out := &model{Model: m, v: common}
 	out.v.main, out.v.init, out.v.step, out.v.read, out.v.quiet = m.Module, m.Init, m.Step, os.ReadFile, true
@@ -516,12 +514,6 @@ func (d *directory) load(m suite.Model, common verification) *model {
 		out.program = p
 		out.main, _ = p.Main(m.Module)
 	}
-	for _, mu := range m.Mutants {
-		c := change{name: mu.Name, breaks: mu.Breaks}
-		c.read, c.err = mutated(d.path, filepath.Base(f.Path), mu)
-		out.mutants = append(out.mutants, c)
-		out.noticing = append(out.noticing, mu.Breaks...)
-	}
 	return out
 }
 
@@ -533,7 +525,7 @@ func (m *model) breaking() verification {
 }
 
 // assign gives the mutants in the comments of the directory to models of a list. It never guesses which one the writer of a mutant means.
-func (d *directory) assign(models []*model, list string) {
+func (d *directory) assign(models []*model) {
 	// If a module is there several times, the first one of them counts, since a comment only names modules.
 	var candidates []*model
 	broken := ""
@@ -562,25 +554,19 @@ func (d *directory) assign(models []*model, list string) {
 			fit = append(fit, m)
 			names = append(names, m.Module)
 		}
-		var err error
-		if slices.ContainsFunc(models, func(o *model) bool {
-			// A name in a comment has only single spaces.
-			return slices.Contains(names, o.Module) && slices.ContainsFunc(o.Mutants, func(x suite.Mutant) bool { return strings.Join(strings.Fields(x.Name), " ") == mu.Name })
-		}) {
-			err = fmt.Errorf("%v: %s has this mutant, too. Delete it there", mu.Pos, list)
-		}
 		why := reason{weight: 3}
 		switch {
-		case len(fit) == 1 || len(fit) > 0 && err != nil:
+		case len(fit) == 1:
 			m := fit[0]
-			at, statErr := os.Stat(mu.Pos.File.Path)
-			c := change{name: mu.Name, breaks: mu.Breaks, read: changed([]changedFile{{at, mu.Source()}}), err: cmp.Or(err, statErr)}
-			if at := (mutantOf{mu, m.Module}); c.err != nil || !d.checked[at] {
+			if at := (mutantOf{mu, m.Module}); !d.checked[at] {
 				d.checked[at] = true
-				m.mutants = append(m.mutants, c)
+				m.mutants = append(m.mutants, change{mu.Name, mu.Breaks, changed(mu.Pos.File.Path, mu.Source())})
 				m.noticing = append(m.noticing, mu.Breaks...)
 			}
 			delete(d.unchecked, mu)
+			if at, err := d.all.declared(mu.Pos); err == nil {
+				d.all.mutants[at] = true
+			}
 			continue
 		case len(fit) > 1:
 			why.text = fmt.Sprintf("the list has several models for it, so say which one with //@model: %s", strings.Join(names, ", "))
@@ -719,7 +705,8 @@ func (d *directory) gaps() []string {
 func (d *directory) idle() []string {
 	var out []string
 	for _, mu := range d.mutants {
-		if why, ok := d.unchecked[mu]; ok {
+		at, err := d.all.declared(mu.Pos)
+		if why, ok := d.unchecked[mu]; ok && (err != nil || !d.all.mutants[at]) {
 			out = append(out, gapOf(mu, why.text))
 		}
 	}
@@ -741,45 +728,20 @@ func (d *directory) note(to map[declared]bool, m *resolve.Module, names []string
 	}
 }
 
-// mutated returns how to read the files of a directory with the changes of a mutant from a list. file is the one with the module.
-func mutated(dir, file string, mu suite.Mutant) (func(path string) ([]byte, error), error) {
-	changes, err := mu.Apply(file, func(name string) (string, error) {
-		path := filepath.Join(dir, name)
-		b, err := os.ReadFile(path)
-		return string(b), noFile(path, err)
-	})
-	if err != nil {
-		return nil, err
-	}
-	var files []changedFile
-	for name, text := range changes {
-		is, err := os.Stat(filepath.Join(dir, name))
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, changedFile{is, text})
-	}
-	return changed(files), nil
-}
-
-// changedFile is a file that has another text for a mutant.
-type changedFile struct {
-	is   os.FileInfo
-	text string
-}
-
-// changed returns how to read files if some have another text.
-func changed(files []changedFile) func(path string) ([]byte, error) {
+// changed returns how to read files if one of them has another text.
+func changed(name, text string) func(path string) ([]byte, error) {
 	return func(path string) ([]byte, error) {
 		// An import can lead to the file in another way.
 		is, err := os.Stat(path)
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range files {
-			if os.SameFile(f.is, is) {
-				return []byte(f.text), nil
-			}
+		file, err := os.Stat(name)
+		if err != nil {
+			return nil, err
+		}
+		if os.SameFile(file, is) {
+			return []byte(text), nil
 		}
 		return os.ReadFile(path)
 	}

@@ -9,10 +9,16 @@ $ goint check testdata/temporal/bad.yaml
     [violation] may_stop: false for this behavior
 
     Found a violation (9 states, up to 6 steps, TIME)
-    These hold: few, answered
-[failure] two_failures: mutant "nothing is wrong" breaks answered: nothing breaks answered
-    [ok] No violation found (9 states, up to 6 steps, TIME)
-    Checked temporal properties: answered
+    These hold: few, answered, says_little, assumes_too_much, ends
+    [warning] assumes_too_much assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?
+
+    State 0
+      job = "waiting"
+      failures = 0
+[ok] two_failures: mutant "a job never starts" breaks answered, says_little, assumes_too_much (1 state)
+    [warning] The step is not possible in any state, so only the initial states were checked
+[ok] two_failures: mutant "a job waits again after it is done" breaks ends (6 states)
+[ok] two_failures: mutant "a job can fail more often" breaks few (10 states)
 [ok] any_failures: breaks ends (9 states)
 [failure] any_failures: keeps few, answered: a temporal property is false
     State 0
@@ -47,8 +53,6 @@ $ goint check testdata/temporal/bad.yaml
 
     Found a violation (9 states, up to 6 steps, TIME)
     These hold: few
-[failure] testdata/temporal/jobs.qnt:14:3: no variant and no mutant breaks the invariant few
-[failure] testdata/temporal/jobs.qnt:18:3: no variant and no mutant breaks the temporal property may_stop
-1 of 4 checks came out as they must, but the list has 2 gaps
-[warning] testdata/temporal/bad.yaml: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml
+[failure] testdata/temporal/jobs.qnt:33:3: no variant and no mutant breaks the temporal property may_stop
+4 of 6 checks came out as they must, but the list has 1 gap
 exit code 1

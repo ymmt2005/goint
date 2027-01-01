@@ -89,17 +89,6 @@ func SplitExprs(path, src string) ([]string, error) {
 	return out, nil
 }
 
-// Comments returns the comments of a source. If there is a mistake in it, these are the ones before.
-func Comments(src string) []string {
-	f := &File{}
-	_, _ = scan(f, src)
-	var out []string
-	for _, c := range f.comments {
-		out = append(out, src[c[0]:c[1]])
-	}
-	return out
-}
-
 // Token is a word, a symbol, a number or a string. Pos and End are its range in the source.
 type Token struct {
 	Text     string

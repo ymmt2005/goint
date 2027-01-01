@@ -17,6 +17,7 @@ import (
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/datafile"
 	"github.com/ymmt2005/goint/internal/paths"
+	"github.com/ymmt2005/goint/internal/suite"
 )
 
 const generateUsage = `goint generate [PATH...] [flags]
@@ -100,7 +101,6 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		jobs = append(jobs, js...)
 	}
-	dirs.warn(stderr)
 	// Windows and macOS have one file for two names that differ only in the case of letters.
 	type output struct {
 		root int
@@ -211,9 +211,9 @@ func (j *dataJob) limitText(common verification, l check.Limit) string {
 
 // dataJobs returns the jobs of a list.
 func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
-	s, err := dirs.read(list)
+	s, err := suite.Read(list)
 	if err != nil {
-		return nil, err
+		return nil, noFile(list, err)
 	}
 	if len(s.Testdata) == 0 {
 		return nil, nil

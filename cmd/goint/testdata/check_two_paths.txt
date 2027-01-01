@@ -1,7 +1,5 @@
-$ goint check testdata/good/goint.yaml testdata/bad --run=(only_possible|stuck):.holds
+$ goint check testdata/good/goint.yaml testdata/bad --run=(only_possible|nothing):.holds
 [ok] testdata/good: only_possible: holds (2 states)
-[failure] testdata/bad: stuck: holds: there is no answer
-    <expression "zeroo">:1:1: [QNT404] Name 'zeroo' not found
+[failure] testdata/bad: nothing: holds: it has no invariant and no observation without a prefix, and the list names no temporal property
 1 of 2 checks came out as they must
-[warning] testdata/bad/goint.yaml: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml
 exit code 1

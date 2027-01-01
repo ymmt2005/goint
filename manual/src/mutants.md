@@ -112,9 +112,7 @@ To turn a mutant off for a while, put it between `/*` and `*/`.
 
 ## Mutants in goint.yaml
 
-Before goint 0.4.0, mutants were in the `goint.yaml`, below `mutants`.
-goint 0.4.0 still reads them there, and prints a warning. goint 0.5.0 will refuse them.
-Only `goint check` uses them there. The [histories](choosing-histories.md#which-steps-they-have) for a test do not.
+Before goint 0.4.0, mutants were in the `goint.yaml`, below `mutants`. Since 0.5.0, `goint check` and `goint generate` refuse such a file.
 
 This program writes the mutants of the lists that you name as comments into the specs:
 
@@ -125,7 +123,7 @@ go run github.com/ymmt2005/goint/cmd/mutants-to-comments@v0.4.0 specs/goint.yaml
 - It changes the specs, so commit them before. Look at the result with `git diff`.
 - It makes sure that each mutant is the same change as in the list.
 - If a comment cannot do the same, it says why. One reason is that a mutant has several changes. Make it one change of several lines, or see [A rule in two places](#a-rule-in-two-places). Another is that a list has the module with another `init` or `step`, too.
-- If a directory has several lists, name them in one call. Then the program knows when a mutant needs a `//@model`.
+- If a directory has several lists, name all of them in one call. Only then does the program know when a mutant needs a `//@model`, or when a comment cannot do the same.
 
-It does not change the lists. Delete the mutants there yourself, and keep their comments if you still want them, as normal comments in the spec.
-`goint check` helps: a model cannot have the same mutant in both places.
+It does not change the lists. Once it leaves no mutant, or you have written the others by hand, delete the key `mutants` there yourself.
+goint 0.5.0 does not say which mutants are still missing, although the program promises that. If you still want the comments of the list, keep them as normal comments in the spec.

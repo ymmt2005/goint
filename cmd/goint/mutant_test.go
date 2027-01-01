@@ -55,6 +55,10 @@ func TestMutantInComment(t *testing.T) {
 			files: map[string]string{"counter.qnt": spec("//@breaks small, low", "invariant low = n <= 3"), "goint.yaml": list("counter")},
 			code:  exitNo, want: []string{"[failure] counter: mutant \"it goes on\" breaks small, low: nothing breaks low\n"},
 		},
+		"no temporal property notices it": {
+			files: map[string]string{"counter.qnt": spec("//@breaks bounded", "temporal bounded = always(n <= 3)"), "goint.yaml": list("counter")},
+			code:  exitNo, want: []string{"[failure] counter: mutant \"it goes on\" breaks bounded: nothing breaks bounded\n"},
+		},
 		"a temporal property, which must hold without it": {
 			files: map[string]string{"counter.qnt": spec("//@breaks small, bounded", "temporal bounded = always(n <= 2)"), "goint.yaml": list("counter")},
 			want:  []string{"2 of 2 checks came out as they must\n"},
@@ -118,27 +122,6 @@ func TestMutantInComment(t *testing.T) {
 		"only testdata": {
 			files: map[string]string{"counter.qnt": spec(small, ""), "goint.yaml": "testdata:\n  - module: counter\n    out: a.json\n"},
 			code:  exitNo, want: []string{"nothing checks the mutant \"it goes on\": the list has no model that must hold and uses the module counter\n"},
-		},
-		"the list has it, too": {
-			files: map[string]string{"counter.qnt": spec(small, ""), "goint.yaml": list("counter\n    mutants:\n      - {name: it goes on, breaks: small, old: 'all { n < 2', new: 'all { n < 4'}")},
-			code:  exitNo, want: []string{"counter.qnt:4:3: goint.yaml has this mutant, too. Delete it there\n"},
-		},
-		"the list has it, too, and both have more spaces": {
-			files: map[string]string{"counter.qnt": strings.Replace(spec(small, ""), "it goes on", "it  goes \t on", 1), "goint.yaml": list("counter\n    mutants:\n      - {name: it  goes on, breaks: small, old: 'all { n < 2', new: 'all { n < 4'}")},
-			code:  exitNo, want: []string{"counter.qnt:4:3: goint.yaml has this mutant, too. Delete it there\n"},
-		},
-		"the list has it for another model": {
-			// These are two checks, and none hides the other one.
-			files: map[string]string{"counter.qnt": spec("//@model a\n"+small, ""), "a.qnt": fmt.Sprintf(checker, "a"), "goint.yaml": list("counter\n    mutants:\n      - {name: it goes on, breaks: small, old: 'all { n < 2', new: 'all { n < 4'}", "a")},
-			code:  exitNo, want: []string{"[ok] counter: mutant \"it goes on\" breaks small (4 states)\n", "[ok] a: mutant \"it goes on\" breaks small (4 states)\n"},
-		},
-		"the list has another one": {
-			files: map[string]string{"counter.qnt": spec(small, ""), "goint.yaml": list("counter\n    mutants:\n      - {name: it goes far, breaks: small, old: 'all { n < 2', new: 'all { n < 4'}")},
-			want:  []string{"mutant \"it goes far\"", "mutant \"it goes on\"", "3 of 3 checks came out as they must\n"},
-		},
-		"the list has another one of the same code": {
-			files: map[string]string{"counter.qnt": spec(small, ""), "goint.yaml": list("counter\n    mutants:\n      - {name: it goes far, breaks: small, old: n < 2, new: n < 4}")},
-			want:  []string{"3 of 3 checks came out as they must\n"},
 		},
 		"the module is there several times": {
 			// The first one counts, and only that one must have the property.
@@ -209,19 +192,6 @@ func TestSeveralLists(t *testing.T) {
 	}
 	if code, stdout, stderr := goint(t, "check", dir+"/b.yaml"); code != exitNo || !strings.Contains(stdout, "nothing checks the mutant") {
 		t.Errorf("exit code %d\n%s%s", code, stdout, stderr)
-	}
-
-	// It is in the second list, too, where a comment could mean several models.
-	const twice = "models:\n  - module: counter\n    mutants:\n      - {name: \"it  goes on\", breaks: small, old: n < 2, new: n < 5}\n"
-	dir = tree(t, map[string]string{"counter.qnt": spec("//@breaks small", ""), "a.qnt": fmt.Sprintf(checker, "a"), "a.yaml": "models:\n  - module: counter\n", "b.yaml": twice + "  - module: a\n", "c.yaml": twice})
-	for _, args := range [][]string{{"a.yaml", "b.yaml"}, {"b.yaml", "a.yaml"}, {"c.yaml"}} {
-		var paths []string
-		for _, a := range args {
-			paths = append(paths, dir+"/"+a)
-		}
-		if code, stdout, stderr := goint(t, append([]string{"check"}, paths...)...); code != exitNo || !strings.Contains(stdout, "has this mutant, too. Delete it there") {
-			t.Errorf("%v: exit code %d\n%s%s", args, code, stdout, stderr)
-		}
 	}
 
 	// The list that has something to do with the mutant says what is wrong.
@@ -320,24 +290,15 @@ func TestMistakeInMutant(t *testing.T) {
 	}
 }
 
-// TestMutantsInList checks that a list with mutants still works, and that goint says once that this will end.
+// TestMutantsInList checks that goint does not skip the mutants of a list for an older version, but says what to do with them.
 func TestMutantsInList(t *testing.T) {
-	const old = "models:\n  - module: m\n    mutants:\n      - {name: a, breaks: small, old: n < 9, new: n < 10}\n      - {name: b, breaks: small, old: n < 9, new: n < 11}\n"
-	const data = "  - module: data\ntestdata:\n  - module: data\n    out: data.json\n"
 	dir := tree(t, map[string]string{
-		"m.qnt":    tiny,
-		"data.qnt": "module data {\n  import m.* from \"./m\"\n  export m.*\n  observation done = n == 9\n  pure val cases = Set({ input: 1, answer: 2 })\n}\n",
-		"old.yaml": old + data, "new.yaml": "models:\n  - module: m\n" + data,
+		"m.qnt": strings.Replace(tiny, "}\n", "}\n  pure val cases = [1]\n", 1), "goint.yaml": "models:\n  - module: m\n    mutants:\n      - {name: a, breaks: small, old: n < 9, new: n < 10}\ntestdata:\n  - module: m\n    out: data.json\n",
 	})
 	for _, args := range [][]string{{"check"}, {"check", "--run=holds"}, {"generate", "--root", dir}} {
-		for list, want := range map[string]int{"old": 1, "new": 0} {
-			_, stdout, stderr := goint(t, slices.Concat(args, []string{dir + "/" + list + ".yaml"})...)
-			if strings.Count(stderr, "[warning] ") != want || strings.Contains(stdout, "[warning] ") || want == 1 && !strings.Contains(stderr, "old.yaml: goint 0.5.0 will not read mutants from a list") {
-				t.Errorf("%v %s:\n%s%s", args, list, stdout, stderr)
-			}
+		code, stdout, stderr := goint(t, append(args, dir)...)
+		if code != exitNoAnswer || stdout != "" || !strings.Contains(stderr, "goint.yaml: goint does not read the key mutants any more") {
+			t.Errorf("%v: exit code %d\n%s%s", args, code, stdout, stderr)
 		}
-	}
-	if code, stdout, _ := goint(t, "check", dir+"/old.yaml"); code != 0 || strings.Count(stdout, "[ok] m: mutant") != 2 {
-		t.Errorf("exit code %d\n%s", code, stdout)
 	}
 }
