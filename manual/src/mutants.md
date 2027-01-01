@@ -51,6 +51,8 @@ Spaces do not matter, and comments in the spec do not either.
 Several mutants can stand above the same line.
 A mutant can also stand above the comment of a definition, so that this one stays next to it.
 If a mutant takes out a condition with [`//goint:refuses`](histories.md#what-the-code-must-refuse), that comment is gone, too.
+This is also true for each such comment between the lines that it replaces. So give `//@-` only the code that changes: otherwise, a step that the code must refuse notices the mutant just because the comment is missing.
+If a mutant puts something else than a condition there, the comment means nothing.
 
 ## Several lines
 

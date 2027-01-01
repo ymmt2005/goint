@@ -264,7 +264,7 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 	}
 	if s.o.Calls != "" {
 		s.sortCalls(g, known)
-		g.Idle = idle(s.program, explained)
+		g.Idle = explained.Idle()
 	}
 	return g, s.stopped(ctx)
 }

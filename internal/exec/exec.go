@@ -72,9 +72,7 @@ type Model struct {
 
 	conditions, assumptions []*function
 	count                   int
-	// refuses is true if a condition can refuse a call. Only a model that explains knows.
-	refuses bool
-	// refusals says for the place of each condition that can refuse a call whether it has done so.
+	// refusals says for the place of each condition that can refuse a call whether it has done so. Only a model that explains knows them.
 	refusals map[syntax.Pos]*atomic.Bool
 	compiler *compiler
 	Options
@@ -82,7 +80,10 @@ type Model struct {
 
 // New prepares a program. If the error is of the type syntax.Errors, the spec has something that goint cannot do.
 func New(p *core.Program, o Options) (*Model, error) {
-	m := &Model{Options: o}
+	m := &Model{Options: o, refusals: map[syntax.Pos]*atomic.Bool{}}
+	for _, at := range p.Refusals {
+		m.refusals[at] = &atomic.Bool{}
+	}
 	for _, v := range p.Vars {
 		m.Vars = append(m.Vars, v.Name)
 	}
@@ -140,11 +141,10 @@ type Worker struct {
 	path map[*core.Any]int
 	// skip is true if a mistake only ends the choice that leads to it.
 	skip bool
-	// tests is true if the calls are for a test. Then reasons are why the code must refuse the current one, and answer is what it must answer. over ends a way through an action.
+	// tests is true if the calls are for a test. Then reasons are why the code must refuse the current one, and answer is what it must answer.
 	tests   bool
 	reasons []refusing
 	answer  pending
-	over    step
 
 	// random is the source of the choices of a Runner.
 	random Random

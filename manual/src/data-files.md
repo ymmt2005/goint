@@ -32,7 +32,7 @@ A file has an object with `version`, and either `cases` or `histories`:
 - **The first one is the initial state**, with every variable of the module.
 - **Each other one is a step.** It has the variables that the step changed, and the key `step`.
 - **`step` has the name of the `action`, and its data in `with`.** [What a step is](choosing-histories.md#what-a-step-is) has the rules for both.
-- **`refused`** is there if the code must refuse the step, and has the reasons. Then nothing changes.
+- **`refused`** is there if the code must refuse the step, and has the reasons. Then nothing changes. If a `nondet` has nothing to choose from after the condition that refuses the step, `with` lacks this choice. In Go, give its field the option `omitzero`.
 - **`answer`** is there if the step has [an answer](choosing-histories.md#refusals-and-answers).
 
 This is a refused step of the shop:

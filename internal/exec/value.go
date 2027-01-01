@@ -144,6 +144,14 @@ func (c *compiler) get(l *local) (out code) {
 	out.free = out.free.with(s)
 	if l.is == nil {
 		out.run = func(_ *Worker, f frame) value.Value { return f[s] }
+		if c.refuses() {
+			out.run = func(_ *Worker, f frame) value.Value {
+				if isUnknown(f[s]) {
+					value.Fail("goint", "this has no value, and the code must refuse the call before it needs one")
+				}
+				return f[s]
+			}
+		}
 		return out
 	}
 	is := l.is.run
@@ -182,6 +190,9 @@ func (c *compiler) let(fn *function, l *core.Local, is core.Value, when core.Whe
 	s := at.slot
 	switch when {
 	case core.Now:
+		if c.refuses() {
+			return func(w *Worker, f frame) { f[s] = w.known(v.run, f) }, v.info
+		}
 		return func(w *Worker, f frame) { f[s] = v.run(w, f) }, v.info
 	case core.Needed:
 		at.is = &v

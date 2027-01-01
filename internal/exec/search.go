@@ -39,7 +39,6 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		cond := v.run
 		if c.m.Explain {
 			if a.Refuses != "" {
-				c.m.refuses = true
 				out.run = c.refusal(cond, a, next)
 				break
 			}
@@ -124,6 +123,19 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 				other.run(w, f)
 			}
 		}
+		if c.refuses() {
+			out.run = func(w *Worker, f frame) {
+				v := w.known(cond.run, f)
+				if isUnknown(v) || truth(v) {
+					w.poll()
+					then.run(w, f)
+				}
+				if isUnknown(v) || !truth(v) {
+					w.poll()
+					other.run(w, f)
+				}
+			}
+		}
 	case *core.MatchAction:
 		of := c.value(fn, a.Of)
 		out.add(of.info)
@@ -136,6 +148,20 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			cs = append(cs, match[step]{x.Tag, l.slot, body.run})
 		}
 		out.run = func(w *Worker, f frame) { cs.choose(of.run(w, f), f)(w, f) }
+		if c.refuses() {
+			out.run = func(w *Worker, f frame) {
+				v := w.known(of.run, f)
+				if !isUnknown(v) {
+					cs.choose(v, f)(w, f)
+					return
+				}
+				for _, x := range cs {
+					w.poll()
+					f[x.slot] = v
+					x.body(w, f)
+				}
+			}
+		}
 	case *core.LetAction:
 		set, is := c.let(fn, a.Local, a.Is, a.When)
 		body := c.act(fn, a.In, next)
@@ -166,10 +192,6 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		}
 		out.run = func(w *Worker, f frame) {
 			of := set(w, f).(value.Set)
-			if len(w.reasons) > 0 && empty(of) {
-				w.over(w, nil)
-				return
-			}
 			if finite, ok := of.(*value.FiniteSet); ok {
 				// This is the same without an iterator, which would need memory each time.
 				for _, v := range finite.Elems() {
@@ -183,6 +205,19 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 				w.poll()
 				f[s] = v
 				in(w, f)
+			}
+		}
+		if c.refuses() {
+			all := out.run
+			out.run = func(w *Worker, f frame) {
+				if len(w.reasons) > 0 {
+					if v := w.known(set, f); isUnknown(v) || value.IsEmpty(v.(value.Set)) {
+						f[s] = unknown{}
+						in(w, f)
+						return
+					}
+				}
+				all(w, f)
 			}
 		}
 	case *core.Do:
@@ -204,13 +239,6 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		out.run = next
 	}
 	return out
-}
-
-func empty(s value.Set) bool {
-	for range s.All() {
-		return false
-	}
-	return true
 }
 
 func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {

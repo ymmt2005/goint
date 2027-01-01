@@ -250,7 +250,7 @@ type Step struct {
 // With sets a struct to the data of the step: the arguments of the action, and the choices that it makes with nondet. to is a pointer to it.
 // First, it sets the whole struct to its zero value, so that nothing of another step stays.
 //
-// The struct needs a field for each of them, and no other one, as for [Cases].
+// The struct needs a field for each of them, and no other one, as for [Cases]. A step that the code must refuse can lack a choice, if there is nothing to choose from. Then give the field the option omitzero.
 func (s Step) With(to any) error {
 	if err := decodeNew(s.with, to); err != nil {
 		return fmt.Errorf("the data of the action %s: %w", s.Action, err)

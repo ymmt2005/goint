@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/core"
@@ -21,7 +20,7 @@ func (b *builder) refuses(e *syntax.Expr, in scope) result {
 	if reason == "" {
 		reason = textOf(e.Body.Span)
 	}
-	if b.program && !slices.Contains(b.refusals, e.Body.Pos) {
+	if b.program {
 		b.refusals = append(b.refusals, e.Body.Pos)
 	}
 	return result{value: r.value, action: &core.Guard{Cond: r.value, Refuses: reason, Pos: e.Body.Pos}, effect: r.effect, live: r.live}

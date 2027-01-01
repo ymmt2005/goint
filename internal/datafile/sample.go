@@ -384,7 +384,7 @@ func sampled(ctx context.Context, p *resolve.Program, m *resolve.Module, program
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCalls(m, o.step, out.calls); err != nil {
+	if err := checkCalls(m, o.step, out.calls, len(out.possible) > 0); err != nil {
 		return nil, err
 	}
 	w.sample = out.from

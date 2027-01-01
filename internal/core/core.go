@@ -19,7 +19,7 @@ type Program struct {
 	Conditions []*Func
 	// Assumptions must be true.
 	Assumptions []*Func
-	// Refusals are the places of the conditions with a reason to refuse a call, also of those that no step reaches.
+	// Refusals are the places of the conditions with a reason to refuse a call, also of those that no step reaches. An action that the program does not use has none.
 	Refusals []syntax.Pos
 	// Names are those of the definitions of modules that the program needs.
 	Names []string

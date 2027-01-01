@@ -23,7 +23,6 @@ type Walks struct {
 	// Reads is that of Graph.
 	Reads []bool
 
-	program    *core.Program
 	explained  *exec.Model
 	vars       variables
 	known      calls
@@ -84,7 +83,7 @@ func NewWalks(p *core.Program, invariants []int, name string, stop *atomic.Bool)
 		return nil, err
 	}
 	n := len(model.Vars)
-	w := &Walks{program: p, explained: explained, Vars: model.Vars, Reads: make([]bool, n), vars: make(variables, n), name: name, invariants: invariants, order: byName(model.Vars), start: make([]uint32, n)}
+	w := &Walks{explained: explained, Vars: model.Vars, Reads: make([]bool, n), vars: make(variables, n), name: name, invariants: invariants, order: byName(model.Vars), start: make([]uint32, n)}
 	for _, b := range explained.Branches(Step) {
 		for _, v := range b.Reads {
 			w.Reads[v] = true
@@ -109,11 +108,7 @@ func NewWalks(p *core.Program, invariants []int, name string, stop *atomic.Bool)
 func (w *Walks) Call(n uint32) exec.Call { return w.known.call(n) }
 
 // Idle returns the places of the conditions that never refused a call in any state of the runs so far, although they have a reason for it.
-func (w *Walks) Idle() []syntax.Pos { return idle(w.program, w.explained) }
-
-func idle(p *core.Program, explained *exec.Model) []syntax.Pos {
-	return slices.DeleteFunc(slices.Clone(p.Refusals), explained.Refuses)
-}
+func (w *Walks) Idle() []syntax.Pos { return w.explained.Idle() }
 
 // Value returns the value of a variable from its number.
 func (w *Walks) Value(variable int, number uint32) value.Value { return w.vars[variable].value(number) }

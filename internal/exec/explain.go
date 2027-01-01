@@ -159,7 +159,6 @@ func (x *Explainer) walk(condition int, path map[*core.Any]int, from State, arri
 		}
 		arrive(w)
 	}
-	w.over = end
 	return w.in(from, func() {
 		w.returns = append(w.returns, back{end, nil})
 		fn.search.run(w, w.push(fn.slots))
@@ -179,8 +178,13 @@ type Call struct {
 	Refused []string
 	// Answer is what the code must answer, or nil if the spec does not say it.
 	Answer value.Value
+}
 
-	by []refusing
+// refusedCall is a call with the conditions that refuse it. It is partial if it lacks a choice that is unknown.
+type refusedCall struct {
+	Call
+	by      []refusing
+	partial bool
 }
 
 // refusing is a condition that refuses a call. used notes that it does so at all.
@@ -218,30 +222,32 @@ func (c Call) CompareData(d Call) int {
 
 // Calls calls yield for each way through an action from a state, with the state after it. yield must copy the state to keep it, and must not use the explainer.
 //
-// If no way allows a call, but one would without the conditions that can refuse it, it also calls yield for that, with the same state. Below such a condition that is false, what has no value does not matter, since the code need not come so far:
-// there, a condition with a mistake forbids nothing, and a way ends where a mistake or an empty set leaves nothing to go on with.
+// If no way allows a call, but one would without the conditions that can refuse it, it also calls yield for that, with the same state. Below such a condition that is false, a mistake is none, since the code need not come so far. What has one is unknown,
+// such as a choice from an empty set: a condition then forbids nothing, and all branches of an if count. A call lacks an unknown choice, since it can be one that the code makes. But there is none with an unknown argument, since nobody could make it.
 //
 // If skip is true, a mistake only ends the ways that run into it, and Calls goes on with the next choice.
 func (x *Explainer) Calls(condition int, from State, skip bool, yield func(to State, c Call)) error {
 	x.w.skip, x.w.tests = skip, true
 	defer func() { x.w.skip, x.w.tests = false, false }()
-	var allowed, refused []Call
+	var allowed []Call
+	var refused []refusedCall
 	if err := x.walk(condition, nil, from, func(w *Worker) {
-		c := w.call()
+		c, partial := w.call()
+		if slices.ContainsFunc(c.Data, func(a Arg) bool { return isUnknown(a.Value) }) {
+			return
+		}
 		if len(w.reasons) > 0 {
-			c.by = slices.Clone(w.reasons)
-			refused = append(refused, c)
+			refused = append(refused, refusedCall{c, slices.Clone(w.reasons), partial})
 			if x.Each != nil {
 				x.Each()
 			}
-			w.poll()
 			return
 		}
 		if w.answer.is != nil {
 			// Only here is it sure that the spec allows the step.
 			c.Answer = w.answer.is(w, w.answer.f)
 		}
-		if w.m.refuses {
+		if len(w.m.refusals) > 0 {
 			c.Refused = []string{}
 			allowed = append(allowed, c)
 		}
@@ -252,8 +258,18 @@ func (x *Explainer) Calls(condition int, from State, skip bool, yield func(to St
 	return x.w.join(allowed, refused, func(c Call) { yield(from, c) })
 }
 
+// has reports whether a call has all of some data. Both are in the order of the names.
+func (c Call) has(data []Arg) bool {
+	for _, a := range c.Data {
+		if len(data) > 0 && a.Name == data[0].Name && value.Equal(a.Value, data[0].Value) {
+			data = data[1:]
+		}
+	}
+	return len(data) == 0
+}
+
 // join calls yield for each call that is refused and not allowed, with all reasons. Several alternatives can refuse the same one.
-func (w *Worker) join(allowed, refused []Call, yield func(c Call)) error {
+func (w *Worker) join(allowed []Call, refused []refusedCall, yield func(c Call)) error {
 	if len(refused) == 0 {
 		return nil
 	}
@@ -265,44 +281,52 @@ func (w *Worker) join(allowed, refused []Call, yield func(c Call)) error {
 		return a.CompareData(b)
 	}
 	slices.SortFunc(allowed, compare)
-	slices.SortStableFunc(refused, compare)
+	slices.SortStableFunc(refused, func(a, b refusedCall) int { return compare(a.Call, b.Call) })
 	for i := 0; i < len(refused); {
 		if w.stop.Load() {
 			return ErrStopped
 		}
 		c, end := refused[i], i+1
-		for ; end < len(refused) && refused[end].CompareData(c) == 0; end++ {
+		for ; end < len(refused) && refused[end].CompareData(c.Call) == 0; end++ {
 			c.by = append(c.by, refused[end].by...)
+			c.partial = c.partial || refused[end].partial
 		}
 		i = end
-		if _, ok := slices.BinarySearchFunc(allowed, c, Call.CompareData); ok {
+		at, ok := slices.BinarySearchFunc(allowed, c.Call, Call.CompareData)
+		if !ok && c.partial {
+			// The data of an allowed call have an order, but what has more than these can be anywhere among those of the action.
+			at, _ = slices.BinarySearchFunc(allowed, c.Action, func(a Call, action string) int { return strings.Compare(a.Action, action) })
+			for ; !ok && at < len(allowed) && allowed[at].Action == c.Action; at++ {
+				ok = allowed[at].has(c.Data)
+			}
+		}
+		if ok {
 			continue
 		}
 		for _, r := range c.by {
 			r.used.Store(true)
 			c.Refused = append(c.Refused, r.reason)
 		}
-		c.by = nil
 		slices.Sort(c.Refused)
 		c.Refused = slices.Compact(c.Refused)
-		yield(c)
+		yield(c.Call)
 	}
 	return nil
 }
 
-// Refuses reports whether the condition at a place, which has a reason to refuse a call, was the reason for a call of an explainer so far.
-func (m *Model) Refuses(at syntax.Pos) bool { return m.refusals[at] != nil && m.refusals[at].Load() }
+// Idle returns the places of the conditions that have a reason to refuse a call, and have refused none for an explainer so far.
+func (m *Model) Idle() (at []syntax.Pos) {
+	for p, used := range m.refusals {
+		if !used.Load() {
+			at = append(at, p)
+		}
+	}
+	return at
+}
 
 // refusal is a condition with a reason to refuse the call. If it is false, the rest of the step still shows whether there is such a call, and which other reasons there are.
 func (c *compiler) refusal(cond expr, g *core.Guard, next step) step {
-	if c.m.refusals == nil {
-		c.m.refusals = map[syntax.Pos]*atomic.Bool{}
-	}
 	used := c.m.refusals[g.Pos]
-	if used == nil {
-		used = &atomic.Bool{}
-		c.m.refusals[g.Pos] = used
-	}
 	return func(w *Worker, f frame) {
 		if w.accepts(cond, f) {
 			next(w, f)
@@ -313,44 +337,54 @@ func (c *compiler) refusal(cond expr, g *core.Guard, next step) step {
 		}
 		before := len(w.reasons)
 		w.reasons = append(w.reasons, refusing{g.Refuses, used})
-		w.below(next, f)
+		next(w, f)
 		w.reasons = w.reasons[:before]
 	}
 }
 
-// below goes on below a refusal. Where a mistake leaves nothing to go on with, the way ends there, with the call so far.
-func (w *Worker) below(s step, f frame) {
-	sp, active, choosing, notes, reasons, returns := w.sp, w.active, w.choosing, len(w.notes), len(w.reasons), slices.Clone(w.returns)
-	defer func() {
-		switch r := recover().(type) {
-		case nil:
-		case *value.Error, *Mistake:
-			w.over(w, nil)
-			w.sp, w.active, w.choosing, w.notes, w.reasons = sp, active, choosing, w.notes[:notes], w.reasons[:reasons]
-			w.returns = append(w.returns[:0], returns...)
-		default:
-			panic(r)
-		}
-	}()
-	s(w, f)
+// refuses reports whether a step can go on below a refusal.
+func (c *compiler) refuses() bool { return c.m.Explain && len(c.m.refusals) > 0 }
+
+// isMistake reports whether what recover returned is a mistake in the spec. It panics again with anything else.
+func isMistake(r any) bool {
+	switch r.(type) {
+	case nil:
+		return false
+	case *value.Error, *Mistake:
+		return true
+	}
+	panic(r)
 }
 
-// accepts evaluates a condition. Below a refusal, one with a mistake forbids nothing.
-func (w *Worker) accepts(cond expr, f frame) (ok bool) {
+// unknown is there in place of a value that the spec does not give below a refusal. Whatever uses it has no value either.
+type unknown struct{}
+
+func (unknown) Hash() uint64   { panic("goint: something without a value is part of a value") }
+func (unknown) String() string { return "<no value>" }
+
+func isUnknown(v value.Value) bool {
+	_, ok := v.(unknown)
+	return ok
+}
+
+// known evaluates something. Below a refusal, a mistake makes it unknown.
+func (w *Worker) known(e expr, f frame) (v value.Value) {
 	if len(w.reasons) == 0 {
-		return truth(cond(w, f))
+		return e(w, f)
 	}
-	sp, active, choosing, notes := w.sp, w.active, w.choosing, len(w.notes)
+	sp, active, notes := w.sp, w.active, len(w.notes)
 	defer func() {
-		switch r := recover().(type) {
-		case nil:
-		case *value.Error, *Mistake:
-			w.sp, w.active, w.choosing, w.notes, ok = sp, active, choosing, w.notes[:notes], true
-		default:
-			panic(r)
+		if isMistake(recover()) {
+			w.sp, w.active, w.notes, v = sp, active, w.notes[:notes], unknown{}
 		}
 	}()
-	return truth(cond(w, f))
+	return e(w, f)
+}
+
+// accepts evaluates a condition. An unknown one forbids nothing.
+func (w *Worker) accepts(cond expr, f frame) bool {
+	v := w.known(cond, f)
+	return isUnknown(v) || truth(v)
 }
 
 // answered notes the answer of an action that is over. Its value has to wait for the end of the step, since the spec can still forbid that.
@@ -374,8 +408,8 @@ func answered(is expr, pos syntax.Pos, next step) step {
 	}
 }
 
-// call returns the call of a step that is over.
-func (w *Worker) call() Call {
+// call returns the call of a step that is over, and whether it lacks a choice that is unknown.
+func (w *Worker) call() (c Call, partial bool) {
 	notes := w.notes[min(w.since, len(w.notes)):]
 	// at is the action so far, and open is true if the next one counts.
 	type found struct {
@@ -424,7 +458,6 @@ func (w *Worker) call() Call {
 		}
 	}
 	at := now.at
-	var c Call
 	if at >= 0 {
 		c.Action = Declared(notes[at].name)
 		for _, a := range notes[at].args {
@@ -441,6 +474,10 @@ func (w *Worker) call() Call {
 		case noteEnd:
 			depth--
 		case notePick:
+			if isUnknown(n.v) {
+				partial = true
+				break
+			}
 			c.Data = append(c.Data, Arg{n.name, n.v})
 		}
 		if depth == 0 {
@@ -449,7 +486,7 @@ func (w *Worker) call() Call {
 	}
 	// JSON has no order for them, so the same data in another order are the same call.
 	slices.SortStableFunc(c.Data, func(a, b Arg) int { return strings.Compare(a.Name, b.Name) })
-	return c
+	return c, partial
 }
 
 // Declared returns the name that something is declared with, without those of modules and instances.
@@ -467,24 +504,16 @@ func tried(alternative step) step {
 
 // attempt goes on with a choice. If the worker skips mistakes, one there only ends this choice. The caller forgets the notes.
 func (w *Worker) attempt(s step, f frame) {
-	if len(w.reasons) > 0 {
-		w.below(s, f)
-		return
-	}
 	if !w.skip {
 		s(w, f)
 		return
 	}
 	sp, active, next, returns, reasons, answer := w.sp, w.active, slices.Clone(w.next), slices.Clone(w.returns), len(w.reasons), w.answer
 	defer func() {
-		switch r := recover().(type) {
-		case nil:
-		case *value.Error, *Mistake:
+		if isMistake(recover()) {
 			w.sp, w.active, w.reasons, w.answer = sp, active, w.reasons[:reasons], answer
 			copy(w.next, next)
 			w.returns = append(w.returns[:0], returns...)
-		default:
-			panic(r)
 		}
 	}()
 	s(w, f)
@@ -585,7 +614,7 @@ func watched(name string, pos syntax.Pos, call expr) expr {
 // argue evaluates an argument. The call is the last note.
 func (w *Worker) argue(name string, a expr, f frame) value.Value {
 	call := len(w.notes) - 1
-	v := a(w, f)
+	v := w.known(a, f)
 	w.notes[call].args = append(w.notes[call].args, Arg{name, v})
 	return v
 }
@@ -623,7 +652,7 @@ func (c *compiler) arguments(fn *function, call *core.Written) func(w *Worker, f
 	return func(w *Worker, f frame) {
 		last := len(w.notes) - 1
 		for i, a := range args {
-			if v := a(w, f); v != nil {
+			if v := w.known(a, f); v != nil {
 				w.notes[last].args = append(w.notes[last].args, Arg{call.Args[i].Name, v})
 			}
 		}

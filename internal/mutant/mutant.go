@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/ymmt2005/goint/internal/paths"
@@ -41,26 +40,20 @@ type Mutant struct {
 type edit struct {
 	start, end int
 	new        string
-	// around are the //goint:refuses and //goint:answer whose expressions have the code that changes. gone is the one of them that has nothing else, if there is no new code.
-	around []*mark
-	gone   *mark
+	// gone is the //goint:refuses or //goint:answer whose expression goes, if no new one comes in its place.
+	gone *mark
 }
 
 // Source returns the text of the file with the mutant. All code that stays is in the same line as before, so that a mistake in it has the right one.
 func (m *Mutant) Source() string { return m.source(m.Pos.File.Src[:m.start]) }
 
-// SourceForMarks is Source for WithMarks. A //goint:refuses or //goint:answer above the code that the mutant changes is already a definition, or gone with its code.
-func (m *Mutant) SourceForMarks() string {
-	var before strings.Builder
-	last := 0
-	for i, a := range m.around {
-		before.WriteString(m.Pos.File.Src[last:a.Pos.Offset])
-		if a != m.gone {
-			before.WriteString(a.definition(syntax.Loose + strconv.Itoa(i)))
-		}
-		last = a.End
+// sourceForMarks is Source for WithMarks. A //goint:refuses or //goint:answer has gone with its code.
+func (m *Mutant) sourceForMarks() string {
+	before := m.Pos.File.Src[:m.start]
+	if m.gone != nil {
+		before = before[:m.gone.Pos.Offset] + before[m.gone.End:]
 	}
-	return m.source(before.String() + m.Pos.File.Src[last:m.start])
+	return m.source(before)
 }
 
 func (m *Mutant) source(before string) string {
@@ -417,11 +410,7 @@ func (r *reader) edit(b *block) (e edit, ok bool) {
 		r.bad(b.Span, "the mutant %q: line %d does not have the code after //@-", b.name, line)
 	case 1:
 		for _, m := range r.marks {
-			if m.of.start > e.start || e.start >= m.of.end {
-				continue
-			}
-			e.around = append(e.around, m)
-			if len(new) == 0 && m.of.start == e.start && m.of.end <= e.end {
+			if (len(new) == 0 || strings.Contains(")]},", new[0].Text)) && m.of.start == e.start && m.of.end <= e.end {
 				// The comment would be above what comes next.
 				e.gone = m
 			}

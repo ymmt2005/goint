@@ -89,13 +89,13 @@ func short(err error) error {
 	return err
 }
 
-// withMarks returns the text of a file with definitions in place of some marks. The text has the same lines.
-func withMarks(src string, marks []*mark) string {
+// withMarks returns the text of a file with definitions in place of some marks. The text has the same lines. prefix begins the number of each mark.
+func withMarks(src string, marks []*mark, prefix string) string {
 	var b strings.Builder
 	last := 0
 	for i, m := range marks {
 		b.WriteString(src[last:m.Pos.Offset])
-		b.WriteString(m.definition(strconv.Itoa(i + 1)))
+		b.WriteString(m.definition(prefix + strconv.Itoa(i+1)))
 		last = m.End
 	}
 	return b.String() + src[last:]
@@ -105,7 +105,7 @@ func withMarks(src string, marks []*mark) string {
 func (r *reader) checkMarks() {
 	seen := map[int]bool{}
 	for _, m := range r.marks {
-		f, err := syntax.Parse(r.file.Path, withMarks(r.file.Src, []*mark{m}))
+		f, err := syntax.Parse(r.file.Path, withMarks(r.file.Src, []*mark{m}, ""))
 		var of *syntax.Expr
 		if err == nil {
 			of = marked(f, m.kind)
@@ -165,11 +165,21 @@ func Marked(p *resolve.Program) bool {
 }
 
 // WithMarks returns a function that reads files as another one does, but with a definition in place of each //goint:refuses and //goint:answer. Read and ReadAll find the mistakes in these comments. Here, a file with one stays as it is.
-func WithMarks(read func(path string) ([]byte, error)) func(path string) ([]byte, error) {
+//
+// With a mutant, it is in its file. Then a comment that no longer fits what it is above means nothing, also in another action or file. Without the mutant, it is a mistake.
+func WithMarks(read func(path string) ([]byte, error), with *Mutant) func(path string) ([]byte, error) {
+	prefix := ""
+	if with != nil {
+		prefix = syntax.Loose
+	}
 	return func(path string) ([]byte, error) {
 		b, err := read(path)
 		if err != nil {
 			return nil, err
+		}
+		if with != nil && path == with.Pos.File.Path {
+			// No mutant changes an import, so each file has the path of the first time.
+			b = []byte(with.sourceForMarks())
 		}
 		f, err := syntax.Parse(path, string(b))
 		if err != nil {
@@ -179,6 +189,6 @@ func WithMarks(read func(path string) ([]byte, error)) func(path string) ([]byte
 		if err != nil || len(r.errs) > 0 {
 			return b, nil
 		}
-		return []byte(withMarks(f.Src, r.marks)), nil
+		return []byte(withMarks(f.Src, r.marks, prefix)), nil
 	}
 }

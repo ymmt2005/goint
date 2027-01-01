@@ -174,7 +174,7 @@ These messages do not stop anything. `goint generate` prints them, and with `mbt
 | Message | What it means | What to do |
 |---|---|---|
 | *no step can notice these mutants* | In every state, the mutant does the same as the design, or only allows more | If it takes a check away that the code must have, put `//goint:refuses` above the condition. Otherwise, nothing |
-| *goint found no call that the code must refuse because of these //goint:refuses* | The condition is never false when everything else allows the call | [Let `step` offer more calls](#when-no-refusal-comes). If the condition is always true, delete the comment |
+| *goint found no call that the code must refuse because of these //goint:refuses* | The condition is never false when everything else allows the call, or an argument has no value then. With random runs, they may just not have met such a call | [Let `step` offer more calls](#when-no-refusal-comes). If the condition is always true, delete the comment |
 | *the code must refuse calls for these reasons, but no history has such a call* | Only with random runs: a reason is so rare that none of the kept runs has it | More steps, or a small model as well |
 | *no history has a call that only one of these conditions forbids* | These conditions have no `//goint:refuses` | [Go through them once](#which-conditions-need-the-comment) |
 
@@ -190,6 +190,7 @@ And with these, there are no histories:
 | Message | What it means | What to do |
 |---|---|---|
 | *init allows … states, and a history needs one to start from* | A test must know where to begin | Let `init` choose nothing. If the design needs a choice there, write [`historyInit` and `historyStep`](testing-code.md#a-spec-for-your-own-code) |
+| *… allows no step* | The spec does nothing after `init`, or the code must refuse every call | Look at the conditions of the actions with `goint run` |
 | *[violation] … so there are no histories* | An invariant is false, so the design is wrong | Look at it with `goint verify`, and repair it first |
 | *… must stand above what an action does* | `//goint:answer` is above the `action`, for example | Put it inside, [above the `all { ... }`](#what-the-code-must-answer) |
 | *… can lead from one state to different ones, or has different answers there* | Two steps look the same to the test, and only one is right | Give each alternative an action of its own, or make the choice a parameter |

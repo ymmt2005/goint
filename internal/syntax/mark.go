@@ -11,7 +11,7 @@ const (
 	AnswerMark  = "goint_a"
 )
 
-// Loose begins the number of a mark around the code that a mutant changes. If it has no place there any more, it means nothing.
+// Loose begins the number of a mark in a spec with a mutant. If it does not fit what it is above any more, it means nothing.
 const Loose = "0"
 
 // IsLoose reports whether a mark is a loose one.

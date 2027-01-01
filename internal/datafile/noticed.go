@@ -70,13 +70,7 @@ func otherMutants(names []string) string {
 
 // withMutant compiles the actions of the histories with a mutant in the spec.
 func withMutant(o Options, module string, m *mutant.Mutant) (*core.Program, error) {
-	p, err := resolve.LoadWith(o.File, mutant.WithMarks(func(path string) ([]byte, error) {
-		// No mutant changes an import, so each file has the path of the first time.
-		if path == m.Pos.File.Path {
-			return []byte(m.SourceForMarks()), nil
-		}
-		return o.Read(path)
-	}))
+	p, err := resolve.LoadWith(o.File, mutant.WithMarks(o.Read, m))
 	if err != nil {
 		return nil, err
 	}

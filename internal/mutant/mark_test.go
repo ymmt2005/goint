@@ -25,8 +25,8 @@ const markedStep = `  action step = {
 `
 
 // load returns the text that goint reads for histories, and the program of its module m, or the mistake in it.
-func load(src string) (text string, err error) {
-	read := WithMarks(func(string) ([]byte, error) { return []byte(src), nil })
+func load(src string, with *Mutant) (text string, err error) {
+	read := WithMarks(func(string) ([]byte, error) { return []byte(src), nil }, with)
 	b, err := read("m.qnt")
 	if err != nil {
 		return "", err
@@ -48,7 +48,7 @@ func TestMarks(t *testing.T) {
 	if _, err := read(t, src); err != "" {
 		t.Fatal(err)
 	}
-	got, err := load(src)
+	got, err := load(src, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestMarks(t *testing.T) {
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	if got, err := load(strings.ReplaceAll(src, "\n", "\r\n")); err != nil || got != strings.ReplaceAll(want, "\n", "\r\n") {
+	if got, err := load(strings.ReplaceAll(src, "\n", "\r\n"), nil); err != nil || got != strings.ReplaceAll(want, "\n", "\r\n") {
 		t.Errorf("with \\r\\n: %v\n%q", err, got)
 	}
 }
@@ -114,7 +114,7 @@ func TestMarkTypes(t *testing.T) {
 		if _, err := read(t, src); err != "" {
 			t.Errorf("%s%s", c.body, err)
 		}
-		if _, err := load(src); err == nil || !strings.Contains(err.Error(), c.want) || strings.Count(err.Error(), "\n") > 0 {
+		if _, err := load(src, nil); err == nil || !strings.Contains(err.Error(), c.want) || strings.Count(err.Error(), "\n") > 0 {
 			t.Errorf("%sgot %v, want only %q", c.body, err, c.want)
 		}
 	}
@@ -149,7 +149,7 @@ func TestMutantsWithMarks(t *testing.T) {
 					code = append(code, "//@- "+l+"\n")
 				}
 			}
-			for _, change := range []string{"", "true", "true,", "n < 5", "n' = 0,", "' = 2", "' = 2,", "n < 5, n' = 0", "all { n' = 0, s' = s }"} {
+			for _, change := range []string{"", "true", "true,", "n < 5", "n' = 0,", "' = 2", "' = 2,", "n < 5, n' = 0", "all { n' = 0, s' = s }", "}", "} }"} {
 				mutant := "//goint:mutant x\n//@breaks y\n" + strings.Join(code, "")
 				if change != "" {
 					mutant += "//@+ " + change + "\n"
@@ -166,10 +166,10 @@ func TestMutantsWithMarks(t *testing.T) {
 						plain.WriteString(l)
 					}
 				}
-				if _, err := load(plain.String()); err != nil {
+				if _, err := load(plain.String(), nil); err != nil {
 					continue
 				}
-				text, err := load(ms[0].SourceForMarks())
+				text, err := load(ms[0].Source(), ms[0])
 				good++
 				if err != nil {
 					t.Errorf("%v\n%s\ngives\n%s", err, mutant, text)

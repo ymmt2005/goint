@@ -106,7 +106,7 @@ func Make(ctx context.Context, o Options) (*Data, error) {
 		return nil, err
 	}
 	if o.Histories && mutant.Marked(p) {
-		if p, err = resolve.LoadWith(o.File, mutant.WithMarks(o.Read)); err != nil {
+		if p, err = resolve.LoadWith(o.File, mutant.WithMarks(o.Read, nil)); err != nil {
 			return nil, err
 		}
 	}
@@ -437,7 +437,8 @@ func fromGraph(ctx context.Context, p *resolve.Program, m *resolve.Module, progr
 
 // byPairs chooses the histories of a module without a variable kind. runs has them with their states.
 func byPairs(p *resolve.Program, m *resolve.Module, vars []*core.Var, mutants []*mutant.Mutant, o Options, stop func() error, g *check.Graph, names []string) (runs []run, picked *picked, notes []string, err error) {
-	if err := checkCalls(m, o.step, g.Calls); err != nil {
+	allowed := slices.ContainsFunc(g.Calls, func(c exec.Call) bool { return len(c.Refused) == 0 })
+	if err := checkCalls(m, o.step, g.Calls, allowed); err != nil {
 		return nil, nil, nil, err
 	}
 	picker, err := newPicker(stop, g, names, o.step)
@@ -473,10 +474,14 @@ func countHistories(n int) string {
 	return fmt.Sprintf("%d histories", n)
 }
 
-// checkCalls returns an error if a test could do nothing with the steps.
-func checkCalls(m *resolve.Module, step string, calls []exec.Call) error {
-	if !slices.ContainsFunc(calls, func(c exec.Call) bool { return len(c.Refused) == 0 }) {
-		return fmt.Errorf("the module %s has no histories: %s allows no step, so a test would test nothing", m.Name, step)
+// checkCalls returns an error if a test could do nothing with the steps. allowed says whether the spec allows one at all.
+func checkCalls(m *resolve.Module, step string, calls []exec.Call, allowed bool) error {
+	if !allowed {
+		why := ""
+		if len(calls) > 0 {
+			why = ", and the code must refuse every call"
+		}
+		return fmt.Errorf("the module %s has no histories: %s allows no step%s, so a test would test nothing", m.Name, step, why)
 	}
 	for _, c := range calls {
 		for j, a := range c.Data {
