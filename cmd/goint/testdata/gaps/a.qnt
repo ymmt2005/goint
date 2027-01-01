@@ -2,6 +2,11 @@ module a {
   const MAX: int
   var n: int
   action init = n' = 0
+
+  //goint:mutant one more
+  //@breaks small
+  //@- n < MAX
+  //@+ n <= MAX
   action step = n' = if (n < MAX) n + 1 else n
   invariant small = n < 3
 }

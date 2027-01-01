@@ -29,7 +29,7 @@ var (
 	includes = regexp.MustCompile(`\{\{#include ([^:}]+)(?::([a-z]\w*))?[\d:]*\}\}`)
 	// repoLinks and siteLinks find the links to this repository and to the manual, which the check of the links in CI leaves out.
 	repoLinks = regexp.MustCompile(`https://github\.com/ymmt2005/goint/(?:blob|tree)/main/([\w./-]+)`)
-	siteLinks = regexp.MustCompile(`https://ymmt2005\.github\.io/goint/([\w-]+)\.html`)
+	siteLinks = regexp.MustCompile(`https://ymmt2005\.github\.io/goint/([\w-]+)\.html(?:#([\w-]+))?`)
 	pageLinks = regexp.MustCompile(`\]\(([\w-]+\.md)\)`)
 )
 
@@ -101,7 +101,7 @@ func TestManual(t *testing.T) {
 			t.Errorf("SUMMARY.md does not have %s", page)
 		}
 	}
-	if ran < 15 || tables < 4 {
+	if ran < 15 || tables < 3 {
 		t.Errorf("only %d calls and %d tables", ran, tables)
 	}
 }
@@ -115,44 +115,74 @@ func checkLinks(t *testing.T, name, text string) {
 		}
 	}
 	for _, m := range siteLinks.FindAllStringSubmatch(text, -1) {
-		if _, err := os.Stat(manual + "src/" + m[1] + ".md"); err != nil {
+		if page, err := document(manual + "src/" + m[1] + ".md"); err != nil {
 			t.Errorf("%s: %v", name, err)
+		} else if !hasAnchor(page, m[2]) {
+			t.Errorf("%s: %s has no heading for #%s", name, m[1], m[2])
 		}
 	}
 }
 
+var (
+	codeBlocks = regexp.MustCompile("(?ms)^```.*?^```")
+	headings   = regexp.MustCompile(`(?m)^#+ (.*)$`)
+	dropped    = regexp.MustCompile(`[^\p{L}\p{N}_ -]`)
+)
+
+// document reads a page without its blocks of code.
+func document(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	return codeBlocks.ReplaceAllString(strings.ReplaceAll(string(b), "\r\n", "\n"), ""), err
+}
+
+// hasAnchor says whether a link can lead to an anchor of the page. GitHub and mdBook make them from the headings in the same way.
+func hasAnchor(page, anchor string) bool {
+	return anchor == "" || strings.Contains(page, `<a id="`+anchor+`">`) || slices.ContainsFunc(headings.FindAllStringSubmatch(page, -1), func(h []string) bool {
+		return strings.ReplaceAll(dropped.ReplaceAllString(strings.ToLower(h[1]), ""), " ", "-") == anchor
+	})
+}
+
 // TestManualLinks checks the links to the manual from elsewhere.
 func TestManualLinks(t *testing.T) {
-	for _, name := range []string{"README.md", "goint.schema.json", "docs/design.md", "mbt/mbt.go", "cmd/goint/generate.go", "examples/login/README.md"} {
+	names := []string{"README.md", "goint.schema.json", "docs/design.md", "mbt/mbt.go", "cmd/goint/generate.go", "internal/suite/suite.go", "examples/login/README.md", "oss/README.md"}
+	notes, err := filepath.Glob("../../docs/releases/*.md")
+	if err != nil || len(notes) == 0 {
+		t.Fatalf("there are no release notes: %v", err)
+	}
+	for _, path := range notes {
+		names = append(names, "docs/releases/"+filepath.Base(path))
+	}
+	for _, name := range names {
 		b, err := os.ReadFile("../../" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !siteLinks.Match(b) {
+		if !siteLinks.Match(b) && !strings.HasPrefix(name, "docs/releases/") {
 			t.Errorf("%s has no link to the manual", name)
 		}
 		checkLinks(t, name, string(b))
 	}
 }
 
-// TestRelativeLinks checks the links between the documents for developers, also those to a heading.
+// TestRelativeLinks checks the links between documents and between the pages of the manual, also those to a heading.
 func TestRelativeLinks(t *testing.T) {
-	code := regexp.MustCompile("(?ms)^```.*?^```")
-	headings := regexp.MustCompile(`(?m)^#+ (.*)$`)
-	dropped := regexp.MustCompile(`[^\p{L}\p{N}_ -]`)
 	read := func(path string) string {
-		b, err := os.ReadFile(path)
+		page, err := document(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return code.ReplaceAllString(strings.ReplaceAll(string(b), "\r\n", "\n"), "")
+		return page
 	}
-	pages, err := filepath.Glob("../../docs/*.md")
-	if err != nil {
-		t.Fatal(err)
+	var pages []string
+	for _, pattern := range []string{"README.md", "docs/*.md", "*/README.md", "examples/*/README.md", "examples/*/*/README.md", "manual/src/*.md"} {
+		found, err := filepath.Glob("../../" + pattern)
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no page matches %s: %v", pattern, err)
+		}
+		pages = append(pages, found...)
 	}
 	links := 0
-	for _, page := range append(pages, "../../README.md", "../../benchmark/README.md", "../../examples/codeflow/README.md", "../../examples/login/README.md", "../../examples/oauth/README.md", "../../proofs/README.md") {
+	for _, page := range pages {
 		for _, m := range regexp.MustCompile(`\]\(([^)\s]+)\)`).FindAllStringSubmatch(read(page), -1) {
 			if strings.Contains(m[1], "://") {
 				continue
@@ -167,10 +197,7 @@ func TestRelativeLinks(t *testing.T) {
 				t.Errorf("%s: %v", page, err)
 				continue
 			}
-			// GitHub makes the anchor of a heading like this.
-			if anchor != "" && !slices.ContainsFunc(headings.FindAllStringSubmatch(read(target), -1), func(h []string) bool {
-				return strings.ReplaceAll(dropped.ReplaceAllString(strings.ToLower(h[1]), ""), " ", "-") == anchor
-			}) {
+			if anchor != "" && !hasAnchor(read(target), anchor) {
 				t.Errorf("%s: %s has no heading for #%s", page, target, anchor)
 			}
 		}
@@ -247,8 +274,9 @@ func TestManualPython(t *testing.T) {
 		{"", "", "", ""},
 		{"prices.json", `"age":`, `"day": "Monday", "age":`, "test_price"},
 		{"histories.json", `"sold": 0`, `"sold": 0, "waiting": 0`, "test_shop"},
-		{"histories.json", `"buyer":`, `"seat": 1, "buyer":`, "test_shop"},
-		{"histories.json", `"step": "pay"`, `"step": "cancel"`, "test_shop"},
+		{"histories.json", `"b":`, `"seat": 1, "b":`, "test_shop"},
+		{"histories.json", `"action": "pay"`, `"action": "cancel"`, "test_shop"},
+		{"histories.json", `"answer": true`, `"answer": false`, "test_shop"},
 	} {
 		dir := t.TempDir()
 		if err := os.CopyFS(dir, os.DirFS(manual+"examples/tickets")); err != nil {

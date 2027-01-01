@@ -1,7 +1,9 @@
-# What must happen at some time
+# Temporal properties
+
+Skip this page until your invariants hold. Most specs start without temporal properties.
 
 An invariant says that something bad never happens.
-It cannot say that something good happens at last: that every request gets an answer, or that a job does not wait forever.
+It cannot say that something good happens in the end: that every request gets an answer, or that a job does not wait forever.
 A spec in which nothing ever happens keeps every invariant.
 
 **Temporal properties** can say this.
@@ -151,7 +153,7 @@ Then it goes back to state 0, and so on forever
 Found a violation (3 states, up to 1 step, 1ms)
 ```
 
-The others can take the lock each time before we do. This is no break of `weakFair`, since we cannot enter while they have the lock.
+The others can take the lock each time before we do. This does not break `weakFair`, since we cannot enter while they have the lock.
 With `strongFair`, it is enough that we can enter again and again:
 
 ```quint
@@ -199,13 +201,32 @@ Write an invariant then: goint needs less memory for it, and shows a shortest wa
 - **It needs more memory** than for invariants, since it also has to know the steps between the states.
 - **A mistake counts in every state.** `m.keys().contains(k) leadsTo m.get(k) > 0` is a mistake if some state does not have k, because goint looks at both sides in all states. Write `m.keys().contains(k) and m.get(k) > 0` for the right side.
   `enabled(A)` ends with the first way in which A is possible, and finds no mistake in a later one.
-- **A property can be too large.** The set of a `forall` or an `exists` can have 1000 elements, and with all of them written out, a property can have 10,000 parts.
-  Many assumptions in one property can be too much as well, such as more than 14 `leadsTo`. goint then ends with `[failure]` and the exit code 2, or with `[incomplete]` and 3 at `--max-memory`, and never with a wrong answer. Before that, it tries several ways to find an answer, which can take long and need much memory. Smaller sets most often show the same mistakes.
-  Hundreds of `weakFair` or `strongFair` are no problem, also under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.
-  Only if a process that has crashed can come back, a dozen of these can be too many.
-  Assumptions with many choices that depend on each other can take longer than anybody wants to wait, without being too large: for example, that each of 30 processes uses only one of its two doors in the end, and never the same one as the process next to it.
-  [TLC has such limits, too](https://github.com/ymmt2005/goint/blob/main/docs/differences.md#what-each-checker-can-do), but others.
-- **Name each goal alone.** In place of one property `fair implies (p and q)`, write `fair implies p` and `fair implies q`. Then one that is too large does not take the answer of the other one with it.
+
+## In a project
+
+The flag is good for trying things out. To check a property from then on, put its name into a [goint.yaml](project.md). Then `goint check` always checks it, and nobody has to remember the flag.
+`temporal` has the properties of a model that must hold:
+
+```yaml
+{{#include ../examples/printer/goint.yaml}}
+```
+
+[Mutants](mutants.md) and variants can break them like an invariant:
+
+```quint
+{{#include ../examples/printer/printer.qnt:print}}
+```
+
+<!-- in printer -->
+```console
+$ goint check
+[ok] printer: holds (4 states)
+[ok] printer: mutant "the printer does not serve bob" breaks servedIfFair (4 states)
+2 of 2 checks came out as they must
+```
+
+Something must break each property on the list.
+This matters even more than for invariants, since a property can also be true because of an assumption that says too much.
 
 ## Why you can trust the answer
 
@@ -218,23 +239,20 @@ The proof in Lean is not about the code of goint itself, and it says nothing abo
 For this, goint is [compared with Quint and TLC](https://github.com/ymmt2005/goint#does-it-give-the-same-results-as-quint).
 [How it works](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md) is a document of its own, and also lists [what is still to be trusted](https://github.com/ymmt2005/goint/blob/main/docs/temporal.md#the-checks).
 
-## In a project
+## Limits
 
-The flag is good for trying things out. To check a property from then on, put its name into a [goint.yaml](project.md). Then `goint check` always checks it, and nobody has to remember the flag.
-`temporal` has the properties of a model that must hold.
-Mutants and variants can break them like an invariant:
+A property can be too large. goint then ends with `[failure]` and the exit code 2, or with `[incomplete]` and 3 at `--max-memory`, and never with a wrong answer.
+Before that, it tries several ways to find an answer, which can take long and need much memory.
 
-```yaml
-{{#include ../examples/temporal/goint.yaml}}
-```
+- **A `forall` or an `exists`** can have a set with 1000 elements. With all of them written out, a property can have 10,000 parts.
+- **Many assumptions in one property** can be too much, such as more than 14 `leadsTo`.
+- **Hundreds of `weakFair` or `strongFair` are no problem**, also under a condition: that only a process which never crashes is fair, as in `always(up(p)) implies weakFair(act(p), vars)`.
+  Only if a process that has crashed can come back, a dozen of these can be too many.
+- **Assumptions with many choices that depend on each other** can take longer than anybody wants to wait: for example, that each of 30 processes uses only one of its two doors in the end, and never the same one as the process next to it.
 
-<!-- in temporal -->
-```console
-$ goint check
-[ok] printer: holds (4 states)
-[ok] printer: mutant "the printer does not serve bob" breaks servedIfFair (4 states)
-2 of 2 checks came out as they must
-```
+These help:
 
-Something must break each property on the list.
-This matters even more than for invariants, since a property can also be true because of an assumption that says too much.
+- **Take smaller sets.** They most often show the same mistakes.
+- **Name each goal alone.** In place of one property `fair implies (p and q)`, write `fair implies p` and `fair implies q`. Then one that is too large does not take the answer of the other one with it.
+
+[TLC has such limits, too](https://github.com/ymmt2005/goint/blob/main/docs/differences.md#what-each-checker-can-do), but others.

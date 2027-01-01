@@ -1,0 +1,562 @@
+[
+ {
+  "name": "leader-without-our-vote-ignored",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tr.lead = m.GetFrom()\n\t\tr.handleAppendEntries(m)\n",
+    "\t\tif r.Vote != None && r.Vote != m.GetFrom() {\n\t\t\tr.logger.Infof(\"%x [term %d] did not vote for %x\", r.id, r.Term, m.GetFrom())\n\t\t\treturn nil\n\t\t}\n\t\tr.lead = m.GetFrom()\n\t\tr.handleAppendEntries(m)\n"
+   ]
+  ]
+ },
+ {
+  "name": "second-vote-without-a-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t(r.Vote == None && r.lead == None) ||\n",
+    "\t\t\t(r.Vote == None || r.lead == None) ||\n"
+   ]
+  ]
+ },
+ {
+  "name": "candidate-compared-with-committed-entries",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tour := l.lastEntryID()\n",
+    "\t// The rest can still be replaced.\n\tour := entryID{term: l.zeroTermOnOutOfBounds(l.term(l.committed)), index: l.committed}\n"
+   ]
+  ]
+ },
+ {
+  "name": "candidate-sends-its-committed-end",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t// TODO(pav-kv): it should be ok to simply print %+v for the lastEntryID.\n\t\tlast := r.raftLog.lastEntryID()\n",
+    "\t\tcommitted := r.raftLog.committed\n\t\tlast := entryID{term: r.raftLog.zeroTermOnOutOfBounds(r.raftLog.term(committed)), index: committed}\n"
+   ]
+  ]
+ },
+ {
+  "name": "leader-steps-down-without-an-answer",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t} else {\n\t\t\t\tr.becomeFollower(m.GetTerm(), None)\n",
+    "\t\t\t} else {\n\t\t\t\twasLeader := r.state == StateLeader\n\t\t\t\tr.becomeFollower(m.GetTerm(), None)\n\t\t\t\tif wasLeader {\n\t\t\t\t\treturn nil // nothing of our leadership is left to handle\n\t\t\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "old-vote-kept-with-a-new-leader",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.step = stepFollower\n\tr.reset(term)\n",
+    "\tr.step = stepFollower\n\tvote := r.Vote\n\tr.reset(term)\n\tif lead != None {\n\t\t// The election of this term is over.\n\t\tr.Vote = vote\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "leader-acknowledges-its-old-end",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tli = r.raftLog.append(cloned...)\n",
+    "\tr.raftLog.append(cloned...)\n"
+   ]
+  ]
+ },
+ {
+  "name": "sent-counts-as-received",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\tif pr.MaybeUpdate(m.GetIndex()) || ",
+    "\t\t\tif pr.MaybeUpdate(max(m.GetIndex(), pr.Next-1)) || "
+   ]
+  ]
+ },
+ {
+  "name": "answer-names-the-place-before",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(mlastIndex)})\n",
+    "\tif _, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(m.GetIndex())})\n"
+   ]
+  ]
+ },
+ {
+  "name": "entries-after-the-commit-index-skipped",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif a.prev.index < r.raftLog.committed {\n",
+    "\tif a.prev.index <= r.raftLog.committed {\n"
+   ]
+  ]
+ },
+ {
+  "name": "candidate-drops-the-message-of-the-winner",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tr.becomeFollower(m.GetTerm(), m.GetFrom()) // always m.Term == r.Term\n\t\tr.handleAppendEntries(m)\n",
+    "\t\tr.becomeFollower(m.GetTerm(), m.GetFrom()) // always m.Term == r.Term\n"
+   ]
+  ]
+ },
+ {
+  "name": "leader-of-the-own-term-not-noted",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\tr.lead = m.GetFrom()\n\t\tr.handleAppendEntries(m)\n",
+    "\t\tr.handleAppendEntries(m)\n"
+   ]
+  ]
+ },
+ {
+  "name": "every-reset-clears-the-vote",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tif r.Term != term {\n\t\tr.Term = term\n\t\tr.Vote = None\n\t}\n",
+    "\tr.Term = term\n\tr.Vote = None\n"
+   ]
+  ]
+ },
+ {
+  "name": "first-answer-only-ends-the-probe",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t\t\tcase pr.State == tracker.StateProbe:\n\t\t\t\t\tpr.BecomeReplicate()\n",
+    "\t\t\t\tcase pr.State == tracker.StateProbe:\n\t\t\t\t\tpr.BecomeReplicate()\n\t\t\t\t\t// We know where its log ends by now, so it can have the rest.\n\t\t\t\t\tr.sendAppend(m.GetFrom())\n\t\t\t\t\treturn nil\n"
+   ]
+  ]
+ },
+ {
+  "name": "replaced-entries-taken-for-written",
+  "file": "log_unstable.go",
+  "edits": [
+   [
+    "\t\tu.offset = fromIndex\n\t\tu.offsetInProgress = u.offset\n",
+    "\t\tu.offset = fromIndex\n"
+   ]
+  ]
+ },
+ {
+  "name": "answer-alone-is-not-ready",
+  "file": "rawnode.go",
+  "edits": [
+   [
+    "\tif len(r.msgs) > 0 || len(r.msgsAfterAppend) > 0 {\n",
+    "\tif len(r.msgs) > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "new-entries-not-committed-yet",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tl.commitTo(min(committed, lastnewi))\n",
+    "\t// What is not on the disk yet can not be committed.\n\tl.commitTo(min(committed, lastnewi, l.unstable.offset-1))\n"
+   ]
+  ]
+ },
+ {
+  "name": "disk-counts-as-committed",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\tr.raftLog.committed = state.GetCommit()\n",
+    "\t// What we have acknowledged is not lost any more.\n\tr.raftLog.committed = r.raftLog.lastIndex()\n"
+   ]
+  ]
+ },
+ {
+  "name": "free-to-vote-before-the-new-term",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t// Handle the message term, which may result in our stepping down to a follower.\n",
+    "\t// We are free to vote if we haven't voted, and don't know a leader.\n\tfree := r.Vote == None && r.lead == None\n\n\t// Handle the message term, which may result in our stepping down to a follower.\n"
+   ],
+   [
+    "\t\t\t(r.Vote == None && r.lead == None) ||\n",
+    "\t\t\tfree ||\n"
+   ]
+  ]
+ },
+ {
+  "name": "late-candidate-gets-a-refusal",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t\t} else if m.GetType() == pb.MsgPreVote {\n",
+    "\t\t} else if m.GetType() == pb.MsgVote {\n\t\t\t// Tell the candidate about the new term.\n\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: pb.MsgVoteResp.Enum(), Reject: new(true)})\n\t\t} else if m.GetType() == pb.MsgPreVote {\n"
+   ]
+  ]
+ },
+ {
+  "name": "having-voted-not-restored",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// voted is set once we have voted in this term.\n\tvoted bool\n\n\t// number of ticks"
+   ],
+   [
+    "\t\t\t(r.Vote == None && r.lead == None) ||\n",
+    "\t\t\t(!r.voted && r.lead == None) ||\n"
+   ],
+   [
+    "\t\t\t\tr.Vote = m.GetFrom()\n",
+    "\t\t\t\tr.Vote = m.GetFrom()\n\t\t\t\tr.voted = true\n"
+   ],
+   [
+    "\t\tr.Term = term\n\t\tr.Vote = None\n",
+    "\t\tr.Term = term\n\t\tr.Vote = None\n\t\tr.voted = false\n"
+   ],
+   [
+    "\tr.Vote = r.id\n",
+    "\tr.Vote = r.id\n\tr.voted = true\n"
+   ]
+  ]
+ },
+ {
+  "name": "leader-heard-of-puts-off-a-candidacy",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// heard is set if there was a leader since the last time that we wanted to campaign.\n\theard bool\n\n\t// number of ticks"
+   ],
+   [
+    "\ta := logSliceFromMsgApp(m)\n",
+    "\tr.heard = true\n\ta := logSliceFromMsgApp(m)\n"
+   ],
+   [
+    "\t\tr.logger.Debugf(\"%x ignoring MsgHup because already leader\", r.id)\n\t\treturn\n\t}\n",
+    "\t\tr.logger.Debugf(\"%x ignoring MsgHup because already leader\", r.id)\n\t\treturn\n\t}\n\tif r.heard {\n\t\tr.heard = false // campaign if we hear nothing until the next time\n\t\treturn\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "highest-match-in-every-answer",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// matched is up to where our log is known to be that of the leader.\n\tmatched uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(mlastIndex)})\n",
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\t// The messages can overtake each other, and the leader wants the best that we know.\n\t\tr.matched = max(r.matched, mlastIndex)\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(r.matched)})\n"
+   ]
+  ]
+ },
+ {
+  "name": "loser-waits-for-entries",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// outdated is set if the others have newer logs.\n\toutdated bool\n\n\t// number of ticks"
+   ],
+   [
+    "\t\t\t// pb.MsgPreVoteResp contains future term of pre-candidate\n\t\t\t// m.Term > r.Term; reuse r.Term\n\t\t\tr.becomeFollower(r.Term, None)\n",
+    "\t\t\t// pb.MsgPreVoteResp contains future term of pre-candidate\n\t\t\t// m.Term > r.Term; reuse r.Term\n\t\t\tr.becomeFollower(r.Term, None)\n\t\t\tr.outdated = true\n"
+   ],
+   [
+    "\t\tr.logger.Debugf(\"%x ignoring MsgHup because already leader\", r.id)\n\t\treturn\n\t}\n",
+    "\t\tr.logger.Debugf(\"%x ignoring MsgHup because already leader\", r.id)\n\t\treturn\n\t}\n\tif r.outdated {\n\t\tr.logger.Infof(\"%x has an old log and can not win\", r.id)\n\t\treturn\n\t}\n"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.outdated = false\n"
+   ]
+  ]
+ },
+ {
+  "name": "log-compared-once-in-a-term",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// comparedIn is the term of the last leader whose log we have compared with ours.\n\tcomparedIn uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif last := r.raftLog.lastIndex(); r.comparedIn == a.term && a.prev.index < last {\n\t\t// Our log is that of the leader, so only what comes after it is new.\n\t\tknown := min(last-a.prev.index, uint64(len(a.entries)))\n\t\ta.prev.index += known\n\t\ta.prev.term = r.raftLog.zeroTermOnOutOfBounds(r.raftLog.term(a.prev.index))\n\t\ta.entries = a.entries[known:]\n\t}\n\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.comparedIn = a.term\n"
+   ]
+  ]
+ },
+ {
+  "name": "refused-candidate-can-not-lead",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// older has the candidates whose logs were older than ours.\n\tolder map[uint64]bool\n\n\t// number of ticks"
+   ],
+   [
+    "\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n",
+    "\t\t\tif !r.raftLog.isUpToDate(candLastID) {\n\t\t\t\tif r.older == nil {\n\t\t\t\t\tr.older = map[uint64]bool{}\n\t\t\t\t}\n\t\t\t\tr.older[m.GetFrom()] = true\n\t\t\t}\n\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif r.older[m.GetFrom()] {\n\t\t// It would replace our newer entries.\n\t\tr.send(&pb.Message{To: m.From, Type: pb.MsgAppResp.Enum(), Index: new(m.GetIndex()), Reject: new(true), RejectHint: new(r.raftLog.committed)})\n\t\treturn\n\t}\n\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n"
+   ]
+  ]
+ },
+ {
+  "name": "vote-not-written-once-there-is-a-leader",
+  "file": "rawnode.go",
+  "edits": [
+   [
+    "\t\trd.HardState = hardSt\n",
+    "\t\trd.HardState = hardSt\n\t\tif r.lead != None {\n\t\t\t// The election of this term is over.\n\t\t\thardSt.Vote = new(None)\n\t\t}\n"
+   ],
+   [
+    "\t\trn.prevHardSt = rd.HardState\n",
+    "\t\trn.prevHardSt = rn.raft.hardState()\n"
+   ]
+  ]
+ },
+ {
+  "name": "term-without-vote-and-leader-not-written",
+  "file": "rawnode.go",
+  "edits": [
+   [
+    "\t\trd.HardState = hardSt\n",
+    "\t\tif hardSt.GetVote() != None || r.lead != None {\n\t\t\trd.HardState = hardSt\n\t\t}\n"
+   ],
+   [
+    "\tif !IsEmptyHardState(rd.HardState) {\n\t\trn.prevHardSt = rd.HardState\n\t}\n",
+    "\trn.prevHardSt = rn.raft.hardState()\n"
+   ]
+  ]
+ },
+ {
+  "name": "last-place-trusted-after-a-restart",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// restarted is set until the first MsgApp after a restart is accepted.\n\trestarted bool\n\n\t// number of ticks"
+   ],
+   [
+    "\t\tr.loadState(hs)\n",
+    "\t\tr.loadState(hs)\n\t\tr.restarted = true\n"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif r.restarted && a.prev.index == r.raftLog.lastIndex() {\n\t\t// The leader goes on where the disk ends.\n\t\ta.prev.term = r.raftLog.lastEntryID().term\n\t}\n\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.restarted = false\n"
+   ]
+  ]
+ },
+ {
+  "name": "entry-heard-of-counts-in-elections",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// newest is the last entry of a leader that we could not go on from.\n\tnewest entryID\n\n\t// number of ticks"
+   ],
+   [
+    "\t\tif canVote && r.raftLog.isUpToDate(candLastID) {\n",
+    "\t\tif canVote && r.raftLog.isUpToDate(candLastID) &&\n\t\t\t(candLastID.term > r.newest.term || candLastID.term == r.newest.term && candLastID.index >= r.newest.index) {\n"
+   ],
+   [
+    "\t// Our log does not match the leader's at index m.Index. Return a hint to the\n",
+    "\tr.newest = a.prev\n\n\t// Our log does not match the leader's at index m.Index. Return a hint to the\n"
+   ]
+  ]
+ },
+ {
+  "name": "no-vote-until-a-leader-comes",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// recovering is set after a restart, until a leader tells us what we missed.\n\trecovering bool\n\n\t// number of ticks"
+   ],
+   [
+    "\t\tr.loadState(hs)\n",
+    "\t\tr.loadState(hs)\n\t\tr.recovering = true\n"
+   ],
+   [
+    "\ta := logSliceFromMsgApp(m)\n",
+    "\tr.recovering = false\n\ta := logSliceFromMsgApp(m)\n"
+   ],
+   [
+    "\t\tif canVote && r.raftLog.isUpToDate(candLastID) {\n",
+    "\t\tif canVote && !r.recovering && r.raftLog.isUpToDate(candLastID) {\n"
+   ]
+  ]
+ },
+ {
+  "name": "last-entry-not-restored",
+  "file": "log.go",
+  "edits": [
+   [
+    "\tmaxApplyingEntsSize entryEncodingSize\n\t// applyingEntsSize is",
+    "\tmaxApplyingEntsSize entryEncodingSize\n\t// last is the last entry of the log.\n\tlast entryID\n\t// applyingEntsSize is"
+   ],
+   [
+    "\tl.unstable.truncateAndAppend(ents)\n",
+    "\tl.unstable.truncateAndAppend(ents)\n\tl.last = pbEntryID(ents[len(ents)-1])\n"
+   ],
+   [
+    "\tour := l.lastEntryID()\n",
+    "\tour := l.last\n"
+   ]
+  ]
+ },
+ {
+  "name": "only-voters-commit",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// supporters are the servers that voted for us.\n\tsupporters map[uint64]bool\n\n\t// number of ticks"
+   ],
+   [
+    "\tr.step = stepLeader\n\tr.reset(r.Term)\n",
+    "\tr.step = stepLeader\n\tr.supporters = r.trk.Votes\n\tr.reset(r.Term)\n"
+   ],
+   [
+    "\t\t\t\tif r.maybeCommit() {\n",
+    "\t\t\t\tif r.supporters[m.GetFrom()] && r.maybeCommit() {\n"
+   ]
+  ]
+ },
+ {
+  "name": "leader-gives-up-after-refusals",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// refusals is how many of our messages were refused.\n\trefusals int\n\n\t// number of ticks"
+   ],
+   [
+    "\tr.pendingConfIndex = 0\n\tr.uncommittedSize = 0\n",
+    "\tr.pendingConfIndex = 0\n\tr.refusals = 0\n\tr.uncommittedSize = 0\n"
+   ],
+   [
+    "\t\tif m.GetReject() {\n\t\t\t// RejectHint is the suggested",
+    "\t\tif m.GetReject() {\n\t\t\tr.refusals++\n\t\t\tif r.refusals > len(r.trk.Voters.IDs())/2 {\n\t\t\t\tr.logger.Warningf(\"%x stepped down since a majority does not follow\", r.id)\n\t\t\t\tr.becomeFollower(r.Term, None)\n\t\t\t\treturn nil\n\t\t\t}\n\t\t\t// RejectHint is the suggested"
+   ]
+  ]
+ },
+ {
+  "name": "earlier-vote-saves-the-comparison",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// known has the candidates whose logs were as new as ours.\n\tknown map[uint64]bool\n\n\t// number of ticks"
+   ],
+   [
+    "\t\tif canVote && r.raftLog.isUpToDate(candLastID) {\n",
+    "\t\tif canVote && (r.known[m.GetFrom()] || r.raftLog.isUpToDate(candLastID)) {\n"
+   ],
+   [
+    "\t\t\t\tr.Vote = m.GetFrom()\n",
+    "\t\t\t\tr.Vote = m.GetFrom()\n\t\t\t\tif r.known == nil {\n\t\t\t\t\tr.known = map[uint64]bool{}\n\t\t\t\t}\n\t\t\t\tr.known[m.GetFrom()] = true\n"
+   ]
+  ]
+ },
+ {
+  "name": "probed-server-does-not-count",
+  "file": "tracker/tracker.go",
+  "edits": [
+   [
+    "\tif !ok {\n\t\treturn 0, false\n\t}\n\treturn quorum.Index(pr.Match), true\n",
+    "\tif !ok {\n\t\treturn 0, false\n\t}\n\tif pr.State != StateReplicate {\n\t\treturn 0, true // we don't know its log yet\n\t}\n\treturn quorum.Index(pr.Match), true\n"
+   ]
+  ]
+ },
+ {
+  "name": "rival-recorded-as-a-refusal",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\t// Handle the message term, which may result in our stepping down to a follower.\n",
+    "\tif m.GetType() == pb.MsgVote && r.state == StateCandidate {\n\t\t// It votes for itself, so there is no need to wait for its answer.\n\t\tr.trk.RecordVote(m.GetFrom(), false)\n\t}\n\n\t// Handle the message term, which may result in our stepping down to a follower.\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-only-after-a-higher-answer",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// highest is the highest index that another server has acknowledged.\n\thighest uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\tr.pendingConfIndex = 0\n\tr.uncommittedSize = 0\n",
+    "\tr.pendingConfIndex = 0\n\tr.highest = 0\n\tr.uncommittedSize = 0\n"
+   ],
+   [
+    "\t\t\t\tif r.maybeCommit() {\n",
+    "\t\t\t\thigher := r.id != m.GetFrom() && m.GetIndex() > r.highest\n\t\t\t\tif higher {\n\t\t\t\t\tr.highest = m.GetIndex()\n\t\t\t\t}\n\t\t\t\tif higher && r.maybeCommit() {\n"
+   ]
+  ]
+ },
+ {
+  "name": "last-confirmed-place-counts-in-elections",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// confirmed is up to where the leader has confirmed our log.\n\tconfirmed uint64\n\n\t// number of ticks"
+   ],
+   [
+    "\tr.becomeFollower(r.Term, None)\n\n\tvar nodesStrs []string\n",
+    "\tr.becomeFollower(r.Term, None)\n\tr.confirmed = lastID.index\n\n\tvar nodesStrs []string\n"
+   ],
+   [
+    "\tli = r.raftLog.append(cloned...)\n",
+    "\tli = r.raftLog.append(cloned...)\n\tr.confirmed = li\n"
+   ],
+   [
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n",
+    "\tif mlastIndex, ok := r.raftLog.maybeAppend(a, m.GetCommit()); ok {\n\t\tr.confirmed = mlastIndex\n"
+   ],
+   [
+    "\t\tif canVote && r.raftLog.isUpToDate(candLastID) {\n",
+    "\t\tours := r.raftLog.zeroTermOnOutOfBounds(r.raftLog.term(r.confirmed))\n\t\tif canVote && (candLastID.term > ours || candLastID.term == ours && candLastID.index >= r.confirmed) {\n"
+   ]
+  ]
+ },
+ {
+  "name": "votes-ignored-after-a-better-rival",
+  "file": "raft.go",
+  "edits": [
+   [
+    "\treadOnly *readOnly\n\n\t// number of ticks",
+    "\treadOnly *readOnly\n\n\t// hopeless is set if another candidate has a newer log.\n\thopeless bool\n\n\t// number of ticks"
+   ],
+   [
+    "\tr.pendingConfIndex = 0\n\tr.uncommittedSize = 0\n",
+    "\tr.pendingConfIndex = 0\n\tr.hopeless = false\n\tr.uncommittedSize = 0\n"
+   ],
+   [
+    "\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n",
+    "\t\t\tr.send(&pb.Message{To: m.From, Term: new(r.Term), Type: voteRespMsgType(m.GetType()).Enum(), Reject: new(true)})\n\t\t\tif r.state == StateCandidate && candLastID != lastID && r.raftLog.isUpToDate(candLastID) {\n\t\t\t\tr.hopeless = true\n\t\t\t}\n"
+   ],
+   [
+    "\tcase myVoteRespType:\n",
+    "\tcase myVoteRespType:\n\t\tif r.hopeless {\n\t\t\treturn nil\n\t\t}\n"
+   ]
+  ]
+ }
+]

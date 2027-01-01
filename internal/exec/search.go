@@ -37,11 +37,31 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		v := c.value(fn, a.Cond)
 		out.add(v.info)
 		cond := v.run
+		if c.m.Explain {
+			if a.Refuses != "" {
+				out.run = c.refusal(cond, a, next)
+				break
+			}
+			out.run = func(w *Worker, f frame) {
+				if w.accepts(cond, f) {
+					next(w, f)
+				}
+			}
+			break
+		}
 		out.run = func(w *Worker, f frame) {
 			if truth(cond(w, f)) {
 				next(w, f)
 			}
 		}
+	case *core.Answer:
+		if !c.m.Explain {
+			return c.act(fn, a.In, next)
+		}
+		is := c.value(fn, a.Is)
+		normal := func(w *Worker, f frame) value.Value { return value.Normal(is.run(w, f)) }
+		out = c.act(fn, a.In, answered(located(normal, a.Pos), a.Pos, next))
+		out.add(is.info)
 	case *core.Assign:
 		v := c.value(fn, a.Is)
 		out.add(v.info)
@@ -51,6 +71,11 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			is = located(func(w *Worker, f frame) value.Value { return value.Normal(v.run(w, f)) }, a.Pos)
 		}
 		out.run = func(w *Worker, f frame) {
+			if len(w.reasons) > 0 {
+				// The code refuses the call, so nothing changes.
+				next(w, f)
+				return
+			}
 			if w.next[i] != nil {
 				w.failAt(a.Pos, "QNT502", "Variable %s is assigned twice in one step", w.m.Vars[i])
 			}
@@ -71,6 +96,9 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			part := c.act(fn, p, next)
 			out.add(part.info)
 			parts[i] = part.run
+			if c.m.Explain {
+				parts[i] = tried(part.run)
+			}
 		}
 		out.run = func(w *Worker, f frame) {
 			if i, ok := w.path[a]; ok {
@@ -95,6 +123,24 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 				other.run(w, f)
 			}
 		}
+		if c.refuses() {
+			same := onlyAssigns(a)
+			out.run = func(w *Worker, f frame) {
+				v := w.known(cond.run, f)
+				if isUnknown(v) && same {
+					next(w, f)
+					return
+				}
+				if isUnknown(v) || truth(v) {
+					w.poll()
+					then.run(w, f)
+				}
+				if isUnknown(v) || !truth(v) {
+					w.poll()
+					other.run(w, f)
+				}
+			}
+		}
 	case *core.MatchAction:
 		of := c.value(fn, a.Of)
 		out.add(of.info)
@@ -107,8 +153,27 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			cs = append(cs, match[step]{x.Tag, l.slot, body.run})
 		}
 		out.run = func(w *Worker, f frame) { cs.choose(of.run(w, f), f)(w, f) }
+		if c.refuses() {
+			same := onlyAssigns(a)
+			out.run = func(w *Worker, f frame) {
+				v := w.known(of.run, f)
+				if !isUnknown(v) {
+					cs.choose(v, f)(w, f)
+					return
+				}
+				if same {
+					next(w, f)
+					return
+				}
+				for _, x := range cs {
+					w.poll()
+					f[x.slot] = v
+					x.body(w, f)
+				}
+			}
+		}
 	case *core.LetAction:
-		set, is := c.let(fn, a.Local, a.Is, a.When)
+		set, is := c.let(fn, a.Local, a.Is, a.When, true)
 		body := c.act(fn, a.In, next)
 		out.add(body.info)
 		out.bound(fn.local(a.Local))
@@ -152,19 +217,55 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 				in(w, f)
 			}
 		}
+		if c.refuses() {
+			all := out.run
+			out.run = func(w *Worker, f frame) {
+				if len(w.reasons) > 0 {
+					if v := w.known(set, f); isUnknown(v) || value.IsEmpty(v.(value.Set)) {
+						f[s] = unknown{}
+						in(w, f)
+						return
+					}
+				}
+				all(w, f)
+			}
+		}
 	case *core.Do:
 		out = c.do(fn, a, next)
 	case *core.NamedAction:
 		if !c.m.Explain {
 			return c.act(fn, a.In, next)
 		}
-		out = c.act(fn, a.In, ended(next))
+		out = c.act(fn, a.In, noted(note{kind: noteEnd}, next))
 		out.run = started(&a.Written, c.arguments(fn, &a.Written), out.run)
+	case *core.UsedArgument:
+		if !c.m.Explain {
+			return c.act(fn, a.In, next)
+		}
+		out = c.act(fn, a.In, noted(note{kind: noteArgumentEnd}, next))
+		out.run = noted(note{kind: noteArgument, of: a.Of}, out.run)
 	default:
 		c.fail(positionOf(a), "%s is not supported here: %s", nameOf(a), onlyTests)
 		out.run = next
 	}
 	return out
+}
+
+// onlyAssigns reports whether all ways through an action are the same where nothing changes. Then one is enough. Many of these one after another would have far too many.
+func onlyAssigns(a core.Action) bool {
+	switch a := a.(type) {
+	case *core.Assign:
+		return true
+	case *core.All:
+		return !slices.ContainsFunc(a.Parts, func(p core.Action) bool { return !onlyAssigns(p) })
+	case *core.IfAction:
+		return onlyAssigns(a.Then) && onlyAssigns(a.Else)
+	case *core.MatchAction:
+		return !slices.ContainsFunc(a.Cases, func(x core.Case[core.Action]) bool { return !onlyAssigns(x.Body) })
+	case *core.LetAction:
+		return onlyAssigns(a.In)
+	}
+	return false
 }
 
 func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
@@ -174,7 +275,7 @@ func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
 	out.add(info{reads: in.reads, partial: true, weight: in.weight})
 	body, params := in.run, d.params
 	if c.m.Explain {
-		next = ended(next)
+		next = noted(note{kind: noteEnd}, next)
 	}
 	enter := func(w *Worker, f, g frame) {
 		for i, a := range args {
@@ -182,7 +283,7 @@ func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
 		}
 	}
 	if c.m.Explain {
-		enter = entered(d, a.Pos, args)
+		enter = entered(d, a, args)
 	}
 	out.run = func(w *Worker, f frame) {
 		sp, notes := w.sp, len(w.notes)
@@ -272,8 +373,18 @@ func (s *splitter) split(slots int, a core.Action, p place) {
 		case *core.NamedAction:
 			s.split(slots, a.In, p)
 			return
+		case *core.UsedArgument:
+			s.split(slots, a.In, p)
+			return
+		case *core.Answer:
+			if s.c.m.Explain {
+				// A search does not need it, but whoever wants to know what the steps depend on.
+				p.reads = p.reads.union(s.c.value(p.fn, a.Is).reads)
+			}
+			s.split(slots, a.In, p)
+			return
 		case *core.LetAction:
-			set, is := s.c.let(p.fn, a.Local, a.Is, a.When)
+			set, is := s.c.let(p.fn, a.Local, a.Is, a.When, true)
 			s.split(slots, a.In, p.then(is.reads, func(w *Worker, f frame) frame {
 				set(w, f)
 				return f

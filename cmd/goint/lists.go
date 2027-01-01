@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/paths"
 	"github.com/ymmt2005/goint/internal/resolve"
 	"github.com/ymmt2005/goint/internal/syntax"
@@ -205,6 +206,45 @@ func (f *found) unused(dirs []*directory) ([]string, error) {
 	return out, nil
 }
 
+// strays returns a gap for each mutant below the directories DIR of the arguments DIR/... whose spec is next to no list. Without it, such a mutant would do nothing, and nobody would notice.
+// unread are the mistakes in the syntax of the files there.
+func (f *found) strays(dirs *directories) (out, unread []string, err error) {
+	// These are next to a list, also through a link.
+	listed := map[int]bool{}
+	for _, d := range dirs.order {
+		for _, file := range d.home {
+			n, err := f.numbers.Of(file.Path)
+			if err != nil {
+				return nil, nil, err
+			}
+			listed[n] = true
+		}
+	}
+	for _, path := range f.specs {
+		spec, err := f.numbers.Of(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if listed[spec] {
+			continue
+		}
+		file, err := syntax.ParseFile(path)
+		if err != nil {
+			// Without --run, unused says so, or a model that imports the file.
+			unread = append(unread, err.Error())
+			continue
+		}
+		ms, err := mutant.Read(file)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, m := range ms {
+			out = append(out, gapOf(m, "its directory has no "+listName))
+		}
+	}
+	return out, unread, nil
+}
+
 // has reports whether a module declares something with a qualifier.
 func has(m *syntax.Module, qualifier string) bool {
 	return slices.ContainsFunc(m.Decls, func(d *syntax.Decl) bool { return d.Kind == syntax.OpDef && d.Qualifier == qualifier })
@@ -273,6 +313,8 @@ type directories struct {
 	order   []*directory
 	// checked are the invariants and the temporal properties that a model must hold or keep, and broken those that a variant or a mutant must break. A list can do so for the definitions of another directory.
 	checked, broken map[declared]bool
+	// mutants are those that a list checks. Through a link, a spec can be next to lists in several directories.
+	mutants map[declared]bool
 	// asked are the temporal properties for which goint has looked whether something breaks them.
 	asked map[declared]bool
 }
@@ -296,7 +338,7 @@ func (ds *directories) of(list string) (*directory, error) {
 	if d == nil {
 		d = &directory{path: path, all: ds}
 		if ds.known == nil {
-			ds.known, ds.checked, ds.broken, ds.asked = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
+			ds.known, ds.checked, ds.broken, ds.mutants, ds.asked = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
 		}
 		ds.known[n] = d
 		ds.order = append(ds.order, d)

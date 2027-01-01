@@ -5,6 +5,10 @@ module core {
   var last: int
   action start = all { n' = 0, last' = 0 }
   action move = any {
+    //goint:mutant it goes too far
+    //@breaks small, near
+    //@- mayAdd(n), n' = n + 1
+    //@+ n < 9, n' = n + 2
     all { mayAdd(n), n' = n + 1, last' = n },
     all { n > 0, n' = n - 1, last' = n },
   }

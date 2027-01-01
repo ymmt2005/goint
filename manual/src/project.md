@@ -13,10 +13,10 @@ goint check ./...      # every goint.yaml below this directory
 Here is the one of the ticket shop:
 
 ```yaml
-{{#include ../examples/tickets/goint.yaml}}
+{{#include ../examples/checked/goint.yaml}}
 ```
 
-<!-- in tickets -->
+<!-- in checked -->
 ```console
 $ goint check
 [ok] tickets: holds (9 states)
@@ -37,20 +37,10 @@ A model is a module that must hold:
 
 ## Mutants
 
-**A mutant is a small, deliberate mistake.**
-goint puts it into a copy of the spec, and an invariant or a temporal property must notice.
-`old` is a piece of the spec, and `new` takes its place.
-
-Why is that worth it?
 An invariant that is always true looks the same as one that checks something.
-It can be true since somebody mistyped it, or since the spec never gets to the interesting state.
-A mutant shows that the invariant does its work.
-
-A good mutant takes away one protection: a check that somebody could forget in the real code, or a limit that is off by one.
-Write one for each rule that matters, and give it a name that says what is wrong.
-
-If the text in `old` is not in the spec exactly once, goint says so.
-So a mutant cannot go stale without notice.
+A **mutant** shows that it does its work: a small, deliberate mistake, in a comment above the code that it changes.
+`goint check` makes the mistake in a copy of the spec, and the invariant or the temporal property must notice.
+[Mutants](mutants.md) says how to write good ones.
 
 ## Variants
 
@@ -73,6 +63,7 @@ models:
 
 - a module with an `init`, a `step` and something to check is not on the list. A temporal property alone does not count, since only the list says which ones must hold
 - no mutant and no variant breaks an invariant, or a temporal property that must hold
+- no model checks a mutant
 - with `./...`, a `.qnt` file is used by nothing
 
 So with `./...`, nobody can add a spec and forget to check it.
@@ -81,7 +72,7 @@ So with `./...`, nobody can add a spec and forget to check it.
 
 `--run` checks only what matches a regular expression:
 
-<!-- in tickets -->
+<!-- in checked -->
 ```console
 $ goint check --run 'does not look'
 [ok] tickets: mutant "a payment does not look for a seat" breaks neverOversold (9 states)

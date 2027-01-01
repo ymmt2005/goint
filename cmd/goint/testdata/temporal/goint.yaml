@@ -1,19 +1,6 @@
 models:
   - module: two_failures
     temporal: [answered, says_little, assumes_too_much]
-    mutants:
-      - name: a job waits again after it is done
-        breaks: ends
-        old: job == "running", job' = "done"
-        new: job == "running", job' = "waiting"
-      - name: a job can fail more often
-        breaks: few
-        old: failures < MAX
-        new: failures < 4
-      - name: a job never starts
-        breaks: [answered, says_little, assumes_too_much]
-        old: job == "waiting", job'
-        new: job == "nobody", job'
   - module: any_failures
     step: careless
     breaks: [answered, may_stop]

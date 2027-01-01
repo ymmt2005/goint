@@ -1,10 +1,10 @@
 $ goint check testdata/temporal
 [ok] two_failures: holds (9 states)
     [warning] assumes_too_much assumes a fairness that is not possible any more after some state. So it says nothing about the behaviors that get there. Is an action missing in the step?
-[ok] two_failures: mutant "a job waits again after it is done" breaks ends (6 states)
-[ok] two_failures: mutant "a job can fail more often" breaks few (10 states)
 [ok] two_failures: mutant "a job never starts" breaks answered, says_little, assumes_too_much (1 state)
     [warning] The step is not possible in any state, so only the initial states were checked
+[ok] two_failures: mutant "a job waits again after it is done" breaks ends (6 states)
+[ok] two_failures: mutant "a job can fail more often" breaks few (10 states)
 [ok] any_failures: breaks answered, may_stop (9 states)
 [ok] any_failures: keeps few (9 states)
 6 of 6 checks came out as they must

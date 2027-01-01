@@ -2,12 +2,11 @@
 
 A server signs people in with a code that comes by mail. `login.qnt` has its rules, and `login.go` a small server that follows them.
 
-| Module | What it is for |
-|---|---|
-| `login` | The rule: what the server does with an entry |
-| `login_design` | Every order of the steps, for `goint check` |
-| `login_cases` | Every entry in every state of a code, for `TestCases` |
-| `login_histories` | Runs of the design, for `TestHistories` |
+| Module | File | What it is for |
+|---|---|---|
+| `login` | `login.qnt` | The rule: what the server does with an entry |
+| `login_design` | `login.qnt` | Every order of the steps, for `goint check`. The histories of `TestHistories` are runs of it |
+| `login_cases` | `login.qnt` | Every entry in every state of a code, for `TestCases` |
 
 ```
 goint check examples/login      # is the design right?

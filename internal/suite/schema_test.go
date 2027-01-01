@@ -40,16 +40,9 @@ func matches(root, schema object, v any) bool {
 		return -1
 	}
 	text, isText := v.(string)
+	number, isNumber := v.(uint64)
 	fields, isObject := v.(object)
 	is := func(s any) bool { return matches(root, s.(object), v) }
-	count := func(list any) (n int) {
-		for _, s := range list.([]any) {
-			if is(s) {
-				n++
-			}
-		}
-		return n
-	}
 	for keyword, arg := range schema {
 		ok := true
 		switch keyword {
@@ -58,7 +51,7 @@ func matches(root, schema object, v any) bool {
 			ok = is(root["$defs"].(object)[strings.TrimPrefix(arg.(string), "#/$defs/")])
 		case "type":
 			_, isBool := v.(bool)
-			ok = map[string]bool{"object": isObject, "array": length() >= 0, "string": isText, "boolean": isBool}[arg.(string)]
+			ok = map[string]bool{"object": isObject, "array": length() >= 0, "string": isText, "boolean": isBool, "integer": isNumber}[arg.(string)]
 		case "required":
 			for _, name := range arg.([]any) {
 				_, has := fields[name.(string)]
@@ -83,14 +76,12 @@ func matches(root, schema object, v any) bool {
 			ok = length() < 0 || length() >= int(arg.(float64))
 		case "minLength":
 			ok = !isText || len(text) >= int(arg.(float64))
+		case "minimum":
+			ok = !isNumber || number >= uint64(arg.(float64))
 		case "pattern":
 			ok = !isText || regexp.MustCompile(arg.(string)).MatchString(text)
-		case "allOf":
-			ok = count(arg) == len(arg.([]any))
 		case "anyOf":
-			ok = count(arg) > 0
-		case "oneOf":
-			ok = count(arg) == 1
+			ok = slices.ContainsFunc(arg.([]any), is)
 		case "not":
 			ok = !is(arg)
 		default:
@@ -144,16 +135,12 @@ func TestSchema(t *testing.T) {
 func TestSchemaKeys(t *testing.T) {
 	root := readSchema(t)
 	defs := root["$defs"].(object)
-	mutant := defs["mutant"].(object)
-	change := mutant["properties"].(object)["changes"].(object)["items"].(object)
 	for _, c := range []struct {
 		schema object
 		typ    reflect.Type
 	}{
 		{root, reflect.TypeFor[Suite]()},
 		{defs["model"].(object), reflect.TypeFor[Model]()},
-		{mutant, reflect.TypeFor[Mutant]()},
-		{change, reflect.TypeFor[Change]()},
 		{defs["data"].(object), reflect.TypeFor[Data]()},
 	} {
 		var want []string

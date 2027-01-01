@@ -58,7 +58,16 @@ module device {
     tokens' = tokens, answers' = answers, expired' = expired,
   }
 
+  //goint:mutant another site can send the answer for a person
+  //@breaks onlyAnAnswerApproves
+  //@- (user, device).in(pages)
+  //@+ true
   def sawPage(user: str, device: str): bool = (user, device).in(pages)
+
+  //goint:mutant a later answer replaces the first one
+  //@breaks answerIsFinal
+  //@- phases.get(device) == Waiting
+  //@+ phases.get(device).in(Set(Waiting, Denied))
   def isUndecided(device: str): bool = phases.get(device) == Waiting
 
   /// A person answers on the page.
@@ -72,6 +81,10 @@ module device {
     pages' = pages, tokens' = tokens, expired' = expired,
   }
 
+  //goint:mutant any client can redeem a device code
+  //@breaks deviceCodeIsBoundToClient
+  //@- client == "tv-app"
+  //@+ client.in(CLIENTS)
   def isRightClient(client: str): bool = client == "tv-app"
 
   /// A device asks for its token. While nobody approved the code, the server gives an error,
@@ -80,6 +93,10 @@ module device {
     isRightClient(client),
     match phases.get(device) {
       | Approved(user) => all {
+          //goint:mutant a device code gives a token each time
+          //@breaks deviceCodeWorksOnce
+          //@- phases' = phases.set(device, Redeemed(user))
+          //@+ tokens.length() < 3, phases' = phases
           phases' = phases.set(device, Redeemed(user)),
           tokens' = tokens.append({ device: device, user: user, client: client }),
         }
@@ -95,6 +112,11 @@ module device {
       | Approved(_) => true
       | _ => false
     },
+
+    //goint:mutant an approved device code does not expire
+    //@breaks expiredCodeIsUseless
+    //@- phases' = phases.set(device, Expired)
+    //@+ phases' = if (phases.get(device) == Waiting) phases.set(device, Expired) else phases
     phases' = phases.set(device, Expired),
     expired' = expired.union(Set(device)),
     pages' = pages, tokens' = tokens, answers' = answers,

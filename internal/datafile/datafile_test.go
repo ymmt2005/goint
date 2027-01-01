@@ -3,6 +3,7 @@ package datafile
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,9 +13,8 @@ import (
 // counter is a right module for histories. The tests replace parts of it.
 const counter = `module main {
   var n: int
-  var kind: int
-  action historyInit = all { n' = 0, kind' = 0 }
-  action historyStep = all { n < 3, n' = n + 1, kind' = n + 1 }
+  action historyInit = n' = 0
+  action historyStep = all { n < 3, n' = n + 1 }
   invariant small = n < 4
 }`
 
@@ -27,6 +27,9 @@ func TestMistakes(t *testing.T) {
 			}
 		}
 		return strings.NewReplacer(oldNew...).Replace(counter)
+	}
+	stepping := func(step string) string {
+		return "module main {\n  var n: int\n  action go(s) = n' = 1\n  action two(s, k) = { nondet s = Set(k).oneOf() n' = s }\n  action historyInit = n' = 0\n  action historyStep = " + step + "\n}"
 	}
 	for _, c := range []struct {
 		text      string
@@ -55,16 +58,22 @@ func TestMistakes(t *testing.T) {
 
 		{with("historyInit", "init"), true, "the module main has no definition action historyInit"},
 		{with("historyStep", "step"), true, "the module main has no definition action historyStep"},
-		{with("action historyStep = all { n < 3, n' = n + 1, kind' = n + 1 }", "val historyStep = true"), true, "historyStep is defined with val, and needs action"},
-		{with("  var kind: int\n", "", ", kind' = 0", "", ", kind' = n + 1", ""), true, "the module main has no variable kind"},
+		{with("action historyStep = all { n < 3, n' = n + 1 }", "val historyStep = true"), true, "historyStep is defined with val, and needs action"},
+		{with("n < 3", "false"), true, "the module main has no histories: historyStep allows no step"},
+		{with("var n", "var step", "n < 3", "step < 3", "n' = 0", "step' = 0", "n' = n + 1", "step' = step + 1", "n < 4", "step < 4"), true, "the module main has a variable step, and the histories need this name"},
+		{with("action historyStep = all { n < 3, n' = n + 1 }", "action add(k) = { nondet k = Set(1).oneOf() n' = n + k }\n  action historyStep = all { n < 3, add(1) }"), true,
+			"a step of the action add has two values with the name k, so a test could not tell them apart"},
+		{with("  invariant", "  //goint:mutant one\n  invariant"), true, "main.qnt:5:3: [goint]"},
 		{with("n' = 0", "nondet x = Set(0, 1).oneOf() n' = x"), true, "historyInit allows 2 states, and a history needs one to start from"},
-		{with("n < 3", "false"), true, "no step leads to another kind"},
-		{with("kind' = n + 1", "kind' = kind"), true, "no step leads to another kind"},
 		{with("n < 4", "n < 2"), true, "[violation] small: false after 2 steps, so there are no histories"},
 		{with("n < 4", "1 / (n - 2) < 9"), true, "in the property small, after 2 steps"},
 		{with("n' = n + 1", "n' = 1 / n"), true, "in the step, after 0 steps"},
 		{with("n' = 0", "n' = 1 / 0"), true, "in the initial action"},
-		{with("var n: int", "var n: (int, int) -> int", "n' = 0", "n' = Map((1, 2) -> 0)", "n < 3", "kind < 3", "n' = n + 1", "n' = n", "kind' = n + 1", "kind' = kind + 1", "n < 4", "true"), true,
+		{stepping("go(Nat)"), true, "goint cannot write the value s of the action go: The infinite set Nat has too many elements"},
+		{stepping("go(1.to(40).powerset())"), true, "goint cannot write the value s of the action go: The powerset has too many elements"},
+		{stepping("go(Map((1, 2) -> 3))"), true, "goint cannot write the value s of the action go: a map has the key (1, 2)"},
+		{stepping("two(1, 2)"), true, "a step of the action two has two values with the name s"},
+		{with("var n: int", "var n: (int, int) -> int", "n' = 0", "n' = Map((1, 2) -> 0)", "n < 3", "n.get((1, 2)) < 3", "n' = n + 1", "n' = n", "n < 4", "true"), true,
 			"goint cannot write the variable n: a map has the key (1, 2)"},
 	} {
 		d, err := makeText(t, c.text, c.histories)
@@ -72,8 +81,28 @@ func TestMistakes(t *testing.T) {
 			t.Errorf("got %v, %v, want %q for\n%s", d, err, c.want, c.text)
 		}
 	}
-	if d, err := makeText(t, counter, true); err != nil || d.Summary != "1 history with 4 kinds of steps, from 4 states" {
+	for _, o := range []Options{{MaxSteps: -1, Histories: true}, {MaxSteps: 5}} {
+		o.File, o.Read = "main.qnt", func(string) ([]byte, error) { return []byte(counter), nil }
+		if _, err := Make(t.Context(), o); err == nil || !strings.HasPrefix(err.Error(), "MaxSteps is") {
+			t.Errorf("the limit %d: got %v", o.MaxSteps, err)
+		}
+	}
+	if d, err := makeText(t, counter, true); err != nil || d.Summary != "1 history with 3 steps, from 4 states" {
 		t.Errorf("the module without a change: got %v, %v", d, err)
+	}
+}
+
+// TestMistakeInMutant checks that nobody makes data from a spec with a wrong mutant, also if it is in another file.
+func TestMistakeInMutant(t *testing.T) {
+	const wrong = "\n  //goint:mutant more\n  //@breaks small\n  //@- 7\n  pure val N = 3\n"
+	for name, files := range map[string]map[string]string{
+		"main.qnt": {"main.qnt": "module main {" + wrong + "  pure val cases = Set(N)\n}"},
+		"part.qnt": {"main.qnt": "module main {\n  import part.* from \"./part\"\n  pure val cases = Set(N)\n}", "part.qnt": "module part {" + wrong + "}"},
+	} {
+		_, err := Make(t.Context(), Options{File: "main.qnt", Read: func(path string) ([]byte, error) { return []byte(files[filepath.Base(path)]), nil }})
+		if err == nil || !strings.Contains(err.Error(), name+":2:3: [goint] the mutant \"more\": line 5 does not have the code") {
+			t.Errorf("%s: got %v", name, err)
+		}
 	}
 }
 
@@ -87,9 +116,8 @@ func TestTwoVariables(t *testing.T) {
 module main {
   import part(N = 1) as a
   import part(N = 2) as b
-  var kind: int
-  action historyInit = all { a::init, b::init, kind' = 0 }
-  action historyStep = all { kind < 1, a::init, b::init, kind' = 1 }
+  action historyInit = all { a::init, b::init }
+  action historyStep = historyInit
 }`, true)
 	if err == nil || !strings.Contains(err.Error(), "would have the same name n in the histories") {
 		t.Errorf("got %v", err)
@@ -126,7 +154,7 @@ func TestLines(t *testing.T) {
 		}
 	}
 	d, err := makeText(t, counter, true)
-	if want := "{\"version\": 1, \"histories\": [\n[{\"n\": 0},\n {\"n\": 1},\n {\"n\": 2},\n {\"n\": 3}]\n]}\n"; err != nil || string(d.JSON) != want {
+	if want := "{\"version\": 1, \"histories\": [\n[{\"n\": 0},\n {\"step\": {\"action\": \"historyStep\", \"with\": {}}, \"n\": 1},\n {\"step\": {\"action\": \"historyStep\", \"with\": {}}, \"n\": 2},\n {\"step\": {\"action\": \"historyStep\", \"with\": {}}, \"n\": 3}]\n]}\n"; err != nil || string(d.JSON) != want {
 		t.Errorf("got %s, %v, want %s", d.JSON, err, want)
 	}
 }
@@ -176,9 +204,8 @@ func TestUnchecked(t *testing.T) {
 }
 module main {
   import design%s
-  var kind: int
-  action historyInit = all { %sinit, kind' = 0 }
-  action historyStep = all { %sstep, kind' = kind + 1 }
+  action historyInit = %sinit
+  action historyStep = %sstep
 }`
 	d, err := makeText(t, fmt.Sprintf(design, " as d", "d::", "d::"), true)
 	if err != nil || fmt.Sprint(d.Unchecked) != "[d::small]" {

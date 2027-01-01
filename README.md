@@ -12,15 +12,16 @@ spec can reach, and shows the shortest way to a mistake.
 - **Quick enough to run whenever you save.** A small model takes milliseconds, and 1.7 million states take 1.6 seconds and 186 MB. [See the benchmark](#benchmark).
 - **Nothing else to install.** One file of 6 MB for Linux, macOS or Windows.
 - **No dialect.** goint reads your `.qnt` files as they are, and [is tested against Quint](#does-it-give-the-same-results-as-quint) itself.
-- **It tests your code, too.** Run real code through the states of a spec, [in Go](https://ymmt2005.github.io/goint/go.html) or [in any other language](https://ymmt2005.github.io/goint/other-languages.html).
+- **It tests your code, too.** From a spec, goint chooses short lists of steps in which every two circumstances meet, such as a payment while the last ticket is gone. For a model that is too large to visit, it takes random runs, and says so. Run your code through them, [in Go](https://ymmt2005.github.io/goint/go.html) or
+  [in any other language](https://ymmt2005.github.io/goint/other-languages.html). [This is how many mistakes they find](oss) in etcd, TiDB and Kafka.
 - **It finds what never happens.** Does every request get an answer, however unlucky the order? [Temporal properties](https://ymmt2005.github.io/goint/temporal.html) ask that, and goint proves each `[ok]` before it says it. [Why you can trust it](#can-you-trust-an-ok).
-- **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/project.html#mutants) puts a mistake into a spec, to prove that an invariant notices it.
+- **It checks your checks.** A [mutant](https://ymmt2005.github.io/goint/mutants.html) puts a mistake into a spec, to prove that an invariant notices it.
 
 goint would not exist without Quint. The Quint team made formal specs something that a programmer likes to read and write. The language, its
 manual and its examples are their work, and so are the editor plugins and the other tools, which all keep working on your specs. goint is an independent
 project that adds one more way to run them.
 
-**[Read the manual](https://ymmt2005.github.io/goint/)** · [Your first check](https://ymmt2005.github.io/goint/first-check.html) · [Moving from Quint](https://ymmt2005.github.io/goint/moving-from-quint.html) · [Releases](https://github.com/ymmt2005/goint/releases)
+**[Read the manual](https://ymmt2005.github.io/goint/)** · [Your first check](https://ymmt2005.github.io/goint/first-check.html) · [Testing code](https://ymmt2005.github.io/goint/testing-code.html) · [Moving from Quint](https://ymmt2005.github.io/goint/moving-from-quint.html) · [Releases](https://github.com/ymmt2005/goint/releases)
 
 ## Install
 
@@ -32,14 +33,14 @@ go install github.com/ymmt2005/goint/cmd/goint@latest
 
 | Command | What it does |
 |---|---|
-| `goint check` | Checks everything that a [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists: models with their invariants and temporal properties, and mutants that must break them. **Use this for every spec that you keep** |
+| `goint check` | Checks everything that a [`goint.yaml`](https://ymmt2005.github.io/goint/goint-yaml.html) lists: models with their invariants and temporal properties. The mutants in the specs must break them. **Use this for every spec that you keep** |
 | `goint verify` | Visits every state of one model, and shows the shortest way to a violation. For a quick question, or a new spec |
 | `goint run`, `goint test` | Random runs, and the tests in a spec |
 | `goint generate` | Test data from a spec, for code in any language |
-| `goint typecheck` | Looks for mistakes in syntax, names, types and effects, for editors and hooks |
+| `goint typecheck` | Looks for mistakes in syntax, names, types, effects and the form of mutants, for editors and hooks |
 
 For more than a toy, see [examples/oauth](examples/oauth), models of OAuth 2.1 and OpenID Connect with an attacker, and two that test
-Go code against a spec: [examples/login](examples/login), a small server, and [examples/codeflow](examples/codeflow), an OAuth server and its client, with an attacker.
+Go code against a spec: [examples/login](examples/login), a small server, and [examples/oauth/codeflow](examples/oauth/codeflow), an OAuth server and its client, with an attacker.
 
 ## Benchmark
 

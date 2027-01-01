@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -49,11 +50,11 @@ func TestWithGo(t *testing.T) {
 	}
 	const example = "../examples/login/"
 	code, tests, spec := read(example+"login.go"), read(example+"login_test.go"), read(example+"login.qnt")
-	// The rules are in a file of their own here, so that an import can change.
+	// The rules are in a file of their own here, which the tests only import, so that an import can change.
 	const rules = "module login {"
 	rest := strings.Index(spec, "/// Every order of the steps")
 	design := strings.ReplaceAll(spec[rest:], "import login.*", `import login.* from "./rules"`)
-	tests = strings.ReplaceAll(tests, `File: "login.qnt"`, `File: "testdata/login.qnt"`)
+	tests = strings.ReplaceAll(tests, `File: "login`, `File: "testdata/login`)
 
 	write("go.mod", "module example.com/login\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => "+filepath.ToSlash(repo)+"\n")
 	write("go.sum", read("../go.sum"))
@@ -103,12 +104,12 @@ func TestWithGo(t *testing.T) {
 	change("testdata/rules.qnt", rulesText, "MAX_WRONG = 3", "MAX_WRONG = 4")
 	run(failed, false, "--- FAIL: TestCases", "--- FAIL: TestHistories")
 	write("testdata/rules.qnt", rulesText)
-	change("testdata/login.qnt", design, `does("send", NO_ENTRY)`, `does("resend", NO_ENTRY)`)
-	run(failed, false, `there is no step "resend"`)
+	change("testdata/login.qnt", design, "  action step = any {\n    send,", "  action resend = send\n\n  action step = any {\n    resend,")
+	run(failed, false, "there is no step resend {}")
 	write("testdata/login.qnt", design)
 
 	// A test must not depend on a file that go test does not watch.
-	write("login_test.go", strings.ReplaceAll(tests, `File: "testdata/login.qnt"`, `File: "`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`"`))
+	change("login_test.go", tests, `"testdata/login.qnt", Module: "login_cases"`, `"`+filepath.ToSlash(filepath.Join(repo, "examples/login/login.qnt"))+`", Module: "login_cases"`)
 	run(failed, false, "is not in the Go module of the test")
 	outside := filepath.Join(t.TempDir(), "cases.json")
 	if err := os.WriteFile(outside, []byte(read(example+"testdata/quint/cases.json")), 0o600); err != nil {
@@ -156,7 +157,7 @@ func TestManual(t *testing.T) {
 		"go.mod": "module example.com/tickets\n\ngo 1.27\n\nrequire github.com/ymmt2005/goint v0.0.0\n\nreplace github.com/ymmt2005/goint => " + filepath.ToSlash(repo) + "\n",
 		"go.sum": read("../go.sum"),
 	}
-	for _, name := range []string{"shop.go", "shop_test.go", "refusals_test.go", "tickets.qnt", "tickets_histories.qnt"} {
+	for _, name := range []string{"shop.go", "shop_test.go", "tickets.qnt"} {
 		files[name] = read(example + name)
 	}
 	write := func(name, text string) {
@@ -190,11 +191,16 @@ func TestManual(t *testing.T) {
 		if err == nil || !ok {
 			t.Fatalf("there is no failure, or the manual shows none\n%s", out)
 		}
-		for line := range strings.Lines(shown) {
-			line, _, _ = strings.Cut(strings.TrimSpace(line), " (0.")
-			if !strings.Contains(string(out), line) {
-				t.Errorf("go test does not say %q:\n%s", line, out)
+		// The lines must follow each other, since another history can have some of them, too. The page has no indents of go test, and another time.
+		seconds := regexp.MustCompile(` \([0-9.]+s\)$`)
+		plain := func(text string) (out string) {
+			for line := range strings.Lines(text) {
+				out += seconds.ReplaceAllString(strings.TrimSpace(line), "") + "\n"
 			}
+			return out
+		}
+		if !strings.Contains(plain(string(out)), plain(shown)) {
+			t.Errorf("go test does not say this:\n%s\nIt says:\n%s", shown, out)
 		}
 	}
 }

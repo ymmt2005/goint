@@ -135,8 +135,8 @@ func TestGenerateWithoutRepository(t *testing.T) {
 func TestSameList(t *testing.T) {
 	dir := tree(t, map[string]string{
 		".git/HEAD":     "",
-		"a/goint.yaml":  "models:\n  - module: numbers\n    mutants:\n      - {name: it moves, breaks: zero, old: n' = n, new: n' = 1}\ntestdata:\n  - module: numbers\n    out: a/testdata/quint/n.json\n",
-		"a/numbers.qnt": "module numbers {\n  pure val cases = [1, 2]\n  var n: int\n  action init = n' = 0\n  action step = n' = n\n  invariant zero = n == 0\n}\n",
+		"a/goint.yaml":  "models:\n  - module: numbers\ntestdata:\n  - module: numbers\n    out: a/testdata/quint/n.json\n",
+		"a/numbers.qnt": "module numbers {\n  pure val cases = [1, 2]\n  var n: int\n  action init = n' = 0\n  //goint:mutant it moves\n  //@breaks zero\n  //@- n' = n\n  //@+ n' = 1\n  action step = n' = n\n  invariant zero = n == 0\n}\n",
 	})
 	arguments := []string{"a", "a/", "./a", "a/goint.yaml", "a/...", "./a/...", "...", "a/../a"}
 	if err := os.Symlink(filepath.Join(dir, "a"), filepath.Join(dir, "link")); err == nil {
@@ -230,8 +230,8 @@ func TestLinks(t *testing.T) {
 // TestMutantThroughLink checks that a mutant changes a file however an import leads to it.
 func TestMutantThroughLink(t *testing.T) {
 	dir := tree(t, map[string]string{
-		"specs/goint.yaml": "models:\n  - module: m\n    mutants:\n      - {name: more, breaks: zero, in: base.qnt, old: N = 0, new: N = 1}\n",
-		"specs/base.qnt":   "module base {\n  pure val N = 0\n}\n",
+		"specs/goint.yaml": "models:\n  - module: m\n",
+		"specs/base.qnt":   "module base {\n  //goint:mutant more\n  //@breaks zero\n  //@- 0\n  //@+ 1\n  pure val N = 0\n}\n",
 	})
 	from := []string{"./base", "../specs/base", "../specs/../specs/base"}
 	if err := os.Symlink("specs", filepath.Join(dir, "alias")); err == nil {
@@ -244,8 +244,8 @@ func TestMutantThroughLink(t *testing.T) {
 		}
 	}
 	// Another file with the same name stays as it is.
-	write(t, filepath.Join(dir, "other", "base.qnt"), "module base {\n  pure val N = 0\n}\n")
-	write(t, filepath.Join(dir, "specs/m.qnt"), "module m {\n  import base.* from \"../other/base\"\n  var n: int\n  action init = n' = N\n  action step = n' = n\n  invariant zero = n == 0\n}\n")
+	write(t, filepath.Join(dir, "other", "base.qnt"), "module twin {\n  pure val N = 0\n}\n")
+	write(t, filepath.Join(dir, "specs/m.qnt"), "module m {\n  import base as b from \"./base\"\n  import twin.* from \"../other/base\"\n  var n: int\n  action init = n' = N\n  action step = n' = n\n  invariant zero = n == 0\n}\n")
 	if code, stdout, stderr := goint(t, "check", filepath.Join(dir, "specs")); code != exitNo || !strings.Contains(stdout, "nothing breaks zero") {
 		t.Errorf("with another file: exit code %d\n%s%s", code, stdout, stderr)
 	}
@@ -253,11 +253,10 @@ func TestMutantThroughLink(t *testing.T) {
 
 // TestSharedSpec checks that a link to a spec, or to a list in the same directory, is that spec or list.
 func TestSharedSpec(t *testing.T) {
-	const base = "module base {\n  var n: int\n  action init = n' = 0\n  action step = n' = n\n  invariant zero = n == 0\n}\n"
-	const mutant = "    mutants:\n      - {name: more, breaks: zero, in: base.qnt, old: n' = 0, new: n' = 1}\n"
+	const base = "module base {\n  var n: int\n  //goint:mutant more\n  //@breaks zero\n  //@- n' = 0\n  //@+ n' = 1\n  action init = n' = 0\n  action step = n' = n\n  invariant zero = n == 0\n}\n"
 	for name, files := range map[string]map[string]string{
-		"a listed module": {"a/goint.yaml": "models:\n  - module: base\n" + mutant},
-		"an import":       {"a/goint.yaml": "models:\n  - module: m\n" + mutant, "a/m.qnt": "module m {\n  import base.* from \"./base\"\n  export base.*\n}\n"},
+		"a listed module": {"a/goint.yaml": "models:\n  - module: base\n"},
+		"an import":       {"a/goint.yaml": "models:\n  - module: m\n", "a/m.qnt": "module m {\n  import base.* from \"./base\"\n  export base.*\n}\n"},
 	} {
 		files["common/base.qnt"] = base
 		dir := tree(t, files)
@@ -272,6 +271,45 @@ func TestSharedSpec(t *testing.T) {
 				t.Errorf("%s, check %s: exit code %d\n%s%s", name, args, code, stdout, stderr)
 			}
 		}
+	}
+}
+
+// TestMutantOfSharedSpec checks that one list is enough for a mutant, also if links put its spec next to lists in several directories.
+func TestMutantOfSharedSpec(t *testing.T) {
+	const base = "module base {\n  var n: int\n  //goint:mutant more\n  //@breaks zero\n  //@- n' = 0\n  //@+ n' = 1\n  action init = n' = 0\n  action step = n' = n\n  pure val cases = [1]\n}\n"
+	const list = "models:\n  - module: m\n"
+	// zero is only in a, so the list of b or common cannot check the mutant.
+	model := func(invariant string) string {
+		return "module m {\n  import base.* from \"./base\"\n  export base.*\n  invariant " + invariant + " = n == 0\n}\n"
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		links []string
+	}{
+		"a model without the property":      {map[string]string{"b/goint.yaml": list, "b/m.qnt": model("other")}, []string{"a/base.qnt", "b/base.qnt"}},
+		"the spec itself is next to a list": {map[string]string{"common/goint.yaml": list, "common/m.qnt": model("other")}, []string{"a/base.qnt"}},
+		"only testdata":                     {map[string]string{"b/goint.yaml": "testdata:\n  - module: base\n    out: n.json\n"}, []string{"a/base.qnt", "b/base.qnt"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.files["common/base.qnt"], c.files["a/goint.yaml"], c.files["a/m.qnt"] = base, list, model("zero")
+			dir := tree(t, c.files)
+			for _, link := range c.links {
+				if err := os.Symlink(filepath.FromSlash("../common/base.qnt"), filepath.Join(dir, filepath.FromSlash(link))); err != nil {
+					t.Skipf("without links: %v", err)
+				}
+			}
+			t.Chdir(dir)
+			if _, stdout, stderr := goint(t, "check", "./..."); strings.Count(stdout, "mutant \"more\" breaks zero") != 1 || strings.Contains(stdout, "nothing checks the mutant") {
+				t.Errorf("%s%s", stdout, stderr)
+			}
+			// Without the list of a, nothing checks it.
+			if err := os.Remove("a/goint.yaml"); err != nil {
+				t.Fatal(err)
+			}
+			if _, stdout, stderr := goint(t, "check", "./..."); strings.Count(stdout, "nothing checks the mutant") != 1 {
+				t.Errorf("without the list of a:\n%s%s", stdout, stderr)
+			}
+		})
 	}
 }
 
@@ -398,10 +436,9 @@ func TestGenerateUnchecked(t *testing.T) {
 }
 module runs {
   import design as d
-  var kind: int
-  action historyInit = all { d::init, kind' = 0 }
-  action historyStep = all { d::step, kind' = kind + 1 }
-  invariant positive = kind >= 0
+  action historyInit = d::init
+  action historyStep = d::step
+  invariant positive = d::n >= 0
 }`,
 	})
 	const line = "    not checked by these names, since an import hides them or gives them a prefix: d::small\n"
@@ -447,13 +484,58 @@ func TestSameFile(t *testing.T) {
 	}
 }
 
+// TestGenerateSteps checks the limit on the steps of histories, and what goint says about it.
+func TestGenerateSteps(t *testing.T) {
+	const list = "testdata:\n  - module: m\n    histories: true\n    out: m.json\n"
+	dir := tree(t, map[string]string{"m.qnt": `module m {
+  var a: int
+  var b: int
+  action historyInit = all { a' = 0, b' = 0 }
+  action more = all { a < 5, a' = a + 1, b' = b }
+  action other = all { b < 5, a' = a, b' = b + 1 }
+  action historyStep = any { more, other }
+}`, "all.yaml": list, "some.yaml": list + "    maxSteps: 40\n", "few.yaml": list + "    maxSteps: 4\n", "sample.yaml": list + "    maxStates: 9\n", "memory.yaml": strings.Replace(list, "module: m", "module: grid", 1) + "    maxStates: 1000000\n",
+		"grid.qnt":   "module grid {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action historyStep = any { all { a < 600, a' = a + 1, b' = b }, all { b < 600, a' = a, b' = b + 1 } }\n}",
+		"large.yaml": strings.Replace(list, "module: m", "module: large", 1), "large.qnt": `module large {
+  var text: List[int]
+  action historyInit = text' = []
+  action historyStep = all { text.length() < 1, text' = range(0, 200000) }
+}`, "pairs.yaml": strings.Replace(list, "module: m", "module: pairs", 1), "pairs.qnt": "module pairs {\n  var a: int\n  var b: int\n  action historyInit = all { a' = 0, b' = 0 }\n  action right = all { a < 200, a' = a + 1, b' = b }\n  action up = all { b < 200, a' = a, b' = b + 1 }\n  action historyStep = any { right, up }\n}", "start.yaml": strings.Replace(list, "module: m", "module: start", 1) + "    maxStates: 9\n",
+		"start.qnt": "module start {\n  var n: int\n  action historyInit = { nondet k = 1.to(3000).oneOf() n' = k }\n  action historyStep = n' = n\n}"})
+	const warning = "\n  [warning] The model is too large to choose from all of its steps."
+	const hint = "Set maxStates of this entry"
+	for _, c := range []struct {
+		list  string
+		code  int
+		want  string
+		flags []string
+	}{
+		{"all", 0, "from 36 states, written\n", nil},
+		// The file is right, so the message must not say that the spec has changed without a word about the limit.
+		{"all", exitNo, "goint stopped at --max-states=9, and compared random runs", []string{"--max-states=9", "-check"}},
+		{"some", 0, "% of the pairs of facts do not fit into 40 steps. ", nil},
+		{"few", exitNo, "Set maxSteps to 16 or more", nil},
+		{"large", 0, "1 MB, written\n", nil},
+		{"pairs", 0, "% of the pairs of facts do not fit into 100000 steps. Set maxSteps to 120200 to have all of them, or to 100000 to accept this.\n  Most facts come from ", nil},
+		{"pairs", 0, ", up to date\n  [warning] ", []string{"-check"}},
+		{"sample", 0, warning, nil},
+		{"all", 0, warning, []string{"--max-states=9"}},
+		{"start", exitNo, "goint stopped at maxStates: 9, so there is no data", nil},
+		{"memory", 0, "\n  The memory was not enough.", []string{"--max-memory=0.045"}},
+	} {
+		code, stdout, stderr := goint(t, append([]string{"generate", filepath.Join(dir, c.list+".yaml"), "--root", dir}, c.flags...)...)
+		if code != c.code || !strings.Contains(stdout, c.want) || strings.Contains(stdout, hint) != (c.want == warning && c.list == "all") {
+			t.Errorf("%s: exit code %d, want %d with %q\n%s%s", c.list, code, c.code, c.want, stdout, stderr)
+		}
+	}
+}
+
 // TestGenerateMemory checks that a module gets a second try if the memory is not enough, and only then. The output is the same after both, so this counts how often goint reads the spec.
 func TestGenerateMemory(t *testing.T) {
 	dir := tree(t, map[string]string{"m.qnt": `module m {
   var n: int
-  var kind: bool
-  action historyInit = all { n' = 0, kind' = false }
-  action historyStep = all { n < 9, n' = n + 1, kind' = n == 5 }
+  action historyInit = n' = 0
+  action historyStep = all { n < 9, n' = n + 1 }
 }`, "goint.yaml": "testdata:\n  - module: m\n    histories: true\n    out: m.json\n"})
 	// goint knows how much is in use only after a collection. From here on, that is more than the limits below, so it does not matter when the next one runs.
 	runtime.GC()

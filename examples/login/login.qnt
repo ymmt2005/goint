@@ -12,14 +12,24 @@ module login {
 
   /// What the server does with an entry. right says whether it is the code.
   pure def decide(code: Code, right: bool): { answer: Answer, code: Code } =
+
+    //goint:mutant a code works again
+    //@breaks codeWorksOnce
+    //@- if (code.state == Used) { answer: Refused("used"), code: code }
+    //@+ if (false) { answer: Refused("used"), code: code }
     if (code.state == Used) { answer: Refused("used"), code: code }
     else if (code.state == Expired) { answer: Refused("expired"), code: code }
+
+    //goint:mutant a code never locks
+    //@breaks fewGuesses
+    //@- code.wrong >= MAX_WRONG
+    //@+ code.wrong > MAX_WRONG
     else if (code.wrong >= MAX_WRONG) { answer: Refused("locked"), code: code }
     else if (not(right)) { answer: Refused("wrong"), code: { ...code, wrong: code.wrong + 1 } }
     else { answer: SignedIn, code: { ...code, state: Used } }
 }
 
-/// Every order of the steps, with up to two codes.
+/// Every order of the steps, with up to two codes. The histories for a test of the whole server are runs of it, too.
 module login_design {
   import login.*
 
@@ -37,15 +47,18 @@ module login_design {
 
   action expire = all { code.state == Open, code' = { ...code, state: Expired }, sent' = sent, uses' = uses }
 
+  // ANCHOR: enter
   /// Somebody enters the last code, the one before it, or a guess.
   action enter(what: str): bool = {
     val d = decide(code, what == "last")
+    //goint:answer d.answer
     all {
       what == "old" implies sent > 1,
       code' = d.code, sent' = sent,
       uses' = uses + if (d.answer == SignedIn) 1 else 0,
     }
   }
+  // ANCHOR_END: enter
 
   action step = any {
     send,
@@ -69,36 +82,4 @@ module login_cases {
       val code = { state: s, wrong: n }
       { code: code, right: right, want: decide(code, right) }
     })
-}
-
-/// Runs of the design, for a test of the whole server.
-module login_histories {
-  import login.*
-  import login_design.*
-
-  /// The last step, and the answer to an entry.
-  var did: { step: str, answer: str }
-  /// The histories have a step for each value of this.
-  var kind: { step: str, code: Code }
-
-  action does(name: str, answer: str): bool = all {
-    did' = { step: name, answer: answer },
-    kind' = { step: name, code: code },
-  }
-
-  val NO_ENTRY = ""
-
-  def says(what: str): str = match decide(code, what == "last").answer {
-    | SignedIn => "signed in"
-    | Refused(why) => why
-  }
-
-  action historyInit = all { init, did' = { step: "init", answer: NO_ENTRY }, kind' = { step: "init", code: NEW } }
-
-  action historyStep = any {
-    all { send, does("send", NO_ENTRY) },
-    all { expire, does("expire", NO_ENTRY) },
-    nondet what = Set("last", "old", "guess").oneOf()
-    all { enter(what), does(what, says(what)) },
-  }
 }

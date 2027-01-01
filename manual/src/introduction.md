@@ -2,6 +2,8 @@
 
 goint checks specs in the language [Quint](https://quint.sh), and tests real code against them.
 
+> This manual needs goint 0.4.0 or later. Older versions do not know the comments with `//goint:`.
+
 A spec describes a system by its states and the steps between them.
 goint visits **every** state that the steps can lead to, in every order, and tells you when a rule of yours is broken.
 So it finds the mistakes that tests miss, such as two people who buy the last ticket at the same moment.
@@ -15,19 +17,20 @@ So it finds the mistakes that tests miss, such as two people who buy the last ti
   The [benchmark](https://github.com/ymmt2005/goint#benchmark) has numbers.
 - **It reads the same `.qnt` files as Quint.** The editor plugins and the other tools of Quint still work on your specs.
 - **You can trust an `[ok]`.** goint compares states in full, checks each answer about a [temporal property](temporal.md#why-you-can-trust-the-answer) a second time, and is tested against Quint. [More about this](https://github.com/ymmt2005/goint#can-you-trust-an-ok).
-- **It checks the checks.** With [mutants](project.md#mutants), goint shows that each rule in your spec can really fail.
-- **It tests code.** A spec can produce the test data for your real code, [in Go](go.md) or [in any other language](other-languages.md).
+- **It checks the checks.** With [mutants](mutants.md), goint shows that each rule in your spec can really fail.
+- **It tests code.** goint chooses runs from a spec, and you repeat them in your real code, in [any language](testing-code.md). So a test has the situations that nobody thought of. [We measured](https://github.com/ymmt2005/goint/tree/main/oss) how many mistakes this finds in real systems.
 
-## What it replaces
+## Where to start
 
-| With Quint | With goint |
+| You | Start with |
 |---|---|
-| `quint verify --backend=tlc`, which needs Java, Apalache and TLC | `goint check` for the specs of a project, and `goint verify` for a single question |
-| `quint run`, `quint test`, `quint typecheck` | `goint run`, `goint test`, `goint typecheck` |
-| A script that checks many models | `goint check`, too |
-| Quint Connect, for tests in Rust | The Go package `mbt`, and `goint generate` for other languages |
+| want to check a design, and have never written a spec | [Your first check](first-check.md) |
+| want to test code | [Your first check](first-check.md), and then [Testing code against a spec](testing-code.md) |
+| know Quint | [Moving from Quint](moving-from-quint.md) |
+| have a message that you do not understand | [Troubleshooting](troubleshooting.md) |
 
-If you use Quint already, start with [Moving from Quint](moving-from-quint.md).
+You write the spec yourself, in the language Quint. goint does not make one from your code.
+[Words](words.md) has the meaning of each special word in this manual.
 
 ## What it does not do
 

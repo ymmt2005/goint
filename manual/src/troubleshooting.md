@@ -90,12 +90,12 @@ These hold: small
 ```
 
 This is no mistake in the spec. There are limits for the number of elements in a `forall`, and for what a property can assume.
-Take smaller sets, or name each goal alone: [Good to know](temporal.md#good-to-know) says more.
+Take smaller sets, or name each goal alone: [Limits](temporal.md#limits) says more.
 
 ## No variant and no mutant breaks the invariant
 
 `goint check` wants a proof that each invariant can fail.
-Add a [mutant](project.md#mutants) that breaks it.
+Add a [mutant](mutants.md) that breaks it.
 
 ## No model of a list uses this file
 
@@ -109,9 +109,20 @@ Elsewhere, say which directory it is, as in `goint generate --root .`.
 
 ## A mutant does not work
 
-- **`old` is not in the file, or is there more than once.** The spec has changed. Copy the text again, and make it longer if it is not unique.
-- **The mutant breaks nothing.** Either the invariant is too weak, or the change does no harm. If another part of the spec protects the rule, too, one change is not enough. Use `changes` to take both away.
-- **The mutant has a mistake.** The text after the change must still be a correct spec.
+- **The line does not have the code after `//@-`, or has it more than once.** The spec has changed. Copy the code again, and take more of it if it is not unique in its line.
+- **No model has it, or several.** The error says what goint looked for. [The model](mutants.md#the-model) has the rule.
+- **The mutant breaks nothing.** Either the invariant is too weak, or the change does no harm. If another part of the spec protects the rule, too, see [A rule in two places](mutants.md#a-rule-in-two-places).
+- **The mutant has a mistake.** The spec with the change must still be correct.
+
+## `goint generate` or a test with histories says something
+
+[What goint tells you](histories.md#what-goint-tells-you) has each message about histories, with what to do:
+
+- pairs of facts do not fit into the limit, or the model is too large
+- `init` allows several states
+- an invariant is false, so there are no histories
+- mutants that no step can notice, or conditions without `//goint:refuses`
+- two steps look the same, or a comment stands in a wrong place
 
 ## `goint generate -check` fails
 

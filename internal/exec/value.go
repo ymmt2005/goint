@@ -73,7 +73,7 @@ func (c *compiler) plain(fn *function, v core.Value) (out code, pos syntax.Pos) 
 	case *core.Get:
 		out = c.get(fn.local(v.Local))
 	case *core.Let:
-		set, is := c.let(fn, v.Local, v.Is, v.When)
+		set, is := c.let(fn, v.Local, v.Is, v.When, false)
 		body := c.value(fn, v.In)
 		out.info.add(body.info)
 		out.bound(fn.local(v.Local))
@@ -144,6 +144,15 @@ func (c *compiler) get(l *local) (out code) {
 	out.free = out.free.with(s)
 	if l.is == nil {
 		out.run = func(_ *Worker, f frame) value.Value { return f[s] }
+		if c.refuses() {
+			out.partial = true
+			out.run = func(_ *Worker, f frame) value.Value {
+				if isUnknown(f[s]) {
+					value.Fail("goint", "this has no value, and the code must refuse the call before it needs one")
+				}
+				return f[s]
+			}
+		}
 		return out
 	}
 	is := l.is.run
@@ -176,12 +185,15 @@ func (c *compiler) get(l *local) (out code) {
 	return out
 }
 
-// let compiles the definition of a local, and returns what comes before its uses, with what that does.
-func (c *compiler) let(fn *function, l *core.Local, is core.Value, when core.When) (set step, does info) {
+// let compiles the definition of a local, and returns what comes before its uses, with what that does. In an action, the value can be unknown.
+func (c *compiler) let(fn *function, l *core.Local, is core.Value, when core.When, action bool) (set step, does info) {
 	at, v := fn.local(l), c.value(fn, is)
 	s := at.slot
 	switch when {
 	case core.Now:
+		if action && c.refuses() {
+			return func(w *Worker, f frame) { f[s] = w.known(v.run, f) }, v.info
+		}
 		return func(w *Worker, f frame) { f[s] = v.run(w, f) }, v.info
 	case core.Needed:
 		at.is = &v

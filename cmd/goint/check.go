@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/paths"
 	"github.com/ymmt2005/goint/internal/report"
 	"github.com/ymmt2005/goint/internal/resolve"
@@ -31,8 +33,9 @@ current directory. The .qnt files of the same directory have the modules.
     leaves out those that an import hides or gives a prefix. goint names such invariants. The temporal
     properties that the list names must hold, too.
   - A variant of a model must break some of these properties, and may have to keep others.
-  - A mutant is a model with a small change. It must break a property, or else the model does not check
-    the changed rule at all.
+  - A mutant is a model with a small change, which a comment with //goint:mutant in a spec describes. It must
+    break a property, or else the model does not check the changed rule at all. Some model of the list must
+    check each mutant.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
     must check it. Something must also break each temporal property that must hold.
   - The list must have each module with an init, a step, and something to check, unless a model of the list
@@ -45,10 +48,10 @@ goint.schema.json describes the file.
 
 Exit codes:
   0  everything came out as it must
-  1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
-     the list that no spec has
-  2  there is no answer, since the arguments are wrong, goint cannot read the list or a spec next to it, or there
-     is nothing to check
+  1  something did not. This includes a wrong name or type in a spec, and a module or a name in the
+     list that no spec has
+  2  there is no answer, since the arguments are wrong, goint cannot read the list, a spec next to it or a
+     mutant in one, or there is nothing to check
 
 Flags:
 `
@@ -82,7 +85,7 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	var common verification
 	var only *regexp.Regexp
 	fs := flag.NewFlagSet("goint check", flag.ContinueOnError)
-	fs.Func("run", "check only what has a match of this `regexp` in its line of the output. What the list lacks is left out then. "+
+	fs.Func("run", "check only what has a match of this `regexp` in its line of the output. What the list lacks is left out then, except for a mutant that nothing checks. "+
 		"A mutant shows something only if its model holds, so check that, too", func(s string) (err error) {
 		if s == "" {
 			// It would match everything, and only turn off a part of the checks.
@@ -131,9 +134,15 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 		jobs = append(jobs, js...)
 	}
-	var gaps []string
+	// These are the mutants that nothing checks, also if a spec has a mistake.
+	idle, unread, err := found.strays(&dirs)
+	if err != nil {
+		return fail(err)
+	}
+	gaps := slices.Clone(idle)
 	mistaken := false
 	for _, d := range dirs.order {
+		idle = append(idle, d.idle()...)
 		for _, g := range d.gaps() {
 			// Several lists can have the same temporal property.
 			if !slices.Contains(gaps, g) {
@@ -158,9 +167,11 @@ func checkSuites(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return fail(errors.New("no list has models"))
 	}
 	if only != nil {
-		gaps, mistaken = nil, false
+		mistaken = false
+		// Nobody knows which mutants a file has that goint cannot read.
+		gaps = append(slices.DeleteFunc(idle, func(g string) bool { return !only.MatchString(g) }), unread...)
 		jobs = slices.DeleteFunc(jobs, func(j *job) bool { return !only.MatchString(j.name) })
-		if len(jobs) == 0 {
+		if len(jobs)+len(gaps) == 0 {
 			return fail(fmt.Errorf("nothing matches --run=%s", only))
 		}
 	}
@@ -275,6 +286,11 @@ type directory struct {
 	modules []*syntax.Module
 	// wrong is a mistake in one of the files.
 	wrong error
+	// mutants are those in the comments of the files. unchecked says why no list so far checks one of them.
+	mutants   []*mutant.Mutant
+	unchecked map[*mutant.Mutant]reason
+	// checked has the mutants of these comments that a list checks.
+	checked map[mutantOf]bool
 	// data has the modules of testdata. goint generate checks them.
 	data map[string]bool
 	// all has what every list checks and breaks.
@@ -291,6 +307,12 @@ type directory struct {
 	mistaken bool
 }
 
+// mutantOf is a mutant in a comment with the module of its model.
+type mutantOf struct {
+	*mutant.Mutant
+	module string
+}
+
 // read reads the specs. Several lists can call it.
 func (d *directory) read() error {
 	if d.home == nil {
@@ -305,6 +327,7 @@ func (d *directory) readSpecs() error {
 		return err
 	}
 	d.home, d.listed, d.data = map[string]*syntax.File{}, map[string]bool{}, map[string]bool{}
+	d.unchecked, d.checked = map[*mutant.Mutant]reason{}, map[mutantOf]bool{}
 	var errs []error
 	for _, e := range entries {
 		// Editors and systems put files of their own there, with a dot before the name.
@@ -316,6 +339,15 @@ func (d *directory) readSpecs() error {
 			errs = append(errs, err)
 			continue
 		}
+		ms, err := mutant.Read(f)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for _, m := range ms {
+			// assign says why, or takes it out.
+			d.unchecked[m] = reason{}
+		}
+		d.mutants = append(d.mutants, ms...)
 		for _, m := range f.Modules {
 			if other := d.home[m.Name]; other != nil {
 				errs = append(errs, fmt.Errorf("%s and %s both have the module %s", other.Path, f.Path, m.Name))
@@ -351,9 +383,13 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 		// Such a module often has an instance of a design with small constants for the data. Only what it imports needs a model.
 		d.data[t.Module] = true
 	}
-	for _, m := range s.Models {
-		v := common
-		v.main, v.init, v.step, v.read, v.quiet = m.Module, m.Init, m.Step, os.ReadFile, true
+	models := make([]*model, len(s.Models))
+	for i, m := range s.Models {
+		models[i] = d.load(m, common)
+	}
+	d.assign(models)
+	for _, m := range models {
+		v := m.v
 		add := func(what string, breaks []string, v verification, err error) *job {
 			name := m.Module
 			if times[m.Module] > 1 {
@@ -363,20 +399,16 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			jobs = append(jobs, j)
 			return j
 		}
-		f := d.home[m.Module]
-		if f == nil {
+		if v.file == "" {
 			add("holds", nil, v, d.noModule(m.Module))
 			continue
 		}
-		v.file = f.Path
-		var main *resolve.Module
 		var wrong error
 		var unchecked []string
-		if p, err := resolve.Load(f.Path); err != nil {
+		if p, main := m.program, m.main; p == nil {
 			// The jobs say why.
 			d.mistaken = true
 		} else {
-			main, _ = p.Main(m.Module)
 			for _, name := range m.Temporal {
 				t, ok := main.Property(name)
 				if !ok || !t.Temporal {
@@ -395,17 +427,15 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 				observations, _ := p.Properties(main, "observation")
 				names := namesOf(invariants)
 				v.temporal = slices.Clone(m.Temporal)
-				for _, mu := range m.Mutants {
-					for _, name := range mu.Breaks {
-						// It could be false without the mutant.
-						if isTemporal(main, name) {
-							if !slices.Contains(v.temporal, name) {
-								v.temporal = append(v.temporal, name)
-							}
-						} else if !slices.Contains(names, name) {
-							names = append(names, name)
-							v.invariants = names
+				for _, name := range m.noticing {
+					// It could be false without the mutant.
+					if isTemporal(main, name) {
+						if !slices.Contains(v.temporal, name) {
+							v.temporal = append(v.temporal, name)
 						}
+					} else if !slices.Contains(names, name) {
+						names = append(names, name)
+						v.invariants = names
 					}
 				}
 				d.note(d.all.checked, main, names)
@@ -427,16 +457,12 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			d.models = append(d.models, partsOf(p, main, m.Init, m.Step))
 			d.note(d.all.checked, main, m.Keeps)
 			d.note(d.all.broken, main, m.Breaks)
-			for _, mu := range m.Mutants {
-				d.note(d.all.broken, main, mu.Breaks)
-			}
+			d.note(d.all.broken, main, m.noticing)
 		}
 		if m.Holds() {
 			add("holds", nil, v, wrong).unchecked = unchecked
 		}
-		breaking := v
-		breaking.noInvariant, breaking.noObservations = false, true
-		breaking.invariants = nil
+		breaking := m.breaking()
 		if len(m.Breaks) > 0 {
 			add("breaks "+strings.Join(m.Breaks, ", "), m.Breaks, breaking, nil)
 		}
@@ -445,13 +471,127 @@ func (d *directory) jobs(path string, common verification) ([]*job, error) {
 			keeping.properties = m.Keeps
 			add("keeps "+strings.Join(m.Keeps, ", "), nil, keeping, nil)
 		}
-		for _, mu := range m.Mutants {
-			v := breaking
-			v.read, err = mutated(d.path, filepath.Base(f.Path), mu)
-			add(fmt.Sprintf("mutant %q breaks %s", mu.Name, strings.Join(mu.Breaks, ", ")), mu.Breaks, v, err)
+		for _, mu := range m.mutants {
+			breaking.read = mu.read
+			what := fmt.Sprintf("mutant %q breaks %s", mu.name, strings.Join(mu.breaks, ", "))
+			add(what, mu.breaks, breaking, nil)
 		}
 	}
 	return jobs, nil
+}
+
+// model is a model of a list.
+type model struct {
+	suite.Model
+	// v is what goint verify needs to know. Its file is empty if no file has the module.
+	v verification
+	// program and main are nil if there is a mistake in the spec.
+	program *resolve.Program
+	main    *resolve.Module
+	mutants []change
+	// noticing are the properties that the mutants must break.
+	noticing []string
+}
+
+// change is a mutant of a model.
+type change struct {
+	name   string
+	breaks []string
+	// read reads the files with the change.
+	read func(path string) ([]byte, error)
+}
+
+// load finds the module of a model.
+func (d *directory) load(m suite.Model, common verification) *model {
+	out := &model{Model: m, v: common}
+	out.v.main, out.v.init, out.v.step, out.v.read, out.v.quiet = m.Module, m.Init, m.Step, os.ReadFile, true
+	f := d.home[m.Module]
+	if f == nil {
+		return out
+	}
+	out.v.file = f.Path
+	if p, err := resolve.Load(f.Path); err == nil {
+		out.program = p
+		out.main, _ = p.Main(m.Module)
+	}
+	return out
+}
+
+// breaking returns how to look for a state or a behavior in which a property is false.
+func (m *model) breaking() verification {
+	v := m.v
+	v.noInvariant, v.noObservations = false, true
+	return v
+}
+
+// assign gives the mutants in the comments of the directory to models of a list. It never guesses which one the writer of a mutant means.
+func (d *directory) assign(models []*model) {
+	// If a module is there several times, the first one of them counts, since a comment only names modules.
+	var candidates []*model
+	broken := ""
+	for _, m := range models {
+		switch {
+		case !m.Holds() || slices.ContainsFunc(candidates, func(o *model) bool { return o.Module == m.Module }):
+		case m.main == nil:
+			broken = cmp.Or(broken, m.Module)
+		default:
+			candidates = append(candidates, m)
+		}
+	}
+	for _, mu := range d.mutants {
+		var using, fit []*model
+		var names []string
+		var missing string
+		for _, m := range candidates {
+			if !mu.For(m.program, m.main, d.all.numbers) {
+				continue
+			}
+			using = append(using, m)
+			if name := mu.Missing(m.main); name != "" {
+				missing = cmp.Or(missing, name)
+				continue
+			}
+			fit = append(fit, m)
+			names = append(names, m.Module)
+		}
+		why := reason{weight: 3}
+		switch {
+		case len(fit) == 1:
+			m := fit[0]
+			if at := (mutantOf{mu, m.Module}); !d.checked[at] {
+				d.checked[at] = true
+				m.mutants = append(m.mutants, change{mu.Name, mu.Breaks, changed(mu.Pos.File.Path, mu.Source())})
+				m.noticing = append(m.noticing, mu.Breaks...)
+			}
+			delete(d.unchecked, mu)
+			if at, err := d.all.declared(mu.Pos); err == nil {
+				d.all.mutants[at] = true
+			}
+			continue
+		case len(fit) > 1:
+			why.text = fmt.Sprintf("the list has several models for it, so say which one with //@model: %s", strings.Join(names, ", "))
+		case len(using) == 1:
+			why.text = fmt.Sprintf("the model %s has no %s", using[0].Module, missing)
+		case len(using) > 1:
+			why.text = fmt.Sprintf("no model has %s", strings.Join(mu.Breaks, " and "))
+		case broken != "":
+			why = reason{fmt.Sprintf("the model %s has a mistake, so goint does not know what it uses", broken), 2}
+		case mu.Model != "":
+			why = reason{fmt.Sprintf("the list has no model %s that must hold and uses the module %s", mu.Model, mu.Module), 1}
+		default:
+			why = reason{fmt.Sprintf("the list has no model that must hold and uses the module %s", mu.Module), 1}
+		}
+		if before, ok := d.unchecked[mu]; ok && before.weight <= why.weight {
+			d.unchecked[mu] = why
+		}
+	}
+}
+
+// reason says why a list does not check a mutant.
+type reason struct {
+	text string
+	// weight is larger if the list has more to do with the mutant. Then this reason counts, and not that of another list.
+	weight int
 }
 
 // list notes that a list has a module, and so all that it imports.
@@ -558,7 +698,23 @@ func (d *directory) gaps() []string {
 		}
 		missing(p.Pos, d.all.broken, "no variant and no mutant breaks the temporal property", p.Decl)
 	}
+	return append(out, d.idle()...)
+}
+
+// idle returns a gap for each mutant that no list checks.
+func (d *directory) idle() []string {
+	var out []string
+	for _, mu := range d.mutants {
+		at, err := d.all.declared(mu.Pos)
+		if why, ok := d.unchecked[mu]; ok && (err != nil || !d.all.mutants[at]) {
+			out = append(out, gapOf(mu, why.text))
+		}
+	}
 	return out
+}
+
+func gapOf(m *mutant.Mutant, why string) string {
+	return fmt.Sprintf("%v: nothing checks the mutant %q: %s", m.Pos, m.Name, why)
 }
 
 // note adds the definitions that some names of a module stand for.
@@ -572,39 +728,21 @@ func (d *directory) note(to map[declared]bool, m *resolve.Module, names []string
 	}
 }
 
-// mutated returns how to read the files of a directory with the changes of a mutant. file is the one with the module.
-func mutated(dir, file string, mu suite.Mutant) (func(path string) ([]byte, error), error) {
-	changed, err := mu.Apply(file, func(name string) (string, error) {
-		path := filepath.Join(dir, name)
-		b, err := os.ReadFile(path)
-		return string(b), noFile(path, err)
-	})
-	if err != nil {
-		return nil, err
-	}
-	type changedFile struct {
-		is   os.FileInfo
-		text string
-	}
-	var files []changedFile
-	for name, text := range changed {
-		is, err := os.Stat(filepath.Join(dir, name))
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, changedFile{is, text})
-	}
+// changed returns how to read files if one of them has another text.
+func changed(name, text string) func(path string) ([]byte, error) {
 	return func(path string) ([]byte, error) {
 		// An import can lead to the file in another way.
 		is, err := os.Stat(path)
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range files {
-			if os.SameFile(f.is, is) {
-				return []byte(f.text), nil
-			}
+		file, err := os.Stat(name)
+		if err != nil {
+			return nil, err
+		}
+		if os.SameFile(file, is) {
+			return []byte(text), nil
 		}
 		return os.ReadFile(path)
-	}, nil
+	}
 }

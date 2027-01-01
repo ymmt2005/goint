@@ -53,6 +53,8 @@ type builder struct {
 	// defined are the definitions that the program needs, with their names.
 	defined map[key]bool
 	named   []string
+	// refusals are those of the program.
+	refusals []syntax.Pos
 	// assumed has the places whose assumptions are in the program.
 	assumed     map[resolve.Place]bool
 	assumptions []*core.Func
@@ -261,10 +263,13 @@ func (r result) isValue() bool {
 	return r.value != nil && len(r.effect.sets[update]) == 0 && len(r.effect.sets[choice]) == 0
 }
 
+// acts reports whether it is an action that assigns to a variable.
+func (r result) acts() bool { return r.action != nil && len(r.effect.sets[update]) > 0 }
+
 // asAction returns nil if the expression is temporal.
-func (r result) asAction() core.Action {
+func (r result) asAction(at syntax.Pos) core.Action {
 	if r.action == nil && r.value != nil {
-		return &core.Guard{Cond: r.value}
+		return &core.Guard{Cond: r.value, Pos: at}
 	}
 	return r.action
 }
@@ -291,6 +296,8 @@ type meaning struct {
 	argument *binding
 	// shared is true for a parameter of a function, which has no source.
 	shared bool
+	// passed is there for an argument that is an action or an operator.
+	passed *core.Argument
 
 	effect effect
 	// live is true for a definition whose value depends on the state.
@@ -302,10 +309,10 @@ type meaning struct {
 type byName struct {
 	// name is that of a definition. An argument has none.
 	name string
-	// temporal is true if the definition has this qualifier.
-	temporal bool
-	expr     *syntax.Expr
-	in       scope
+	// temporal and action are true if the definition has this qualifier.
+	temporal, action bool
+	expr             *syntax.Expr
+	in               scope
 	// first is a translation at the place of the definition, and relation is that of context there. The first use where this is the same can take it, and any other one needs locals of its own.
 	first    *result
 	relation bool
@@ -354,7 +361,7 @@ func (b *builder) variable(at resolve.Place, d *syntax.Decl) *core.Var {
 		name = fmt.Sprintf("%s#%d", base, i)
 	}
 	b.names[name] = true
-	v := &core.Var{Name: name, Short: at.Short(d.Name), Index: len(b.order)}
+	v := &core.Var{Name: name, Short: at.Short(d.Name), Index: len(b.order), Type: b.info.Decls[d]}
 	b.order = append(b.order, v)
 	b.vars[k], b.home[v] = v, home{at, d}
 	return v
@@ -440,7 +447,7 @@ func (b *builder) inNext(m *meaning, at syntax.Span) result {
 		}
 		x := m.source
 		r = b.expr(x.expr, x.in)
-		r = x.named(r, at)
+		r = usedArgument(x.named(r, at), m.passed)
 		if r.value != nil && (r.variable == nil || x.name != "") {
 			// An action can also assign to an argument that is a variable, so this stays one. A definition is no variable, also if its value is one.
 			l := &core.Local{Name: x.name}
@@ -452,12 +459,13 @@ func (b *builder) inNext(m *meaning, at syntax.Span) result {
 	return r
 }
 
-// named returns a use of a definition, if this is one, and not an argument.
+// named returns a use of a definition, if this is one.
 func (x *byName) named(r result, at syntax.Span) result {
-	if x.name != "" {
-		r = named(r, core.Written{Name: x.name, Pos: at.Pos})
-		r.effect.addMode(x.temporal)
+	if x.name == "" {
+		return r
 	}
+	r = named(r, core.Written{Name: x.name, Pos: at.Pos, Declared: x.action})
+	r.effect.addMode(x.temporal)
 	return r
 }
 
@@ -494,8 +502,7 @@ func (b *builder) use(m *meaning, at syntax.Span) result {
 		} else if r, x.used = *x.first, true; x.moves {
 			b.next()
 		}
-		r = x.named(r, at)
-		return r
+		return usedArgument(x.named(r, at), m.passed)
 	}
 	return result{value: &core.Get{Local: m.local}, effect: m.effect, live: m.live, param: m.param}
 }
@@ -552,6 +559,12 @@ func (b *builder) function(k key, name string, pos syntax.Pos, fill func(*core.F
 
 func (b *builder) let(e *syntax.Expr, in scope) result {
 	d := e.Def
+	switch syntax.MarkOf(d.Name) {
+	case syntax.RefusesMark:
+		return b.refuses(e, in)
+	case syntax.AnswerMark:
+		return b.answer(e, in)
+	}
 	if d.Qualifier != "nondet" {
 		m, bindings := b.define(d, in)
 		return wrap(b.expr(e.Body, in.with(d, m)), bindings)
@@ -588,7 +601,7 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	}
 	out := result{effect: body.effect, live: true}
 	out.effect.sets[choice] = union(out.effect.sets[choice], set{{v: chosen}})
-	if a := body.asAction(); a != nil && of.value != nil {
+	if a := body.asAction(e.Body.Pos); a != nil && of.value != nil {
 		out.action = &core.Pick{Local: m.local, Of: of.value, In: a, Pos: d.Pos}
 	}
 	if b.relation && body.value != nil && of.value != nil {
@@ -626,7 +639,7 @@ func (b *builder) define(d *syntax.Decl, in scope) (*meaning, []*binding) {
 		o.bindings, o.temporal = nil, o.temporal || d.Qualifier == "temporal"
 		return &meaning{operator: o}, bindings
 	}
-	is := byName{name: d.Name, temporal: d.Qualifier == "temporal", expr: d.Expr, in: in}
+	is := byName{name: d.Name, temporal: d.Qualifier == "temporal", action: d.Qualifier == "action", expr: d.Expr, in: in}
 	if b.byName || b.noValueYet(d.Expr, in) || b.program && b.parts == nil && d.Qualifier == "temporal" {
 		// A temporal formula has no value, so this must not matter if nothing uses the definition. Outside of a property, nothing can use a temporal definition.
 		return &meaning{expr: &is}, nil

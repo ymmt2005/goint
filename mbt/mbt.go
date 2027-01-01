@@ -16,7 +16,7 @@
 //   - An embedded pointer to a struct stays nil if the data has nothing for it, and the test does not fail.
 //   - A type that decodes or encodes itself is not checked for fields that got nothing. As the key of a map, it needs both methods, and they must fit together.
 //   - A struct with the option omitzero is not checked for them if all its values are zero. A pointer to a struct is.
-//   - The search for histories stops at 100 million states, or about 4 GB of memory, and the test fails. goint generate has the flags --max-states and --max-memory. Read its file with [File].
+//   - The search for histories stops at 100 million states, or about 4 GB of memory, and the test fails. Set MaxStates of [Spec] to test with random runs then. goint generate has the flags --max-states and --max-memory. Read its file with [File].
 //   - The option case:ignore of a field does not work. Give the field the name that the spec has.
 package mbt
 
@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/datafile"
@@ -62,14 +63,26 @@ func (f File) read(testing.TB, bool) ([]byte, error) {
 	return os.ReadFile(filepath.Clean(string(f)))
 }
 
-// Spec is a module of a spec. The test evaluates it, so there is nothing to generate. For histories, it visits every state that the module can reach.
+// Spec is a module of a spec. The test evaluates it, so there is nothing to generate. For histories, it visits every state that the module can reach, up to MaxStates.
 //
 // The spec and all that it imports must be in the Go module of the test. go test does not notice a change of another file, and would show an old result from its cache.
+//
+// A mistake in the form of a mutant in one of these files is an error, as for goint typecheck.
 type Spec struct {
 	// File is the path of a .qnt file.
 	File string
 	// Module is the name of a module in it. It can be empty if there is only one, or if it has the name of the file.
 	Module string
+	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many, unless it is far more.
+	//
+	// If you set it, also to 100,000, the test runs with what fits. Then the log says what is missing, which go test shows with -v.
+	// The test still fails if there is no room for each fact and each mutant once.
+	MaxSteps int
+	// MaxStates is for a model that is too large to visit all of its states. If it has more, or needs too much memory, the histories are random runs, with 40,000 steps or MaxSteps in all.
+	// What happens only in other runs is not tested, and the log of the test says so.
+	//
+	// 0 stands for the largest search that goint does, and the test fails if the model has more states. A small number, such as 1,000,000, saves the time of that search.
+	MaxStates int
 }
 
 func (s Spec) name() string {
@@ -82,21 +95,39 @@ func (s Spec) name() string {
 // The limits are the defaults of goint verify. The heap may grow while the collector runs, so its limit is lower than the 4 GB there.
 var limits = datafile.Options{MaxStates: 100_000_000, MaxHeap: 2_800_000_000}
 
+// turn makes tests that run at the same time evaluate their specs one after another. Each uses all cores, and the limit on the memory is for all of them together.
+var turn sync.Mutex
+
 func (s Spec) read(t testing.TB, histories bool) ([]byte, error) {
 	o := limits
 	o.File, o.Module, o.Histories = s.File, s.Module, histories
+	o.MaxSteps = s.MaxSteps
+	if s.MaxStates < 0 || s.MaxStates > 0 && !histories {
+		return nil, fmt.Errorf("MaxStates is %d. It is a limit for histories, and must not be negative", s.MaxStates)
+	}
+	if s.MaxStates > 0 {
+		o.MaxStates, o.Sample = s.MaxStates, true
+	}
 	o.Read = func(path string) ([]byte, error) {
 		if err := inModule(path); err != nil {
 			return nil, fmt.Errorf("%w. Let goint generate write a file into the module, and use mbt.File", err)
 		}
 		return os.ReadFile(path)
 	}
+	turn.Lock()
 	d, err := datafile.Make(t.Context(), o)
+	turn.Unlock()
+	if l := (*datafile.LimitError)(nil); errors.As(err, &l) && l.CanSample {
+		return nil, errors.New("the model is too large to choose from all of its steps. Make it smaller, or set MaxStates to 1000000 to test with random runs. What happens only in other runs is not tested then")
+	}
 	if err != nil {
 		return nil, err
 	}
 	if len(d.Unchecked) > 0 {
 		t.Logf("%s: not checked for these histories, since an import hides them or gives them a prefix: %s", s.name(), strings.Join(d.Unchecked, ", "))
+	}
+	for _, note := range d.Notes {
+		t.Logf("%s: %s", s.name(), note)
 	}
 	return d.JSON, nil
 }
@@ -141,6 +172,21 @@ func load(t testing.TB, s Source, key, other string) (jsontext.Value, error) {
 	if version != datafile.Version {
 		return nil, fmt.Errorf("the file has version %d of the format, and this version of goint knows only %d. Use the same version of goint for the file and the test", version, datafile.Version)
 	}
+	if _, ok := file["sample"]; ok {
+		t.Logf("%s: the model is too large to choose from all of its steps. These histories are random runs, and what happens only in other runs is not tested", s.name())
+	}
+	_, isSpec := s.(Spec)
+	// With a Spec, the log already says it.
+	if text, ok := file["missing"]; ok && !isSpec {
+		var missing struct {
+			Pairs int `json:"pairs"`
+			Of    int `json:"of"`
+		}
+		if err := json.Unmarshal(text, &missing); err != nil {
+			return nil, fmt.Errorf("the key missing: %w", err)
+		}
+		t.Logf("%s: %d of the %d pairs of facts are missing in these histories, since they had no room for more steps", s.name(), missing.Pairs, missing.Of)
+	}
 	v, ok := file[key]
 	if _, isOther := file[other]; !ok && isOther {
 		return nil, fmt.Errorf("it has %s and no %s", other, key)
@@ -173,10 +219,7 @@ func Cases[T any](t testing.TB, s Source) T {
 		err = errors.New("it has no cases, so the test would test nothing")
 	}
 	if err == nil {
-		err = decode(v, &out)
-	}
-	if err == nil {
-		err = complete(v, out)
+		err = decodeAll(v, &out)
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", s.name(), err)
@@ -188,16 +231,72 @@ func Cases[T any](t testing.TB, s Source) T {
 type History[S any] struct {
 	// States has the initial state, and then the state after each step.
 	States []S
+	// Steps has the step to each state, so Steps[n] leads from States[n-1] to States[n]. Steps[0] is empty. Steps is nil for a file of goint before 0.4.0, which does not have them.
+	Steps []Step
 	// changes has what each step changed, for messages.
 	changes []string
 }
 
-// Histories returns the histories of a module. Together they have every kind of step that the spec tells apart.
+// Step is what a step of a spec does.
+type Step struct {
+	// Action is the name of the action.
+	Action string
+	// Refused says why the code must refuse the step, with the reasons of //goint:refuses in the spec. Nothing changes then. It is empty if the code must do the step.
+	Refused []string
+	// with has its data, and answer that of Answer.
+	with, answer jsontext.Value
+}
+
+// With sets a struct to the data of the step: the arguments of the action, and the choices that it makes with nondet. to is a pointer to it.
+// First, it sets the whole struct to its zero value, so that nothing of another step stays.
 //
-// With a [Spec], the test fails if an invariant of the module is false in any state, not only in the histories. An invariant that an import hides or gives a prefix, as in import design as d, is not
+// The struct needs a field for each of them, and no other one, as for [Cases]. A step that the code must refuse can lack a choice, if there is nothing to choose from. Then give the field the option omitzero.
+func (s Step) With(to any) error {
+	if err := decodeNew(s.with, to); err != nil {
+		return fmt.Errorf("the data of the action %s: %w", s.Action, err)
+	}
+	return nil
+}
+
+// Answer sets a value to what the code must answer: the value of //goint:answer in the spec. to is a pointer to it. It is an error if the step has no answer, such as one that the code must refuse.
+//
+// Like With, it first sets the value to its zero value, and a struct needs a field for each one of a record.
+func (s Step) Answer(to any) error {
+	if s.answer == nil {
+		return fmt.Errorf("the action %s has no answer", s.Action)
+	}
+	if err := decodeNew(s.answer, to); err != nil {
+		return fmt.Errorf("the answer of the action %s: %w", s.Action, err)
+	}
+	return nil
+}
+
+func (s Step) String() string {
+	out := s.Action + " " + string(s.with)
+	if len(s.Refused) > 0 {
+		out += " (refused: " + strings.Join(s.Refused, ", ") + ")"
+	}
+	if s.answer != nil {
+		out += " (answer: " + string(s.answer) + ")"
+	}
+	return out
+}
+
+// Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
+// https://ymmt2005.github.io/goint/choosing-histories.html.
+//
+// If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/choosing-histories.html#the-limit. With a [Spec], the test fails instead,
+// unless the limit is set.
+//
+// For a module that is too large, they are random runs instead, and promise less: https://ymmt2005.github.io/goint/choosing-histories.html#if-the-model-is-too-large.
+//
+// The runs begin with the action init of the module and go on with step, or with historyInit and historyStep if it has those. They also have calls that the code must refuse, and what it must answer,
+// if comments in the spec say so: https://ymmt2005.github.io/goint/histories.html.
+//
+// With a [Spec], the test fails if an invariant of the module is false in any state that goint visits, not only in the histories. An invariant that an import hides or gives a prefix, as in import design as d, is not
 // checked. The log of the test names it, which go test shows with -v. goint check should check it, in a model of its own.
 //
-// S is the type of a state. It needs a field for each variable except kind, and must have no other field, as for [Cases]. An embedded struct can hold those that the code does not show.
+// S is the type of a state. It needs a field for each variable, and must have no other field, as for [Cases]. An embedded struct can hold those that the code does not show.
 // encoding/json/v2 decodes the values.
 func Histories[S any](t testing.TB, s Source) []History[S] {
 	t.Helper()
@@ -226,17 +325,33 @@ func histories[S any](t testing.TB, s Source) ([]History[S], error) {
 			return nil, fmt.Errorf("history %d has no state, so the test would test nothing", i)
 		}
 		state := map[string]jsontext.Value{}
+		// A variable can have this name only in a file without steps, and then the first state has it, too.
+		_, isVariable := run[0][stepKey]
 		for n, changed := range run {
+			var step Step
+			if text, ok := changed[stepKey]; ok && !isVariable {
+				var err error
+				if step, err = readStep(text); err != nil {
+					return nil, fmt.Errorf("history %d, state %d: the step: %w", i, n, err)
+				}
+				delete(changed, stepKey)
+				if n == 1 {
+					out[i].Steps = append(out[i].Steps, Step{})
+				}
+			}
+			if n > 0 && (step.Action != "") != (out[i].Steps != nil) {
+				return nil, fmt.Errorf("history %d, state %d: only some of the states have a step", i, n)
+			}
+			if step.Action != "" {
+				out[i].Steps = append(out[i].Steps, step)
+			}
 			maps.Copy(state, changed)
 			b, err := json.Marshal(state)
 			if err != nil {
 				return nil, err
 			}
 			var to S
-			if err := decode(b, &to); err != nil {
-				return nil, fmt.Errorf("history %d, state %d: %w", i, n, err)
-			}
-			if err := complete(b, to); err != nil {
+			if err := decodeAll(b, &to); err != nil {
 				return nil, fmt.Errorf("history %d, state %d: %w", i, n, err)
 			}
 			out[i].States = append(out[i].States, to)
@@ -244,10 +359,33 @@ func histories[S any](t testing.TB, s Source) ([]History[S], error) {
 			for _, name := range slices.Sorted(maps.Keys(changed)) {
 				parts = append(parts, name+" = "+string(changed[name]))
 			}
-			out[i].changes = append(out[i].changes, cmp.Or(strings.Join(parts, ", "), "nothing"))
+			text := cmp.Or(strings.Join(parts, ", "), "nothing")
+			if step.Action != "" {
+				text = step.String() + ": " + text
+			}
+			out[i].changes = append(out[i].changes, text)
 		}
 	}
 	return out, nil
+}
+
+// stepKey is the key of a step.
+const stepKey = "step"
+
+func readStep(text jsontext.Value) (Step, error) {
+	var in struct {
+		Action  string         `json:"action"`
+		With    jsontext.Value `json:"with"`
+		Refused []string       `json:"refused"`
+		Answer  jsontext.Value `json:"answer"`
+	}
+	if err := decode(text, &in); err != nil {
+		return Step{}, err
+	}
+	if in.Action == "" || in.With.Kind() != '{' {
+		return Step{}, fmt.Errorf("%s has no action or no object with its data", text)
+	}
+	return Step{in.Action, in.Refused, in.With, in.Answer}, nil
 }
 
 // Replay makes each step of the history happen in the code, and compares the code with the state after it.

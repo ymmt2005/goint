@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../goint.schema.json
+testdata:
+  - module: m2t2e4
+    histories: true
+    out: oss/kafka/histories.json
+  # This is too large to visit all states.
+  - module: m3t2e6
+    histories: true
+    maxStates: 1000000
+    out: oss/kafka/large.json

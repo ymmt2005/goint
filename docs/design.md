@@ -62,6 +62,7 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/sim` | Random runs, and `run` tests |
 | `internal/datafile` | The data for tests |
 | `internal/suite` | Reads `goint.yaml` |
+| `internal/mutant` | Reads the comments of a spec that goint acts on: the mutants, and what the code must refuse and answer. For histories, it puts definitions in the place of the latter |
 | `internal/paths` | Which file or directory a path stands for |
 | `internal/itf`, `internal/report` | Traces for other tools, and for people |
 | `internal/temporal` | [Temporal properties](temporal.md) as formulas on a graph, the checkers of a loop and of a proof, and what puts conditions with the same value together. Small, since an `[ok]` depends on it |
@@ -70,13 +71,14 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `internal/conformance`, `internal/specgen` | The conformance suite, and random specs for it |
 | `proofs` | The proofs of [temporal.md](temporal.md) for Lean, and programs that are proved right, to compare the Go code with. Only tests use it |
 | `cmd/goint` | Command line |
+| `oss` | [Models of others](../oss/README.md) with tests of real systems, to measure how many mistakes the histories find. Each one is a Go module of its own |
 | `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
 
 ## Principles
 
 - **The manual of Quint decides what is valid.** Where Quint accepts what its manual forbids, goint refuses it. There are [a few exceptions](differences.md#effects), since Quint's own examples use most of them.
 - **Strict where Quint is silent.** goint reports what would make a check pass without checking anything, such as an invariant that an import hides, or a step that is never possible. A search that stopped at a limit is "incomplete", and never "ok".
-- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way, with these exceptions, whose results are still right: `hiddenIntTest` in [differences.md](differences.md#tests), and temporal properties, which goint [tries to decide in more than one way](temporal.md#turns).
+- **Limits and optimizations never change a result.** What gets too large is an error, and is not computed in another way, with these exceptions, whose results are still right: `hiddenIntTest` in [differences.md](differences.md#tests), and temporal properties, which goint [tries to decide in more than one way](temporal.md#turns). Histories can promise less: `goint generate` leaves out pairs of facts that do not fit into the limit on the steps, and takes random runs for a model that is too large to visit. A test with them is better than none, and goint says so in the output and in the file.
 - **The same on Linux, Windows and macOS**, with the same defaults. So goint uses only what the standard library has on all three.
 - **Few dependencies.** goint needs only the standard library, and one package to read YAML.
 - **goint does not copy the rules of others.** It asks the JSON package, the go command or the system, or it takes only input for which there is no doubt. Its own versions of such rules were the source of most bugs in the data files.
@@ -145,17 +147,60 @@ that we found.
 - **The exit codes tell apart** a violation, a mistake in the spec or the arguments, and a search that stopped at a limit. Otherwise, a script that expects a violation would take a misspelled name for one.
 - **A search has limits by default**, because an endless spec would fill the memory. The one on the memory is for states that grow, as with a log without a bound.
 - **An invariant that no mutant and no variant breaks is an error in `goint check`**, since it could hold for no good reason. So is one that no model checks. Otherwise a design could get lost, and its mutants still break.
+- **A mutant is a comment above the code that it changes**, and not an entry in a list. Whoever changes a rule sees its mutants, and the change of both is one piece of a review.
+- **A mutant repeats the code that it takes out**, although it stands right above it. Otherwise, one that takes out a line would take out more without a word as soon as somebody joins two rules in it.
+- **goint does not guess what a mutant means.** An unknown word, a line that belongs to no mutant, and several models that could check it are errors. A mutant that goint skips looks the same as one that is fine.
 - **goint checks only the temporal properties that somebody names**, on the command line or in `temporal`. Most `temporal` definitions are parts of others, such as a fairness, or false without one. So one that nobody names is no gap in the list.
 - **Each temporal property has its own answer.** So a mistake in one hides nothing about another, and the user knows which one to look at.
 - **The random numbers are part of goint**, so that a seed gives the same run on every system and with every version of Go.
 - **A random run shows the first sample that fails, by its number**, although the samples run side by side.
-- **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has better data for that.
+- **`--mbt` of `quint run` is left out.** It adds the choices to a trace, for tests. `goint generate` has [better data](https://ymmt2005.github.io/goint/moving-from-quint.html#in-place-of-quint-run---mbt) for that.
 
 ## Testing code against a spec
 
-[quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. [The manual](https://ymmt2005.github.io/goint/data-files.html) has the rules and the format,
+[quint-connect](https://github.com/quint-co/quint-connect) replays random runs, which rarely reach deep situations. goint can visit all states, so it chooses the runs by what they cover. The manual has [the rules](https://ymmt2005.github.io/goint/choosing-histories.html) and [the format](https://ymmt2005.github.io/goint/data-files.html),
 and [examples/login](../examples/login) an example.
 
+- **goint chooses the histories, and not the author of the spec.** Until version 0.3, the author said with a variable `kind` what makes two steps different. That is easy to get wrong, and nothing notices: the test passes, and some steps are never tried. Each pair of facts with each action found more
+  mistakes in real code than the best `kind` that we had. If there are too many, goint says so, and never makes a smaller choice without a word.
+- **Comments say what the code must refuse and answer.** Before, a module with histories had to repeat each condition of the design as a reason, and to do nothing if there was one. The three examples had files with 139 lines for that. Now the design itself is enough, and has fewer states, since no variable remembers the reasons:
+  for the example with OAuth, 5,208 instead of 28,775. goint finds the same planted mistakes in the code of the examples.
+  - goint cannot tell a rule of the code from a limit of the model. Both are a condition. So the author must say it, and goint lists the conditions without the comment.
+  - **Below a refusal, a mistake is none, and what has one is unknown.** An unknown condition forbids nothing, and all others count, so the order of the conditions does not matter. A call can lack an unknown choice, which the code may make, but not an argument. We first ended the call at the first such place,
+    and then the code had to refuse calls that no test can make, or that the spec allows with one more choice. Before that, only conditions with a comment could have a mistake there. But it is usual that a condition protects the next line,
+    such as "the flow exists", and the code stops at the first one, too. A mistake in the spec that is not below a refusal is still an error.
+  - goint evaluates an answer at the end of the whole step. Before that, something after the action can still forbid it, also for the values that the answer does not allow for.
+  - For the histories, goint reads each comment as a `val` in front of the condition. So names, types and effects need no rules of their own, and Quint and the other commands see only a comment.
+- **A history goes on after the step that it is for**, while a next step has something new, and then for up to three more steps. In our first version, each history ended at its step, so no later step could show what this one had broken inside of the code.
+  AI agents that did not know how goint chooses planted mistakes in code, and we ran the histories of both versions against it. In our implementation of MongoDB's [storage model](https://github.com/mongodb-labs/vldb25-dist-txns), the first version found 31 of 40 mistakes with 13,722 steps, and this one 37
+  with 8,064. In the Raft library of [etcd](https://github.com/etcd-io/raft), with three servers, it was 24 of 40 with 64,037 steps, and now 32 with 41,997.
+- **goint chooses twice, and takes the choice with fewer steps**: once it begins with the nearest step that has something new, and once with the farthest one. Each of them can need several times as many steps as the other, and nothing in a model says which. In our implementation of
+  MongoDB's model, the nearest one is better, and in Raft the farthest one.
+- **The limit on the steps also protects the memory.** All steps of a deep model can be billions, more than any memory has room for. So goint gives up at 2,000,000, or at 20 times a larger limit. If not all pairs fit, a history for pairs goes on for at most 100 steps.
+  Otherwise, the first one could take all the room, and the rest of the model would have none. Histories that end at once have more different pairs in some models, but found fewer mistakes in Raft and in our implementation of MongoDB's model.
+- **Histories that do not fit into the limit are a warning in `goint generate`, and an error in `mbt.Spec`.** They still have each fact and notice each mutant, and in a Raft model with three servers, 100,000 of 319,160 steps found all real bugs that the model can show. So an error would only take away something useful.
+  But nobody reads the log of a Go test that passes. The file says what is missing, too, since it stays long after the warning is gone.
+- **A model that is too large gets random runs, and a warning.** An error would help nobody: a real cluster has three or five servers, and a model of it can have more states than any memory. We tried cleverer choices, such as the pairs of a part of the
+  states, runs that prefer a new pair or a rare action, and runs from rare states. With as many steps, none of them found more mistakes in Raft and in TiKV than uniform random runs, since a part of the states says little about the rest.
+  - goint keeps the best of each 10 runs. So a rare mutant is noticed more often. With 40 planted mistakes that nobody had looked at before the rule was fixed, five tries found 39.2 on average in Raft with five servers, and as many
+    steps of runs without this choice 33.8. In TiKV, it was 37.8 and 36.6.
+  - It never keeps the same run twice. A model with an end has few different runs, and a file with thousands of copies would only look like much.
+  - A run takes a step that changes nothing only once from the same state, and one step of four is a call that the code must refuse, if there are such calls and others. Otherwise, a model that can refuse a lot spends its runs on refusals.
+    With 100 steps, the histories for our examples then found 17 of 22 planted mistakes, and 19 with a share for refusals. A half or an eighth gave the same. But a step that changes something can come again, such as a message that arrives twice.
+  - A run has up to 100 steps. With 25 or 50, the runs found fewer mistakes in Raft, and lengths by chance from 20 to 300 were no better. 40,000 steps is a default that a test repeats in seconds. More steps find more.
+  - There is no seed to set. A test should not change from day to day, and the next seed is no better than this one.
+- **The choice has an order for everything.** Where several steps are equally good, the first one in a breadth-first search counts, or the last one if goint begins with the farthest step. From a state, the search goes to the next states in the order of their values, one variable after another by name, and then
+  by the action and its data. So the histories are the same on every computer. The two first extra steps change a variable that some step reads, and the last one changes only others.
+- **Histories take different ways to the same state**, since code can remember more about the way than the spec does. The gain is small: with 127 other mistakes in our implementation of MongoDB's storage model, 112 instead of 107, and in Raft and TiDB no difference that is worth a word.
+- **A step of a history has the name that Quint gives it** in `mbt::actionTaken`, but all arguments and choices of the action as its data. Quint names only the choices, and a test cannot repeat `moveTo(1)` without the number. We know these differences.
+  In the first ones, a test needs to know what to do, and Quint's name does not say it:
+  - If the chosen alternative of an `any` names no action, goint takes the one around it. Quint has an empty name, or for an `any` in an argument of an action, the name of that action.
+  - If nothing names an action, the name is that of the step: `step`, or `historyStep`. Without any `any`, Quint says `step` also for an action with a name.
+  - An `any` in an operator that gets another operator, or in an action that gets another action, has the name of what it chooses. Quint has an empty name.
+  - If an operator that is an argument is a lambda, an action in it counts, as `up` in `apply(k => up(k))`. Quint says `apply`.
+  - A condition that is declared as `action` counts only where it is a part of the step, as in `all { check(1), ... }`. In an `if`, in a `val` or as an argument, it does not.
+  - Quint runs the arguments of a call before the call. So if a call gets several actions, Quint has the name of the first one, and goint that of the one that the call uses first.
+  - If actions get other actions in several layers, and the innermost one is not a call, such as `n' = 1`, the name can be that of an inner layer.
 - **There is one path.** `mbt` reads the same JSON, whether it comes from a file or from a spec. So the format has one writer and one reference reader.
 - **The author of a spec does not think about the file**, and writes the cases in the form that is natural for the spec. The files are not compact: compressed, a compact form was not smaller, each reader would have to resolve its keys, and nobody could
   read a change. It could come as version 2, without a change of any spec.
@@ -167,7 +212,6 @@ Left out, and why:
 
 - **Go types from a spec.** In the tests that we ported, these are 20 lines, and they group the variables by what the test does with them. A generator cannot know that. A mistake in them is an error at once.
 - **A scheduler to hold code between two steps.** In the only example that we have, it is one piece with the client of a database. What is left without that is a pair of channels.
-- **The names of steps from goint**, in place of a variable in the spec. goint knows the actions and the choices of a step, but half of the ported tests need more, such as what the code had read before.
 
 ## How goint itself is tested
 
@@ -198,6 +242,8 @@ Every week, a workflow looks for a release of Quint that the records are not fro
 
 **A pull request that changes `cmd/goint/version.go` makes a release**, and has its notes in `docs/releases`. Nobody makes a tag or a release by hand, and a release cannot change later.
 
+**The manual online is that of the newest release**, since the same workflow publishes it. So it has no feature that a user cannot download yet, and a correction of it waits for the next release, too. To read that of `main`, run `mdbook serve manual`.
+
 On the first day of each month, a workflow opens an issue with the text of `.github/DEPENDENCY_PASS.md`. The updates in it are made with skills of Claude Code. `.claude/dependency-updates.md` has the rules for choosing and reviewing a release. An update
 by hand follows them, too.
 
@@ -215,7 +261,7 @@ by hand follows them, too.
 - **Long use beside TLC.** goint should give the same results as `quint verify --backend=tlc` in the CI of a real project for a while. `mbt` has not been used against a real code base yet.
 - **Gaps in the tests.** For models, the conformance suite compares the number of states with TLC, but not the states themselves. Some comparisons were done by hand, and their programs are not in this repository: the types of random programs against
   Quint, the choices in a trace against `quint run --mbt`, and a test of the tests, which changes each condition in `lower` and `exec`. It takes about an hour, so it is for larger changes. A change that no test notices means that a test is missing.
-- **Only if somebody needs them:** `allLists`, inductive invariants, symmetry reduction, states on disk, a fingerprint mode, random runs as data for tests, a language server, a REPL.
+- **Only if somebody needs them:** `allLists`, inductive invariants, symmetry reduction, states on disk, a fingerprint mode, a language server, a REPL.
 
 ## License
 

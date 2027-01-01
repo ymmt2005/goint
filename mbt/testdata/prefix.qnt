@@ -6,7 +6,6 @@ module design {
 }
 module runs {
   import design as d
-  var kind: int
-  action historyInit = all { d::init, kind' = 0 }
-  action historyStep = all { d::step, kind' = kind + 1 }
+  action historyInit = d::init
+  action historyStep = d::step
 }

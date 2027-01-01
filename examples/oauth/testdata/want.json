@@ -1,15 +1,15 @@
 {
  "quint": "0.35.1",
  "sources": {
-  "client_assertion.qnt": "c8d9623efd6d7b1b9a581db1253f453733f813d5175c3c3629f1f93868247b55",
-  "code_flow.qnt": "73d4c2181d619b9e562f80d33d5fe14e312a0684b3bb0e3e7ba819afdf3c097a",
-  "device.qnt": "ddfd354707643a22c2fbe37d93e7a13285a7a2aabcc70baecaf4233e156e54ba",
-  "dpop.qnt": "8dda7eb5dd69d42f12d57c064cd8fb8cb19b88a17a1d183991ecba0edbee2cda",
-  "goint.yaml": "ae20fded1ab097c8d883c7c9b19108115cabe14716415d06f63b7b11db93f4e3",
-  "id_token.qnt": "b122f2dbe3f1f22b333bd8db5c26aae5a0b7157ae9c7058189c05be6abb81187",
-  "jwt_grant.qnt": "79e2d7a4b20afac391b01e7b81d03da8235cc8c2dcd3f9e080bf764465405b85",
-  "key_rotation.qnt": "13525b2880f5388042b9184a55d441efef27beddf54c1edb2c44ac7871f547e9",
-  "refresh.qnt": "db6a02943783e9438e9403564ccfce85277934c577420f3ee2f23b666d9467ce"
+  "client_assertion.qnt": "8dafb8c26edc3e7315442ff4cb6cbcce4b99632a86ee65af18cb0ec49cfcd395",
+  "code_flow.qnt": "11c5c03b292bf546f458dcb76858930e4e7e2dda765ad80b1542dadf8ae6474e",
+  "device.qnt": "20481052e406d1d2eb223b4f58175f152c7b57967c4d4772d088d9562315138b",
+  "dpop.qnt": "9e4eb2d01380409f018715a793f653f4c29242080f9f8666a28282dc3981b2c3",
+  "goint.yaml": "a05f771ff8732d79587c87d4b67220b07b04a1f88565e491da5de4ee511bacb6",
+  "id_token.qnt": "f9bdceffd0a4e063a9417981182ff2e406760287fbdcf0af0b7c5f5b1362d142",
+  "jwt_grant.qnt": "6d53b7075766387ad5c301efe362655ccba910f7490ef92983e760253cd9cd74",
+  "key_rotation.qnt": "101b1e65ae03c5ed75fa81994adaf5fbbaad8e8888eb8b2847ec729ec06c44a0",
+  "refresh.qnt": "8684a2f35c23cc319b18efbe8e28a7c20bef0e1096ba51845c7bb7f144daea18"
  },
  "checks": [
   {
@@ -34,13 +34,6 @@
    "module": "code_flow_design",
    "mutant": "a code works more than once",
    "violated": "codeWorksOnce"
-  },
-  {
-   "name": "mutant: the server compares the verifier only if the request had a challenge breaks noForeignAccount",
-   "source": "code_flow.qnt",
-   "module": "code_flow_design",
-   "mutant": "the server compares the verifier only if the request had a challenge",
-   "violated": "noForeignAccount"
   },
   {
    "name": "mutant: the client accepts the name of any server that it knows breaks victimIsSafe",
@@ -127,6 +120,20 @@
    "violated": "victimIsSafe"
   },
   {
+   "name": "code_flow_pkce_optional breaks noForeignAccount",
+   "source": "code_flow.qnt",
+   "module": "code_flow_pkce_optional",
+   "violated": "noForeignAccount"
+  },
+  {
+   "name": "code_flow_pkce_optional keeps victimIsSafe",
+   "source": "code_flow.qnt",
+   "module": "code_flow_pkce_optional",
+   "holds": [
+    "victimIsSafe"
+   ]
+  },
+  {
    "name": "device_design holds",
    "source": "device.qnt",
    "module": "device_design",
@@ -146,20 +153,6 @@
    "states": 483
   },
   {
-   "name": "mutant: a device code gives a token each time breaks deviceCodeWorksOnce",
-   "source": "device.qnt",
-   "module": "device_design",
-   "mutant": "a device code gives a token each time",
-   "violated": "deviceCodeWorksOnce"
-  },
-  {
-   "name": "mutant: any client can redeem a device code breaks deviceCodeIsBoundToClient",
-   "source": "device.qnt",
-   "module": "device_design",
-   "mutant": "any client can redeem a device code",
-   "violated": "deviceCodeIsBoundToClient"
-  },
-  {
    "name": "mutant: another site can send the answer for a person breaks onlyAnAnswerApproves",
    "source": "device.qnt",
    "module": "device_design",
@@ -172,6 +165,20 @@
    "module": "device_design",
    "mutant": "a later answer replaces the first one",
    "violated": "answerIsFinal"
+  },
+  {
+   "name": "mutant: any client can redeem a device code breaks deviceCodeIsBoundToClient",
+   "source": "device.qnt",
+   "module": "device_design",
+   "mutant": "any client can redeem a device code",
+   "violated": "deviceCodeIsBoundToClient"
+  },
+  {
+   "name": "mutant: a device code gives a token each time breaks deviceCodeWorksOnce",
+   "source": "device.qnt",
+   "module": "device_design",
+   "mutant": "a device code gives a token each time",
+   "violated": "deviceCodeWorksOnce"
   },
   {
    "name": "mutant: an approved device code does not expire breaks expiredCodeIsUseless",
@@ -282,17 +289,17 @@
    "violated": "attackerIsRefused"
   },
   {
-   "name": "mutant: the server does not remember the assertions of clients breaks assertionWorksOnce",
-   "source": "client_assertion.qnt",
-   "module": "client_assertion_design",
-   "mutant": "the server does not remember the assertions of clients",
-   "violated": "assertionWorksOnce"
-  },
-  {
    "name": "mutant: the server accepts an expired assertion of a client breaks assertionWorksOnce",
    "source": "client_assertion.qnt",
    "module": "client_assertion_design",
    "mutant": "the server accepts an expired assertion of a client",
+   "violated": "assertionWorksOnce"
+  },
+  {
+   "name": "mutant: the server does not remember the assertions of clients breaks assertionWorksOnce",
+   "source": "client_assertion.qnt",
+   "module": "client_assertion_design",
+   "mutant": "the server does not remember the assertions of clients",
    "violated": "assertionWorksOnce"
   },
   {
@@ -331,17 +338,17 @@
    "violated": "victimIsSafe"
   },
   {
-   "name": "mutant: the server does not remember the assertions of providers breaks assertionWorksOnce",
-   "source": "jwt_grant.qnt",
-   "module": "jwt_grant_design",
-   "mutant": "the server does not remember the assertions of providers",
-   "violated": "assertionWorksOnce"
-  },
-  {
    "name": "mutant: the server accepts an expired assertion of a provider breaks assertionWorksOnce",
    "source": "jwt_grant.qnt",
    "module": "jwt_grant_design",
    "mutant": "the server accepts an expired assertion of a provider",
+   "violated": "assertionWorksOnce"
+  },
+  {
+   "name": "mutant: the server does not remember the assertions of providers breaks assertionWorksOnce",
+   "source": "jwt_grant.qnt",
+   "module": "jwt_grant_design",
+   "mutant": "the server does not remember the assertions of providers",
    "violated": "assertionWorksOnce"
   },
   {
@@ -433,13 +440,6 @@
    "states": 157872
   },
   {
-   "name": "mutant: an ID token for another client is good breaks victimIsSafe",
-   "source": "id_token.qnt",
-   "module": "id_token_design",
-   "mutant": "an ID token for another client is good",
-   "violated": "victimIsSafe"
-  },
-  {
    "name": "mutant: the key of any provider is good for each issuer breaks victimIsSafe",
    "source": "id_token.qnt",
    "module": "id_token_design",
@@ -452,6 +452,13 @@
    "module": "id_token_design",
    "mutant": "the client does not compare the provider with that of the session",
    "violated": "noForeignAccount"
+  },
+  {
+   "name": "mutant: an ID token for another client is good breaks victimIsSafe",
+   "source": "id_token.qnt",
+   "module": "id_token_design",
+   "mutant": "an ID token for another client is good",
+   "violated": "victimIsSafe"
   },
   {
    "name": "mutant: a session accepts another response breaks noForeignAccount",

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -27,14 +28,18 @@ goint check. The default is the current directory.
 
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
-  - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have every value that the variable kind can get.
+  - Its histories are runs with the state after each step. They start with init and go on with step, or
+    with historyInit and historyStep, and have each pair of facts about a state and a step. Comments with
+    //goint:refuses and //goint:answer add what the code must refuse and answer. If the pairs need too many
+    steps, some are missing. For a module that is too large, they are random runs. goint warns of both.
 
-https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system.
+https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
+unless goint uses random runs since the memory was not enough. The key maxStates avoids that.
 
 Exit codes:
   0  every file is written, or up to date with -check
-  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit that leaves
+     no data. If there is less data because of a limit, that is only a warning
   2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
      to write
 
@@ -126,14 +131,37 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		j, err := jobs[i], a.err
 		if err == nil {
-			is, ok, putErr := put(j.path, a.data.JSON, *checkOnly)
+			limit := ""
+			if a.data.Limit != check.NoLimit {
+				limit = j.limitText(common, a.data.Limit)
+			}
+			is, ok, putErr := put(j.path, a.data.JSON, *checkOnly, limit)
 			if putErr != nil {
 				return fail(putErr)
 			}
 			if ok {
-				fmt.Fprintf(stdout, "[ok] %s: %s, %s\n", j.out, a.data.Summary, is)
+				size := ""
+				if n := len(a.data.JSON) / 1_000_000; n > 0 {
+					// Somebody may not want such a file in a repository.
+					size = fmt.Sprintf("%d MB, ", n)
+				}
+				fmt.Fprintf(stdout, "[ok] %s: %s, %s%s\n", j.out, a.data.Summary, size, is)
+				if w := a.data.Warning; w != "" {
+					switch {
+					case a.data.Limit == check.NoLimit:
+						// goint did choose from all steps.
+					case j.MaxStates == 0:
+						w += "\nSet maxStates of this entry in goint.yaml to a smaller number, such as 1000000, so that goint gets here sooner, and on every computer."
+					case a.data.Limit == check.HeapLimit:
+						w += "\nThe memory was not enough. With more of it, the histories can be others. A smaller maxStates makes them the same on every computer."
+					}
+					fmt.Fprintf(stdout, "  [warning] %s\n", strings.ReplaceAll(w, "\n", "\n  "))
+				}
 				if len(a.data.Unchecked) > 0 {
 					fmt.Fprintf(stdout, notChecked, strings.Join(a.data.Unchecked, ", "))
+				}
+				for _, note := range a.data.Notes {
+					fmt.Fprintf(stdout, "  %s\n", note)
 				}
 				continue
 			}
@@ -156,21 +184,29 @@ func generate(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 // makeAll makes the data of all jobs, in order. A job for which the memory was not enough gets a second try.
 func makeAll(ctx context.Context, jobs []*dataJob, common verification, heap uint64) iter.Seq2[int, dataAnswer] {
-	return inOrder(len(jobs), func(i int, _ bool) (dataAnswer, bool) {
+	return inOrder(len(jobs), func(i int, shared bool) (dataAnswer, bool) {
 		j := jobs[i]
 		if j.err != nil {
 			return dataAnswer{err: j.err}, false
 		}
 		o := j.Options
-		o.MaxStates, o.MaxHeap = common.maxStates, heap
+		o.MaxStates, o.MaxHeap, o.SharedHeap = cmp.Or(o.MaxStates, common.maxStates), heap, shared
 		d, err := datafile.Make(ctx, o)
 		full := false
 		if l := (*datafile.LimitError)(nil); errors.As(err, &l) {
 			full = l.Limit == check.HeapLimit
-			err = fmt.Errorf("goint stopped at %s, so there is no data", common.limitText(l.Limit))
+			err = fmt.Errorf("goint stopped at %s, so there is no data", j.limitText(common, l.Limit))
 		}
 		return dataAnswer{d, err}, full
 	})
+}
+
+// limitText says what the search for a job stopped at.
+func (j *dataJob) limitText(common verification, l check.Limit) string {
+	if l == check.StatesLimit && j.MaxStates != 0 {
+		return fmt.Sprintf("maxStates: %d", j.MaxStates)
+	}
+	return common.limitText(l)
 }
 
 // dataJobs returns the jobs of a list.
@@ -199,7 +235,8 @@ func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
 	var jobs []*dataJob
 	for _, t := range s.Testdata {
 		j := &dataJob{root: root, out: t.Out, path: filepath.Join(root, filepath.FromSlash(t.Out))}
-		j.Module, j.Histories, j.Read = t.Module, t.Histories, os.ReadFile
+		j.Module, j.Histories, j.Read, j.MaxStepsKey = t.Module, t.Histories, os.ReadFile, "maxSteps"
+		j.MaxSteps, j.MaxStates, j.Sample, j.Partial = t.MaxSteps, t.MaxStates, true, true
 		if f := d.home[t.Module]; wrong != nil {
 			j.err = wrong
 		} else if f == nil {
@@ -215,8 +252,8 @@ func dataJobs(list, root string, dirs *directories) ([]*dataJob, error) {
 	return jobs, nil
 }
 
-// put writes a file, or only compares it. It says what the file is now, and whether that is right.
-func put(path string, data []byte, checkOnly bool) (is string, ok bool, err error) {
+// put writes a file, or only compares it. It says what the file is now, and whether that is right. limit is what the search stopped at, if the data are random runs.
+func put(path string, data []byte, checkOnly bool, limit string) (is string, ok bool, err error) {
 	old, err := os.ReadFile(path)
 	missing := errors.Is(err, fs.ErrNotExist)
 	switch {
@@ -227,6 +264,9 @@ func put(path string, data []byte, checkOnly bool) (is string, ok bool, err erro
 		return "", false, err
 	case checkOnly && missing:
 		return "the file is not there. Run goint generate", false, nil
+	case checkOnly && limit != "":
+		// Another computer can have more memory, and another command another limit.
+		return fmt.Sprintf("not up to date. goint stopped at %s, and compared random runs. If it did not stop there for the file, take a larger limit. Otherwise, the spec has changed, or another version of goint wrote it, so run goint generate", limit), false, nil
 	case checkOnly:
 		return "not up to date. The spec has changed, or another version of goint wrote it. Run goint generate", false, nil
 	}

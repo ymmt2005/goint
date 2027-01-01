@@ -5,7 +5,7 @@ take the rule away, and the checker finds the attack.
 
 | File | What it is about | Specifications |
 |---|---|---|
-| `code_flow.qnt` | The authorization code flow with PKCE and `iss`, the name of the server in its response | OAuth 2.1 (draft 18), RFC 7636, RFC 9207, RFC 9700 |
+| `code_flow.qnt` | The authorization code flow with PKCE and `iss`, the name of the server in its response. [codeflow](codeflow) tests a server and a client against it | OAuth 2.1 (draft 18), RFC 7636, RFC 9207, RFC 9700 |
 | `device.qnt` | The device authorization grant | RFC 8628, RFC 10027 |
 | `refresh.qnt` | Refresh tokens: rotation, theft and revocation | OAuth 2.1 (draft 18), RFC 9700, RFC 7009 |
 | `client_assertion.qnt` | Client authentication with a JWT | RFC 7523, RFC 10070, RFC 9101, OpenID Connect Core 1.0 |
@@ -15,7 +15,7 @@ take the rule away, and the checker finds the attack.
 | `key_rotation.qnt` | Replacing the key that signs tokens | OpenID Connect Core 1.0 |
 
 `goint.yaml` lists what must hold in each variant of a model, and what must fail. For example, without PKCE a forged response signs the
-victim in to the account of the attacker. It also has mutants: each changes one rule of a design, and names the invariant that must notice.
+victim in to the account of the attacker. The specs also have mutants: each changes one rule of a design, and names the invariant that must notice.
 Every invariant has a variant or a mutant that breaks it, so none of them holds for no reason.
 
 The comments of the models use two words of Quint and TLA+. An *invariant* must be true in every state. A *ghost* is a variable that only
@@ -24,7 +24,7 @@ the invariants and observations read: it records what happened, and is not part 
 ## What the models do not show
 
 They are small, such as two people with two flows, or three assertions. They say nothing about larger cases, or about an implementation.
-[examples/codeflow](../codeflow) tests one against `code_flow.qnt`.
+[codeflow](codeflow) tests one against `code_flow.qnt`.
 Each protocol is on its own, so an attack that needs two of them together does not show.
 Each file starts with what it leaves out and what it assumes about the attacker and the victim.
 

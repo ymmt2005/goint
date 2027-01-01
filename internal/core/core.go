@@ -7,6 +7,7 @@ package core
 
 import (
 	"github.com/ymmt2005/goint/internal/syntax"
+	"github.com/ymmt2005/goint/internal/types"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
@@ -18,6 +19,8 @@ type Program struct {
 	Conditions []*Func
 	// Assumptions must be true.
 	Assumptions []*Func
+	// Refusals are the places of the conditions with a reason to refuse a call, also of those that no step reaches. An action that the program does not use has none.
+	Refusals []syntax.Pos
 	// Names are those of the definitions of modules that the program needs.
 	Names []string
 }
@@ -28,6 +31,7 @@ type Var struct {
 	Index int
 	// Short is the name in a message about the source: with the names of the instances, but not those of the modules.
 	Short string
+	Type  *types.Type
 }
 
 // Local is a parameter, or a definition inside an expression. It belongs to one Func, and has one place there that sets it.
@@ -147,6 +151,16 @@ type Written struct {
 	Name string
 	Args []Arg
 	Pos  syntax.Pos
+	// Declared is true if this is the name of a definition with the qualifier action.
+	Declared bool
+	// Gets are the arguments that are themselves actions or operators.
+	Gets []*Argument
+}
+
+// Argument is an argument that is an action or an operator. Each call that passes it on has the same one.
+type Argument struct {
+	// Name is that of the first parameter that stands for it.
+	Name string
 }
 
 // Arg is an argument that is a value: a Get, or a Read of a variable.
@@ -182,7 +196,20 @@ type Case[T any] struct {
 
 type (
 	// Guard is possible if a condition is true.
-	Guard struct{ Cond Value }
+	Guard struct {
+		Cond Value
+		// Refuses is why the code must refuse a call if the condition is false, or empty if that cannot happen or the model leaves it out.
+		Refuses string
+		// Pos is there for a part of an all.
+		Pos syntax.Pos
+	}
+
+	// Answer is an action with what the code must answer, as a value in the state before.
+	Answer struct {
+		Is  Value
+		In  Action
+		Pos syntax.Pos
+	}
 
 	// Assign sets the next value of a variable.
 	Assign struct {
@@ -229,9 +256,10 @@ type (
 		Pos   syntax.Pos
 	}
 
-	// Do is a call of a Func with an Action.
+	// Do is a call of a Func with an Action. Name is that of the definition with the qualifier action that the source calls, or empty. It can be another name for the one of the function.
 	Do struct {
 		Func *Func
+		Name string
 		Args []Value
 		Pos  syntax.Pos
 	}
@@ -239,6 +267,12 @@ type (
 	// NamedAction is Named for an action.
 	NamedAction struct {
 		Written
+		In Action
+	}
+
+	// UsedArgument is the use of a parameter that stands for an action.
+	UsedArgument struct {
+		Of *Argument
 		In Action
 	}
 
@@ -287,17 +321,19 @@ func (*Field) value()  {}
 func (*With) value()   {}
 func (*Named) value()  {}
 
-func (*Guard) action()       {}
-func (*Assign) action()      {}
-func (*All) action()         {}
-func (*Any) action()         {}
-func (*IfAction) action()    {}
-func (*MatchAction) action() {}
-func (*LetAction) action()   {}
-func (*Pick) action()        {}
-func (*Do) action()          {}
-func (*NamedAction) action() {}
-func (*Then) action()        {}
-func (*Reps) action()        {}
-func (*Expect) action()      {}
-func (*Fail) action()        {}
+func (*Guard) action()        {}
+func (*Answer) action()       {}
+func (*Assign) action()       {}
+func (*All) action()          {}
+func (*Any) action()          {}
+func (*IfAction) action()     {}
+func (*MatchAction) action()  {}
+func (*LetAction) action()    {}
+func (*Pick) action()         {}
+func (*Do) action()           {}
+func (*NamedAction) action()  {}
+func (*UsedArgument) action() {}
+func (*Then) action()         {}
+func (*Reps) action()         {}
+func (*Expect) action()       {}
+func (*Fail) action()         {}

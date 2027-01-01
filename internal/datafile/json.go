@@ -6,12 +6,17 @@ import (
 	"fmt"
 
 	"github.com/ymmt2005/goint/internal/check"
+	"github.com/ymmt2005/goint/internal/exec"
 	"github.com/ymmt2005/goint/internal/value"
 )
 
 // writer collects the text of a file. Its methods panic with a *value.Error if the format has no place for a value, and so does a set that is too large to list. They panic with a stopped if there is
 // no time or no memory left. The method text turns both into errors.
 type writer struct {
+	// sample is how many random runs there were to choose from, or 0 if the histories are not random runs.
+	sample int
+	// lack says which pairs of facts the histories do not have, or is nil.
+	lack *stepsError
 	// stop returns an error if there is no time or no memory left.
 	stop func() error
 	// most is how many bytes the text can have, or 0.
@@ -54,7 +59,7 @@ func (w *writer) look() {
 		w.b = nil
 	}
 	if w.most > 0 && w.size > w.most {
-		panic(stopped{&LimitError{check.HeapLimit}})
+		panic(stopped{&LimitError{Limit: check.HeapLimit}})
 	}
 	if err := w.stop(); err != nil {
 		panic(stopped{err})
@@ -76,6 +81,16 @@ func (w *writer) add(text []byte) {
 	w.look()
 	w.b = text
 	w.look()
+}
+
+// part returns the text of a value. what is the name of that for messages.
+func (w *writer) part(what string, v value.Value) []byte {
+	of := &writer{stop: w.stop, most: w.most}
+	text, err := of.text(what, func() { of.value(v) })
+	if err != nil {
+		panic(stopped{err})
+	}
+	return text
 }
 
 // value writes a value on one line. manual/src/data-files.md has the rules.
@@ -132,6 +147,37 @@ func keyOf(k value.Value) string {
 	}
 	value.Fail("", "a map has the key %v. The keys of an object in JSON are texts, so only a string, an integer or a variant without a value can be a key", k)
 	panic("unreachable")
+}
+
+// step writes the first entry of a state: the action that leads there, its data, and what the code must say.
+func (w *writer) step(c exec.Call) {
+	w.key(0, stepKey)
+	w.put("{")
+	w.key(0, "action")
+	w.string(c.Action)
+	w.key(1, "with")
+	w.put("{")
+	for i, a := range c.Data {
+		w.key(i, a.Name)
+		w.add(w.part(fmt.Sprintf("the value %s of the action %s", a.Name, c.Action), a.Value))
+	}
+	w.put("}")
+	if len(c.Refused) > 0 {
+		w.key(1, "refused")
+		w.put("[")
+		for i, r := range c.Refused {
+			if i > 0 {
+				w.put(", ")
+			}
+			w.string(r)
+		}
+		w.put("]")
+	}
+	if c.Answer != nil {
+		w.key(1, "answer")
+		w.add(w.part("the answer of the action "+c.Action, c.Answer))
+	}
+	w.put("}")
 }
 
 func (w *writer) list(vs []value.Value) {

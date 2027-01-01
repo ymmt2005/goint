@@ -63,7 +63,7 @@ const (
 // State has a value for each variable.
 type State []value.Value
 
-// Model is a program that is ready to run. It is safe for concurrent use.
+// Model is a program that is ready to run. Its workers can run at the same time, but Branches compiles more, so nothing else may use the model meanwhile.
 type Model struct {
 	// Vars are the names of the variables, in the order of a state.
 	Vars []string
@@ -72,13 +72,18 @@ type Model struct {
 
 	conditions, assumptions []*function
 	count                   int
-	compiler                *compiler
+	// refusals says for the place of each condition that can refuse a call whether it has done so. Only a model that explains knows them.
+	refusals map[syntax.Pos]*atomic.Bool
+	compiler *compiler
 	Options
 }
 
 // New prepares a program. If the error is of the type syntax.Errors, the spec has something that goint cannot do.
 func New(p *core.Program, o Options) (*Model, error) {
-	m := &Model{Options: o}
+	m := &Model{Options: o, refusals: map[syntax.Pos]*atomic.Bool{}}
+	for _, at := range p.Refusals {
+		m.refusals[at] = &atomic.Bool{}
+	}
 	for _, v := range p.Vars {
 		m.Vars = append(m.Vars, v.Name)
 	}
@@ -134,9 +139,15 @@ type Worker struct {
 	notes []note
 	// path is that of the branch that an Explainer runs, or nil for all of them.
 	path map[*core.Any]int
+	// skip is true if a mistake only ends the choice that leads to it.
+	skip bool
+	// tests is true if the calls are for a test. Then reasons are why the code must refuse the current one, and answer is what it must answer.
+	tests   bool
+	reasons []refusing
+	answer  pending
 
 	// random is the source of the choices of a Runner.
-	random source64
+	random Random
 	// choices has a choice for each nondet around the current place, and choosing counts them.
 	choices  []*value.Choice
 	choosing int

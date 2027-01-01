@@ -18,6 +18,10 @@ module fine {
 module endless {
   var n: int
   action init = n' = 0
+  //goint:mutant the limit comes first
+  //@breaks natural
+  //@- 1
+  //@+ 2
   action step = n' = n + 1
   invariant natural = n >= 0
 }
@@ -31,9 +35,23 @@ module nothing {
 module stuck {
   var n: int
   action init = n' = 0
+
+  //goint:mutant nobody notices
+  //@breaks zero
+  //@- all { n > 0, n' = n }
+  //@+ n' = n
+
+  //goint:mutant a type is wrong
+  //@breaks zero
+  //@- n' = n
+  //@+ n' = "a"
+
+  //goint:mutant a mistake while it runs
+  //@breaks zero
+  //@- all { n > 0, n' = n }
+  //@+ n' = 1 / n
   action step = all { n > 0, n' = n }
   invariant zero = n == 0
-  invariant forgotten = n < 1
 }
 
 module nobody {

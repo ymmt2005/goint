@@ -9,14 +9,11 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
-
-	"github.com/ymmt2005/goint/internal/syntax"
 )
 
 // Suite is the content of the file.
@@ -31,6 +28,10 @@ type Data struct {
 	Module string `yaml:"module"`
 	// Histories asks for histories in place of cases.
 	Histories bool `yaml:"histories"`
+	// MaxSteps is how many steps all histories together can have. It is 0 if the key is not there.
+	MaxSteps int `yaml:"maxSteps"`
+	// MaxStates is how many states a model can have before its histories are random runs. It is 0 if the key is not there.
+	MaxStates int `yaml:"maxStates"`
 	// Out is the path of the file from the root of the repository, with slashes.
 	Out string `yaml:"out"`
 	// Program is not supported. Another tool has this key, to run a program that makes another file of the data. It is nil if the key is not there.
@@ -66,32 +67,12 @@ type Model struct {
 	Breaks Names `yaml:"breaks"`
 	// Keeps are invariants that must be true in every state, or temporal properties that must hold.
 	Keeps Names `yaml:"keeps"`
-	// Mutants belong to a model that must hold.
-	Mutants []Mutant `yaml:"mutants"`
+	// Mutants are not supported any more. goint 0.4.0 was the last version that read them here. Read refuses a file with this key.
+	Mutants any `yaml:"mutants"`
 }
 
 // Holds reports whether everything in the model must hold.
 func (m Model) Holds() bool { return len(m.Breaks) == 0 && len(m.Keeps) == 0 }
-
-// Mutant is a change of a model that must break each of some invariants. If it does not, the model does not check the changed
-// rule at all.
-type Mutant struct {
-	// Name says what the mutant does.
-	Name   string `yaml:"name"`
-	Breaks Names  `yaml:"breaks"`
-	// Change is for a mutant with a single one. Read moves it to Changes.
-	Change  `yaml:",inline"`
-	Changes []Change `yaml:"changes"`
-}
-
-// Change replaces a text that occurs once in a file.
-type Change struct {
-	// In is the name of the file, in the directory of the suite. If it is empty, it is the file with the module.
-	In  string `yaml:"in"`
-	Old string `yaml:"old"`
-	// New is empty to delete the text. It is nil only in a wrong file.
-	New *string `yaml:"new"`
-}
 
 // Read reads a file.
 func Read(name string) (*Suite, error) {
@@ -104,6 +85,22 @@ func Read(name string) (*Suite, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return s, nil
+}
+
+// errOldMutants says what to do with a list for goint 0.4.0 or older.
+var errOldMutants = errors.New(`goint does not read the key mutants any more, since mutants are comments in the specs now. This program writes the comments. Give it all lists of a directory at once:
+    go run github.com/ymmt2005/goint/cmd/mutants-to-comments@v0.4.0 LIST...
+Write those by hand that it leaves, and only then delete the key. See https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml`)
+
+// hasOldMutants reports whether a model of a list has the key mutants, also without a value.
+func hasOldMutants(list any) bool {
+	root, _ := list.(map[string]any)
+	models, _ := root["models"].([]any)
+	return slices.ContainsFunc(models, func(m any) bool {
+		model, _ := m.(map[string]any)
+		_, has := model["mutants"]
+		return has
+	})
 }
 
 func parse(b []byte) (*Suite, error) {
@@ -125,6 +122,10 @@ func parse(b []byte) (*Suite, error) {
 	if err := yaml.Unmarshal(b, &plain); err != nil {
 		return nil, err
 	}
+	// Mistakes in the old mutants do not matter.
+	if hasOldMutants(plain) {
+		return nil, errOldMutants
+	}
 	if plain != nil {
 		if err := onlyText("", plain); err != nil {
 			return nil, err
@@ -140,7 +141,10 @@ func parse(b []byte) (*Suite, error) {
 // truths are the keys that have a truth value.
 var truths = []string{"histories"}
 
-// onlyText checks that there is nothing but texts in lists and mappings, except for the truths. at is the path of v.
+// numbers are the keys that have a number.
+var numbers = []string{"maxSteps", "maxStates"}
+
+// onlyText checks that there is nothing but texts in lists and mappings, except for the truths and the numbers. at is the path of v.
 func onlyText(at string, v any) error {
 	switch v := v.(type) {
 	case string:
@@ -151,6 +155,12 @@ func onlyText(at string, v any) error {
 			if slices.Contains(truths, k) {
 				if _, ok := v[k].(bool); !ok {
 					return fmt.Errorf("%s must be true or false", at)
+				}
+				continue
+			}
+			if slices.Contains(numbers, k) {
+				if n, ok := v[k].(uint64); !ok || n == 0 {
+					return fmt.Errorf("%s must be a whole number greater than 0", at)
 				}
 				continue
 			}
@@ -167,24 +177,9 @@ func onlyText(at string, v any) error {
 		}
 		return nil
 	case nil:
-		return fmt.Errorf("%s has no value. '' is an empty text", at)
+		return fmt.Errorf("%s has no value", at)
 	}
 	return fmt.Errorf("%s is no text. It needs quotes", at)
-}
-
-// changes moves a single change into the list.
-func (m *Mutant) changes() error {
-	single := m.Change != Change{}
-	switch {
-	case single && m.Changes != nil:
-		return errors.New("has changes, and also a change of its own")
-	case single:
-		m.Changes = []Change{m.Change}
-		m.Change = Change{}
-	case len(m.Changes) == 0:
-		return errors.New("has no old and new text")
-	}
-	return nil
 }
 
 func (s *Suite) validate() error {
@@ -216,43 +211,6 @@ func (s *Suite) validate() error {
 		if m.Temporal != nil && !m.Holds() {
 			bad("%s has temporal, but also breaks or keeps, which can name temporal properties themselves", at)
 		}
-		if len(m.Mutants) > 0 && !m.Holds() {
-			bad("%s has mutants, but also breaks or keeps. A mutant proves something only if everything holds without it", at)
-		}
-		mutants := map[string]bool{}
-		for i := range m.Mutants {
-			mu := &m.Mutants[i]
-			at := fmt.Sprintf("the model %s: the mutant %q", m.Module, mu.Name)
-			switch {
-			case mu.Name == "":
-				at = fmt.Sprintf("the model %s: mutants[%d]", m.Module, i)
-				bad("%s has no name", at)
-			case mutants[mu.Name]:
-				bad("%s is there twice", at)
-			}
-			mutants[mu.Name] = true
-			if mu.Breaks == nil || mu.Breaks.empty() {
-				bad("%s has to name what it breaks", at)
-			}
-			if err := mu.changes(); err != nil {
-				bad("%s %w", at, err)
-			}
-			for i, c := range mu.Changes {
-				at := at
-				if len(mu.Changes) > 1 {
-					at = fmt.Sprintf("%s: changes[%d]", at, i)
-				}
-				if c.In != "" && (filepath.Base(c.In) != c.In || filepath.Ext(c.In) != ".qnt") {
-					bad("%s: %q is no .qnt file in this directory", at, c.In)
-				}
-				switch {
-				case c.Old == "" || c.New == nil:
-					bad("%s needs old and new. new: '' deletes the text", at)
-				case c.Old == *c.New:
-					bad("%s changes nothing", at)
-				}
-			}
-		}
 	}
 	outs := map[string]bool{}
 	for i, d := range s.Testdata {
@@ -260,6 +218,12 @@ func (s *Suite) validate() error {
 		if d.Module == "" {
 			at = fmt.Sprintf("testdata[%d]", i)
 			bad("%s has no module", at)
+		}
+		if d.MaxSteps != 0 && !d.Histories {
+			bad("%s has maxSteps, which is only for histories", at)
+		}
+		if d.MaxStates != 0 && !d.Histories {
+			bad("%s has maxStates, which is only for histories", at)
 		}
 		switch {
 		case d.Out == "":
@@ -282,40 +246,3 @@ var portable = regexp.MustCompile(`^([A-Za-z0-9._-]*[A-Za-z0-9_-]/)*[A-Za-z0-9._
 
 // device is a path with a name that stands for a device on Windows, also with an extension: https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
 var device = regexp.MustCompile(`(?i)(^|/)(con|prn|aux|nul|com[1-9]|lpt[1-9])([./]|$)`)
-
-// Apply returns the files that the mutant changes, by name, with their new text. file is the one with the module, and read
-// returns the text of a file.
-func (m Mutant) Apply(file string, read func(name string) (string, error)) (map[string]string, error) {
-	out, comments := map[string]string{}, map[string][]string{}
-	var errs []error
-	for _, c := range m.Changes {
-		in := cmp.Or(c.In, file)
-		text, ok := out[in]
-		if !ok {
-			var err error
-			if text, err = read(in); err != nil {
-				return nil, err
-			}
-			// The list has no line ends of Windows either.
-			text = strings.ReplaceAll(text, "\r\n", "\n")
-			out[in], comments[in] = text, syntax.Comments(text)
-		}
-		if n := strings.Count(text, c.Old); n != 1 {
-			errs = append(errs, fmt.Errorf("%q occurs %d times in %s, want 1", c.Old, n, in))
-			continue
-		}
-		out[in] = strings.Replace(text, c.Old, *c.New, 1)
-	}
-	for _, name := range slices.Sorted(maps.Keys(out)) {
-		for _, comment := range syntax.Comments(out[name]) {
-			// It could hide more than the writer of the mutant sees, and that could be why an invariant breaks. Each comment counts
-			// once, since a new one can have the text of an old one.
-			if i := slices.Index(comments[name], comment); i >= 0 {
-				comments[name] = slices.Delete(comments[name], i, i+1)
-				continue
-			}
-			errs = append(errs, fmt.Errorf("the change makes a new comment in %s, %q. A mutant cannot have one, but goint.yaml can, with #", name, comment))
-		}
-	}
-	return out, errors.Join(errs...)
-}

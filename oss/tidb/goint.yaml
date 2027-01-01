@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../goint.schema.json
+testdata:
+  - module: mixed
+    histories: true
+    out: oss/tidb/histories.json
+  # This is too large to visit all states.
+  - module: test1
+    histories: true
+    maxStates: 1000000
+    out: oss/tidb/large.json

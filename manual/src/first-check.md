@@ -18,7 +18,9 @@ These are the parts of a spec:
 - **`init`** sets the first state.
 - **`step`** says everything that can happen next.
   Here, any buyer can choose a ticket or pay.
-  In an action, `sold' = sold + 1` sets the value of `sold` in the next state, and a line without `'` is a condition.
+  `nondet b = BUYERS.oneOf()` chooses a buyer, and goint tries each one. `any { ... }` takes one of its lines.
+- **Actions**, such as `pay`, say when something is possible, and what it changes.
+  `sold' = sold + 1` sets the value of `sold` in the next state, and a line without `'` is a condition. `all { ... }` is possible only if all of its conditions are true.
 - An **invariant** must be true in every state.
 - An **observation** must be true in some state.
   It shows that the spec can do something at all.
@@ -85,10 +87,10 @@ The shop must look again when the payment arrives.
 Change `pay`:
 
 ```quint
-{{#include ../examples/tickets/tickets.qnt:pay}}
+{{#include ../examples/fixed/tickets.qnt:pay}}
 ```
 
-<!-- in tickets -->
+<!-- in fixed -->
 ```console
 $ goint verify tickets.qnt
 [ok] No violation found (9 states, up to 4 steps, 1.3ms)
@@ -103,13 +105,21 @@ The observation `soldOut` is reached, so the shop does sell the ticket.
 
 An invariant can be true for a bad reason, such as a typing mistake in the invariant itself.
 So let goint put the mistake back, and see whether the invariant notices.
-Save this as `goint.yaml`, beside the spec:
+Such a deliberate mistake is a *mutant*, and it is a comment above the code that it changes:
 
-```yaml
-{{#include ../examples/tickets/goint.yaml:2:8}}
+```quint
+{{#include ../examples/checked/tickets.qnt:pay}}
 ```
 
-<!-- in tickets -->
+goint takes out the code after `//@-`, and puts in the code after `//@+`. Then `neverOversold` must break.
+
+Save this as `goint.yaml`, beside the spec, so that goint knows what to check:
+
+```yaml
+{{#include ../examples/checked/goint.yaml}}
+```
+
+<!-- in checked -->
 ```console
 $ goint check
 [ok] tickets: holds (9 states)
@@ -126,6 +136,6 @@ It also fails if no state reaches an observation, or if nothing checks an invari
 
 ## Where to go next
 
+- [Testing code against a spec](testing-code.md) finds the same mistake in the real code of the shop, in Go or in any other language.
 - [Checking a project](project.md) explains `goint.yaml`.
 - [Checking every state](verify.md) has more about `goint verify`.
-- [Testing Go code against a spec](go.md) finds the same mistake in the real code of the shop.

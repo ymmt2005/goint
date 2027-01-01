@@ -89,19 +89,29 @@ func SplitExprs(path, src string) ([]string, error) {
 	return out, nil
 }
 
-// Comments returns the comments of a source. If there is a mistake in it, these are the ones before.
-func Comments(src string) []string {
-	f := &File{}
-	_, _ = scan(f, src)
-	var out []string
-	for _, c := range f.comments {
-		out = append(out, src[c[0]:c[1]])
+// Token is a word, a symbol, a number or a string. Pos and End are its range in the source.
+type Token struct {
+	Text     string
+	Pos, End int
+}
+
+// Tokens returns the tokens of a source, without comments, and the ranges of all comments. If there is a mistake in it, these are the ones before.
+func Tokens(src string) (tokens []Token, comments [][2]int, err error) {
+	f := &File{Src: src}
+	all, e := scan(f, src)
+	for _, t := range all {
+		if t.kind != doc && t.kind != eof {
+			tokens = append(tokens, Token{t.text, t.pos, t.end})
+		}
 	}
-	return out
+	if e != nil {
+		return tokens, f.comments, e
+	}
+	return tokens, f.comments, nil
 }
 
 func parse(path, src string, read func(p *parser)) (err error) {
-	p := &parser{file: &File{Path: path}, skip: map[int]bool{}, parens: map[int]bool{}}
+	p := &parser{file: &File{Path: path, Src: src}, skip: map[int]bool{}, parens: map[int]bool{}}
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(*Error)

@@ -19,6 +19,7 @@ import (
 type recorder struct {
 	testing.TB
 	text, log string
+	logs      []string
 	failed    bool
 }
 
@@ -26,7 +27,10 @@ func (r *recorder) Helper() {}
 
 func (r *recorder) Failed() bool { return r.failed }
 
-func (r *recorder) Logf(format string, args ...any) { r.log = fmt.Sprintf(format, args...) }
+func (r *recorder) Logf(format string, args ...any) {
+	r.log = fmt.Sprintf(format, args...)
+	r.logs = append(r.logs, r.log)
+}
 
 func (r *recorder) Fatalf(format string, args ...any) {
 	r.text = fmt.Sprintf(format, args...)
@@ -93,6 +97,18 @@ func TestVersion1(t *testing.T) {
 		{{"init", 0, "Nobody"}, {"wait", 0, "Nobody"}},
 	}; !reflect.DeepEqual(states, want) {
 		t.Errorf("got %+v, want %+v", states, want)
+	}
+}
+
+// TestVariableStep has a file of goint 0.3, in which a variable can have the name step.
+func TestVariableStep(t *testing.T) {
+	type state struct {
+		Did  string `json:"did"`
+		Step int    `json:"step"`
+	}
+	h := Histories[state](t, source(`{"version": 1, "histories": [[{"did": "init", "step": 0}, {"did": "go", "step": 1}]]}`))[0]
+	if want := []state{{"init", 0}, {"go", 1}}; !reflect.DeepEqual(h.States, want) || h.Steps != nil {
+		t.Errorf("got %v and the steps %v", h.States, h.Steps)
 	}
 }
 
@@ -218,6 +234,9 @@ func TestMistakes(t *testing.T) {
 		{"no file", func(t testing.TB) { Cases[any](t, File("testdata/none.json")) }, "testdata/none.json"},
 		{"an old file", func(t testing.TB) { Cases[any](t, source(`[{"a": 1}]`)) }, "this is no file of goint generate"},
 		{"no version", func(t testing.TB) { Cases[any](t, source(`{"cases": [1]}`)) }, "since it has no version"},
+		{"another form of missing", func(t testing.TB) {
+			Histories[any](t, source(`{"version": 1, "missing": 1, "histories": [[{"n": 0}, {"n": 1}]]}`))
+		}, "the key missing: "},
 		{"a later version", func(t testing.TB) { Cases[any](t, source(`{"version": 2, "cases": {"form": "new"}}`)) }, "the file has version 2 of the format, and this version of goint knows only 1"},
 		{"a wrong version", func(t testing.TB) { Cases[any](t, source(`{"version": "1", "cases": [1]}`)) }, "the version: "},
 		{"nothing", func(t testing.TB) { Cases[any](t, source(`{"version": 1}`)) }, "it has no cases"},
@@ -386,17 +405,11 @@ func TestReplay(t *testing.T) {
 // TestSpec checks that a spec gives the same as the file that goint generate wrote for it.
 func TestSpec(t *testing.T) {
 	const dir = "../examples/login/"
-	var cases [2]any
-	var states [2][]History[map[string]any]
-	for i, s := range []func(module, file string) Source{
-		func(module, _ string) Source { return Spec{File: dir + "login.qnt", Module: module} },
-		func(_, file string) Source { return File(dir + "testdata/quint/" + file) },
-	} {
-		cases[i] = Cases[any](t, s("login_cases", "cases.json"))
-		states[i] = Histories[map[string]any](t, s("login_histories", "histories.json"))
+	if got, want := Cases[any](t, Spec{File: dir + "login.qnt", Module: "login_cases"}), Cases[any](t, File(dir+"testdata/quint/cases.json")); !reflect.DeepEqual(got, want) {
+		t.Errorf("cases: got %v, want %v", got, want)
 	}
-	if !reflect.DeepEqual(cases[0], cases[1]) || !reflect.DeepEqual(states[0], states[1]) {
-		t.Error("they differ")
+	if got, want := Histories[map[string]any](t, Spec{File: dir + "login.qnt", Module: "login_design"}), Histories[map[string]any](t, File(dir+"testdata/quint/histories.json")); !reflect.DeepEqual(got, want) {
+		t.Errorf("histories: got %v, want %v", got, want)
 	}
 
 	outside := filepath.Join(t.TempDir(), "main.qnt")
@@ -474,19 +487,57 @@ func TestSpecLimits(t *testing.T) {
 		t.Errorf("there is no limit: %+v", old)
 	}
 	runs := func(t testing.TB) {
-		Histories[map[string]any](t, Spec{File: "../examples/login/login.qnt", Module: "login_histories"})
+		Histories[map[string]any](t, Spec{File: "../examples/login/login.qnt", Module: "login_design"})
 	}
-	for want, change := range map[string]func(){
-		"":                              func() {},
-		"limit on the number of states": func() { limits.MaxStates = 5 },
-		"limit on the memory":           func() { limits.MaxHeap = 1 },
-	} {
+	const large = "the model is too large to choose from all of its steps. Make it smaller, or set MaxStates"
+	for _, c := range []struct {
+		change func()
+		want   string
+	}{{func() {}, ""}, {func() { limits.MaxStates = 5 }, large}, {func() { limits.MaxHeap = 1 }, "goint stopped at the limit on the memory"}} {
 		limits = old
-		change()
+		c.change()
+		want := c.want
 		if got := failure(t, runs); want == "" && got != "" || !strings.Contains(got, want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
+	limits = old
+
+	// With MaxStates, it uses random runs instead, and says so.
+	for states, sample := range map[int]bool{9: true, 10: false} {
+		r := &recorder{TB: t}
+		s := Spec{File: "testdata/steps.qnt", MaxStates: states, MaxSteps: 500}
+		all := Histories[map[string]any](r, s)
+		steps := 0
+		for _, h := range all {
+			steps += len(h.States) - 1
+		}
+		if (steps == 500) != sample || strings.Contains(r.log, "testdata/steps.qnt: the model is too large") != sample {
+			t.Errorf("%d states: got %d steps, and the log %q", states, steps, r.log)
+		}
+	}
+	if got := failure(t, func(t testing.TB) { Histories[any](t, Spec{File: "testdata/steps.qnt", MaxStates: -1}) }); !strings.Contains(got, "MaxStates is -1") {
+		t.Errorf("got %q", got)
+	}
+}
+
+// TestSpecTurns checks that tests at the same time do not take the memory from each other. It would turn some of their models into ones that are too large.
+func TestSpecTurns(t *testing.T) {
+	old := limits
+	defer func() { limits = old }()
+	limits.MaxHeap = 50 << 20
+	t.Run("all", func(t *testing.T) {
+		for i := range 6 {
+			t.Run(fmt.Sprint(i), func(t *testing.T) {
+				t.Parallel()
+				r := &recorder{TB: t}
+				Histories[map[string]any](r, Spec{File: "testdata/grid.qnt", MaxSteps: 2000, MaxStates: 1_000_000})
+				if strings.Contains(r.log, "random runs") {
+					t.Errorf("got the log %q", r.log)
+				}
+			})
+		}
+	})
 }
 
 // TestUnchecked checks that a test hears of the invariants that nobody has checked for its histories.
@@ -495,6 +546,134 @@ func TestUnchecked(t *testing.T) {
 	Histories[map[string]any](r, Spec{File: "testdata/prefix.qnt", Module: "runs"})
 	if want := "testdata/prefix.qnt, module runs: not checked for these histories, since an import hides them or gives them a prefix: d::small"; r.log != want {
 		t.Errorf("got %q, want %q", r.log, want)
+	}
+}
+
+// TestSteps checks the steps, from a spec and from a file.
+func TestSteps(t *testing.T) {
+	type state struct {
+		N   int     `json:"n"`
+		Who Variant `json:"who"`
+	}
+	type add struct {
+		By int     `json:"by"`
+		Of Variant `json:"of"`
+	}
+	h := Histories[state](t, File("testdata/v1_steps.json"))[0]
+	var in add
+	if err := h.Steps[1].With(&in); err != nil || in != (add{2, `Holds(["ann",2])`}) {
+		t.Errorf("got %+v, %v", in, err)
+	}
+	if len(h.Steps) != len(h.States) || h.Steps[0].Action != "" || h.Steps[1].Action != "add" || h.Steps[2].Action != "wait" {
+		t.Errorf("got the steps %v", h.Steps)
+	}
+	if err := h.Steps[2].With(&struct{}{}); err != nil {
+		t.Errorf("no data: %v", err)
+	}
+	// Nothing of another step stays.
+	old := map[string]string{"a": "x"}
+	if err := h.Steps[2].With(&old); err != nil || len(old) != 0 {
+		t.Errorf("got %v, %v", old, err)
+	}
+	if err := errors.Join(h.Steps[1].With(add{}), h.Steps[1].With((*add)(nil))); err == nil || strings.Count(err.Error(), "\n") != 1 {
+		t.Errorf("the pointers lead nowhere: got %v", err)
+	}
+	for want, to := range map[string]any{
+		"the data of the action add: ": &struct {
+			By int `json:"by"`
+		}{},
+		"the data of the action add: the type has a field for /left, and the spec has nothing there": &struct {
+			add
+			Left int `json:"left"`
+		}{},
+	} {
+		if err := h.Steps[1].With(to); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%T: got %v, want %s", to, err, want)
+		}
+	}
+	// These are steps of a spec with //goint:refuses and //goint:answer.
+	marked := Histories[state](t, source(`{"version": 1, "histories": [[{"n": 0, "who": "Nobody"},
+		{"step": {"action": "add", "with": {}, "refused": ["too late", "too many"]}}, {"step": {"action": "add", "with": {}, "answer": {"ok": true}}, "n": 1}]]}`))[0].Steps
+	var answer struct {
+		OK bool `json:"ok"`
+	}
+	if len(marked[1].Refused) != 2 || len(marked[2].Refused) != 0 || marked[2].Answer(&answer) != nil || !answer.OK {
+		t.Errorf("got %v and the answer %v", marked, answer)
+	}
+	for want, err := range map[string]error{
+		"the action add has no answer": marked[1].Answer(&answer),
+		"the answer of the action add: the type has a field for /left": marked[2].Answer(&struct {
+			OK   bool `json:"ok"`
+			Left int  `json:"left"`
+		}{}),
+		"the answer of the action add: ": marked[2].Answer(nil),
+	} {
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+	if got, want := fmt.Sprint(marked[1], "; ", marked[2]), `add {} (refused: too late, too many); add {} (answer: {"ok": true})`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+
+	const last = "\n  1: add {\"by\": 2, \"of\": {\"Holds\": [\"ann\", 2]}}: n = 2\n  2: wait {}: nothing"
+	if got := failure(t, func(t testing.TB) {
+		h.Replay(t, func(n int) error {
+			if n == 2 {
+				return errors.New("wrong")
+			}
+			return nil
+		}, func(state) error { return nil })
+	}); !strings.HasSuffix(got, last) {
+		t.Errorf("got %q, want the end %q", got, last)
+	}
+
+	// With a limit, the log says what is missing. Without one, there is room for everything.
+	type counter struct {
+		N int `json:"n"`
+	}
+	for _, c := range []struct {
+		limit int
+		// fatal is how the test ends, and log is what it says before.
+		fatal, log string
+	}{
+		{0, "", "no step can notice these mutants: it counts too far"},
+		{43, "", "no step can notice these mutants: it counts too far"},
+		{40, "", "testdata/steps.qnt: 6% of the pairs of facts do not fit into 40 steps. 43 have room for all of them"},
+		{37, "testdata/steps.qnt: the histories need 38 steps to have each mutant and each fact once, and the limit is 37. Set MaxSteps to 38 or more.", ""},
+	} {
+		var logs string
+		steps := 0
+		got := failure(t, func(r testing.TB) {
+			defer func() { logs = strings.Join(r.(*recorder).logs, "\n") }()
+			for _, h := range Histories[counter](r, Spec{File: "testdata/steps.qnt", MaxSteps: c.limit}) {
+				steps += len(h.Steps) - 1
+			}
+		})
+		if !strings.HasPrefix(got, c.fatal) || (got == "") != (c.fatal == "") || !strings.Contains(logs, c.log) || strings.Contains(logs, "do not fit") != (c.limit == 40) {
+			t.Errorf("limit %d: got %q, and the log %q", c.limit, got, logs)
+		}
+		if got == "" && (steps == 0 || c.limit > 0 && steps > c.limit) {
+			t.Errorf("limit %d: got %d steps", c.limit, steps)
+		}
+		if strings.Contains(logs, "are missing in these histories") {
+			t.Errorf("limit %d: the log says it twice: %q", c.limit, logs)
+		}
+	}
+
+	// A file says it, too.
+	r := &recorder{TB: t}
+	Histories[counter](r, source(`{"version": 1, "missing": {"pairs": 2, "of": 90}, "histories": [[{"n": 0}, {"n": 1}]]}`))
+	if want := "2 of the 90 pairs of facts are missing in these histories"; !strings.Contains(r.log, want) {
+		t.Errorf("got the log %q, want %q", r.log, want)
+	}
+}
+
+// TestSpecNeedsMore checks that a test fails if not all pairs fit into the default limit. Nobody reads the log of a test that passes.
+func TestSpecNeedsMore(t *testing.T) {
+	got := failure(t, func(t testing.TB) { Histories[map[string]any](t, Spec{File: "testdata/grid.qnt"}) })
+	if want := " of the pairs of facts do not fit into 100000 steps. Set MaxSteps to 270300 to have all of them, or to 100000 to accept this."; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

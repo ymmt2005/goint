@@ -1,0 +1,626 @@
+[
+ {
+  "name": "own-lock-does-not-block-the-reader",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "\tif l.startTS > ts ||",
+    "\tif l.startTS >= ts ||"
+   ]
+  ]
+ },
+ {
+  "name": "reader-stops-at-a-version-that-is-too-new",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t// Read the first committed value that can be seen at startTS.\n",
+    "\t\tif value.commitTS > startTS {\n\t\t\t// The key is newer than the snapshot.\n\t\t\treturn mvccValue{}, nil\n\t\t}\n\t\t// Read the first committed value that can be seen at startTS.\n"
+   ]
+  ]
+ },
+ {
+  "name": "reader-seeks-and-does-not-compare-the-key",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdec2 := valueDecoder{expectKey: key}\n\tfor iter.Valid() {\n\t\tok, err := dec2.Decode(iter)\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, err\n\t\t}\n\t\tif !ok {\n\t\t\tbreak\n\t\t}\n\n\t\tvalue := dec2.value\n\t\tif value.valueType == typeRollback || value.valueType == typeLock {\n\t\t\tcontinue\n\t\t}\n\t\t// Read the first committed value that can be seen at startTS.\n\t\tif value.commitTS <= startTS {\n\t\t\tif value.valueType == typeDelete {\n\t\t\t\treturn mvccValue{}, nil\n\t\t\t}\n\t\t\treturn value, nil\n\t\t}\n\t}\n",
+    "\t// The versions are sorted, so go straight to the first one that can be seen at startTS.\n\tfor ok := iter.Seek(mvccEncode(key, startTS)); ok; ok = iter.Iterator.Next() {\n\t\t_, ver, err := mvccDecode(iter.Key())\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, err\n\t\t}\n\t\tif ver == lockVer {\n\t\t\tcontinue\n\t\t}\n\t\tvar value mvccValue\n\t\tif err := value.UnmarshalBinary(iter.Value()); err != nil {\n\t\t\treturn mvccValue{}, err\n\t\t}\n\t\tif value.valueType == typeRollback || value.valueType == typeLock {\n\t\t\tcontinue\n\t\t}\n\t\tif value.valueType == typeDelete {\n\t\t\treturn mvccValue{}, nil\n\t\t}\n\t\treturn value, nil\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "reader-passes-a-lock-with-a-later-limit",
+  "file": "internal/mockstore/mocktikv/mvcc.go",
+  "edits": [
+   [
+    "\t// for point get latest version.\n",
+    "\t// It commits after minCommitTS, so ts cannot see it.\n\tif l.minCommitTS > ts {\n\t\treturn ts, nil\n\t}\n\t// for point get latest version.\n"
+   ]
+  ]
+ },
+ {
+  "name": "repeated-lock-returns-no-value",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t// For pessimisticLockMutation, check the corresponding rollback record, there may be rollbackLock\n",
+    "\tif alreadyLocked && dec.lock.forUpdateTS >= forUpdateTS && lctx.returnValues {\n\t\t// The request came before, so the client has the value.\n\t\tlctx.results = append(lctx.results, &kvrpcpb.PessimisticLockKeyResult{\n\t\t\tType: kvrpcpb.PessimisticLockKeyResultType_LockResultNormal,\n\t\t})\n\t\treturn nil\n\t}\n\n\t// For pessimisticLockMutation, check the corresponding rollback record, there may be rollbackLock\n"
+   ]
+  ]
+ },
+ {
+  "name": "late-lock-request-takes-the-time-of-the-lock",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t// For pessimisticLockMutation, check the corresponding rollback record, there may be rollbackLock\n",
+    "\tif alreadyLocked && dec.lock.forUpdateTS > forUpdateTS {\n\t\t// This is an old request, and the lock is newer.\n\t\tforUpdateTS = dec.lock.forUpdateTS\n\t}\n\n\t// For pessimisticLockMutation, check the corresponding rollback record, there may be rollbackLock\n"
+   ]
+  ]
+ },
+ {
+  "name": "own-commit-is-no-conflict",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tif dec.value.commitTS > forUpdateTS {\n",
+    "\tif dec.value.commitTS > forUpdateTS && dec.value.startTS != startTS {\n"
+   ]
+  ]
+ },
+ {
+  "name": "record-at-the-same-time-is-a-conflict",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tif dec.value.commitTS > forUpdateTS {\n",
+    "\tif dec.value.commitTS >= forUpdateTS {\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-after-a-rollback-succeeds",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tc, ok, err1 := getTxnCommitInfo(iter, key, startTS)\n",
+    "\t\t_, ok, err1 := getTxnCommitInfo(iter, key, startTS)\n"
+   ],
+   [
+    "\t\tif ok && c.valueType != typeRollback {\n\t\t\t// c.valueType != typeRollback means the transaction is already committed, do nothing.\n",
+    "\t\tif ok {\n\t\t\t// The transaction is already done, do nothing.\n"
+   ]
+  ]
+ },
+ {
+  "name": "repeated-commit-fails-under-the-lock-of-another",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tif !ok || dec.lock.startTS != startTS {\n\t\t// If the lock of this transaction is not found",
+    "\tif ok && dec.lock.startTS != startTS {\n\t\t// The lock is replaced by another transaction.\n\t\treturn ErrRetryable(\"txn not found\")\n\t}\n\tif !ok || dec.lock.startTS != startTS {\n\t\t// If the lock of this transaction is not found"
+   ]
+  ]
+ },
+ {
+  "name": "pessimistic-check-does-not-look-at-the-kind-of-lock",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "if resolvingPessimisticLock && lock.op == kvrpcpb.Op_PessimisticLock {",
+    "if resolvingPessimisticLock {"
+   ]
+  ]
+ },
+ {
+  "name": "expired-lock-compared-with-its-start",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\t\tif err = pessimisticRollbackKey(mvcc.getDB(\"\"), batch, primaryKey, lock.startTS, lock.forUpdateTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = pessimisticRollbackKey(mvcc.getDB(\"\"), batch, primaryKey, lock.startTS, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "no-record-if-another-transaction-has-the-key",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t// If the commit info of the current transaction exists.\n\t\tc, ok, err1",
+    "\t\t// If the commit info of the current transaction exists.\n\t\treplaced := ok\n\t\tc, ok, err1"
+   ],
+   [
+    "\t\t\t// If current transaction is already rollback.\n\t\t\treturn 0, 0, kvrpcpb.Action_NoAction, nil\n\t\t}\n",
+    "\t\t\t// If current transaction is already rollback.\n\t\t\treturn 0, 0, kvrpcpb.Action_NoAction, nil\n\t\t}\n\t\tif replaced {\n\t\t\t// Another transaction has the key, so this one was rolled back before.\n\t\t\treturn 0, 0, action, nil\n\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "pushed-lock-loses-its-size",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\t\twriteValue, err1 := lock.MarshalBinary()\n",
+    "\t\t\t\t\tpushed := mvccLock{\n\t\t\t\t\t\tstartTS:     lock.startTS,\n\t\t\t\t\t\tprimary:     lock.primary,\n\t\t\t\t\t\tvalue:       lock.value,\n\t\t\t\t\t\top:          lock.op,\n\t\t\t\t\t\tttl:         lock.ttl,\n\t\t\t\t\t\tforUpdateTS: lock.forUpdateTS,\n\t\t\t\t\t\tminCommitTS: lock.minCommitTS,\n\t\t\t\t\t}\n\t\t\t\t\twriteValue, err1 := pushed.MarshalBinary()\n"
+   ]
+  ]
+ },
+ {
+  "name": "prewrite-always-takes-the-limit-of-the-lock",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif minCommitTS < dec.lock.minCommitTS {\n",
+    "\t\tif dec.lock.minCommitTS > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "prewrite-after-a-lost-lock-does-not-say-so",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\tif pessimisticAction == kvrpcpb.PrewriteRequest_DO_PESSIMISTIC_CHECK {\n\t\t\t\t// NOTE: A special handling.\n\t\t\t\t// When pessimistic txn prewrite meets lock, set the TTL = 0 means\n\t\t\t\t// telling TiDB to rollback the transaction **unconditionly**.\n\t\t\t\tdec.lock.ttl = 0\n\t\t\t}\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "prewrite-takes-a-lost-lock-again",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif pessimisticAction == kvrpcpb.PrewriteRequest_DO_PESSIMISTIC_CHECK {\n\t\t\treturn ErrAbort(\"pessimistic lock not found\")\n\t\t}\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "prewrite-does-not-look-for-its-rollback",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tneedCheckRollback := true\n",
+    "\t// There can only be a rollback between startTS and forUpdateTS for a pessimistic lock.\n\tneedCheckRollback := m.Op == kvrpcpb.Op_PessimisticLock\n"
+   ]
+  ]
+ },
+ {
+  "name": "resolve-takes-away-older-locks",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tif commitTS > 0 {\n",
+    "\t\tif ok && dec.lock.startTS <= startTS {\n\t\t\tif commitTS > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "resolve-rolls-back-the-start-of-the-region",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t\terr = rollbackLock(batch, currKey, startTS)\n",
+    "\t\t\t\terr = rollbackLock(batch, startKey, startTS)\n"
+   ]
+  ]
+ },
+ {
+  "name": "detector-forgets-the-other-one-of-a-deadlock",
+  "file": "internal/mockstore/deadlock/deadlock.go",
+  "edits": [
+   [
+    "\t\td.register(sourceTxn, waitForTxn, keyHash)\n\t}\n",
+    "\t\td.register(sourceTxn, waitForTxn, keyHash)\n\t} else {\n\t\t// sourceTxn has to end, so the other one can go on.\n\t\tdelete(d.waitForMap, waitForTxn)\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "commit-forgets-all-older-waits",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "Commit(keys [][]byte, startTS, commitTS uint64) error {\n\tmvcc.mu.Lock()\n\tdefer func() {\n\t\tmvcc.mu.Unlock()\n\t\tmvcc.deadlockDetector.CleanUp(startTS)\n",
+    "Commit(keys [][]byte, startTS, commitTS uint64) error {\n\tmvcc.mu.Lock()\n\tdefer func() {\n\t\tmvcc.mu.Unlock()\n\t\tmvcc.deadlockDetector.Expire(startTS + 1)\n"
+   ]
+  ]
+ },
+ {
+  "name": "detector-keeps-one-wait-for-each-key",
+  "file": "internal/mockstore/deadlock/deadlock.go",
+  "edits": [
+   [
+    "\tfor _, tar := range list.txns {\n\t\tif tar.txn == waitForTxn && tar.keyHash == keyHash {\n\t\t\treturn\n",
+    "\tfor i, tar := range list.txns {\n\t\tif tar.keyHash == keyHash {\n\t\t\t// Only one transaction has the lock of a key.\n\t\t\tlist.txns[i] = pair\n\t\t\treturn\n"
+   ]
+  ]
+ },
+ {
+  "name": "prewrite-registers-a-wait",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\terr = prewriteMutation(mvcc.getDB(\"\"), batch, m, startTS, primary, ttl, txnSize, pessimisticAction, minCommitTS, req.AssertionLevel)\n",
+    "\t\terr = prewriteMutation(mvcc.getDB(\"\"), batch, m, startTS, primary, ttl, txnSize, pessimisticAction, minCommitTS, req.AssertionLevel)\n\t\tif locked, ok := err.(*ErrLocked); ok {\n\t\t\t// Who meets a lock waits for it.\n\t\t\tif errDeadlock := mvcc.deadlockDetector.Detect(startTS, locked.StartTS, farm.Fingerprint64(m.Key)); errDeadlock != nil {\n\t\t\t\terr = &ErrDeadlock{\n\t\t\t\t\tLockKey:        m.Key,\n\t\t\t\t\tLockTS:         locked.StartTS,\n\t\t\t\t\tDealockKeyHash: errDeadlock.KeyHash,\n\t\t\t\t}\n\t\t\t}\n\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "prewrite-cleans-the-detector",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\treturn []error{err}\n\t}\n\n\treturn errs\n}\n\nfunc checkConflictValue",
+    "\t\treturn []error{err}\n\t}\n\t// It has all of its locks, so it does not wait any longer.\n\tmvcc.deadlockDetector.CleanUp(startTS)\n\n\treturn errs\n}\n\nfunc checkConflictValue"
+   ]
+  ]
+ },
+ {
+  "name": "detector-forgets-a-wait-after-a-conflict",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\t\t})\n\t\t} else {\n\t\t\treturn err\n\t\t}\n",
+    "\t\t\t})\n\t\t} else {\n\t\t\t// The client starts again with a new forUpdateTS.\n\t\t\tmvcc.deadlockDetector.CleanUp(startTS)\n\t\t\treturn err\n\t\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "detector-gets-the-for-update-time",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "mvcc.deadlockDetector.Detect(startTS, dec.lock.startTS,",
+    "mvcc.deadlockDetector.Detect(forUpdateTS, dec.lock.startTS,"
+   ]
+  ]
+ },
+ {
+  "name": "detector-only-registers-older-transactions",
+  "file": "internal/mockstore/deadlock/deadlock.go",
+  "edits": [
+   [
+    "\tif err == nil {\n\t\td.register(",
+    "\t// In each cycle, there is a transaction that waits for a younger one.\n\tif err == nil && sourceTxn < waitForTxn {\n\t\td.register("
+   ]
+  ]
+ },
+ {
+  "name": "commit-time-remembered-before-the-commit",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// committed has the commitTS of the transactions, so that a check does not have to look for it.\n\tcommitted map[uint64]uint64\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tcommitted:        make(map[uint64]uint64),\n"
+   ],
+   [
+    "\tfor _, k := range keys {\n\t\terr := commitKey(",
+    "\tmvcc.committed[startTS] = max(mvcc.committed[startTS], commitTS)\n\tfor _, k := range keys {\n\t\terr := commitKey("
+   ],
+   [
+    "\taction = kvrpcpb.Action_NoAction\n\n",
+    "\taction = kvrpcpb.Action_NoAction\n\n\tif ts := mvcc.committed[lockTS]; ts > 0 {\n\t\treturn 0, ts, action, nil\n\t}\n\n"
+   ]
+  ]
+ },
+ {
+  "name": "newest-change-goes-back",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// newest has the time of the newest record of each key.\n\tnewest map[string]uint64\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tnewest:           make(map[string]uint64),\n"
+   ],
+   [
+    "\tval, err := checkConflictValue(iter, mutation, forUpdateTS, startTS, true, kvrpcpb.AssertionLevel_Off, lctx.LockOnlyIfExists, lctx.WakeUpMode == kvrpcpb.PessimisticLockWakeUpMode_WakeUpModeForceLock)\n",
+    "\tconflictTS := forUpdateTS\n\tif mvcc.newest[string(mutation.Key)] <= forUpdateTS {\n\t\t// Nothing is newer, so there is no conflict.\n\t\tconflictTS = math.MaxUint64\n\t}\n\tval, err := checkConflictValue(iter, mutation, conflictTS, startTS, true, kvrpcpb.AssertionLevel_Off, lctx.LockOnlyIfExists, lctx.WakeUpMode == kvrpcpb.PessimisticLockWakeUpMode_WakeUpModeForceLock)\n"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tif err := mvcc.getDB(\"\").Write(batch, nil); err != nil {\n\t\treturn err\n\t}\n\tfor _, k := range keys {\n\t\tmvcc.newest[string(k)] = commitTS\n\t}\n\treturn nil\n"
+   ],
+   [
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tmvcc.newest[string(primaryKey)] = lockTS\n"
+   ],
+   [
+    "\t\treturn 0, 0, kvrpcpb.Action_LockNotExistRollback, nil\n",
+    "\t\tmvcc.newest[string(primaryKey)] = lockTS\n\t\treturn 0, 0, kvrpcpb.Action_LockNotExistRollback, nil\n"
+   ],
+   [
+    "\t\t\t\terr = commitLock(batch, dec.lock, currKey, startTS, commitTS)\n",
+    "\t\t\t\terr = commitLock(batch, dec.lock, currKey, startTS, commitTS)\n\t\t\t\tmvcc.newest[string(currKey)] = commitTS\n"
+   ],
+   [
+    "\t\t\t\terr = rollbackLock(batch, currKey, startTS)\n",
+    "\t\t\t\terr = rollbackLock(batch, currKey, startTS)\n\t\t\t\tmvcc.newest[string(currKey)] = startTS\n"
+   ]
+  ]
+ },
+ {
+  "name": "for-update-time-kept-for-all-keys",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// forUpdate has the newest forUpdateTS of each transaction. An older one is a late request.\n\tforUpdate map[uint64]uint64\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tforUpdate:        make(map[uint64]uint64),\n"
+   ],
+   [
+    "\t// For pessimisticLockMutation, check the corresponding rollback record, there may be rollbackLock\n",
+    "\tforUpdateTS = max(forUpdateTS, mvcc.forUpdate[startTS])\n\n\t// For pessimisticLockMutation, check the corresponding rollback record, there may be rollbackLock\n"
+   ],
+   [
+    "\t\tbatch.Put(writeKey, writeValue)\n\t}\n\n\treturn nil\n}\n\n// PessimisticRollback",
+    "\t\tbatch.Put(writeKey, writeValue)\n\t\tmvcc.forUpdate[startTS] = forUpdateTS\n\t}\n\n\treturn nil\n}\n\n// PessimisticRollback"
+   ]
+  ]
+ },
+ {
+  "name": "repeated-read-answered-from-memory",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// reads has what was read before. A snapshot does not change.\n\treads map[readID]mvccValue\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\treads:            make(map[readID]mvccValue),\n"
+   ],
+   [
+    "const lockVer uint64 = math.MaxUint64\n",
+    "const lockVer uint64 = math.MaxUint64\n\ntype readID struct {\n\tkey string\n\tts  uint64\n}\n"
+   ],
+   [
+    "resolvedLocks []uint64) (p Pair) {\n\tmvcc.mu.RLock()\n\tdefer mvcc.mu.RUnlock()\n\tval, err := mvcc.getValue(key, startTS, isoLevel, resolvedLocks)\n\tif err != nil {\n\t\tp.Err = err\n\t\treturn\n\t}\n",
+    "resolvedLocks []uint64) (p Pair) {\n\tmvcc.mu.Lock()\n\tdefer mvcc.mu.Unlock()\n\tid := readID{string(key), startTS}\n\tval, ok := mvcc.reads[id]\n\tif !ok {\n\t\tvar err error\n\t\tval, err = mvcc.getValue(key, startTS, isoLevel, resolvedLocks)\n\t\tif err != nil {\n\t\t\tp.Err = err\n\t\t\treturn\n\t\t}\n\t\tmvcc.reads[id] = val\n\t}\n"
+   ]
+  ]
+ },
+ {
+  "name": "only-the-last-commit-of-a-key-remembered",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// lastCommit has the startTS of the transaction that committed a key.\n\tlastCommit map[string]uint64\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tlastCommit:       make(map[string]uint64),\n"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tif err := mvcc.getDB(\"\").Write(batch, nil); err != nil {\n\t\treturn err\n\t}\n\tfor _, k := range keys {\n\t\tmvcc.lastCommit[string(k)] = startTS\n\t}\n\treturn nil\n"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS, mvcc.lastCommit[string(k)])\n"
+   ],
+   [
+    "func commitKey(db *leveldb.DB, batch *leveldb.Batch, key []byte, startTS, commitTS uint64) error {",
+    "func commitKey(db *leveldb.DB, batch *leveldb.Batch, key []byte, startTS, commitTS, lastCommit uint64) error {"
+   ],
+   [
+    "\t\tc, ok, err1 := getTxnCommitInfo(iter, key, startTS)\n\t\tif err1 != nil {\n\t\t\treturn err\n\t\t}\n\t\tif ok && c.valueType != typeRollback {\n\t\t\t// c.valueType != typeRollback means the transaction is already committed, do nothing.\n",
+    "\t\tif lastCommit == startTS {\n\t\t\t// The transaction is already committed, do nothing.\n"
+   ]
+  ]
+ },
+ {
+  "name": "expired-lock-stays-in-memory",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// pessimistic has the pessimistic locks, so that a lock request does not have to look for them.\n\tpessimistic map[string]mvccLock\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tpessimistic:      make(map[string]mvccLock),\n"
+   ],
+   [
+    "\tstartKey := mvccEncode(mutation.Key, lockVer)\n\titer := newIterator(mvcc.getDB(\"\"), &util.Range{",
+    "\tif lock, ok := mvcc.pessimistic[string(mutation.Key)]; ok && lock.startTS != startTS {\n\t\tif errDeadlock := mvcc.deadlockDetector.Detect(startTS, lock.startTS, farm.Fingerprint64(mutation.Key)); errDeadlock != nil {\n\t\t\treturn &ErrDeadlock{\n\t\t\t\tLockKey:        mutation.Key,\n\t\t\t\tLockTS:         lock.startTS,\n\t\t\t\tDealockKeyHash: errDeadlock.KeyHash,\n\t\t\t}\n\t\t}\n\t\treturn lock.lockErr(mutation.Key)\n\t}\n\n\tstartKey := mvccEncode(mutation.Key, lockVer)\n\titer := newIterator(mvcc.getDB(\"\"), &util.Range{"
+   ],
+   [
+    "\t\tbatch.Put(writeKey, writeValue)\n\t}\n\n\treturn nil\n}\n\n// PessimisticRollback",
+    "\t\tbatch.Put(writeKey, writeValue)\n\t\tmvcc.pessimistic[string(mutation.Key)] = lock\n\t}\n\n\treturn nil\n}\n\n// PessimisticRollback"
+   ],
+   [
+    "\t\treturn []error{err}\n\t}\n\n\treturn errs\n}\n\nfunc checkConflictValue",
+    "\t\treturn []error{err}\n\t}\n\tfor _, m := range mutations {\n\t\tdelete(mvcc.pessimistic, string(m.Key))\n\t}\n\n\treturn errs\n}\n\nfunc checkConflictValue"
+   ],
+   [
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdelete(mvcc.pessimistic, string(primaryKey))\n"
+   ],
+   [
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tif commitTS > 0 {\n",
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tdelete(mvcc.pessimistic, string(currKey))\n\t\t\tif commitTS > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "limit-pushed-only-once-for-a-caller",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// pushedFor has the newest caller that has pushed the limit of a transaction.\n\tpushedFor map[uint64]uint64\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tpushedFor:        make(map[uint64]uint64),\n"
+   ],
+   [
+    "\t\t\t\tif lock.minCommitTS < callerStartTS+1 {\n",
+    "\t\t\t\tif lock.minCommitTS < callerStartTS+1 && mvcc.pushedFor[lockTS] < callerStartTS {\n\t\t\t\t\tmvcc.pushedFor[lockTS] = callerStartTS\n"
+   ]
+  ]
+ },
+ {
+  "name": "check-does-not-refresh-the-snapshot",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// snapshot is what readers see. It is taken again after a change.\n\tsnapshot *leveldb.Snapshot\n}"
+   ],
+   [
+    "func (mvcc *MVCCLevelDB) getValue(",
+    "// changed drops the snapshot of the readers.\nfunc (mvcc *MVCCLevelDB) changed() {\n\tif mvcc.snapshot != nil {\n\t\tmvcc.snapshot.Release()\n\t\tmvcc.snapshot = nil\n\t}\n}\n\nfunc (mvcc *MVCCLevelDB) getValue("
+   ],
+   [
+    "resolvedLocks []uint64) (p Pair) {\n\tmvcc.mu.RLock()\n\tdefer mvcc.mu.RUnlock()\n",
+    "resolvedLocks []uint64) (p Pair) {\n\tmvcc.mu.Lock()\n\tdefer mvcc.mu.Unlock()\n"
+   ],
+   [
+    "ks [][]byte, startTS uint64, isoLevel kvrpcpb.IsolationLevel, resolvedLocks []uint64) []Pair {\n\tmvcc.mu.RLock()\n\tdefer mvcc.mu.RUnlock()\n",
+    "ks [][]byte, startTS uint64, isoLevel kvrpcpb.IsolationLevel, resolvedLocks []uint64) []Pair {\n\tmvcc.mu.Lock()\n\tdefer mvcc.mu.Unlock()\n"
+   ],
+   [
+    "\tstartKey := mvccEncode(key, lockVer)\n\titer := newIterator(mvcc.getDB(\"\"), &util.Range{\n\t\tStart: startKey,\n\t})\n\tdefer iter.Release()\n\n\treturn getValue(",
+    "\tif mvcc.snapshot == nil {\n\t\tsnapshot, err := mvcc.getDB(\"\").GetSnapshot()\n\t\tif err != nil {\n\t\t\treturn mvccValue{}, errors.WithStack(err)\n\t\t}\n\t\tmvcc.snapshot = snapshot\n\t}\n\tstartKey := mvccEncode(key, lockVer)\n\titer := &Iterator{mvcc.snapshot.NewIterator(&util.Range{\n\t\tStart: startKey,\n\t}, nil), true}\n\titer.Next()\n\tdefer iter.Release()\n\n\treturn getValue("
+   ],
+   [
+    "\t\tresp.Errors = convertToKeyErrors([]error{err})\n\t\treturn resp\n\t}\n",
+    "\t\tresp.Errors = convertToKeyErrors([]error{err})\n\t\treturn resp\n\t}\n\tmvcc.changed()\n"
+   ],
+   [
+    "\t\treturn []error{err}\n\t}\n\n\treturn errs\n}\n\nfunc checkConflictValue",
+    "\t\treturn []error{err}\n\t}\n\tmvcc.changed()\n\n\treturn errs\n}\n\nfunc checkConflictValue"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tif err := mvcc.getDB(\"\").Write(batch, nil); err != nil {\n\t\treturn err\n\t}\n\tmvcc.changed()\n\treturn nil\n"
+   ],
+   [
+    "\treturn mvcc.getDB(\"\").Write(batch, nil)\n}\n\n// BatchResolveLock",
+    "\tdefer mvcc.changed()\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n}\n\n// BatchResolveLock"
+   ]
+  ]
+ },
+ {
+  "name": "rollback-without-a-lock-is-no-change",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// changedKeys has the keys with records. The others need no search for conflicts.\n\tchangedKeys map[string]bool\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tchangedKeys:      make(map[string]bool),\n"
+   ],
+   [
+    "\tval, err := checkConflictValue(iter, mutation, forUpdateTS, startTS, true, kvrpcpb.AssertionLevel_Off, lctx.LockOnlyIfExists, lctx.WakeUpMode == kvrpcpb.PessimisticLockWakeUpMode_WakeUpModeForceLock)\n",
+    "\tvar val []byte\n\tif mvcc.changedKeys[string(mutation.Key)] {\n\t\tval, err = checkConflictValue(iter, mutation, forUpdateTS, startTS, true, kvrpcpb.AssertionLevel_Off, lctx.LockOnlyIfExists, lctx.WakeUpMode == kvrpcpb.PessimisticLockWakeUpMode_WakeUpModeForceLock)\n\t}\n"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tif err := mvcc.getDB(\"\").Write(batch, nil); err != nil {\n\t\treturn err\n\t}\n\tfor _, k := range keys {\n\t\tmvcc.changedKeys[string(k)] = true\n\t}\n\treturn nil\n"
+   ],
+   [
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tmvcc.changedKeys[string(primaryKey)] = true\n"
+   ],
+   [
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tif commitTS > 0 {\n",
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tmvcc.changedKeys[string(currKey)] = true\n\t\t\tif commitTS > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "rollback-without-a-lock-forgets-the-other-keys",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// keysOf has the keys that each transaction has locked. Without one, there is nothing to resolve.\n\tkeysOf map[uint64]map[string]bool\n}"
+   ],
+   [
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n",
+    "\t\tdeadlockDetector: deadlock.NewDetector(),\n\t\tkeysOf:           make(map[uint64]map[string]bool),\n"
+   ],
+   [
+    "func (mvcc *MVCCLevelDB) pessimisticLockMutation(",
+    "// hasLocked remembers a lock.\nfunc (mvcc *MVCCLevelDB) hasLocked(startTS uint64, key []byte) {\n\tif mvcc.keysOf[startTS] == nil {\n\t\tmvcc.keysOf[startTS] = make(map[string]bool)\n\t}\n\tmvcc.keysOf[startTS][string(key)] = true\n}\n\nfunc (mvcc *MVCCLevelDB) pessimisticLockMutation("
+   ],
+   [
+    "\t\tbatch.Put(writeKey, writeValue)\n\t}\n\n\treturn nil\n}\n\n// PessimisticRollback",
+    "\t\tbatch.Put(writeKey, writeValue)\n\t\tmvcc.hasLocked(startTS, mutation.Key)\n\t}\n\n\treturn nil\n}\n\n// PessimisticRollback"
+   ],
+   [
+    "\t\treturn []error{err}\n\t}\n\n\treturn errs\n}\n\nfunc checkConflictValue",
+    "\t\treturn []error{err}\n\t}\n\tfor _, m := range mutations {\n\t\tmvcc.hasLocked(startTS, m.Key)\n\t}\n\n\treturn errs\n}\n\nfunc checkConflictValue"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tif err := mvcc.getDB(\"\").Write(batch, nil); err != nil {\n\t\treturn err\n\t}\n\tfor _, k := range keys {\n\t\tdelete(mvcc.keysOf[startTS], string(k))\n\t}\n\treturn nil\n"
+   ],
+   [
+    "\t\t\t\t\tif err = pessimisticRollbackKey(mvcc.getDB(\"\"), batch, primaryKey, lock.startTS, lock.forUpdateTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = pessimisticRollbackKey(mvcc.getDB(\"\"), batch, primaryKey, lock.startTS, lock.forUpdateTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdelete(mvcc.keysOf[lockTS], string(primaryKey))\n"
+   ],
+   [
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n",
+    "\t\t\t\t\tif err = rollbackLock(batch, primaryKey, lockTS); err != nil {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdelete(mvcc.keysOf[lockTS], string(primaryKey))\n"
+   ],
+   [
+    "\t\treturn 0, 0, kvrpcpb.Action_LockNotExistRollback, nil\n",
+    "\t\tdelete(mvcc.keysOf, lockTS)\n\t\treturn 0, 0, kvrpcpb.Action_LockNotExistRollback, nil\n"
+   ],
+   [
+    "ResolveLock(startKey, endKey []byte, startTS, commitTS uint64) error {\n\tmvcc.mu.Lock()\n\tdefer mvcc.mu.Unlock()\n",
+    "ResolveLock(startKey, endKey []byte, startTS, commitTS uint64) error {\n\tmvcc.mu.Lock()\n\tdefer mvcc.mu.Unlock()\n\tif len(mvcc.keysOf[startTS]) == 0 {\n\t\treturn nil\n\t}\n"
+   ],
+   [
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tif commitTS > 0 {\n",
+    "\t\tif ok && dec.lock.startTS == startTS {\n\t\t\tdelete(mvcc.keysOf[startTS], string(currKey))\n\t\t\tif commitTS > 0 {\n"
+   ]
+  ]
+ },
+ {
+  "name": "second-lock-keeps-the-old-limit",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\t\twriteKey := mvccEncode(mutation.Key, lockVer)\n",
+    "\t\tif alreadyLocked {\n\t\t\t// Only the time is new.\n\t\t\tlock = dec.lock\n\t\t\tlock.forUpdateTS = forUpdateTS\n\t\t}\n\t\twriteKey := mvccEncode(mutation.Key, lockVer)\n"
+   ]
+  ]
+ },
+ {
+  "name": "reader-ignores-locks-of-committed-transactions",
+  "file": "internal/mockstore/mocktikv/mvcc_leveldb.go",
+  "edits": [
+   [
+    "\tdeadlockDetector *deadlock.Detector\n}",
+    "\tdeadlockDetector *deadlock.Detector\n\t// ended has the committed transactions. Their locks do not stop readers.\n\tended []uint64\n}"
+   ],
+   [
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn mvcc.getDB(\"\").Write(batch, nil)\n",
+    "\t\terr := commitKey(mvcc.getDB(\"\"), batch, k, startTS, commitTS)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tif err := mvcc.getDB(\"\").Write(batch, nil); err != nil {\n\t\treturn err\n\t}\n\tmvcc.ended = append(mvcc.ended, startTS)\n\treturn nil\n"
+   ],
+   [
+    "\tval, err := mvcc.getValue(key, startTS, isoLevel, resolvedLocks)\n",
+    "\tval, err := mvcc.getValue(key, startTS, isoLevel, append(resolvedLocks, mvcc.ended...))\n"
+   ]
+  ]
+ }
+]

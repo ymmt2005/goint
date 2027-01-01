@@ -1,0 +1,7 @@
+{"version": 1, "histories": [
+[{"n": 0, "who": "Nobody"},
+ {"step": {"action": "add", "with": {"by": 2, "of": {"Holds": ["ann", 2]}}}, "n": 2},
+ {"step": {"action": "wait", "with": {}}}],
+[{"n": 0, "who": "Nobody"},
+ {"step": {"action": "take", "with": {"b": "ann"}}, "who": {"Holds": ["ann", 2]}}]
+]}

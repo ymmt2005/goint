@@ -1,6 +1,0 @@
-$ goint check testdata/comments --run=.
-[ok] a: holds (4 states)
-[failure] a: mutant "a comment, even if it hides nothing" breaks small: the change makes a new comment in a.qnt, "// no limit". A mutant cannot have one, but goint.yaml can, with #
-[failure] a: mutant "a comment that hides the limit" breaks small: the change makes a new comment in a.qnt, "// no lower limit n < 3,". A mutant cannot have one, but goint.yaml can, with #
-1 of 3 checks came out as they must
-exit code 1

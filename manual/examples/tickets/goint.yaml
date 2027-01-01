@@ -1,15 +1,10 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ymmt2005/goint/main/goint.schema.json
 models:
   - module: tickets
-    mutants:
-      - name: a payment does not look for a seat
-        breaks: neverOversold
-        old: if (sold < SEATS) sold + 1 else sold
-        new: sold + 1
 
 testdata:
   - module: prices
     out: manual/examples/tickets/testdata/quint/prices.json
-  - module: tickets_histories
+  - module: tickets
     histories: true
     out: manual/examples/tickets/testdata/quint/histories.json

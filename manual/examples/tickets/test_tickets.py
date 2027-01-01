@@ -26,17 +26,23 @@ class TicketsTest(unittest.TestCase):
             shop = Shop(seats=1)
             want = {}
             for n, changes in enumerate(history):
+                # Each state but the first has the step that leads there.
+                step = changes.pop("step", None)
+                self.assertEqual(step is None, n == 0)
+                if step is not None:
+                    self.assertLessEqual(step.keys(), {"action", "with", "refused", "answer"})
+                    self.assertEqual(step["with"].keys(), {"b"})
+                    actions = {"choose": shop.choose, "pay": shop.pay}
+                    self.assertIn(step["action"], actions)
+                    call = actions[step["action"]]
+                    if "refused" in step:
+                        with self.assertRaises(ValueError, msg=step["refused"]):
+                            call(step["with"]["b"])
+                    else:
+                        self.assertEqual(call(step["with"]["b"]), step.get("answer"))
                 # The first state has every variable, and each other one only those that changed.
                 want.update(changes)
-                self.assertEqual(want.keys(), {"did", "sold", "page"})
-                self.assertEqual(want["did"].keys(), {"step", "buyer"})
-                step, buyer = want["did"]["step"], want["did"]["buyer"]
-                if step == "choose":
-                    shop.choose(buyer)
-                elif step == "pay":
-                    shop.pay(buyer)
-                elif step != "init":
-                    self.fail(f"there is no step {step}")
+                self.assertEqual(want.keys(), {"sold", "page"})
                 with self.subTest(history=history, state=n):
                     self.assertEqual(shop.sold, want["sold"])
                     self.assertEqual(shop.page, want["page"])

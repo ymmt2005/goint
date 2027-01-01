@@ -6,6 +6,30 @@ After `--`, everything is a file, also `-shop.qnt`.
 
 The words in brackets, such as `[ok]`, and the exit codes stay the same in later versions.
 
+## Exit codes
+
+A script can rely on these:
+
+| Command | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `check` | All is as it must be | Something is not | No answer | |
+| `verify` | The rules hold | A rule is broken | No answer | Stopped at a limit |
+| `run` | Found nothing | A rule is broken | No answer | |
+| `test` | All tests pass | A test fails | No answer | |
+| `typecheck` | No mistake | A mistake in a spec | No answer | |
+| `generate` | All files are written, or up to date with `-check` | One is not | No answer | |
+
+"No answer" is for wrong arguments and missing files, and also for these:
+
+- **`verify` and `run`:** a mistake in the spec. For `verify`, a temporal property that is too large, too.
+  So a script that expects a violation does not take a typing mistake for one.
+- **`test`:** a mistake that goint finds before it runs a test, such as a wrong name or type.
+  A test fails if it cannot run since a constant has no value, or if it runs into a mistake, such as a division by zero.
+- **`check`:** a mistake in a `goint.yaml`, in the syntax of a spec next to it, or in the form of a mutant in one.
+  With `DIR/...`, also in the form of a mutant in any other directory there, and in the syntax of a file that no list uses.
+
+`check` gives 1 for all other mistakes: the syntax of a file that a spec of the list imports from another directory, a wrong name or type, a mistake that shows in a state, and a temporal property that is too large.
+
 ## goint check
 
 Checks all that a [`goint.yaml`](goint-yaml.md) lists. See [Checking a project](project.md).
@@ -24,8 +48,9 @@ current directory. The .qnt files of the same directory have the modules.
     leaves out those that an import hides or gives a prefix. goint names such invariants. The temporal
     properties that the list names must hold, too.
   - A variant of a model must break some of these properties, and may have to keep others.
-  - A mutant is a model with a small change. It must break a property, or else the model does not check
-    the changed rule at all.
+  - A mutant is a model with a small change, which a comment with //goint:mutant in a spec describes. It must
+    break a property, or else the model does not check the changed rule at all. Some model of the list must
+    check each mutant.
   - Something must break each invariant, since it could be true for no good reason otherwise. And some model
     must check it. Something must also break each temporal property that must hold.
   - The list must have each module with an init, a step, and something to check, unless a model of the list
@@ -38,10 +63,10 @@ goint.schema.json describes the file.
 
 Exit codes:
   0  everything came out as it must
-  1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
-     the list that no spec has
-  2  there is no answer, since the arguments are wrong, goint cannot read the list or a spec next to it, or there
-     is nothing to check
+  1  something did not. This includes a wrong name or type in a spec, and a module or a name in the
+     list that no spec has
+  2  there is no answer, since the arguments are wrong, goint cannot read the list, a spec next to it or a
+     mutant in one, or there is nothing to check
 
 Flags:
   -max-memory gigabytes
@@ -49,12 +74,12 @@ Flags:
   -max-states states
     	stop after so many states. 0 stands for no limit (default 100000000)
   -run regexp
-    	check only what has a match of this regexp in its line of the output. What the list lacks is left out then. A mutant shows something only if its model holds, so check that, too
+    	check only what has a match of this regexp in its line of the output. What the list lacks is left out then, except for a mutant that nothing checks. A mutant shows something only if its model holds, so check that, too
 ```
 
 ## goint generate
 
-Writes test data. See [Testing code in other languages](other-languages.md).
+Writes test data. See [Tests in other languages](other-languages.md).
 
 <!-- in . -->
 ```console
@@ -67,14 +92,18 @@ goint check. The default is the current directory.
 
   - The cases of a module are the value of its definition cases: inputs with their answers. A set, a list or a map
     of them must not be empty.
-  - Its histories are runs with the state after each step. They start with historyInit and go on with
-    historyStep, and have every value that the variable kind can get.
+  - Its histories are runs with the state after each step. They start with init and go on with step, or
+    with historyInit and historyStep, and have each pair of facts about a state and a step. Comments with
+    //goint:refuses and //goint:answer add what the code must refuse and answer. If the pairs need too many
+    steps, some are missing. For a module that is too large, they are random runs. goint warns of both.
 
-https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system.
+https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
+unless goint uses random runs since the memory was not enough. The key maxStates avoids that.
 
 Exit codes:
   0  every file is written, or up to date with -check
-  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit
+  1  one is not. This includes a mistake in a spec, an invariant that is false, and a limit that leaves
+     no data. If there is less data because of a limit, that is only a warning
   2  there is no answer, since the arguments are wrong, goint cannot read or write a file, or there is nothing
      to write
 
@@ -246,6 +275,7 @@ goint typecheck FILE...
 
 Looks for mistakes in the syntax, the names, the types and the effects of the files and of all that they import. It looks at
 every definition, also at those that nothing uses, and evaluates none. So a file needs no init, step or value for a constant.
+It also looks at the form of the mutants in comments. goint check looks at their names and types, too.
 
 It prints nothing if there is no mistake. Otherwise, each mistake is a line on the standard error, which starts with its place:
 FILE:LINE:COLUMN: [CODE] TEXT

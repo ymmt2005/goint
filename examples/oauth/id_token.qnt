@@ -79,14 +79,33 @@ module id_token {
     sessions' = sessions, issued' = issued, signIns' = signIns,
   }
 
+  //goint:mutant the key of any provider is good for each issuer
+  //@breaks victimIsSafe
+  //@- t.signer == t.issuer
+  //@+ true
   def isSigned(t: IdToken): bool = t.signer == t.issuer
 
   def accepts(browser: str, t: IdToken): bool = and {
     isSigned(t),
+
+    //goint:mutant the client does not compare the provider with that of the session
+    //@breaks noForeignAccount
+    //@- t.issuer == sessions.get(browser)
+    //@+ true
     t.issuer == sessions.get(browser),
+
+    //goint:mutant an ID token for another client is good
+    //@breaks victimIsSafe
+    //@- t.audience == "client"
+    //@+ true
     t.audience == "client",
     NONCE implies t.nonce == browser,
   }
+
+  //goint:mutant a session accepts another response
+  //@breaks noForeignAccount
+  //@- signIns.forall(s => s.browser != browser)
+  //@+ true
 
   /// The session has no response yet. A nonce works once (3.1.3.7).
   def isOpen(browser: str): bool = signIns.forall(s => s.browser != browser)

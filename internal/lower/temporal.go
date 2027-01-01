@@ -285,7 +285,7 @@ func (b *builder) fair(name string, c places) core.Formula {
 			}
 		}
 		// In the place of a value, only the action counts.
-		return result{action: r.asAction(), effect: r.effect}
+		return result{action: r.asAction(a.expr.Pos), effect: r.effect}
 	})
 	return out
 }

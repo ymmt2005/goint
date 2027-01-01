@@ -57,6 +57,8 @@ type Options struct {
 	SharedHeap bool
 	// MaxSteps ends the search after the states with so many steps. 0 stands for no limit.
 	MaxSteps int
+	// Calls makes Visit note the call of each step, which takes several times as long. See Graph.Steps. It is the name of the action of a step that calls none. If it is empty, Visit notes nothing.
+	Calls string
 	// Progress is nil, or called after each level with the number of states and steps so far.
 	Progress func(states, steps int)
 
@@ -69,6 +71,8 @@ type Options struct {
 
 // Result is what a search found.
 type Result struct {
+	// Initial is how many initial states there are.
+	Initial int
 	// States is the number of different states with at most Depth steps. If the search ended at any Limit but StepsLimit, there
 	// are more with Depth steps.
 	States int
@@ -441,6 +445,7 @@ func (s *search) run(ctx context.Context) (*Result, error) {
 	if s.initial = s.states.n; s.initial == 0 {
 		return nil, errors.New("the initial action allows no state")
 	}
+	r.Initial = s.initial
 	for depth := 0; ; depth++ {
 		if s.stopped(ctx) == errFull {
 			r.Depth = depth

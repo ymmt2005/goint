@@ -146,7 +146,12 @@ func TestComments(t *testing.T) {
 		"a // b\n/* c":             {"// b"},
 		"a // b\n\" c // d":        {"// b"},
 	} {
-		if got := Comments(src); !slices.Equal(got, want) {
+		_, comments, _ := Tokens(src)
+		var got []string
+		for _, c := range comments {
+			got = append(got, src[c[0]:c[1]])
+		}
+		if !slices.Equal(got, want) {
 			t.Errorf("%q: got %q, want %q", src, got, want)
 		}
 	}

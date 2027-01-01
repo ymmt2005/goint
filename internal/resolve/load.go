@@ -224,6 +224,17 @@ func (p *Program) copies(m *Module) []moduleCopy {
 	return out
 }
 
+// Uses returns the modules that a module needs: itself, and what it imports, directly or not.
+func (p *Program) Uses(m *Module) []*Module {
+	out := []*Module{m}
+	for _, c := range p.copies(m) {
+		if !slices.Contains(out, c.module) {
+			out = append(out, c.module)
+		}
+	}
+	return out
+}
+
 // Load reads a file and all files that it imports. If the error is of the type syntax.Errors,
 // the spec has mistakes.
 func Load(path string) (*Program, error) { return LoadWith(path, os.ReadFile) }
