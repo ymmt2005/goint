@@ -1,4 +1,6 @@
-# Models in Go: a definition
+# GointML: models in Go
+
+**GointML is the modeling language of goint. A model in it is ordinary Go**: a subset of Go with a small package. "ML" has nothing to do with machine learning.
 
 **Status: an experiment.** goint does not have this, and it may never. This is a draft of the language, to decide about it before there is any code. What is still open is in [Decisions](#decisions).
 
@@ -601,6 +603,7 @@ But running the compiled model is the only way to find out whether goint agrees 
 
 | Question | In this draft | Why, and what else is possible |
 |---|---|---|
+| The name | GointML | MiGo is [a language for the verification of Go programs](https://arxiv.org/abs/1610.08843) already, and MiG is the name of too many things |
 | A number that does not fit in an `int` | A mistake | A model that needs it is most likely wrong. To do as Go would be the simpler rule, but hides the mistake |
 | A mistake in one way of an `Any`, although another is possible | A mistake of the model | goint does so for Quint, too |
 | A loop over a set or a map | Refused. There are `ForAll`, `Exists`, `Filter` and `Map` | The order is random in Go. A loop could be allowed if goint could see that the order does not matter, but this is hard to explain |
@@ -613,7 +616,7 @@ But running the compiled model is the only way to find out whether goint agrees 
 | An observation | [A method with `spec.MustObserve(c)`](#observations) | A comment, or a prefix for the name. With a prefix, an invariant could be taken for an observation by mistake, and goint would say `[ok]` |
 | Mutants | [The comments of Quint](#mutants), with a blank line above a declaration | One form for both languages. A form with `//goint:` in each line would not need the blank line, but would be a second one to learn, and would put mutants into the documentation |
 
-## What Quint can do and this language cannot yet
+## What Quint can do and GointML cannot yet
 
 The aim is that a model in Go can say everything that a spec in Quint can, as far as goint supports it. This is what is missing, with a first idea for each. **None of these is decided.**
 
@@ -684,4 +687,4 @@ We ported [`code_flow.qnt`](../examples/oauth/code_flow.qnt), a design with an a
 
 ### What is not known
 
-Whether a model in Go is still good to read with what [Quint can do and this language cannot yet](#what-quint-can-do-and-this-language-cannot-yet). `code_flow` needed none of it. The next step is lists, with a port of Raft.
+Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). `code_flow` needed none of it. The next step is lists, with a port of Raft.

@@ -3,7 +3,7 @@ import Goint.Model.Test
 /-!
 # Examples
 
-The first part has facts about Go where a mistake in the definition is likely. proofs/gofacts_test.go asks Go about the same ones. The second part is the example of docs/go-models.md.
+The first part has facts about Go where a mistake in the definition is likely. proofs/gofacts_test.go asks Go about the same ones. The second part is the example of docs/gointml.md.
 -/
 
 namespace Goint.Model.Examples

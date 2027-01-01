@@ -3,7 +3,7 @@ import Goint.Model.Search
 /-!
 # Real code next to a model
 
-This is the section "Testing real code" of docs/go-models.md: which calls a test makes, and what it says about the real code if it passes.
+This is the section "Testing real code" of docs/gointml.md: which calls a test makes, and what it says about the real code if it passes.
 -/
 
 namespace Goint.Model

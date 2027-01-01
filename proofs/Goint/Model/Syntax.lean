@@ -3,7 +3,7 @@ import Goint.Model.Value
 /-!
 # Syntax of a model in Go
 
-The section "From Go to Lean" of docs/go-models.md has a table from Go to these trees. It is what is left of a model after `go/types` has found no mistake, with these changes:
+The section "From Go to Lean" of docs/gointml.md has a table from Go to these trees. It is what is left of a model after `go/types` has found no mistake, with these changes:
 
 - Each name stands for one variable, so there are no scopes.
 - A call has the body of its function in it. No function calls itself, so this comes to an end.

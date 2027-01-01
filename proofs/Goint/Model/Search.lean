@@ -3,7 +3,7 @@ import Goint.Model.Semantics
 /-!
 # What follows from the definition
 
-These are the theorems of docs/go-models.md. A pure function has one result and keeps the state, and a search that finds nothing new has found everything.
+These are the theorems of docs/gointml.md. A pure function has one result and keeps the state, and a search that finds nothing new has found everything.
 -/
 
 namespace Goint.Model

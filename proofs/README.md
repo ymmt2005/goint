@@ -16,7 +16,7 @@
 | Theorem 7 | `covers_right`, see [below](#the-turns) | [Covers.lean](Goint/Covers.lean) |
 | Theorem 8 | `Finite.merge_right` | [Conditions.lean](Goint/Conditions.lean) |
 
-[docs/go-models.md](../docs/go-models.md) is a draft of a language for models, and an experiment. [Its exact form](Goint/Model) is here as well, and the document has a list of what is proved.
+[docs/gointml.md](../docs/gointml.md) is a draft of a language for models, and an experiment. [Its exact form](Goint/Model) is here as well, and the document has a list of what is proved.
 
 ## The checker
 

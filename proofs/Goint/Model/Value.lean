@@ -1,7 +1,7 @@
 /-!
 # Values of a model in Go
 
-This is the section "Values" of docs/go-models.md. A map is a value here, and not a reference as in Go. The rule that a map has one owner is there to make this right.
+This is the section "Values" of docs/gointml.md. A map is a value here, and not a reference as in Go. The rule that a map has one owner is there to make this right.
 -/
 
 namespace Goint.Model
