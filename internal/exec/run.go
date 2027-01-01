@@ -275,7 +275,7 @@ func (c *compiler) try(fn *function, a core.Action) try {
 		}
 		return func(w *Worker, f frame) bool { return cs.choose(of(w, f), f)(w, f) }
 	case *core.LetAction:
-		set, _ := c.let(fn, a.Local, a.Is, a.When)
+		set, _ := c.let(fn, a.Local, a.Is, a.When, true)
 		in := c.try(fn, a.In)
 		return func(w *Worker, f frame) bool {
 			set(w, f)

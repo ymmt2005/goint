@@ -124,8 +124,13 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			}
 		}
 		if c.refuses() {
+			same := onlyAssigns(a)
 			out.run = func(w *Worker, f frame) {
 				v := w.known(cond.run, f)
+				if isUnknown(v) && same {
+					next(w, f)
+					return
+				}
 				if isUnknown(v) || truth(v) {
 					w.poll()
 					then.run(w, f)
@@ -149,10 +154,15 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		}
 		out.run = func(w *Worker, f frame) { cs.choose(of.run(w, f), f)(w, f) }
 		if c.refuses() {
+			same := onlyAssigns(a)
 			out.run = func(w *Worker, f frame) {
 				v := w.known(of.run, f)
 				if !isUnknown(v) {
 					cs.choose(v, f)(w, f)
+					return
+				}
+				if same {
+					next(w, f)
 					return
 				}
 				for _, x := range cs {
@@ -163,7 +173,7 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 			}
 		}
 	case *core.LetAction:
-		set, is := c.let(fn, a.Local, a.Is, a.When)
+		set, is := c.let(fn, a.Local, a.Is, a.When, true)
 		body := c.act(fn, a.In, next)
 		out.add(body.info)
 		out.bound(fn.local(a.Local))
@@ -239,6 +249,23 @@ func (c *compiler) act(fn *function, a core.Action, next step) (out action) {
 		out.run = next
 	}
 	return out
+}
+
+// onlyAssigns reports whether all ways through an action are the same where nothing changes. Then one is enough. Many of these one after another would have far too many.
+func onlyAssigns(a core.Action) bool {
+	switch a := a.(type) {
+	case *core.Assign:
+		return true
+	case *core.All:
+		return !slices.ContainsFunc(a.Parts, func(p core.Action) bool { return !onlyAssigns(p) })
+	case *core.IfAction:
+		return onlyAssigns(a.Then) && onlyAssigns(a.Else)
+	case *core.MatchAction:
+		return !slices.ContainsFunc(a.Cases, func(x core.Case[core.Action]) bool { return !onlyAssigns(x.Body) })
+	case *core.LetAction:
+		return onlyAssigns(a.In)
+	}
+	return false
 }
 
 func (c *compiler) do(fn *function, a *core.Do, next step) (out action) {
@@ -357,7 +384,7 @@ func (s *splitter) split(slots int, a core.Action, p place) {
 			s.split(slots, a.In, p)
 			return
 		case *core.LetAction:
-			set, is := s.c.let(p.fn, a.Local, a.Is, a.When)
+			set, is := s.c.let(p.fn, a.Local, a.Is, a.When, true)
 			s.split(slots, a.In, p.then(is.reads, func(w *Worker, f frame) frame {
 				set(w, f)
 				return f

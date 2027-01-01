@@ -41,7 +41,7 @@ func memoized(d *function, args []expr, watch bool) expr {
 		for i, a := range args {
 			var v value.Value
 			if watch {
-				v = w.argue(d.Params[i].Name, a, f)
+				v = w.argue(d.Params[i].Name, a, f, false)
 			} else {
 				v = a(w, f)
 			}

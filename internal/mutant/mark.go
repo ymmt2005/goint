@@ -166,7 +166,7 @@ func Marked(p *resolve.Program) bool {
 
 // WithMarks returns a function that reads files as another one does, but with a definition in place of each //goint:refuses and //goint:answer. Read and ReadAll find the mistakes in these comments. Here, a file with one stays as it is.
 //
-// With a mutant, it is in its file. Then a comment that no longer fits what it is above means nothing, also in another action or file. Without the mutant, it is a mistake.
+// With a mutant, it is in its file. Then a comment that no longer fits what it is above means nothing, also in another action or file. Without the mutant, it is a mistake. An answer with a mistake in itself always is.
 func WithMarks(read func(path string) ([]byte, error), with *Mutant) func(path string) ([]byte, error) {
 	prefix := ""
 	if with != nil {

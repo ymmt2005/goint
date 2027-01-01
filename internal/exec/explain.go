@@ -255,7 +255,12 @@ func (x *Explainer) Calls(condition int, from State, skip bool, yield func(to St
 	}); err != nil {
 		return err
 	}
-	return x.w.join(allowed, refused, func(c Call) { yield(from, c) })
+	var stopped error
+	// A set can have too many elements to compare it.
+	if err := x.w.safely(func() { stopped = x.w.join(allowed, refused, func(c Call) { yield(from, c) }) }); err != nil {
+		return err
+	}
+	return stopped
 }
 
 // has reports whether a call has all of some data. Both are in the order of the names.
@@ -611,10 +616,15 @@ func watched(name string, pos syntax.Pos, call expr) expr {
 	}
 }
 
-// argue evaluates an argument. The call is the last note.
-func (w *Worker) argue(name string, a expr, f frame) value.Value {
+// argue evaluates an argument for the call in the last note. That of an action can be unknown. In a value, a mistake in an argument is one of the whole.
+func (w *Worker) argue(name string, a expr, f frame, action bool) value.Value {
 	call := len(w.notes) - 1
-	v := w.known(a, f)
+	var v value.Value
+	if action {
+		v = w.known(a, f)
+	} else {
+		v = a(w, f)
+	}
 	w.notes[call].args = append(w.notes[call].args, Arg{name, v})
 	return v
 }
@@ -625,7 +635,7 @@ func (c *compiler) watchArguments(d *function, args []expr) expr {
 		sp := w.sp
 		g := w.push(d.slots)
 		for i, a := range args {
-			g[d.params[i]] = w.argue(d.Params[i].Name, a, f)
+			g[d.params[i]] = w.argue(d.Params[i].Name, a, f, false)
 		}
 		v := d.value.run(w, g)
 		w.sp = sp
@@ -683,7 +693,7 @@ func entered(d *function, call *core.Do, args []expr) func(w *Worker, f, g frame
 	return func(w *Worker, f, g frame) {
 		w.notes = append(w.notes, note{kind: noteAction, name: cmp.Or(call.Name, d.Name), pos: call.Pos, declared: call.Name != ""})
 		for i, a := range args {
-			g[d.params[i]] = w.argue(d.Params[i].Name, a, f)
+			g[d.params[i]] = w.argue(d.Params[i].Name, a, f, true)
 		}
 	}
 }

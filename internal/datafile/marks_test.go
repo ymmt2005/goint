@@ -1,6 +1,7 @@
 package datafile
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ymmt2005/goint/internal/check"
 	"github.com/ymmt2005/goint/internal/compile"
@@ -179,12 +181,14 @@ func TestMarksInWays(t *testing.T) {
       b,
       does, other' = 0,
     }
-  action place(j, k) = n' = j + k
+  action place(j, k) = n' = j + k  action small(k) = k < 2
   action go(k: int): bool = %s
   action historyStep = { nondet k = Set(1, 2).oneOf() go(k) }
 }`
 	for _, c := range []struct{ body, want, mistake string }{
 		{"all { inner(k), other' = 0 }", `"with": {"k": 2}, "refused": ["inner"]}}`, ""},
+		// A condition with the comment gives the step no name, also if it is an action.
+		{"any { all {\n//goint:refuses large\n small(k), inner(k), other' = 0 }, all { k > 5, n' = 0, other' = 0 } }", `{"action": "inner", "with": {"k": 2}, "refused": ["inner", "large"]}`, ""},
 		// Something else allows the call. The first condition gives the step the name go.
 		{"any { all { k > 0, inner(k), other' = 0 }, all { k == 2, n' = 5, other' = 0 } }", `"with": {"k": 2}}, "n": 5}`, ""},
 		{"if (k > 0) any { all {\n//goint:refuses inner\n k < 2, n' = 0, other' = 0 }, all {\n//goint:refuses outer\n k < 2, n' = 0, other' = 0 } } else all { n' = n, other' = 0 }", `"refused": ["inner", "outer"]`, ""},
@@ -204,6 +208,9 @@ func TestMarksInWays(t *testing.T) {
 		{"all {\n//goint:refuses large\n k < 2, if ([0, 0][k] == 0) n' = k else n' = 9,\n//goint:refuses late\n k != 2, other' = 0 }", `"with": {"k": 2}, "refused": ["large", "late"]`, ""},
 		{"all {\n//goint:refuses large\n k < 2, given([0, 0][k] == 0, k, n' = k) }", `"with": {"k": 2}, "refused": ["large"]`, ""},
 		{"all {\n//goint:refuses large\n k < 2, match [A(0), B][k] { | A(x) => all { k != 2, n' = x } | B => n' = k }, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, match [A(0), B][k] { | A(x) => all { x != 0, n' = x } | B => all { k != 2, n' = k } }, other' = 0 }", `"with": {"k": 2}, "refused": ["large"]`, ""},
+		{"all {\n//goint:refuses large\n k < 2, any { match [A(0), B][k] { | A(x) => place(x, k) | B => place(k, k) } }, other' = 0 }", `{"action": "place", "with": {"j": 2, "k": 2}, "refused": ["large"]}`, ""},
+		{"all {\n//goint:refuses large\n k < 2, if ([0, 0][k] == 0) n' = k else all {\n//goint:refuses late\n k != 2, n' = 9 }, other' = 0 }", `"with": {"k": 2}, "refused": ["large", "late"]`, ""},
 		// Each alternative calls an action, and none of these calls has all arguments.
 		{"all {\n//goint:refuses large\n k < 2, any { { nondet j = Set(5).filter(x => k < 2).oneOf() place(j, k) }, { nondet j = Set([0, 1][k]).oneOf() place(k, j) } }, other' = 0 }", "", ""},
 		// Another way can still allow the call, also with a choice that this one lacks.
@@ -328,7 +335,7 @@ type testCond struct {
 
 func randomCond(r *rand.Rand) testCond {
 	n := r.IntN(3)
-	switch r.IntN(5) {
+	switch r.IntN(12) {
 	case 0:
 		return testCond{fmt.Sprintf("a == %d", n), func(w world) (bool, error) { return w.a == n, nil }}
 	case 1:
@@ -337,6 +344,18 @@ func randomCond(r *rand.Rand) testCond {
 		return testCond{"a <= i or b == 2", func(w world) (bool, error) { return w.a <= w.i || w.b == 2, nil }}
 	case 3:
 		return inList
+	case 4:
+		// The definition does not need the argument that can have a mistake.
+		return ifInList("near([1, 0][b], i)", func(w world) bool { return w.i < 1 })
+	case 5:
+		// This one is large enough that goint keeps its values.
+		return ifInList("large([1, 0][b], i)", func(w world) bool { return w.i > 0 })
+	case 6:
+		// goint evaluates this once for each state.
+		return ifInList("atB", func(world) bool { return true })
+	case 7:
+		// goint writes this call out, since it gets an operator.
+		return ifInList("by([1, 0][b], i, x => x > 0)", func(w world) bool { return w.i > 0 })
 	}
 	return testCond{"i == 0", func(w world) (bool, error) { return w.i == 0, nil }}
 }
@@ -348,6 +367,22 @@ var inList = testCond{"[1, 0][b] == i", func(w world) (bool, error) {
 	}
 	return 1-w.b == w.i, nil
 }}
+
+const testDefs = ` pure def near(v: int, k: int): bool = k < 1
+ pure def large(v: int, k: int): bool = 1.to(3).map(e => e + v).fold(0, (s, e) => s + k * (e + 1)) > 0
+ pure def by(v: int, k: int, is: int => bool): bool = is(k)
+ val atB = near([1, 0][b], 0)
+`
+
+// ifInList is a condition that has the same mistake as inList.
+func ifInList(text string, is func(w world) bool) testCond {
+	return testCond{text, func(w world) (bool, error) {
+		if w.b > 1 {
+			return false, errWorld
+		}
+		return is(w), nil
+	}}
+}
 
 // guard is a condition of an action, sometimes with a reason to refuse.
 func guard(r *rand.Rand) act { return reasonFor(r, randomCond(r)) }
@@ -400,18 +435,18 @@ func all(parts ...act) act {
 	}}
 }
 
-// body is an action that sets both variables, in one or more ways.
-func body(r *rand.Rand, depth int) act {
+// body is an action that sets both variables, in one or more ways. b stays below mod.
+func body(r *rand.Rand, mod, depth int) act {
 	var out act
 	switch k := r.IntN(7); {
 	case depth == 0 || k == 0:
 		x, y := r.IntN(3), r.IntN(3)
-		out = act{fmt.Sprintf("all { a' = %d, b' = (b + %d) %% 3 }", x, y), func(w world) ([]world, error) {
-			w.nextA, w.nextB = x, (w.b+y)%3
+		out = act{fmt.Sprintf("all { a' = %d, b' = (b + %d) %% %d }", x, y, mod), func(w world) ([]world, error) {
+			w.nextA, w.nextB = x, (w.b+y)%mod
 			return []world{w}, nil
 		}}
 	case k == 1:
-		c, x, y := randomCond(r), body(r, depth-1), body(r, depth-1)
+		c, x, y := randomCond(r), body(r, mod, depth-1), body(r, mod, depth-1)
 		out = act{"if (" + c.text + ") " + x.text + " else " + y.text, func(w world) ([]world, error) {
 			ok, err := c.is(w)
 			switch {
@@ -428,7 +463,7 @@ func body(r *rand.Rand, depth int) act {
 			return y.run(w)
 		}}
 	case k == 2:
-		x, y := body(r, depth-1), body(r, depth-1)
+		x, y := body(r, mod, depth-1), body(r, mod, depth-1)
 		out = act{"any { " + x.text + ", " + y.text + " }", func(w world) ([]world, error) {
 			xs, err := x.run(w)
 			if err != nil {
@@ -441,10 +476,10 @@ func body(r *rand.Rand, depth int) act {
 		// The mistake in a definition counts where something uses it.
 		name := fmt.Sprintf("v%d", depth)
 		g := reasonFor(r, testCond{name + " == i", inList.is})
-		x := all(guard(r), g, body(r, depth-1))
+		x := all(guard(r), g, body(r, mod, depth-1))
 		out = act{"{\nval " + name + " = [1, 0][b]\n" + x.text + " }", x.run}
 	default:
-		parts := []act{guard(r), body(r, depth-1)}
+		parts := []act{guard(r), body(r, mod, depth-1)}
 		if r.IntN(2) == 0 {
 			parts = append(parts, guard(r))
 		}
@@ -475,15 +510,20 @@ func body(r *rand.Rand, depth int) act {
 }
 
 // choice puts a choice around an action. The set is empty for b == 0, and a mistake for b == 2.
-func choice(x act) act {
-	return act{"{ nondet j = [Set(), Set(0, 1)][b].oneOf()\n all { j != i, " + x.text + " } }", func(w world) (out []world, err error) {
+func choice(x act, never bool) act {
+	cond := ""
+	if never {
+		// It is false for each choice. Without one, it has a mistake, but not for each element.
+		cond = "Set(0, 1).forall(x => x != i and x != j), "
+	}
+	return act{"{ nondet j = [Set(), Set(0, 1)][b].oneOf()\n all { j != i, " + cond + x.text + " } }", func(w world) (out []world, err error) {
 		switch {
 		case w.b != 1 && len(w.reasons) > 0:
 			w.partial = true
 			return x.run(w)
 		case w.b == 2:
 			return nil, errWorld
-		case w.b == 0:
+		case w.b == 0 || never:
 			return nil, nil
 		}
 		w.j = fmt.Sprintf(", %d", 1-w.i)
@@ -492,8 +532,8 @@ func choice(x act) act {
 }
 
 // twoChoices can do the same with and without a choice, and with one that can lack a value.
-func twoChoices(r *rand.Rand) act {
-	x, y, z := choice(body(r, 1)), body(r, 1), body(r, 1)
+func twoChoices(r *rand.Rand, mod int) act {
+	x, y, z := choice(body(r, mod, 1), r.IntN(3) == 0), body(r, mod, 1), body(r, mod, 1)
 	always := act{"{ nondet j = Set(0, 1).oneOf()\n all { j != i, " + y.text + " } }", func(w world) ([]world, error) {
 		w.j = fmt.Sprintf(", %d", 1-w.i)
 		return y.run(w)
@@ -586,23 +626,25 @@ func callsIn(steps map[string][]act, a, b int) ([]string, error) {
 // TestRefusalsByRule compares the steps of random specs with those of a slow evaluator that has nothing in common with goint.
 func TestRefusalsByRule(t *testing.T) {
 	var refusals, answers, mistakes int
-	for seed := range uint64(5000) {
+	for seed := range uint64(4000) {
 		r := rand.New(rand.NewPCG(seed, 50))
-		in := body(r, 2)
+		// With 2, b is always a place in the lists, so there is no mistake.
+		mod := 2 + r.IntN(2)
+		in := body(r, mod, 2)
 		switch r.IntN(6) {
 		case 0, 1:
-			in = choice(in)
+			in = choice(in, r.IntN(3) == 0)
 		case 2, 3:
-			in = twoChoices(r)
+			in = twoChoices(r, mod)
 		}
-		p, q := all(guard(r), guard(r), in), body(r, 3)
+		p, q := all(guard(r), guard(r), in), body(r, mod, 3)
 		// The second way to the same action can have a condition around it.
 		around := all(guard(r), act{"p(i)", p.run}, guard(r))
 		other := act{"q(i)", q.run}
 		if r.IntN(2) == 0 {
 			other = argued("q", q, guard(r), guard(r))
 		}
-		text := "module main {\n var a: int\n var b: int\n action historyInit = all { a' = 0, b' = 0 }\n action p(i: int): bool = " + p.text + "\n action q(i: int): bool = " + q.text +
+		text := "module main {\n var a: int\n var b: int\n" + testDefs + " action historyInit = all { a' = 0, b' = 0 }\n action p(i: int): bool = " + p.text + "\n action q(i: int): bool = " + q.text +
 			"\n action historyStep = {\n nondet i = Set(0, 1).oneOf()\n any { p(i), q(i), " + around.text + ", " + other.text + " }\n }\n}"
 		read := func(string) ([]byte, error) { return []byte(text), nil }
 		plain, err := resolve.LoadWith("main.qnt", read)
@@ -976,6 +1018,63 @@ func TestMistakeWithManyWorkers(t *testing.T) {
 	for range 20 {
 		if _, err := makeMarked(t, text, false); err == nil || !strings.Contains(err.Error(), "main.qnt:6") {
 			t.Fatalf("got %v", err)
+		}
+	}
+}
+
+// TestMistakeInRandomRuns has a definition with a mistake. It is none below a refusal, but must be one in the other alternative of the same state, whichever comes first.
+func TestMistakeInRandomRuns(t *testing.T) {
+	const text = `module main {
+  var n: int
+  pure def near(v, k) = k < 100
+  val bad = near([0, 0][n], n)
+  action a(k: int): bool = all {
+    //goint:refuses large
+    k < 1,
+    bad,
+    n' = n + 1,
+  }
+  action b(k: int): bool = all { bad, n' = n + k }
+  action init = n' = 0
+  action step = { nondet k = Set(0, 1).oneOf() any { %s } }
+}`
+	for _, order := range []string{"a(k), b(k)", "b(k), a(k)"} {
+		if _, err := makeMarked(t, fmt.Sprintf(text, order), true); err == nil || !strings.Contains(err.Error(), "main.qnt:4:") {
+			t.Errorf("any { %s }: got %v", order, err)
+		}
+	}
+}
+
+// TestManyUnknown has many conditions without a value, one after another. All ways lead to the same call, so the time must not double with each of them.
+func TestManyUnknown(t *testing.T) {
+	var vars, start, lines strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&vars, "  var v%d: int\n", i)
+		fmt.Fprintf(&start, "v%d' = 0, ", i)
+		if i%2 == 0 {
+			fmt.Fprintf(&lines, "    if (place[k] == A) { val x = k v%d' = x } else all { v%[1]d' = 1 },\n", i)
+		} else {
+			fmt.Fprintf(&lines, "    match place[k] { | A => v%d' = 1 | B => v%[1]d' = 0 },\n", i)
+		}
+	}
+	text := "module main {\n  type T = A | B\n" + vars.String() + "  val place = [A, B]\n  action init = all { " + start.String() + "}\n" +
+		"  action go(k) = all {\n//goint:refuses large\n    k < 2,\n" + lines.String() + "  }\n  action step = { nondet k = Set(1, 2).oneOf() go(k) }\n}"
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	d, err := Make(ctx, Options{File: "main.qnt", Module: "main", Histories: true, Read: func(string) ([]byte, error) { return []byte(text), nil }})
+	if err != nil || !strings.Contains(string(d.JSON), `"with": {"k": 2}, "refused": ["large"]`) {
+		t.Errorf("got %v, %v", d, err)
+	}
+}
+
+// TestHugeArguments has refused calls with sets that nobody can write or compare. That is a mistake in the spec.
+func TestHugeArguments(t *testing.T) {
+	for _, calls := range []string{"take(if (k < 2) Set(1) else Int, k)", "take(if (k < 2) Set(1) else 0.to(2^31), k)", "any { take(if (k < 2) Set(1) else Int, k), take(if (k < 2) Set(1) else Nat, k) }"} {
+		text := "module main {\n  var n: int\n  action init = n' = 0\n  action take(s, k) = all {\n//goint:refuses large\n    k < 2, n' = k }\n  action step = { nondet k = Set(1, 2).oneOf() " + calls + " }\n}"
+		for _, sampled := range []bool{false, true} {
+			if _, err := makeMarked(t, text, sampled); err == nil || !strings.Contains(err.Error(), "too many elements") {
+				t.Errorf("%s, random runs: %v: got %v", calls, sampled, err)
+			}
 		}
 	}
 }

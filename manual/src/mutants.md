@@ -53,6 +53,7 @@ A mutant can also stand above the comment of a definition, so that this one stay
 If a mutant takes out a condition with [`//goint:refuses`](histories.md#what-the-code-must-refuse), that comment is gone, too.
 This is also true for each such comment between the lines that it replaces. So give `//@-` only the code that changes: otherwise, a step that the code must refuse notices the mutant just because the comment is missing.
 If a mutant puts something else than a condition there, the comment means nothing.
+But the names in a `//goint:answer` must still be there. If the mutant has no use for such a definition any more, let it stay in the spec.
 
 ## Several lines
 

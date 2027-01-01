@@ -80,6 +80,7 @@ The short histories come first, so that the first one that fails is easy to read
 - A call is refused only if nothing allows it. If the action has an `any`, and one of its alternatives allows the call, the step is that alternative.
 - A step has all reasons: of each false condition with the comment, and of each alternative that refuses the call. They have no order.
 - Without a text, the reason is the condition itself. A text has no `"` and no `//` in it. Spaces do not matter.
+- What has the comment is only a condition, also if it is written as an `action`. So it does not give the step its name.
 - If the condition is in an action that another one calls, the whole step is refused. So the comment can be at one place for several actions.
 - goint looks at the conditions in their order. After a false one with the comment, a mistake such as a missing key is none, since the code need not come so far. goint goes on without what has no value:
   - A condition with a mistake in it forbids nothing, and is no reason. All others count as always.
@@ -87,7 +88,7 @@ The short histories come first, so that the first one that fails is easy to read
   - If a `nondet` has nothing to choose from, the call lacks this choice. For example, a library without books must refuse to lend one, and there is no book to name.
     If one of the alternatives allows a call with the same data and some choice, the step is that one.
   - If an argument of the action has a mistake, there is no such call, since a test could not make it.
-- After a false one with the comment, goint still looks at all choices that follow. So a call that the code must refuse costs as much time as one that it allows.
+- After a false one with the comment, goint still looks at all choices that follow. So a call that the code must refuse costs about as much time as one that it allows.
 - If the spec has such a comment, goint lists all conditions in the steps that have none, and each comment in them that refuses no call. It says nothing about an action that no step uses. For example, a condition can always be true, or stand in an `all { ... }` that is only a value, such as in a `def`.
 - The comment must not stand above an assignment, or above a part of an `and` or `or`.
 
