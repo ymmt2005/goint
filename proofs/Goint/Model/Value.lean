@@ -1,7 +1,7 @@
 /-!
-# Values of a model in Go
+# Values of GointML
 
-This is the section "Values" of docs/gointml.md. A map is a value here, and not a reference as in Go. The rule that a map has one owner is there to make this right.
+This is the section "Values" of docs/gointml.md. All of them are values: nothing is shared, and `==` of Go is the equality of Lean.
 -/
 
 namespace Goint.Model
@@ -13,18 +13,18 @@ inductive Value where
   | string (s : String)
   /-- The fields are in the order of the declaration. -/
   | struct (fields : List (String × Value))
+  | list (elems : List Value)
   /-- Each element is there once, in the order of `code`. -/
   | set (elems : List Value)
   /-- Each key is there once, in the order of `code`. -/
   | map (entries : List (Value × Value))
-  /-- The map that nothing has made. It is not the same as an empty one, since nobody can write to it. -/
-  | nil
 deriving Repr, Inhabited
 
 /-- The types that a model can use. A named type is the same as the type that it stands for. -/
 inductive Ty where
   | bool | int | string
   | struct (fields : List (String × Ty))
+  | list (elem : Ty)
   | set (elem : Ty)
   | map (key elem : Ty)
 
@@ -34,8 +34,9 @@ def Ty.zero : Ty → Value
   | int => .int 0
   | string => .string ""
   | struct fs => .struct (fields fs)
+  | list _ => .list []
   | set _ => .set []
-  | map _ _ => .nil
+  | map _ _ => .map []
 where fields : List (String × Ty) → List (String × Value)
   | [] => []
   | (f, t) :: rest => (f, t.zero) :: fields rest
@@ -48,7 +49,7 @@ def int64 (n : Int) : Option Value := if -(2 ^ 63) ≤ n ∧ n < 2 ^ 63 then som
 /-!
 ## The order of values
 
-It only makes two sets with the same elements the same value. No model can see it.
+It only makes two sets with the same elements the same value, and two maps with the same entries. No model can see it.
 -/
 
 def text (s : String) : List Nat := s.toList.length :: s.toList.map Char.toNat
@@ -62,7 +63,7 @@ def code : Value → List Nat
   | struct fs => 3 :: fields fs
   | set vs => 4 :: elems vs
   | map es => 5 :: entries es
-  | nil => [6]
+  | list vs => 6 :: elems vs
 where
   fields : List (String × Value) → List Nat
     | [] => [0]
@@ -111,9 +112,9 @@ theorem code_inj : ∀ (a b : Value) {r s : List Nat}, a.code ++ r = b.code ++ s
     | map b => simp only [code, List.cons_append, List.cons.injEq, true_and] at h; simpa using entries_inj a b h
     | int n => cases n <;> simp [code] at h
     | _ => simp [code] at h
-  | nil, b, _, _, h => by
+  | list a, b, _, _, h => by
     cases b with
-    | nil => simpa [code] using h
+    | list b => simp only [code, List.cons_append, List.cons.injEq, true_and] at h; simpa using elems_inj a b h
     | int n => cases n <;> simp [code] at h
     | _ => simp [code] at h
 theorem fields_inj : ∀ (a b : List (String × Value)) {r s : List Nat}, code.fields a ++ r = code.fields b ++ s → a = b ∧ r = s

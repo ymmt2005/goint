@@ -15,27 +15,20 @@ def End.keeps (s : Value) : End → Prop
   | next σ | ret _ σ => σ.state = s
   | mistake => True
 
-theorem Place.local_eval : (p : Place) → p.local → ∀ {σ w}, p.eval σ = some w → ∃ x, w.1 = some x
-  | .var x, _, _, _, h => ⟨x, by simp [Place.eval] at h; simp [← h]⟩
-  | .field p _, hp, _, _, h => by
-    simp only [Place.eval, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨a, ha, h⟩ := h
-    simpa [← h] using p.local_eval hp ha
-  | .key p _, hp, _, _, h => by
-    simp only [Place.eval, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨a, ha, _, _, h⟩ := h
-    simpa [← h] using p.local_eval hp ha
+theorem Place.local_way : (p : Place) → p.local → ∃ x, p.way.1 = some x
+  | .var x, _ => ⟨x, rfl⟩
+  | .field p _, h => p.local_way h
 
 theorem Assigns.local_eval : (as : Assigns) → as.local → ∀ {σ ws}, as.eval σ = some ws → ∀ w ∈ ws, ∃ x, w.1.1 = some x
   | .nil, _, _, _, h => by simp [Assigns.eval] at h; simp [h]
   | .cons p e rest, hl, _, _, h => by
     simp only [Assigns.local, Bool.and_eq_true] at hl
     simp only [Assigns.eval, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨a, ha, _, _, ws, hr, h⟩ := h
+    obtain ⟨_, _, ws, hr, h⟩ := h
     subst h
     intro w hw
     rcases List.mem_cons.mp hw with rfl | hw
-    · exact p.local_eval hl.1 ha
+    · exact p.local_way hl.1
     · exact rest.local_eval hl.2 hr w hw
 
 theorem Store.change_keeps {σ τ : Store} {f x} (h : σ.change f (some x) = some τ) : τ.state = σ.state := by
@@ -43,7 +36,7 @@ theorem Store.change_keeps {σ τ : Store} {f x} (h : σ.change f (some x) = som
   obtain ⟨_, _, h⟩ := h
   simp [← h, Store.set]
 
-theorem writes_keep {ws : List ((Option String × List Sel) × Value)} (hl : ∀ w ∈ ws, ∃ x, w.1.1 = some x) {σ τ : Store}
+theorem writes_keep {ws : List ((Option String × List String) × Value)} (hl : ∀ w ∈ ws, ∃ x, w.1.1 = some x) {σ τ : Store}
     (h : ws.foldlM (fun τ ((x, way), v) => τ.change (Value.write v way) x) σ = some τ) : τ.state = σ.state := by
   induction ws generalizing σ with
   | nil => simp at h; simp [h]
@@ -82,15 +75,6 @@ theorem pure_run : (b : Stmt) → b.pure → ∀ σ, ∃ e, b.run σ = [e] ∧ e
       obtain ⟨ws, hw, hτ⟩ := hτ
       exact ⟨_, rfl, writes_keep (as.local_eval h hw) hτ⟩
     · exact ⟨_, rfl, trivial⟩
-  | .delete p k, h, σ => by
-    unfold Stmt.run; split
-    · next τ hτ =>
-      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hτ
-      obtain ⟨⟨x, way⟩, hw, _, _, hτ⟩ := hτ
-      obtain ⟨y, hy⟩ := p.local_eval h hw
-      simp only at hy; subst hy
-      exact ⟨_, rfl, Store.change_keeps hτ⟩
-    · exact ⟨_, rfl, trivial⟩
   | .ite c a b, h, σ => by
     simp only [Stmt.pure, Bool.and_eq_true] at h
     unfold Stmt.run; split
@@ -121,15 +105,19 @@ def closed (m : Model) (states : List Value) : Bool :=
   !(m.init.after m.zero).isEmpty && (m.init.after m.zero).all known && states.all fun s =>
     (m.step.after s).all known && m.invariants.all fun i => i.eval ⟨s, []⟩ = some (.bool true)
 
+theorem all_of_closed {m : Model} {states : List Value} (h : m.closed states) : ∀ s, m.Reachable s → s ∈ states := by
+  simp only [closed, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
+  obtain ⟨⟨_, hi⟩, hs⟩ := h
+  intro s hr
+  induction hr with
+  | init h => simpa using hi _ h
+  | step _ h ih => simpa using (hs _ ih).1 _ h
+
 /-- **Theorem 2.** If a set of states has the initial ones, and also each state that a step leads to from one of them, a model without a mistake in these states is right in all that it can reach. -/
 theorem right_of_closed {m : Model} {states : List Value} (h : m.closed states) : m.Right := by
+  have all := all_of_closed h
   simp only [closed, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
   obtain ⟨⟨hne, hi⟩, hs⟩ := h
-  have all : ∀ s, m.Reachable s → s ∈ states := by
-    intro s hr
-    induction hr with
-    | init h => simpa using hi _ h
-    | step _ h ih => simpa using (hs _ ih).1 _ h
   refine ⟨?_, fun h => by simpa using hi _ h, fun s hr h => by simpa using (hs s (all s hr)).1 _ h, fun s hr => (hs s (all s hr)).2⟩
   cases e : m.init.after m.zero with
   | nil => simp [e] at hne
@@ -142,6 +130,28 @@ theorem right_of_closed {m : Model} {states : List Value} (h : m.closed states) 
 def states (m : Model) : Nat → List Value
   | 0 => ((m.init.after m.zero).filterMap id).eraseDups
   | n + 1 => let old := m.states n; (old ++ old.flatMap fun s => (m.step.after s).filterMap id).eraseDups
+
+theorem reachable_of_states {m : Model} : (n : Nat) → ∀ s ∈ m.states n, m.Reachable s
+  | 0, s, h => by
+    simp only [states, List.mem_eraseDups, List.mem_filterMap, id] at h
+    obtain ⟨_, h, rfl⟩ := h
+    exact .init h
+  | n + 1, s, h => by
+    simp only [states, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_filterMap, id] at h
+    rcases h with h | ⟨t, ht, _, h, rfl⟩
+    · exact reachable_of_states n s h
+    · exact .step (reachable_of_states n t ht) h
+
+/-- Whether some of these states has each observation, and none of them makes one a mistake. -/
+def observes (m : Model) (states : List Value) : Bool :=
+  m.observations.all fun o => (states.any fun s => o.eval ⟨s, []⟩ = some (.bool true)) && states.all fun s => o.eval ⟨s, []⟩ ≠ none
+
+/-- **Theorem 2**, with the observations. -/
+theorem ok_of_closed {m : Model} {n : Nat} (h : m.closed (m.states n)) (ho : m.observes (m.states n)) : m.Ok := by
+  simp only [observes, List.all_eq_true, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at ho
+  refine { right_of_closed h with observed := fun o hm => ?_, observable := fun s hr o hm => (ho o hm).2 s (all_of_closed h s hr) }
+  obtain ⟨s, hs, hv⟩ := (ho o hm).1
+  exact ⟨s, reachable_of_states n s hs, hv⟩
 
 end Model
 end Goint.Model

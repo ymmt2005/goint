@@ -1,7 +1,7 @@
 import Goint.Model.Syntax
 
 /-!
-# What a model in Go means
+# What a model in GointML means
 
 This is the section "Meaning" of docs/gointml.md. They are programs, so there is a result for each model and each state, and it can be computed. Everything comes to an end, or else Lean would not take these definitions.
 
@@ -27,22 +27,26 @@ def apply : Prim → List Value → Option Value
   | .eq, [a, b] => some (.bool (a = b))
   | .lt, [.int a, .int b] => some (.bool (a < b))
   | .le, [.int a, .int b] => some (.bool (a ≤ b))
+  | .len, [.list s] | .len, [.set s] => some (.int s.length)
+  | .listOf, vs => some (.list vs)
+  | .elemAt, [.list s, .int (.ofNat i)] => s[i]?
+  | .slice, [.list s, .int (.ofNat i), .int (.ofNat j)] => if i ≤ j ∧ j ≤ s.length then some (.list ((s.take j).drop i)) else none
+  | .concat, [.list s, .list t] => some (.list (s ++ t))
+  | .append, .list s :: vs => some (.list (s ++ vs))
+  | .setAt, [.list s, .int (.ofNat i), v] => if i < s.length then some (.list (s.set i v)) else none
   | .setOf, vs => some (.set (ofList vs))
   | .below, [.int n] => some (.set (ofList ((List.range n.toNat).map fun (i : Nat) => .int i)))
   | .has, [.set s, v] => some (.bool (v ∈ s))
-  | .with, [.set s, v] => some (.set (insert v s))
-  | .without, [.set s, v] => some (.set (s.filter (· ≠ v)))
   | .union, [.set s, .set t] => some (.set (t.foldr insert s))
   | .intersect, [.set s, .set t] => some (.set (s.filter (· ∈ t)))
   | .minus, [.set s, .set t] => some (.set (s.filter (· ∉ t)))
   | .subsetOf, [.set s, .set t] => some (.bool (s.all (· ∈ t)))
-  | .equal, [.set s, .set t] => some (.bool (s.all (· ∈ t) && t.all (· ∈ s)))
-  | .size, [.set s] => some (.int s.length)
+  | .add1, [.set s, v] => some (.set (insert v s))
+  | .remove, [.set s, v] => some (.set (s.filter (· ≠ v)))
   | .keys, [.map es] => some (.set (ofList (es.map (·.1))))
-  | .keys, [.nil] => some (.set [])
-  | .len, [.map es] => some (.int es.length)
-  | .len, [.nil] => some (.int 0)
-  | .put, [.map es, k, v] => if (es.lookup k).isSome then none else some (.map (Value.put k v es))
+  | .hasKey, [.map es, k] => some (.bool (es.lookup k).isSome)
+  | .put, [.map es, k, v] => some (.map (Value.put k v es))
+  | .delete, [.map es, k] => some (.map (es.filter (·.1 ≠ k)))
   | _, _ => none
 
 end Prim
@@ -52,51 +56,29 @@ def Each.apply : Each → List Value → List Value → Value
   | forAll, _, answers => .bool (answers.all (· = .bool true))
   | .exists, _, answers => .bool (answers.any (· = .bool true))
   | filter, elems, answers => .set (((elems.zip answers).filter (·.2 = .bool true)).map (·.1))
-  | map, _, answers => .set (Value.ofList answers)
-
-/-! ## Places -/
-
-/-- A step of the way from a variable to a place in it. -/
-inductive Sel where
-  | field (f : String)
-  | key (k : Value)
+  | image, _, answers => .set (Value.ofList answers)
 
 namespace Value
 
-/-- `m[k]`. Nobody has to make a map before reading it. -/
-def index (m k zero : Value) : Option Value :=
+/-- `m.At(k)`. A key that is not there has the zero value. -/
+def atKey (m k zero : Value) : Option Value :=
   match m with
   | map es => some ((es.lookup k).getD zero)
-  | nil => some zero
   | _ => none
 
-def found (m k : Value) : Option Value :=
-  match m with
-  | map es => some (bool (es.lookup k).isSome)
-  | nil => some (bool false)
-  | _ => none
-
-/-- The value after a write to a place in it. There is none if a map on the way is nil. If the way goes on after a key that is not there, it leads to a nil map as well, since the zero value has no other maps. -/
-def write (new : Value) : List Sel → Value → Option Value
+/-- The value after a write to the field at the end of a way. -/
+def write (new : Value) : List String → Value → Option Value
   | [], _ => some new
-  | .field f :: way, struct fs => do struct (update f (← write new way (← fs.lookup f)) fs)
-  | .key k :: [], map es => some (map (put k new es))
-  | .key k :: way, map es => do map (put k (← write new way (← es.lookup k)) es)
-  | _, _ => none
-
-/-- The value after `delete` of a key from the map at a place in it. It does nothing if the map is nil. -/
-def erase (k : Value) : List Sel → Value → Option Value
-  | [], map es => some (map (es.filter (·.1 ≠ k)))
-  | [], nil => some nil
-  | .field f :: way, struct fs => do struct (update f (← erase k way (← fs.lookup f)) fs)
-  | .key l :: way, map es =>
-    match es.lookup l with
-    | some v => do map (put l (← erase k way v) es)
-    | none => some (map es)
-  | .key _ :: _, nil => some nil
+  | f :: way, struct fs => do struct (update f (← write new way (← fs.lookup f)) fs)
   | _, _ => none
 
 end Value
+
+/-- The way to a place: the variable where it starts, or none for the state, and the fields from there. -/
+def Place.way : Place → Option String × List String
+  | self => (none, [])
+  | var x => (some x, [])
+  | field p f => (p.way.1, p.way.2 ++ [f])
 
 /-! ## The state and the local variables -/
 
@@ -113,7 +95,7 @@ def set (σ : Store) (x : String) (v : Value) : Store := { σ with vars := Value
 /-- Changes the value at the start of a place: a variable, or the state for none. A variable that is not there yet gets its first value. -/
 def change (σ : Store) (f : Value → Option Value) : Option String → Option Store
   | none => do return { σ with state := ← f σ.state }
-  | some x => do return σ.set x (← f ((σ.vars.lookup x).getD .nil))
+  | some x => do return σ.set x (← f ((σ.vars.lookup x).getD (.struct [])))
 
 end Store
 
@@ -159,8 +141,7 @@ def Expr.eval : Expr → Store → Option Value
   | .field e f, σ => do
     let .struct fs ← e.eval σ | none
     fs.lookup f
-  | .index m k zero, σ => do (← m.eval σ).index (← k.eval σ) zero
-  | .found m k, σ => do (← m.eval σ).found (← k.eval σ)
+  | .atKey m k zero, σ => do (← m.eval σ).atKey (← k.eval σ) zero
   | .prim op as, σ => do op.apply ((← as.eval σ).map (·.2))
   | .and a b, σ => do if (← a.eval σ) = .bool true then b.eval σ else return .bool false
   | .or a b, σ => do if (← a.eval σ) = .bool true then return .bool true else b.eval σ
@@ -171,26 +152,16 @@ def Expr.eval : Expr → Store → Option Value
 def Args.eval : Args → Store → Option (List (String × Value))
   | .nil, _ => some []
   | .cons x e rest, σ => do return (x, ← e.eval σ) :: (← rest.eval σ)
-/-- The way to a place. The keys get their values here. -/
-def Place.eval : Place → Store → Option (Option String × List Sel)
-  | .self, _ => some (none, [])
-  | .var x, _ => some (some x, [])
-  | .field p f, σ => do let (x, way) ← p.eval σ; return (x, way ++ [.field f])
-  | .key p k, σ => do let (x, way) ← p.eval σ; return (x, way ++ [.key (← k.eval σ)])
-/-- The writes of an assignment. All keys and all right sides get their values before the first write. -/
-def Assigns.eval : Assigns → Store → Option (List ((Option String × List Sel) × Value))
+/-- The writes of an assignment. All right sides get their values before the first write. -/
+def Assigns.eval : Assigns → Store → Option (List ((Option String × List String) × Value))
   | .nil, _ => some []
-  | .cons p e rest, σ => do return (← p.eval σ, ← e.eval σ) :: (← rest.eval σ)
+  | .cons p e rest, σ => do return (p.way, ← e.eval σ) :: (← rest.eval σ)
 /-- All ways in which a statement can end. There is none if it is not possible. -/
 def Stmt.run : Stmt → Store → List End
   | .skip, σ => [.next σ]
   | .seq a b, σ => (a.run σ).flatMap (End.bind b.run)
   | .assign as, σ =>
     match as.eval σ >>= List.foldlM (fun τ ((x, way), v) => τ.change (Value.write v way) x) σ with
-    | some τ => [.next τ]
-    | none => [.mistake]
-  | .delete p k, σ =>
-    match (do let (x, way) ← p.eval σ; σ.change (Value.erase (← k.eval σ) way) x) with
     | some τ => [.next τ]
     | none => [.mistake]
   | .ite c a b, σ =>
@@ -233,6 +204,8 @@ structure Model where
   init : Stmt
   step : Stmt
   invariants : List Expr
+  /-- What `spec.MustObserve` has in each observation. -/
+  observations : List Expr := []
 
 /-- The state after a function has ended, or none for a mistake. -/
 def End.state : End → Option Value
@@ -248,13 +221,18 @@ inductive Reachable (m : Model) : Value → Prop where
   | init {s} : some s ∈ m.init.after m.zero → Reachable m s
   | step {s t} : Reachable m s → some t ∈ m.step.after s → Reachable m t
 
-/-- When goint may say `[ok]`. -/
+/-- Nothing is wrong in any state. -/
 structure Right (m : Model) : Prop where
   /-- Something was checked. -/
   possible : ∃ s, m.Reachable s
   init : none ∉ m.init.after m.zero
   step : ∀ s, m.Reachable s → none ∉ m.step.after s
   invariants : ∀ s, m.Reachable s → ∀ i ∈ m.invariants, i.eval ⟨s, []⟩ = some (.bool true)
+
+/-- When goint may say `[ok]`: some state has each observation as well, and none is a mistake in any state. -/
+structure Ok (m : Model) : Prop extends m.Right where
+  observed : ∀ o ∈ m.observations, ∃ s, m.Reachable s ∧ o.eval ⟨s, []⟩ = some (.bool true)
+  observable : ∀ s, m.Reachable s → ∀ o ∈ m.observations, o.eval ⟨s, []⟩ ≠ none
 
 end Model
 end Goint.Model
