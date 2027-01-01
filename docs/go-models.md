@@ -2,6 +2,8 @@
 
 **Status: an experiment.** goint does not have this, and it may never. This is a draft of the language, to decide about it before there is any code. What is still open is in [Decisions](#decisions).
 
+**Since the first draft, goint has got much better at testing code against a spec in Quint**, so a part of the reason for this is gone. [What is left of it](#what-is-left-of-the-reason) compares the two as of goint 0.4.0.
+
 A Go programmer who wants to check a design has to learn Quint first, and then has to connect the spec with the code. Both would be easier if the model were Go:
 
 ```go
@@ -221,7 +223,7 @@ An expression has a value in a store, or it is a **mistake**. A **store** is the
 - A call evaluates the arguments, and then runs the body with only these as local variables. Its value is what the body returns.
 - `ForAll` and its relatives call f for every element, also if one of them decides already. So a mistake for one element is a mistake of the whole, and the order does not matter.
 
-### Statements
+### What statements do
 
 A statement in a store has a list of **ends**. Each end is one of these:
 
@@ -280,7 +282,7 @@ Both can also run out of memory.
 
 ## Testing real code
 
-This is the reason to have models in Go. The model and the real code are in one language and one module, so nothing has to translate names, types or values.
+The model and the real code are in one language and one module, so nothing has to translate names, types or values. This was the reason to have models in Go. [What is left of it](#what-is-left-of-the-reason) says how much it still counts.
 
 **Step says what the world tries, and an action says what the system allows.** So a `Require` has a different meaning in the two:
 
@@ -289,8 +291,10 @@ This is the reason to have models in Go. The model and the real code are in one 
 | In `Step`, before a call | This does not happen. It is a limit of the model, such as `s.Sent < 2`, and the test does not try it |
 | In an action | **The real code must refuse it.** The test tries it, and expects an error and no change |
 
+In Quint, both are conditions of an action, and the comment [`//goint:refuses`](https://ymmt2005.github.io/goint/choosing-histories.html#refusals-and-answers) says which ones the real code must refuse. Here, the place says it, so nobody can forget the comment. What an action returns is its answer, for which Quint needs `//goint:answer`.
+
 Only one of the two possible mixups is loud. If a limit of the model is in an action, the test fails, since the real code does not refuse the call. But **if a rule of the system is in `Step`, no test tries it**, and nothing looks wrong. An `if` around a call and a smaller set for `OneOf` do the same as a `Require` there. So the test
-lists the calls that some way of `Step` left out, for the author to look at.
+lists the calls that some way of `Step` left out, for the author to look at, as goint does for conditions without the comment in Quint.
 
 The test needs a type with a method for each action that `Step` calls. It has the same name, the same parameters and the same results, and an error at the end that says that the code refuses the call. One more method compares the real code with a state of the model:
 
@@ -308,19 +312,17 @@ func TestShop(t *testing.T) {
 goint finds the runs, with the answer of the model and its state after each call. The test makes the same calls in the real code. After each call, the answer must be that of the model, and `Same` must find no difference. After a call that the model refuses, its state is the one before, also if the action has assigned something before its
 `Require`.
 
-**What a test tries.** For each reachable state, take all calls that `Step` makes, also those that are not possible. The runs of a test together have **every call in every reachable state**. If these are too many, that is an error. The test never leaves out some of them by itself, but the author can ask for less:
+**What a test tries.** goint chooses the runs as [for a spec in Quint](https://ymmt2005.github.io/goint/choosing-histories.html): each pair of facts about the state and the call with each action, a step that notices each mutant, and some steps more after that. A model in Go has the same kinds of values, except for a map that is nil, so hardly anything new is needed.
+The limit for the steps and the random runs for a model that is too large are the same, too.
 
-- **What the action reads.** A call comes again only if a field of the state has changed that the action reads. goint sees this in the source. It is for real code with slow calls, such as a database.
-- **A method of the model** that says what to cover.
-
-Theorem 3 needs every call in every state. With what the action reads, one more assumption takes its place: the real code reads no more than the model does. Real code that depends on something it should not is a mistake that such a test can miss.
+The first draft wanted **every call in every reachable state**, and an error if these are too many. [The pairs of facts have found as much](#which-runs-a-test-needs) with a small part of the steps. But only every call in every state is enough for Theorem 3, so a test could ask for it if the model is small.
 
 **How the runs run.** They do not depend on each other, so they run in parallel. A test can use a part of the real system again for the next run, such as a server with its connections, if nothing of the last run stays in it.
 
 **What the model must look like for this.** `Init` has exactly one end. `Step` has only `OneOf`, `Any`, `Require`, `if`, `switch`, local variables, and calls of actions. Each way through it has at most one call, and nothing after it. The actions are exported, and do not choose. What chance decides is an argument, so that the test can
 make it happen.
 
-**What a passing test says** is Theorem 3: for every sequence of calls that the world can make, and not only for those of the test, the real code gives the answers of the model, and `Same` finds no difference after them. This needs two assumptions about the real code, and no test can show them:
+**What a passing test says**, if it makes every call in every reachable state, is Theorem 3: for every sequence of calls that the world can make, and not only for those of the test, the real code gives the answers of the model, and `Same` finds no difference after them. This needs two assumptions about the real code, and no test can show them:
 
 - States for which `Same` finds no difference to the same state of the model do the same from then on. A counter that `Same` does not compare is an example where this fails.
 - What the real code does depends only on its state and the call. So chance, a clock and other goroutines may not change what a test sees. A test that sets the clock itself, as in [examples/login](../examples/login), is fine.
@@ -424,9 +426,10 @@ So the payments of several buyers overlap in every order, and each order gives t
 
 ### What this does not have
 
-- **Help to hold real code between two steps.** The test does it itself, as above. [The design](design.md#testing-code-against-a-spec) says why `mbt` has nothing for it, and why goint gives no names of steps for Quint: half of the tests that we ported need more, such as what the code had read before. They would need more here, too.
+- **Help to hold real code between two steps.** The test does it itself, as above. [The design](design.md#testing-code-against-a-spec) says why `mbt` has nothing for it.
 - **Real code that may do one of several things.** The test would have to follow what it did.
-- **Finding out why the code refuses a call.** Every error counts as a refusal, also one from a broken connection. If the reason matters, let the action return it, and have no `Require` for it.
+- **All reasons for a refusal.** In Quint, a step has the reasons of each condition that forbids it, whatever their order. Here, the action ends at the first `Require` that is false, as Go would. If the real code looks at the conditions in another order, it gives another reason, and is still right.
+  So a test can only see that the code refuses, and every error counts as that, also one from a broken connection. If the reason matters, let the action return it, and have no `Require` for it.
 
 ## What is proved, and what is not
 
@@ -461,7 +464,7 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 | A name | One variable for each declaration, so there are no scopes |
 | A call | `call`, with the body of the function in it. The receiver of the state is `self` everywhere, and any other receiver is an argument |
 | `switch v { ... }` | An assignment of v to a new variable, and then `ite` for each case |
-| `x++`, `x op= e`, `v, ok = m[k]`, `>`, `>=`, `!=` | What they are the same as, see [Statements](#statements-1) |
+| `x++`, `x op= e`, `v, ok = m[k]`, `>`, `>=`, `!=` | What they are the same as, see [What statements do](#what-statements-do) |
 | `map[K]V{a: b, c: d}` | A `put` of each key into an empty map |
 | `spec.Any(f, g)` | `any f (any g never)` |
 
@@ -490,8 +493,9 @@ But running the compiled model is the only way to find out whether goint agrees 
 | What an invariant is | Each exported pure method `func (s *S) Name() bool` | Nobody has to list them, but one with a small letter is not checked, without a word. A type `spec.Invariant` in place of `bool` would say it, but needs conversions |
 | Lists | There are none | Slices share memory, as maps do. A type `spec.List[T]` that never changes would be like `spec.Set`. Models with queues need it, so it should come before a release |
 | Choices inside an action | Allowed in a model, but not for a test | A test could follow what the real code did instead |
-| Where the runs of a test get too many | An error, and the author asks for less | goint could change to a weaker rule by itself, but then nobody would know what a passing test says. See [below](#what-a-prototype-has-shown) for what weaker rules miss |
-| Constants, such as the number of buyers | Go constants, so there is one size of a model | A small model for the test of real code and a larger one for the search need two sizes. Mutants and variants need more. This should be settled before anything is built |
+| Which runs a test makes | Those that goint chooses for Quint | Every call in every state would be enough for Theorem 3, but needs far more steps, and [found no more mistakes](#which-runs-a-test-needs) |
+| Constants, such as the number of buyers | Go constants, so there is one size of a model | A small model for the test of real code and a larger one for the search need two sizes, and a variant is the same model with another constant. This should be settled before anything is built |
+| Mutants | Comments next to the code that they change, as [in a spec](https://ymmt2005.github.io/goint/mutants.html), but all lines must begin with `//goint:` and a word | `gofmt` takes a mutant with `//@breaks`, `//@-` and `//@+` above a function apart: it moves these lines away from `//goint:mutant`. It leaves `//goint:breaks`, `//goint:old` and `//goint:new` as they are. Within a function, both forms work |
 
 ## Left out
 
@@ -508,32 +512,59 @@ A prototype, which is not in this repository, translates such models to [the cor
 **Rules that nobody had written down were wrong.** The prototype said nothing about a write to a nil map and about a division by zero whose result nobody uses, and it wrote `i, m[i] = 1, 5` to the wrong key. This showed only while writing this document. A review then found three more in the document itself: a key that is twice in a
 literal, a `switch` without a case, and a second value of the type of the state.
 
-**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, and the shop did not change. The test through Quint that does the same, with all refusals, has 25 lines of spec only for the histories and 53 lines of Go. This is without comments and empty lines. A model has
-about as many lines as a spec.
+**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, without comments and empty lines, and the shop did not change. A model has about as many lines as a spec.
 
-**It has to try every call in every state.** We planted 18 bugs in the code of the shop and of [the login server](../examples/login), and compared what notices them:
+### What is left of the reason
+
+When we made the prototype, a test through Quint needed a module only for its runs, with a variable `kind` that said which steps are different. For the shop, this was 25 lines, and 53 lines of Go. **goint 0.4.0 needs none of this.** It chooses the runs itself, and each step says which action it is, what it refuses and what it answers.
+
+| The test of the shop, lines without comments and empty ones | Only for the test, in the model | In Go |
+|---|--:|--:|
+| A model in Go, with the prototype | 0 | 23 |
+| Quint, goint 0.3 | 25 | 53 |
+| Quint, goint 0.4.0 | 4 comments | 62 |
+| Quint, if `mbt` called the methods by their names | 4 comments | 26 |
+
+**So the short test does not come from the language.** It is short because `modeltest` calls the methods of the real code by the names of the actions, and compares the answers itself. The last line is a try with a function of 65 lines on top of the package [`mbt`](../mbt) as it is. It calls `Choose` for the action `choose`, in the same way.
+It found the same bugs in the shop as the longer test. This function is an experiment as well, and nobody has decided to add it.
+
+**For a larger system, the calls are not what takes the work.** The test of [examples/oauth/codeflow](../examples/oauth/codeflow) has 284 lines up to the end of `TestHistories`. 38 of them start the runs, choose the function for each step and check the refusals, 14 are the types of the data of the steps, and 26 those of the model.
+The rest are the browsers, the server of the attacker, and the look at what the real code did. A model in Go needs them just the same.
+
+What a model in Go still has, and Quint does not:
+
+- **A Go programmer need not learn another language**, and has the editor, the formatter and the compiler already.
+- **The test uses the types of the model.** In Quint, they are there twice, and the test fails if they differ.
+- **Refusals and answers need no comments.**
+
+What speaks against it has not changed: it is another language, and no other tool can check a model in it.
+
+### Which runs a test needs
+
+We planted 18 bugs in the code of the shop and of [the login server](../examples/login), and compared what notices them:
 
 | The test covers | Found |
 |---|--:|
 | Each way through the source of the actions | 11 |
 | Each of these with each argument | 14 |
 | Every call in every state | 17 |
-| What `kind` says in the specs that exist, in Quint | 17 |
+| What `kind` said in Quint, goint 0.3 | 17 |
+| **What goint 0.4.0 chooses for Quint** | 17 |
 
-Both ways miss the same bug, in which a buyer who is done can choose again. In a shop with one seat, that seat is sold by then. So the code still refuses the call, but as "sold out" and not as "not on this page", and neither test compares the reasons. With two seats, the test with the model in Go finds it. We have not tried this with Quint. A `kind` in Quint can also have the whole state in it. So the rule is not better because of Go, but nobody has to think of it.
+All miss the same bug, in which a buyer who is done can choose again. In a shop with one seat, that seat is sold by then. So the code still refuses the call, but as "sold out" and not as "not on this page". Both are reasons to refuse it, so the code may say either. With two seats, every call in every state finds it, and so does goint 0.4.0. We have not tried this with `kind`.
 
-**Every call in every state is a lot of work, but it can be fast.** [examples/codeflow](../examples/codeflow) tests a server and a client that talk over HTTP and TLS. Its design has 5,208 states. We changed its `kind` in Quint, to try three rules, and planted 11 bugs in the server and the client. Two of them need something that never happens in this
-small model, so no rule can find them. These are the others:
+[examples/oauth/codeflow](../examples/oauth/codeflow) tests a server and a client that talk over HTTP and TLS. Its design has 5,208 states. We planted 11 bugs in the server and the client. Two of them need something that never happens in this small model, so no rule can find them. These are the others:
 
 | The test covers | Runs | Steps | Time | Found, of 9 |
 |---|--:|--:|--:|--:|
-| What `kind` says today | 51 | 880 | 0.4 s | 8 |
+| What `kind` said, goint 0.3 | 51 | 880 | 0.4 s | 8 |
 | What the action reads | 1,060 | 12,466 | 0.7 s | 8 |
 | Every call in every state | 6,444 | 118,996 | 3.7 s | 9 |
+| **What goint 0.4.0 chooses** | 57 | 648 | 0.4 s | 9 |
 
-Only the last rule found a server that gives no code after three tokens. In the model, a new code has nothing to do with tokens, so the other rules do not try this.
+One bug is a server that gives no code after three tokens. In the model, a new code has nothing to do with tokens, so a rule about what the action reads does not try this. The pairs of facts do, since the number of tokens is a fact.
 
-The times are for 16 cores, with runs in parallel that share a few servers. With the test as it is, one run after the other and new servers for each, the last rule takes 34 s. Of the time of the processor, 44% was for TLS handshakes then. In the 3.7 s, 2.3 s are for computing and reading the data of the test.
+goint 0.4.0 chooses by the states and the steps, and hardly looks at the source. So a model in Go with the same states should get about the same runs, but we have not tried this. The times are for 16 cores, and single runs. For the two rows in the middle, the runs were in parallel and shared a few servers. [The figures for larger systems](../oss/README.md) are about goint 0.4.0 with Quint only.
 
 ### A shop with a lock
 
@@ -554,4 +585,6 @@ We also built the shop that [many goroutines use](#code-that-many-goroutines-use
 
 ### What is not known
 
-Whether a model in Go also works for something like `codeflow`, with an attacker and HTTP. The examples here have at most 22 states, and we wrote the shop with a lock for this experiment, so they cannot show it. **So the next step is to port `codeflow`, before anybody decides to build this.**
+**Whether enough people want this.** What is left of the reason is mostly that a Go programmer need not learn Quint. No measurement can answer whether this is worth another language.
+
+The first draft wanted to port `examples/oauth/codeflow` next, to see whether the connection also works with HTTP and an attacker. The figures above make this less urgent: most of that test does not depend on the language of the model. A port would still show whether the language is enough for such a design. It is the first thing to do if somebody wants to go on with this.
