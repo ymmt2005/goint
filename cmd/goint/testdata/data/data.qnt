@@ -4,9 +4,8 @@ module numbers {
 
 module counter {
   var n: int
-  var kind: int
-  action historyInit = all { n' = 0, kind' = 0 }
-  action historyStep = all { n < 3, n' = n + 1, kind' = n + 1 }
+  action historyInit = n' = 0
+  action historyStep = all { n < 3, n' = n + 1 }
   invariant small = n < 4
 }
 

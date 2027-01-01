@@ -1,46 +1,38 @@
 $ goint generate testdata/data --root testdata/data -check --max-states=2
 [ok] out/testdata/quint/numbers.json: 3 cases, up to date
-[failure] out/testdata/quint/counter.json: goint stopped at --max-states=2, so there is no data
+[failure] out/testdata/quint/counter.json: not up to date. The spec has changed, or another version of goint wrote it. Run goint generate
 [failure] out/testdata/quint/changed.json: not up to date. The spec has changed, or another version of goint wrote it. Run goint generate
 [failure] out/testdata/quint/missing.json: the file is not there. Run goint generate
 [failure] out/too_far.json: there is no data
     State 0
       n = 0
-      kind = 0
 
     State 1
       n: 0 -> 1
-      kind: 0 -> 1
 
     State 2
       n: 1 -> 2
-      kind: 1 -> 2
 
     State 2 in full
       n = 2
-      kind = 2
 
     [violation] smaller: false after 2 steps, so there are no histories
 [failure] out/divides.json: there is no data
     State 0
       n = 0
-      kind = 0
 
     State 1
       n: 0 -> 1
-      kind: 0 -> 1
 
     State 2
       n: 1 -> 2
-      kind: 1 -> 2
 
     State 2 in full
       n = 2
-      kind = 2
 
-    [failure] testdata/data/data.qnt:20:24: [QNT503] Division by zero
+    [failure] testdata/data/data.qnt:19:24: [QNT503] Division by zero
         in the property positive, after 2 steps
-[failure] out/divides_cases.json: testdata/data/data.qnt:24:37: [QNT503] Division by zero
+[failure] out/divides_cases.json: testdata/data/data.qnt:23:37: [QNT503] Division by zero
 [failure] out/misspelled.json: testdata/data/misspelled.qnt:2:20: [QNT404] Name 'numbrs::cases' not found
 [failure] out/empty.json: the module empty has no cases: cases is empty, so a test would test nothing
 [failure] out/numbrs.json: no .qnt file in testdata/data has the module numbrs

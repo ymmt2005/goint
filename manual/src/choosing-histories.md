@@ -101,7 +101,6 @@ The short histories come first, so that the first one that fails is easy to read
 
 A comment in a wrong place is an error, also for `goint check` and `goint typecheck`.
 Some mistakes show only when goint makes histories: wrong types or names in an answer, a `//goint:refuses` above an assignment, and a `//goint:answer` above something that only has conditions.
-A module with a [variable `kind`](#with-a-variable-kind) cannot have these comments.
 goint uses names such as `goint_r1` and `goint_a1` for them inside, so no spec can have such a name.
 
 ## The limit
@@ -148,7 +147,6 @@ If the model has more states than that, goint uses random runs. This also saves 
 - **It can take minutes.** Each step looks at all that are possible next. With thousands of them, or values with hundreds of parts, choose a smaller `maxSteps`.
 - **More steps find more.** 40,000 is a default, and not a number that is right for every model.
 - **Test a small model, too**, with a second entry. Its histories have every pair of facts, and the large one has situations that need more of everything.
-- A module with a [variable `kind`](#with-a-variable-kind) has no random runs. If it is too large, that is an error.
 
 ## What they do not promise
 
@@ -171,19 +169,3 @@ A model has far too many states to try each of them, but the pairs of facts need
 For example, of 40 planted mistakes in the storage, the histories of goint found 37, and random runs with as many steps 23 to 26. In Raft and TiKV, random runs are about as good if they have as many steps. Nobody knows beforehand which kind a model is.
 If a model is too large to visit, the choice from random runs found as many mistakes as other random runs, or more: with five Raft servers, 39 of 40, and not 33 to 35.
 [All figures](https://github.com/ymmt2005/goint/tree/main/oss), and how we got them, are in the repository.
-
-## With a variable `kind`
-
-If the module has a variable with the name `kind`, you choose the steps yourself, as in older versions of goint. Then the histories only have every value that `kind` gets in some state, and each step has only the state after it.
-So a second variable, often `did`, must tell the test what to do. There is no limit on the steps, and `maxSteps` is an error.
-
-**We do not recommend this.** If `kind` lacks something that matters, some steps are never tried, and nothing says so. For example, with only the name of the action in `kind`, an entry of a code comes once, and not
-after each number of wrong entries. A server that locks a code too late then passes.
-
-To change such a module, delete `kind` and `did`, and take the action and its data from the step.
-
-This is the rule for `kind`:
-
-1. A history starts in the initial state.
-2. It goes on to the nearest state with a value of `kind` that no history has yet, again and again, until it can reach none.
-3. If a state with a new value can still be reached from the initial state, another history starts.

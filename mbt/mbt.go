@@ -76,7 +76,7 @@ type Spec struct {
 	// MaxSteps is how many steps all histories of the module together can have. 0 stands for 100,000. If they need more, the test fails, and says how many, unless it is far more.
 	//
 	// If you set it, also to 100,000, the test runs with what fits. Then the log says what is missing, which go test shows with -v.
-	// The test still fails if there is no room for each fact and each mutant once, or if the module has a variable kind, since that has no such limit.
+	// The test still fails if there is no room for each fact and each mutant once.
 	MaxSteps int
 	// MaxStates is for a model that is too large to visit all of its states. If it has more, or needs too much memory, the histories are random runs, with 40,000 steps or MaxSteps in all.
 	// What happens only in other runs is not tested, and the log of the test says so.
@@ -231,7 +231,7 @@ func Cases[T any](t testing.TB, s Source) T {
 type History[S any] struct {
 	// States has the initial state, and then the state after each step.
 	States []S
-	// Steps has the step to each state, so Steps[n] leads from States[n-1] to States[n]. Steps[0] is empty. Steps is nil for a module with a variable kind.
+	// Steps has the step to each state, so Steps[n] leads from States[n-1] to States[n]. Steps[0] is empty. Steps is nil for a file of goint before 0.4.0, which does not have them.
 	Steps []Step
 	// changes has what each step changed, for messages.
 	changes []string
@@ -283,7 +283,7 @@ func (s Step) String() string {
 }
 
 // Histories returns the histories of a module. Together they have each pair of facts about a state and a step, wherever the spec allows it:
-// https://ymmt2005.github.io/goint/choosing-histories.html. For a module with a variable kind, they have each value of that instead.
+// https://ymmt2005.github.io/goint/choosing-histories.html.
 //
 // If they need too many steps, some pairs are missing, and the log of the test says so, which go test shows with -v: https://ymmt2005.github.io/goint/choosing-histories.html#the-limit. With a [Spec], the test fails instead,
 // unless the limit is set.
@@ -296,7 +296,7 @@ func (s Step) String() string {
 // With a [Spec], the test fails if an invariant of the module is false in any state that goint visits, not only in the histories. An invariant that an import hides or gives a prefix, as in import design as d, is not
 // checked. The log of the test names it, which go test shows with -v. goint check should check it, in a model of its own.
 //
-// S is the type of a state. It needs a field for each variable except kind, and must have no other field, as for [Cases]. An embedded struct can hold those that the code does not show.
+// S is the type of a state. It needs a field for each variable, and must have no other field, as for [Cases]. An embedded struct can hold those that the code does not show.
 // encoding/json/v2 decodes the values.
 func Histories[S any](t testing.TB, s Source) []History[S] {
 	t.Helper()
@@ -325,7 +325,7 @@ func histories[S any](t testing.TB, s Source) ([]History[S], error) {
 			return nil, fmt.Errorf("history %d has no state, so the test would test nothing", i)
 		}
 		state := map[string]jsontext.Value{}
-		// A variable can have this name only in a module with a variable kind, and then the first state has it, too.
+		// A variable can have this name only in a file without steps, and then the first state has it, too.
 		_, isVariable := run[0][stepKey]
 		for n, changed := range run {
 			var step Step

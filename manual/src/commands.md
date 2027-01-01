@@ -96,7 +96,6 @@ goint check. The default is the current directory.
     with historyInit and historyStep, and have each pair of facts about a state and a step. Comments with
     //goint:refuses and //goint:answer add what the code must refuse and answer. If the pairs need too many
     steps, some are missing. For a module that is too large, they are random runs. goint warns of both.
-    With a variable kind, they have each value that it can get.
 
 https://ymmt2005.github.io/goint/data-files.html describes the files, for tests in any language. They are the same on every system,
 unless goint uses random runs since the memory was not enough. The key maxStates avoids that.
