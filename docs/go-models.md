@@ -286,6 +286,58 @@ In these cases, goint stops with a mistake, and Go goes on:
 
 Both can also run out of memory.
 
+## Mutants
+
+[Mutants](https://ymmt2005.github.io/goint/mutants.html) are the same comments as in Quint, and need nothing else to learn:
+
+```go
+// Pay takes a payment, and says whether the buyer has got a ticket. Without a seat, the buyer gets the money back.
+func (s *Shop) Pay(buyer string) bool {
+	spec.Require(s.Page[buyer] == Paying)
+	s.Page[buyer] = Done
+
+	//goint:mutant a payment does not look for a seat
+	//@breaks NeverOversold
+	//@- s.Sold >= Seats
+	//@+ false
+	if s.Sold >= Seats {
+		return false
+	}
+	s.Sold++
+	return true
+}
+```
+
+All other comments mean nothing. The form of the lines, their order, and where the code after `//@-` must be are as in Quint. These rules are for Go:
+
+- **Code is compared as tokens of Go**, with the semicolons that Go adds at the end of a line. The one after the last line of `//@-` or `//@+` does not count. If a mutant takes out whole statements and puts nothing there, the semicolon after them is gone, too.
+- **With the mutant, the package must be a model again**, by the syntax and the rules above. But a name, an import or a function may be left without a use. Go refuses the first two, and an author should not have to repair this in a comment.
+- **A mutant does not change what a function is.** The actions and the invariants are those of the model without it. So an action without its `Require` does not become an invariant, and a pure function must stay pure.
+- **`//@breaks` has names of invariants.** With the mutant, each of them must be false in some reachable state. A mistake, such as a write to a nil map, is not enough: then there is no answer, and the mutant fails.
+- **There is no `//@model`.** The package is the model, so it checks all mutants in it. This can change with [constants](#decisions).
+- **A mutant must not touch the comment of a declaration.** Above anything at the top level of a file, it needs a blank line after it. It can stand above the comment of the declaration:
+
+```go
+//goint:mutant one seat too many
+//@breaks NeverOversold
+//@- >=
+//@+ >
+
+// soldOut says whether there is no seat any more.
+func (s *Shop) soldOut() bool { return s.Sold >= Seats }
+```
+
+Without the blank line, the mutant would be a part of the documentation. `gofmt` then moves the lines with `//@` away from `//goint:mutant`, and changes them to `// @breaks` and so on. So goint refuses a mutant there, in both forms, and says that a blank line is missing. Within functions, structs and groups, `gofmt` leaves mutants as they are.
+
+**No mutant is lost.** What is an error in Quint is one here, too. So is a mutant in a file of the directory that does not belong to the model, such as a test, and a second one with the same name in the package.
+
+**`//goint:refuses` and `//goint:answer` are errors**, and goint says what to write instead: a `Require` in the action, and a result.
+
+A mutant also counts for [the runs of a test](#testing-real-code). A call **notices** it if the same call in the same state is refused only with or only without the mutant, has another answer, or leads to another state.
+In Quint, a check that is gone can only be noticed if it has a `//goint:refuses`. Here, each `Require` in an action does. No call can notice a mutant in `Init`, in `Step` itself or in an invariant, since the real code has nothing of these. goint lists the mutants that no call notices.
+
+In Lean, there is nothing new: a model with a mutant is another model.
+
 ## Testing real code
 
 The model and the real code are in one language and one module, so nothing has to translate names, types or values.
@@ -318,7 +370,7 @@ func TestShop(t *testing.T) {
 goint finds the runs, with the answer of the model and its state after each call. The test makes the same calls in the real code. After each call, the answer must be that of the model, and `Same` must find no difference. After a call that the model refuses, its state is the one before, also if the action has assigned something before its
 `Require`.
 
-**What a test tries.** goint chooses the runs as [for a spec in Quint](https://ymmt2005.github.io/goint/choosing-histories.html): each pair of facts about the state and the call with each action, a step that notices each mutant, and some steps more after that. A model in Go has the same kinds of values, except for a map that is nil, so hardly anything new is needed.
+**What a test tries.** goint chooses the runs as [for a spec in Quint](https://ymmt2005.github.io/goint/choosing-histories.html): each pair of facts about the state and the call with each action, a call that notices each [mutant](#mutants), and some steps more after that. A model in Go has the same kinds of values, except for a map that is nil, so hardly anything new is needed.
 The limit for the steps and the random runs for a model that is too large are the same, too.
 
 This is less than every call in every reachable state, which Theorem 3 needs. That is too much for most models, but a test could ask for it if the model is small.
@@ -501,7 +553,7 @@ But running the compiled model is the only way to find out whether goint agrees 
 | Choices inside an action | Allowed in a model, but not for a test | A test could follow what the real code did instead |
 | Which runs a test makes | Those that goint chooses for Quint | It is the same core. Every call in every state would be enough for Theorem 3, but is too much for most models |
 | Constants, such as the number of buyers | Go constants, so there is one size of a model | A small model for the test of real code and a larger one for the search need two sizes, and a variant is the same model with another constant. This should be settled before anything is built |
-| Mutants | Comments next to the code that they change, as [in a spec](https://ymmt2005.github.io/goint/mutants.html), but all lines must begin with `//goint:` and a word | `gofmt` takes a mutant with `//@breaks`, `//@-` and `//@+` above a function apart: it moves these lines away from `//goint:mutant`. It leaves `//goint:breaks`, `//goint:old` and `//goint:new` as they are. Within a function, both forms work |
+| Mutants | [The comments of Quint](#mutants), with a blank line above a declaration | One form for both languages. A form with `//goint:` in each line would not need the blank line, but would be a second one to learn, and would put mutants into the documentation |
 
 ## Left out
 
@@ -519,6 +571,8 @@ A prototype, which is not in this repository, translates such models to [the cor
 literal, a `switch` without a case, and a second value of the type of the state.
 
 **The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, without comments and empty lines, and the shop did not change. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec.
+
+**Mutants as comments work.** We put mutants into the shop above and gave each changed file to compiled Go: in a condition, over several lines, for a whole `if`, above an invariant, and in an expression that goes over two lines. Each broke the invariants that it named. `go vet` says nothing about the comments, and `go doc` does not show them.
 
 ### A shop with a lock
 
