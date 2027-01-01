@@ -58,6 +58,15 @@ func TestGoFacts(t *testing.T) {
 			return []bool{phase(approved{5}) == approved{5}, phase(approved{5}) == phase(redeemed{5}), phase(approved{0}) == nil}
 		}, "[true false false]"},
 		{"a type switch", func() any { return []int{sign(approved{5}), sign(redeemed{5})} }, "[5 -5]"},
+		{"case nil", func() any {
+			var p phase
+			switch p.(type) {
+			case nil:
+				return 1
+			default:
+				return 2
+			}
+		}, "1"},
 		{"unused division by zero", func() any { n := seven / zero; n = 0; return n }, mistake},
 		{"switch 7 / zero without a case", func() any {
 			switch seven / zero {
@@ -82,7 +91,7 @@ func TestGoFacts(t *testing.T) {
 			}
 			return x
 		}, "18"},
-		// Go goes on in the next three. For a model, they are mistakes.
+		// From here, Go goes on. For a model, these are mistakes.
 		{"a type switch without nil", func() any { return sign(nil) }, "0"},
 		{"the largest number + 1", func() any { return math.MaxInt64 + int64(one) }, fmt.Sprint(math.MinInt64)},
 		{"the smallest number / -1", func() any { return math.MinInt64 / -int64(one) }, fmt.Sprint(math.MinInt64)},

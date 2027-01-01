@@ -83,6 +83,8 @@ def sign (v : Value) : List (Option Value) := x [set "t" (.lit v), set "x" 0,
   .ite (op (.is "Approved") [var "t"]) (.seq (set "v" (op (.unwrap "Approved") [var "t", .lit noUser])) (set "x" (.field (var "v") "User")))
     (.ite (op (.is "Redeemed") [var "t"]) (.seq (set "v" (op (.unwrap "Redeemed") [var "t", .lit noUser])) (set "x" (op .neg [.field (var "v") "User"]))) .mistake)]
 #guard [approved 5, redeemed 5, .nil].map sign = [[some (.int 5)], [some (.int (-5))], [none]]
+-- switch from.(type) { case nil: x = 1; default: x = 2 }
+#guard x [.ite (op .eq [.lit .nil, .lit .nil]) (set "x" 1) (set "x" 2)] = [some (.int 1)]
 
 /-! ## Package spec -/
 
@@ -120,6 +122,8 @@ def message (log : List Int) : Expr := .struct (.cons "To" 1 (.cons "Log" (list 
 #guard value (op .all [op .setOf [list [2], list [1, 5], list [], list [1]]]) = some (.list [.list [], .list (ints [1]), .list (ints [1, 5]), .list (ints [2])])
 #guard value (op .all [op .setOf [message [1, 2], message [1]]]) = some (.list ([[1], [1, 2]].map fun l => .struct [("To", .int 1), ("Log", .list (ints l))]))
 #guard value (op .all [op .setOf [op .setOf [3, 1], op .setOf [2], op .setOf [1, 2]]]) = some (.list ([[1, 2], [1, 3], [2]].map fun s => .set (ints s)))
+-- A map goes by its first entry that differs: first the key, and then the value.
+#guard (Value.map [(.int 1, .int 9)]).code < (Value.map [(.int 2, .int 0)]).code ∧ (Value.map [(.int 1, .int 1), (.int 3, .int 0)]).code < (Value.map [(.int 1, .int 2)]).code
 #guard (Value.bool false).code < (Value.bool true).code
 -- nil, and then the names of the cases, and then their data
 #guard value (op .all [op .setOf ([redeemed 1, approved 2, .nil, approved 1].map .lit)]) = some (.list [.nil, approved 1, approved 2, redeemed 1])

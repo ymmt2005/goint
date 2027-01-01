@@ -1,4 +1,4 @@
-// Package model is the Raft library of etcd, with one action for each call of the library.
+// Package model is the Raft library of etcd, with one action for each call of the library, as ../raft.qnt. It is a port for an experiment with models in Go, see docs/gointml.md.
 //
 // Derived from tla/etcdraft.tla of https://github.com/etcd-io/raft (Copyright 2024 The etcd Authors, Apache License 2.0). It is changed:
 //   - It is written in Go, without changes of the members, snapshots and heartbeats, and with bigger steps, since one call of the library does several steps of that model.

@@ -1,6 +1,6 @@
 // Package spec is a throwaway for the experiment with models in Go, see docs/gointml.md. It is not what goint would have.
 //
-// It runs a model as compiled Go, and only package modeltest uses it. It refuses nothing that the document refuses, does not notice a number that does not fit, and is slow.
+// It runs a model as compiled Go, with package modeltest. It refuses nothing that the document refuses, does not notice a number that does not fit, and is slow.
 package spec
 
 import (
@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-// List is a list that never changes. Its zero value is the empty list, and == compares the elements: there is one cell for each list.
+// List is a list as a value: a copy shares nothing with it. Its zero value is the empty list, and == compares the elements: there is one cell for each list.
 type List[T comparable] struct{ last *cell[T] }
 
 type cell[T comparable] struct {
@@ -68,7 +68,7 @@ func (l List[T]) Slice(i, j int) List[T]   { s := l.slice(); return ListOf(s[i:j
 func (l List[T]) Concat(m List[T]) List[T] { return l.plus(m.slice()...) }
 func (l List[T]) String() string           { return fmt.Sprint(l.slice()) }
 
-// Map is a map that never changes. At returns the zero value for a key that is not there, as in Go.
+// Map is a map as a value: a copy shares nothing with it. At returns the zero value for a key that is not there, as in Go.
 type Map[K, V comparable] struct{ l List[entry[K, V]] }
 
 type entry[K, V comparable] struct {
@@ -107,7 +107,7 @@ func (m Map[K, V]) Keys() Set[K] {
 }
 func (m Map[K, V]) String() string { return fmt.Sprint(m.l) }
 
-// Set is a set that never changes. Its zero value is the empty set.
+// Set is a set as a value: a copy shares nothing with it. Its zero value is the empty set.
 type Set[T comparable] struct{ l List[T] }
 
 func SetOf[T comparable](elems ...T) Set[T] { return Set[T]{ListOf(sorted(elems)...)} }
@@ -217,8 +217,11 @@ func Apply[T, U comparable](s Set[T], f func(T) U) Set[U] {
 
 // What follows makes the choices.
 
-// Settings are those of the model. Package modeltest puts them here.
-var Settings any
+// Settings are those of the model, and Actions has the names of the actions that Step calls. Package modeltest puts them here.
+var (
+	Settings any
+	Actions  []string
+)
 
 type stop struct{}
 

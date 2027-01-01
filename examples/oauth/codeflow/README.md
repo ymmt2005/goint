@@ -38,6 +38,7 @@ With 16 CPUs of an Intel Core Ultra 9 285, on Linux (WSL 2):
 | Command | Time |
 |---|---|
 | `goint check examples/oauth`, all models with their mutants | 0.4 s |
-| `go test ./examples/oauth/codeflow`, which chooses the histories and replays them | 0.5 s |
+| `go test ./examples/oauth/codeflow -skip TestModel`, which chooses the histories and replays them | 0.5 s |
+| The same without `-skip`, so also with the model in Go, and every call in every state of it | 5 s |
 
 The servers of the test are in memory, with HTTP and TLS, but without a port. So the test does not depend on how fast the system opens one.

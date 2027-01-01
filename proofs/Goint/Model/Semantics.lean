@@ -90,28 +90,54 @@ theorem Prim.normal {op : Prim} {vs : List Value} {r : Value} (h : op.apply vs =
   all_goals try exact int64_normal h
   all_goals try cases h
   all_goals try simp only [Normal, normal_elems, normal_entries]
-  case h_15 | h_23 => simp_all
-  case h_16 => exact hv.1 _ (List.mem_of_getElem? h)
-  case h_17.isTrue.refl => exact fun v hm => hv.1 v (List.mem_of_mem_take (List.mem_of_mem_drop hm))
-  case h_18 | h_19 => exact fun v hm => (List.mem_append.mp hm).elim (hv.1 v) (hv.2 v)
-  case h_20.isTrue.refl => exact fun v hm => (List.mem_or_eq_of_mem_set hm).elim (hv.1 v) fun e => e ▸ hv.2.2
-  case h_21 => exact ofList_normal hv
-  case h_22 => exact ofList_normal fun v hm => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hm; simp [Normal]
-  case h_25 => exact union_normal hv.1 hv.2.2
-  case h_26 | h_27 => exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
-  case h_29 => exact ⟨sorted_insert hv.1.1, fun v hm => (mem_insert.mp hm).elim (· ▸ hv.2) (hv.1.2 v)⟩
-  case h_30 => exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
-  case h_31 => exact ofList_normal fun v hm => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hm; exact (hv.2 e he).1
-  case h_33 es k zero =>
+  -- What is left is in the order of `Prim.apply`.
+  -- listOf
+  · simp_all
+  -- elemAt
+  · exact hv.1 _ (List.mem_of_getElem? h)
+  -- slice
+  · exact fun v hm => hv.1 v (List.mem_of_mem_take (List.mem_of_mem_drop hm))
+  -- concat
+  · exact fun v hm => (List.mem_append.mp hm).elim (hv.1 v) (hv.2 v)
+  -- append
+  · exact fun v hm => (List.mem_append.mp hm).elim (hv.1 v) (hv.2 v)
+  -- setAt
+  · exact fun v hm => (List.mem_or_eq_of_mem_set hm).elim (hv.1 v) fun e => e ▸ hv.2.2
+  -- setOf
+  · exact ofList_normal hv
+  -- below
+  · exact ofList_normal fun v hm => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hm; simp [Normal]
+  -- all
+  · simp_all
+  -- union
+  · exact union_normal hv.1 hv.2.2
+  -- intersect
+  · exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
+  -- minus
+  · exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
+  -- add1
+  · exact ⟨sorted_insert hv.1.1, fun v hm => (mem_insert.mp hm).elim (· ▸ hv.2) (hv.1.2 v)⟩
+  -- remove
+  · exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
+  -- keys
+  · exact ofList_normal fun v hm => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hm; exact (hv.2 e he).1
+  -- atKey
+  · next es k zero =>
     cases hl : es.lookup k with
     | none => simpa [hl] using hv.2.2
     | some v => simpa [hl] using (hv.1.2 _ (mem_of_lookup hl)).2
-  case h_34 => exact ⟨keys_put _ _ _ ▸ sorted_insert hv.1.1, fun e hm => (mem_put hm).elim (· ▸ hv.2) (hv.1.2 e)⟩
-  case h_36 => exact hv
-  case h_39 => exact hv.2
-  case h_40.isTrue.refl => exact hv.1
-  case h_40.isFalse.refl => exact hv.2
-  case h_35 => exact ⟨hv.1.1.sublist (List.filter_sublist.map _), fun e hm => hv.1.2 e (List.mem_filter.mp hm).1⟩
+  -- put
+  · exact ⟨keys_put _ _ _ ▸ sorted_insert hv.1.1, fun e hm => (mem_put hm).elim (· ▸ hv.2) (hv.1.2 e)⟩
+  -- delete
+  · exact ⟨hv.1.1.sublist (List.filter_sublist.map _), fun e hm => hv.1.2 e (List.mem_filter.mp hm).1⟩
+  -- wrap
+  · exact hv
+  -- unwrap, for nil
+  · exact hv.2
+  -- unwrap, for its own case
+  · exact hv.1
+  -- unwrap, for another case
+  · exact hv.2
 
 /-- The value of a function of package spec that asks about each element, from the elements and the answers. -/
 def Each.apply : Each → List Value → List Value → Value
@@ -180,7 +206,7 @@ inductive End where
   | next (σ : Store)
   /-- The function returns, with a value or without. -/
   | ret (v : Option Value) (σ : Store)
-  /-- Go panics, or a number does not fit in an `int`. -/
+  /-- Go panics, or goes on where a model must not: a number does not fit in an `int`, or a type switch has nothing for nil. -/
   | mistake
 deriving DecidableEq, Repr
 

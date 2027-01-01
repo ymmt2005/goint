@@ -16,6 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -45,7 +47,7 @@ func Check[M Model](t *testing.T, dir string) {
 			typ := reflect.TypeFor[M]()
 			for i := range typ.NumMethod() {
 				m, seen := typ.Method(i), false
-				if m.Type.NumIn() != 1 || m.Name == "Init" || m.Name == "Step" {
+				if m.Type.NumIn() != 1 || m.Name == "Init" || m.Name == "Step" || slices.Contains(spec.Actions, m.Name) {
 					continue
 				}
 				invariant := m.Type.NumOut() == 1 && m.Type.Out(0).Kind() == reflect.Bool
@@ -71,7 +73,9 @@ func Check[M Model](t *testing.T, dir string) {
 
 // Run tests real code against the model in a directory, in one of its Settings. start makes new real code for each run.
 //
-// For each action that Step calls, R has a method with the same name and the same parameters, and an error at the end, which says that the code refuses the call.
+// For each action that Step calls, R has a method with the same name and the same parameters. It returns only an error, which says that the code refuses the call. What an action of the model returns is not compared.
+//
+// Init and the actions must not choose, since real code would have to choose the same.
 func Run[M Model, R interface{ Same(M) error }](t *testing.T, dir, setting string, start func(t *testing.T) R) {
 	if !prepared(t, dir) {
 		return
@@ -79,6 +83,9 @@ func Run[M Model, R interface{ Same(M) error }](t *testing.T, dir, setting strin
 	x := explore[M](t, setting)
 	total, runs := 0, 0
 	run := func(run []step) {
+		if x.chooses != "" {
+			t.Fatalf("%s chooses, so the model is not for a test", x.chooses)
+		}
 		total, runs = total+len(run), runs+1
 		want := make([]M, len(run))
 		for i, st := range run {
@@ -95,7 +102,11 @@ func Run[M Model, R interface{ Same(M) error }](t *testing.T, dir, setting strin
 				for _, a := range st.call.Args {
 					in = append(in, reflect.ValueOf(a))
 				}
-				err, _ := reflect.ValueOf(real).MethodByName(st.call.Name).Call(in)[0].Interface().(error)
+				out := reflect.ValueOf(real).MethodByName(st.call.Name).Call(in)
+				if len(out) != 1 || out[0].Type() != reflect.TypeFor[error]() {
+					t.Fatalf("%s of the real code must return an error, and nothing else", st.call.Name)
+				}
+				err, _ := out[0].Interface().(error)
 				if (err != nil) != st.call.Refused {
 					t.Fatalf("step %d, %s%v: the code says %v, and must refuse it: %v", i+1, st.call.Name, st.call.Args, err, st.call.Refused)
 				}
@@ -145,8 +156,16 @@ type explorer[M Model] struct {
 	// A state is a value, so == and the keys of a map of Go compare its contents.
 	states []M
 	index  map[any]int
-	first  []step // how each state came up first, without the initial one
+	first  []step // how each state came up first. This is empty for an initial one.
 	next   map[int][]step
+	// chooses has the name of a function that leads to several states, or is empty.
+	chooses string
+}
+
+// callKey is a call as a value, so == also compares the types of arguments that are interfaces.
+type callKey struct {
+	name string
+	args spec.List[any]
 }
 
 func explore[M Model](t *testing.T, setting string) *explorer[M] {
@@ -155,13 +174,25 @@ func explore[M Model](t *testing.T, setting string) *explorer[M] {
 		t.Fatalf("the model has no setting %q", setting)
 	}
 	x := &explorer[M]{t: t, index: map[any]int{}, next: map[int][]step{}}
-	s := reflect.New(reflect.TypeFor[M]().Elem()).Interface().(M)
-	if init := reflect.ValueOf(s).MethodByName("Init"); init.Type().NumIn() == 0 {
-		init.Call(nil)
-	} else {
-		init.Call([]reflect.Value{c})
+	var s M
+	spec.Ways(func() {
+		s = reflect.New(reflect.TypeFor[M]().Elem()).Interface().(M)
+		if init := reflect.ValueOf(s).MethodByName("Init"); init.Type().NumIn() == 0 {
+			init.Call(nil)
+		} else {
+			init.Call([]reflect.Value{c})
+		}
+	}, func(_ *spec.Call, possible bool) {
+		if possible {
+			x.add(s, step{})
+		}
+	})
+	if len(x.states) == 0 {
+		t.Fatal("Init leads to no state")
 	}
-	x.add(s, step{})
+	if len(x.states) > 1 {
+		x.chooses = "Init"
+	}
 	for i := 0; i < len(x.states) && x.complete(); i++ {
 		x.steps(i)
 	}
@@ -185,7 +216,7 @@ func (x *explorer[M]) steps(from int) []step {
 		return n
 	}
 	var s M
-	seen, out := map[string]bool{}, []step{}
+	seen, out := map[callKey]step{}, []step{}
 	spec.Ways(func() {
 		p := reflect.New(reflect.TypeFor[M]().Elem())
 		p.Elem().Set(reflect.ValueOf(x.states[from]).Elem())
@@ -195,14 +226,21 @@ func (x *explorer[M]) steps(from int) []step {
 		if c == nil && possible {
 			x.t.Fatal("Step has a way without a call of an action")
 		}
-		if c == nil || seen[fmt.Sprint(*c)] {
+		if c == nil {
 			return
 		}
-		seen[fmt.Sprint(*c)] = true
 		st := step{c, from, from}
 		if possible {
 			st.to = x.add(s, st)
 		}
+		k := callKey{c.Name, spec.ListOf(c.Args...)}
+		if before, ok := seen[k]; ok {
+			if before.to != st.to || before.call.Refused != c.Refused {
+				x.chooses = c.Name
+			}
+			return
+		}
+		seen[k] = st
 		out = append(out, st)
 	})
 	x.next[from] = out
@@ -236,6 +274,7 @@ func prepared(t *testing.T, dir string) bool {
 		t.Fatal(err)
 	}
 	tmp, replace, last, settings := t.TempDir(), map[string]string{}, "", `map[string]bool{"": true}`
+	var actions []string
 	for i, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -259,8 +298,8 @@ func prepared(t *testing.T, dir string) bool {
 		if err := os.WriteFile(replace[f], text, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(text, []byte("spec.Do(")) {
-			last = replace[f]
+		for _, m := range regexp.MustCompile(`spec\.Do\("(\w+)"`).FindAllSubmatch(text, -1) {
+			last, actions = replace[f], append(actions, string(m[1]))
 		}
 	}
 	if last == "" {
@@ -270,7 +309,7 @@ func prepared(t *testing.T, dir string) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(last, fmt.Appendf(text, "\nfunc init() { spec.Settings = %s }\n", settings), 0o600); err != nil {
+	if err := os.WriteFile(last, fmt.Appendf(text, "\nfunc init() { spec.Settings, spec.Actions = %s, %#v }\n", settings, actions), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	overlay, err := json.Marshal(map[string]any{"Replace": replace})
@@ -281,11 +320,27 @@ func prepared(t *testing.T, dir string) bool {
 		t.Fatal(err)
 	}
 	name := "^" + strings.ReplaceAll(t.Name(), "/", "$/^") + "$"
-	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-failfast", "-overlay="+filepath.Join(tmp, "overlay.json"), "-run="+name, ".")
-	cmd.Env = append(os.Environ(), again+"=1")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out[:min(len(out), 10_000)])
+	args := []string{"test", "-v", "-count=1", "-failfast", "-overlay=" + filepath.Join(tmp, "overlay.json"), "-run=" + name}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "-race" || s.Key == "-tags" {
+				args = append(args, s.Key+"="+s.Value)
+			}
+		}
 	}
+	cmd := exec.CommandContext(t.Context(), "go", append(args, ".")...)
+	cmd.Env = append(os.Environ(), again+"=1")
+	out, err := cmd.CombinedOutput()
+	// The runs have numbers, and each that passes has a line of its own.
+	out = regexp.MustCompile(`(?m)^(=== .*| +--- PASS: .*/\d+ .*)\n`).ReplaceAll(out, nil)
+	out = out[:min(len(out), 10_000)]
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if bytes.Contains(out, []byte("no tests to run")) {
+		t.Fatalf("go test does not find this test again:\n%s", out)
+	}
+	t.Logf("\n%s", out)
 	return false
 }
 

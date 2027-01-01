@@ -1,4 +1,4 @@
-// Package model is the authorization code flow of OAuth 2.1 with an attacker.
+// Package model is the authorization code flow of OAuth 2.1 with an attacker, as ../../code_flow.qnt. It is a port for an experiment with models in Go, see docs/gointml.md.
 //
 // A public client, such as a desktop app, works with two authorization servers. One is honest. The attacker runs the other one.
 // Both the victim and the attacker have an account at the honest server, and both use the client, each in their own browser.
@@ -23,24 +23,24 @@ package model
 import "github.com/ymmt2005/goint/spec"
 
 const (
-	// PKCE: the server wants a code challenge, and compares it with the verifier.
-
-	// Without it, a forged response signs the victim in to the account of the attacker. This is the request forgery of RFC 9700, 4.7.
+	// Without PKCE, a forged response signs the victim in to the account of the attacker. This is the request forgery of RFC 9700, 4.7.
 	// If the responses can also be read, the code is enough to get in.
 	//goint:mutant the server knows no PKCE
 	//@breaks NoForeignAccount, VictimIsSafe
 	//@- true
 	//@+ false
+
+	// PKCE: the server wants a code challenge, and compares it with the verifier.
 	PKCE = true
 
-	// PKCEOptional: the server also takes requests without a code challenge, as from old clients. Then it has nothing to compare the verifier with, and ignores it.
-
-	// The attacker leaves the challenge out of its own request, and the code works with every verifier. So PKCE in the client is not enough.
+	// If PKCE is optional, the attacker leaves the challenge out of its own request, and the code works with every verifier. So PKCE in the client is not enough.
 	// This is the downgrade attack of RFC 9700, 4.8.
 	//goint:mutant PKCE is optional
 	//@breaks NoForeignAccount
 	//@- false
 	//@+ true
+
+	// PKCEOptional: the server also takes requests without a code challenge, as from old clients. Then it has nothing to compare the verifier with, and ignores it.
 	PKCEOptional = false
 )
 

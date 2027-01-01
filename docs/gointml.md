@@ -120,7 +120,7 @@ TypeSpec     = identifier ( Type | InterfaceType ) .
 Type         = "bool" | "int" | "string" | TypeName | StructType | CollectionType .
 StructType   = "struct" "{" { IdentifierList Type ";" } "}" .
 CollectionType = "spec.List" "[" Type "]" | "spec.Set" "[" Type "]" | "spec.Map" "[" Type "," Type "]" .
-InterfaceType = "interface" "{" identifier "(" ")" "}" .          // See "Interfaces".
+InterfaceType = "interface" "{" identifier "(" ")" ";" "}" .      // See "Interfaces".
 
 FunctionDecl = "func" [ Receiver ] identifier Parameters [ Type ] Block .
 Receiver     = "(" [ identifier ] [ "*" ] TypeName ")" .
@@ -175,7 +175,7 @@ PrimaryExpr  = Constant | identifier | "(" Expression ")" | Literal | Call | Lib
              | PrimaryExpr "." identifier .
 Literal      = TypeName LiteralValue .                           // The type is a struct.
 Call         = [ PrimaryExpr "." ] identifier "(" [ ExpressionList [ "," ] ] ")" .
-Library      = ( "min" | "max" ) "(" ExpressionList ")" | "spec." identifier [ "[" Type "]" ] "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
+Library      = ( "min" | "max" ) "(" ExpressionList [ "," ] ")" | "spec." identifier [ "[" Type "]" ] "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
 ```
 
 A `Constant` is any expression for which Go has a constant value of one of the types above. Go works it out. The order `<`, `min`, `max` and arithmetic are only for `int`.
@@ -271,8 +271,8 @@ func (Redeemed) isPhase() {}
 - The cases are the types with this mark. Each of them is a struct, and there is at least one. The body of the mark is empty, its receiver is a value, and nothing calls it. A type has at most one mark.
 - An interface has its cases in it. So no case has a field that leads back to the interface.
 - A value of a case can be wherever Go allows one of the interface.
-- `v, ok := x.(Approved)` is a statement of its own, or stands before the `;` of an `if` or a `switch`. Without `ok`, goint refuses it: the author has to say what follows for another case.
-- A `switch x := x.(type)` has all cases, or a `default`. Go says nothing about one that is missing. The cases are those of the interface and `nil`, and not the interface itself.
+- `v, ok := x.(Approved)` is a statement of its own, or stands before the `;` of an `if` or a `switch`. `Approved` must be a case of the interface of x, and not an interface. Without `ok`, goint refuses it: the author has to say what follows for another case.
+- A `switch x := x.(type)` has each case of the interface, or a `default`. Go says nothing about one that is missing. `case nil` is possible, but need not be there. Nothing else can stand after `case`, such as an interface.
 
 If no case has data, constants of a type such as `type Page string` are enough.
 
@@ -319,7 +319,7 @@ A statement in a store has a list of **ends**. Each end is one of these:
 |---|---|
 | next(store) | The next statement follows |
 | return(value, store) | The function returns |
-| mistake | Go panics, or a number does not fit |
+| mistake | Go panics, or [goes on where goint does not](#where-go-goes-on) |
 
 **The list is empty if the statement is not possible.** It has several ends if there is a choice. Most statements have exactly one:
 
@@ -372,7 +372,7 @@ In these cases, goint stops with a mistake, and Go goes on:
 - A number does not fit in an `int`. Go goes on with a wrong one.
 - A type switch meets nil, and has neither a `case nil` nor a `default`. Go goes on after the switch.
 
-Both can also run out of memory.
+goint and Go can also run out of memory.
 
 ## Settings
 
@@ -460,7 +460,7 @@ All other comments mean nothing. The form of the lines, their order, and where t
 func (s *Shop) soldOut() bool { return s.Sold >= s.Setting.Seats }
 ```
 
-Without the blank line, the mutant would be a part of the documentation. `gofmt` then moves the lines with `//@` away from `//goint:mutant`, and changes them to `// @breaks` and so on. So goint refuses a mutant there, and says that a blank line is missing. Within functions, structs and groups, `gofmt` leaves mutants as they are, except in code that is not indented at all. goint refuses the changed form everywhere.
+Without the blank line, the mutant would be a part of the documentation. `gofmt` then moves the lines with `//@` away from `//goint:mutant`, and changes them to `// @breaks` and so on. So goint refuses a mutant there, and says that a blank line is missing. Within functions, structs and groups, `gofmt` leaves mutants as they are, except in code that is not indented at all. goint refuses the changed form everywhere. In a group or a struct, goint does not ask for the blank line, but it is better there, too: without it, `go doc` shows the mutant.
 
 **No mutant is lost.** What is an error in Quint is one here, too. So is a mutant in a file of the directory that does not belong to the model, such as a test, and a second one with the same name in the package.
 
@@ -664,9 +664,9 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 | `m.Set(k, v)` and every other `Change` | An assignment to the same place |
 | A value of a case T where the interface is wanted | `wrap T`, since Go does this without a word |
 | `v, ok := x.(T)` | An assignment of `unwrap T` and `is T` |
-| `switch v := x.(type) { ... }` | An assignment of x to a new variable, and then `ite` with `is` for each case. Without a `default`, the last `else` is `mistake` |
+| `switch v := x.(type) { ... }` | An assignment of x to a new variable, and then `ite` for each clause. Its condition is `is T` for a case T, and `eq` with nil for `nil`. In a clause with a single case T, an assignment of `unwrap T` to v comes first. Without a `default`, the last `else` is `mistake` |
 | `for i, x := range l.All()` | An assignment of l to a new variable, and then `range` over its length. For a set, l is the list of its elements |
-| `min(a, b, c)` | `min` of a and `min(b, c)` |
+| `min(a, b, c)`, `min(a)` | `min` of a and `min(b, c)`, and a itself |
 | `spec.Any(f, g)` | `any f (any g never)` |
 | `spec.RefuseIf(c)` | `require` with the negation of c |
 | `Init(setting)` | One model for each setting, with the value of it in `Init` |
@@ -734,7 +734,7 @@ These are not planned either: goroutines, channels, `select`, `defer`, `panic` a
 
 ## What a prototype has shown
 
-The packages [`spec`](../spec/spec.go) and [`modeltest`](../modeltest/modeltest.go) are throwaways, with which the ports below run as ordinary tests of Go. They refuse nothing, ignore the mutants, and do not choose the runs as goint does. In a small model they make every call in every state, and random runs in a larger one.
+The packages [`spec`](../spec/spec.go) and [`modeltest`](../modeltest/modeltest.go) are throwaways, with which the ports below run as ordinary tests of Go. They refuse nothing, ignore the mutants, and do not choose the runs as goint does. In a small model they make every call in every state, and random runs in a larger one. They do not compare what an action returns.
 
 Another prototype, which is not in this repository, translates such models to [the core of goint](design.md#architecture), so the search, the traces and the choice of runs stay as they are. The numbers are from single runs.
 
@@ -745,7 +745,7 @@ literal, a `switch` without a case, and a second value of the type of the state.
 
 **The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, without comments and empty lines, and the shop did not change. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec.
 
-**Mutants as comments work.** We put mutants into the shop above and gave each changed file to compiled Go: in a condition, over several lines, for a whole `if`, above an invariant, and in an expression that goes over two lines. Each broke the invariants that it named. `go vet` says nothing about the comments, and `go doc` does not show them.
+**Mutants as comments work.** We put mutants into the shop above and gave each changed file to compiled Go: in a condition, over several lines, for a whole `if`, above an invariant, and in an expression that goes over two lines. Each broke the invariants that it named. `go vet` says nothing about the comments, and `go doc` does not show them if a blank line follows.
 
 ### A shop with a lock
 
@@ -779,9 +779,9 @@ We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has list
 
 - **It means the same.** In all settings that we compared, there are as many states as in Quint, up to 307,769. They have two or three servers, and logs with up to three entries. The larger settings in `oss/etcd` are too large for the throwaway. In the 41,997 steps that goint chooses for the smallest one, each state is the same as in Quint, too.
 - **The test sees the same.** With these steps, it finds exactly the same mistakes in the library as the test for Quint: 90 of the 140 in `oss/etcd/mistakes` that the model can show.
-- **The test has no types of its own for the model any more.** It puts the messages of the library into a `spec.Set[model.Message]`, and compares a whole server with `==`. It has 238 lines, and the one for Quint has 308.
+- **The test has no types of its own for the model any more.** It puts the messages of the library into a `spec.Set[model.Message]`, and compares a whole server with `==`. It has 239 lines, and the one for Quint has 308.
 - **Numbers need conversions.** The library has `uint64`, and the model can only have `int`.
-- **It had its own functions for the larger and the smaller of two numbers.** So `min` and `max` are now a part of the language.
+- **The first version of the model had its own functions for the larger and the smaller of two numbers.** So `min` and `max` are now a part of the language.
 - **A server is a plain value.** An action takes it out of the map, changes it, and puts it back.
 - **It is longer.** The model has 274 lines without comments and empty lines, and the spec in Quint has 145.
 
@@ -789,8 +789,8 @@ We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has list
 
 We ported [`device.qnt`](../examples/oauth/device.qnt) for its phases, which are [the example above](#interfaces). [The model](../examples/oauth/device/model.go) has 483 states, as in Quint, and each of its mutants breaks what it names. In the actions, `v, ok := x.(T)` was enough, and the only type switch is in a function that asks a question.
 
-**A condition needs parentheses** around a struct without data: `if phase == (Waiting{}) {`. Without them, Go takes the `{` for the beginning of the block. It says so, and `RefuseIf(phase != Waiting{})` needs none.
+**A condition needs parentheses** around a struct without data: `if phase == (Waiting{}) {`. Without them, Go takes the `{` for the beginning of the block. The error is `unexpected { at end of statement`, which does not name the reason. `RefuseIf(phase != Waiting{})` needs none.
 
 ### What is not known
 
-Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). The three ports needed none of it.
+Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). No port needed any of it.
