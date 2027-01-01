@@ -2,7 +2,7 @@
 
 **GointML is the modeling language of goint. A model in it is ordinary Go**: a subset of Go with a small package. "ML" has nothing to do with machine learning.
 
-**Status: an experiment.** goint does not have this, and it may never. This is a draft of the language, to decide about it before there is any code. What is still open is in [Decisions](#decisions).
+**Status: an experiment.** goint does not have this, and it may never. This is a draft of the language, to decide about it before goint has any code for it. What is still open is in [Decisions](#decisions).
 
 A Go programmer who wants to check a design has to learn Quint first, and then has to connect the spec with the code. What if the model were Go?
 
@@ -676,13 +676,17 @@ Each row needs its meaning in Lean, and a port of a real design that uses it.
 
 ## Left out
 
-These could come as well, for the sake of Go and not of Quint: `break` and `continue`, arrays, conversions, `+` and `<` for strings, other number types, and several results.
+These could come as well, for the sake of Go and not of Quint: `break` and `continue`, arrays, conversions, `+` and `<` for strings, and several results.
 
-These are not planned: goroutines, channels, `select`, `defer`, `panic` and `recover`, pointers, other imports. **A model is not the real code.** What makes real code hard to check, such as locks and the network, does not belong in it.
+**There is only one type of numbers**, `int`, and no others are planned. They would save a test some conversions, but prove nothing more. A model with numbers that wrap around needs a small limit anyway, such as `(n + 1) % 8`, or else it has too many states.
+
+These are not planned either: goroutines, channels, `select`, `defer`, `panic` and `recover`, pointers, other imports. **A model is not the real code.** What makes real code hard to check, such as locks and the network, does not belong in it.
 
 ## What a prototype has shown
 
-A prototype, which is not in this repository, translates such models to [the core of goint](design.md#architecture), so the search, the traces and the choice of runs stay as they are. The numbers are from single runs.
+The packages [`spec`](../spec/spec.go) and [`modeltest`](../modeltest/modeltest.go) are throwaways, with which the ports below run as ordinary tests of Go. They refuse nothing, ignore the mutants, and do not choose the runs as goint does. In a small model they make every call in every state, and random runs in a larger one.
+
+Another prototype, which is not in this repository, translates such models to [the core of goint](design.md#architecture), so the search, the traces and the choice of runs stay as they are. The numbers are from single runs.
 
 **The states are right.** Two-phase commit with 6 managers has 50,816 states and 258,702 steps, and compiled Go finds the same ones. With 8 managers, the search takes 2.1 s, and 1.4 s for the spec in Quint.
 
@@ -712,7 +716,7 @@ We also built the shop that [many goroutines use](#code-that-many-goroutines-use
 
 ### The code flow of OAuth
 
-We ported [`code_flow.qnt`](../examples/oauth/code_flow.qnt), a design with an attacker, and [its test](../examples/oauth/codeflow), and ran it as compiled Go with a throwaway package `spec`. The port is not in this repository yet.
+We ported [`code_flow.qnt`](../examples/oauth/code_flow.qnt), a design with an attacker, and [its test](../examples/oauth/codeflow), and ran it as compiled Go. [The model](../examples/oauth/codeflow/model/model.go) and [its test](../examples/oauth/codeflow/model_test.go) are next to those for Quint.
 
 - **It means the same.** The design and its seven variants in Quint have the same numbers of states in Go. The test passes with the real server and client, and it finds the same planted bugs.
 - **The first version asked the reader for too much.** It had `Require` for two different things, a switch for a rule that the design always needs, and comments for the variants and the observations. `RefuseIf`, [settings](#settings) and `MustObserve` came from the questions of its first reader. Mutants are the only comments for goint that are left.
@@ -721,7 +725,7 @@ We ported [`code_flow.qnt`](../examples/oauth/code_flow.qnt), a design with an a
 
 ### Raft
 
-We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has lists, and a set of messages with lists in them, and [the test](../oss/etcd/raft_test.go) of the real library. The port is not in this repository yet.
+We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has lists, and a set of messages with lists in them, and [the test](../oss/etcd/raft_test.go) of the real library. [The model](../oss/etcd/model/model.go) and [its test](../oss/etcd/model/raft_test.go) are next to those for Quint, too.
 
 - **It means the same.** In all settings that we compared, there are as many states as in Quint, up to 307,769. They have two or three servers, and logs with up to three entries. The larger settings in `oss/etcd` are too large for the throwaway. In the 41,997 steps that goint chooses for the smallest one, each state is the same as in Quint, too.
 - **The test sees the same.** With these steps, it finds exactly the same mistakes in the library as the test for Quint: 90 of the 140 in `oss/etcd/mistakes` that the model can show.

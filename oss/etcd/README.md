@@ -26,3 +26,5 @@ The model has only the terms of the entries, so the test does not look at their 
 | `s5c2t3l3m8`, the others | 40,000 | 80 | **63** | 47–54 |
 
 `mistakes/` has 120 planted mistakes, and 33 bugs that the library once had. The model can show 20 of these.
+
+`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it.

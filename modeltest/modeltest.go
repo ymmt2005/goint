@@ -1,0 +1,311 @@
+// Package modeltest is a throwaway for the experiment with models in Go, see docs/gointml.md. It is not what goint would have.
+//
+// It visits the states of a model as compiled Go. It does not choose its runs as goint does, and ignores mutants.
+package modeltest
+
+import (
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ymmt2005/goint/spec"
+)
+
+// In a model with more states, the runs are random.
+const maxStates, randomRuns, randomSteps = 50_000, 500, 100
+
+// A Model is a pointer to the state.
+type Model[C any] interface {
+	Init(C)
+	Step()
+}
+
+// Check looks at the invariants and the observations of the model in a directory, in each of its Settings. If there are too many states, it only looks at the first ones, and at no observation.
+func Check[C any, M Model[C]](t *testing.T, dir string) {
+	if !prepared(t, dir) {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(spec.Settings.(map[string]C))) {
+		t.Run(name, func(t *testing.T) {
+			x := explore[C, M](t, name)
+			typ := reflect.TypeFor[M]()
+			for i := range typ.NumMethod() {
+				m, seen := typ.Method(i), false
+				if m.Type.NumIn() != 1 || m.Name == "Step" {
+					continue
+				}
+				invariant := m.Type.NumOut() == 1 && m.Type.Out(0).Kind() == reflect.Bool
+				if !invariant && m.Type.NumOut() > 0 {
+					continue
+				}
+				for _, s := range x.states {
+					out := m.Func.Call([]reflect.Value{reflect.ValueOf(s)})
+					if invariant && !out[0].Bool() {
+						t.Errorf("%s is false in %+v", m.Name, reflect.ValueOf(s).Elem())
+						break
+					}
+					seen = seen || spec.Observed
+				}
+				if !invariant && !seen && x.complete() {
+					t.Errorf("no state has %s", m.Name)
+				}
+			}
+			t.Logf("%d states, and these are all: %v", len(x.states), x.complete())
+		})
+	}
+}
+
+// Run tests real code against the model in a directory, in one of its Settings. start makes new real code for each run.
+//
+// For each action that Step calls, R has a method with the same name and the same parameters, and an error at the end, which says that the code refuses the call.
+func Run[C any, M Model[C], R interface{ Same(M) error }](t *testing.T, dir, setting string, start func(t *testing.T) R) {
+	if !prepared(t, dir) {
+		return
+	}
+	x := explore[C, M](t, setting)
+	total, runs := 0, 0
+	run := func(run []step) {
+		total, runs = total+len(run), runs+1
+		want := make([]M, len(run))
+		for i, st := range run {
+			want[i] = x.states[st.to]
+		}
+		t.Run(fmt.Sprint(runs), func(t *testing.T) {
+			t.Parallel()
+			real := start(t)
+			if err := real.Same(x.states[0]); err != nil {
+				t.Fatal(err)
+			}
+			for i, st := range run {
+				var in []reflect.Value
+				for _, a := range st.call.Args {
+					in = append(in, reflect.ValueOf(a))
+				}
+				err, _ := reflect.ValueOf(real).MethodByName(st.call.Name).Call(in)[0].Interface().(error)
+				if (err != nil) != st.call.Refused {
+					t.Fatalf("step %d, %s%v: the code says %v, and must refuse it: %v", i+1, st.call.Name, st.call.Args, err, st.call.Refused)
+				}
+				if err := real.Same(want[i]); err != nil {
+					t.Fatalf("step %d, %s%v: %v", i+1, st.call.Name, st.call.Args, err)
+				}
+			}
+		})
+	}
+
+	if !x.complete() {
+		r := rand.New(rand.NewPCG(1, 2))
+		for range randomRuns {
+			var path []step
+			for at := 0; len(path) < randomSteps && len(x.steps(at)) > 0; at = path[len(path)-1].to {
+				path = append(path, x.steps(at)[r.IntN(len(x.steps(at)))])
+			}
+			run(path)
+		}
+		t.Logf("more than %d states: %d random runs with %d steps", maxStates, runs, total)
+		return
+	}
+	// Each call in each state, in as few runs as is easy.
+	done := make([]int, len(x.states)) // how many steps of a state are in a run
+	for at := range x.states {
+		for done[at] < len(x.next[at]) {
+			path := x.path(at)
+			for here := at; done[here] < len(x.next[here]); {
+				st := x.next[here][done[here]]
+				done[here]++
+				path, here = append(path, st), st.to
+			}
+			run(path)
+		}
+	}
+	t.Logf("%d states: every call in every state, %d runs with %d steps", len(x.states), runs, total)
+}
+
+// step is a call of an action, from one state to another. They are the same if the action refuses the call.
+type step struct {
+	call     *spec.Call
+	from, to int
+}
+
+type explorer[M interface{ Step() }] struct {
+	t *testing.T
+	// A state is a value, so == and the keys of a map of Go compare its contents.
+	states []M
+	index  map[any]int
+	first  []step // how each state came up first, without the initial one
+	next   map[int][]step
+}
+
+func explore[C any, M Model[C]](t *testing.T, setting string) *explorer[M] {
+	c, ok := spec.Settings.(map[string]C)[setting]
+	if !ok {
+		t.Fatalf("the model has no setting %q", setting)
+	}
+	x := &explorer[M]{t: t, index: map[any]int{}, next: map[int][]step{}}
+	s := reflect.New(reflect.TypeFor[M]().Elem()).Interface().(M)
+	s.Init(c)
+	x.add(s, step{})
+	for i := 0; i < len(x.states) && x.complete(); i++ {
+		x.steps(i)
+	}
+	return x
+}
+
+func (x *explorer[M]) complete() bool { return len(x.states) <= maxStates }
+
+func (x *explorer[M]) add(s M, st step) int {
+	k := reflect.ValueOf(s).Elem().Interface()
+	i, ok := x.index[k]
+	if !ok {
+		i = len(x.states)
+		x.index[k], x.states, x.first = i, append(x.states, s), append(x.first, st)
+	}
+	return i
+}
+
+func (x *explorer[M]) steps(from int) []step {
+	if n, ok := x.next[from]; ok {
+		return n
+	}
+	var s M
+	seen, out := map[string]bool{}, []step{}
+	spec.Ways(func() {
+		p := reflect.New(reflect.TypeFor[M]().Elem())
+		p.Elem().Set(reflect.ValueOf(x.states[from]).Elem())
+		s = p.Interface().(M)
+		s.Step()
+	}, func(c *spec.Call, possible bool) {
+		if c == nil && possible {
+			x.t.Fatal("Step has a way without a call of an action")
+		}
+		if c == nil || seen[fmt.Sprint(*c)] {
+			return
+		}
+		seen[fmt.Sprint(*c)] = true
+		st := step{c, from, from}
+		if possible {
+			st.to = x.add(s, st)
+		}
+		out = append(out, st)
+	})
+	x.next[from] = out
+	return out
+}
+
+// path has the steps from the initial state to another one.
+func (x *explorer[M]) path(to int) (path []step) {
+	for ; to > 0; to = x.first[to].from {
+		st := x.first[to]
+		st.to = to
+		path = append(path, st)
+	}
+	slices.Reverse(path)
+	return path
+}
+
+// prepared says whether spec knows the settings of the model and the calls of its actions. Compiled Go does not tell them.
+// If not, it changes a copy of the source, and runs the same test again with it.
+func prepared(t *testing.T, dir string) bool {
+	t.Helper()
+	if spec.Settings != nil {
+		return true
+	}
+	const again = "GOINT_MODELTEST"
+	if os.Getenv(again) != "" {
+		t.Fatalf("%s has no model with Settings", dir)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp, replace := t.TempDir(), map[string]string{}
+	for i, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		text, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err = mark(f, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err = filepath.Abs(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replace[f] = filepath.Join(tmp, fmt.Sprint(i, ".go"))
+		if err := os.WriteFile(replace[f], text, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	overlay, err := json.Marshal(map[string]any{"Replace": replace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "overlay.json"), overlay, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name := "^" + strings.ReplaceAll(t.Name(), "/", "$/^") + "$"
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-failfast", "-overlay="+filepath.Join(tmp, "overlay.json"), "-run="+name, ".")
+	cmd.Env = append(os.Environ(), again+"=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out[:min(len(out), 10_000)])
+	}
+	return false
+}
+
+// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x), and gives the Settings to spec.
+func mark(name string, text []byte) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	out, at := []byte{}, 0
+	for _, d := range file.Decls {
+		f, ok := d.(*ast.FuncDecl)
+		if !ok || f.Recv == nil || f.Name.Name != "Step" {
+			continue
+		}
+		for n := range ast.Preorder(f.Body) {
+			st, ok := n.(*ast.ExprStmt)
+			if !ok {
+				continue
+			}
+			call, ok := st.X.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			action, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				continue
+			}
+			if x, ok := action.X.(*ast.Ident); !ok || x.Name != f.Recv.List[0].Names[0].Name {
+				continue
+			}
+			from, to := fset.Position(call.Pos()).Offset, fset.Position(call.Lparen).Offset+1
+			out = append(out, text[at:from]...)
+			out = fmt.Appendf(out, "spec.Do(%q, %s, ", action.Sel.Name, text[from:to-1])
+			at = to
+		}
+	}
+	out = append(out, text[at:]...)
+	for _, d := range file.Decls {
+		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
+			out = append(out, "\nfunc init() { spec.Settings = Settings }\n"...)
+		}
+	}
+	return out, nil
+}

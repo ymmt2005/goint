@@ -1,0 +1,257 @@
+// Package spec is a throwaway for the experiment with models in Go, see docs/gointml.md. It is not what goint would have.
+//
+// It runs a model as compiled Go, and only package modeltest uses it. It refuses nothing that the document refuses, does not notice a number that does not fit, and is slow.
+package spec
+
+import (
+	"fmt"
+	"iter"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+)
+
+// List is a list that never changes. Its zero value is the empty list, and == compares the elements: there is one cell for each list.
+type List[T comparable] struct{ last *cell[T] }
+
+type cell[T comparable] struct {
+	before *cell[T]
+	elem   T
+}
+
+type cellKey[T comparable] struct {
+	before *cell[T]
+	elem   T
+}
+
+var cells sync.Map
+
+func ListOf[T comparable](elems ...T) List[T] { return List[T]{}.plus(elems...) }
+
+func (l List[T]) plus(elems ...T) List[T] {
+	for _, e := range elems {
+		k := cellKey[T]{l.last, e}
+		c, ok := cells.Load(k)
+		if !ok {
+			c, _ = cells.LoadOrStore(k, &cell[T]{before: l.last, elem: e})
+		}
+		l.last = c.(*cell[T])
+	}
+	return l
+}
+
+// Append puts elements at the end of the list l. Copies of l stay as they are.
+func (l *List[T]) Append(elems ...T) { *l = l.plus(elems...) }
+
+// Set changes one element.
+func (l *List[T]) Set(i int, x T) { s := l.slice(); s[i] = x; *l = ListOf(s...) }
+
+func (l List[T]) slice() (out []T) {
+	for c := l.last; c != nil; c = c.before {
+		out = append(out, c.elem)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+func (l List[T]) Len() (n int) {
+	for c := l.last; c != nil; c = c.before {
+		n++
+	}
+	return n
+}
+func (l List[T]) At(i int) T               { return l.slice()[i] }
+func (l List[T]) All() iter.Seq2[int, T]   { return slices.All(l.slice()) }
+func (l List[T]) Slice(i, j int) List[T]   { s := l.slice(); return ListOf(s[i:j:len(s)]...) }
+func (l List[T]) Concat(m List[T]) List[T] { return l.plus(m.slice()...) }
+func (l List[T]) String() string           { return fmt.Sprint(l.slice()) }
+
+// Map is a map that never changes. At returns the zero value for a key that is not there, as in Go.
+type Map[K, V comparable] struct{ l List[entry[K, V]] }
+
+type entry[K, V comparable] struct {
+	key   K
+	value V
+}
+
+func (m Map[K, V]) At(k K) (v V) {
+	for c := m.l.last; c != nil; c = c.before {
+		if c.elem.key == k {
+			return c.elem.value
+		}
+	}
+	return v
+}
+
+// Set gives the key k the value v. Copies of m stay as they are.
+func (m *Map[K, V]) Set(k K, v V) {
+	m.Delete(k)
+	m.l = ListOf(sorted(append(m.l.slice(), entry[K, V]{k, v}))...)
+}
+
+func (m *Map[K, V]) Delete(k K) {
+	m.l = ListOf(slices.DeleteFunc(m.l.slice(), func(e entry[K, V]) bool { return e.key == k })...)
+}
+
+// Has says whether the map has a key.
+func (m Map[K, V]) Has(k K) bool { return m.Keys().Has(k) }
+
+func (m Map[K, V]) Keys() Set[K] {
+	var ks []K
+	for _, e := range m.l.slice() {
+		ks = append(ks, e.key)
+	}
+	return SetOf(ks...)
+}
+func (m Map[K, V]) String() string { return fmt.Sprint(m.l) }
+
+// Set is a set that never changes. Its zero value is the empty set.
+type Set[T comparable] struct{ l List[T] }
+
+func SetOf[T comparable](elems ...T) Set[T] { return Set[T]{ListOf(sorted(elems)...)} }
+
+// sorted returns the elements once each, in a fixed order.
+func sorted[T comparable](elems []T) []T {
+	if len(elems) < 2 {
+		return elems
+	}
+	text := make(map[T]string, len(elems))
+	for _, e := range elems {
+		text[e] = fmt.Sprint(e)
+	}
+	return slices.SortedFunc(maps.Keys(text), func(a, b T) int { return strings.Compare(text[a], text[b]) })
+}
+
+func Below(n int) Set[int] {
+	s := Set[int]{}
+	for i := range n {
+		s.l.Append(i)
+	}
+	return SetOf(s.list()...)
+}
+
+func (s Set[T]) Has(x T) bool {
+	for c := s.l.last; c != nil; c = c.before {
+		if c.elem == x {
+			return true
+		}
+	}
+	return false
+}
+func (s Set[T]) Len() int { return s.l.Len() }
+
+// Add puts x into the set s. Copies of s stay as they are.
+func (s *Set[T]) Add(x T)              { *s = SetOf(append(s.list(), x)...) }
+func (s Set[T]) Union(t Set[T]) Set[T] { return SetOf(append(s.list(), t.list()...)...) }
+func (s Set[T]) Minus(t Set[T]) Set[T] { return Filter(s, func(x T) bool { return !t.Has(x) }) }
+func (s *Set[T]) Remove(x T)           { *s = Filter(*s, func(y T) bool { return y != x }) }
+func (s Set[T]) String() string        { return fmt.Sprint(s.l) }
+func (s Set[T]) list() []T             { return s.l.slice() }
+
+func ForAll[T comparable](s Set[T], f func(T) bool) bool { return Filter(s, f).Len() == s.Len() }
+func Exists[T comparable](s Set[T], f func(T) bool) bool { return Filter(s, f).Len() > 0 }
+func Filter[T comparable](s Set[T], f func(T) bool) Set[T] {
+	// The order stays.
+	return Set[T]{ListOf(slices.DeleteFunc(s.list(), func(x T) bool { return !f(x) })...)}
+}
+
+// Apply returns all results of f.
+func Apply[T, U comparable](s Set[T], f func(T) U) Set[U] {
+	var out []U
+	for _, x := range s.list() {
+		out = append(out, f(x))
+	}
+	return SetOf(out...)
+}
+
+// What follows makes the choices.
+
+// Settings are those of the model. Package modeltest puts them here.
+var Settings any
+
+type stop struct{}
+
+var (
+	path, sizes []int
+	at          int
+	last        *Call
+)
+
+// Call is a call of an action by Step.
+type Call struct {
+	Name    string
+	Args    []any
+	Refused bool
+}
+
+func choose(n int) int {
+	if n == 0 {
+		panic(stop{})
+	}
+	if at == len(path) {
+		path, sizes = append(path, 0), append(sizes, n)
+	}
+	at++
+	return path[at-1]
+}
+
+func OneOf[T comparable](s Set[T]) T { return s.list()[choose(s.Len())] }
+func Any(ways ...func())             { ways[choose(len(ways))]() }
+
+// Require is for Step: it says what the world cannot do or know.
+func Require(ok bool) {
+	if !ok {
+		panic(stop{})
+	}
+}
+
+// RefuseIf is for an action: it says what the system refuses.
+func RefuseIf(c bool) { Require(!c) }
+
+// Observed is whether the last MustObserve saw what it must.
+var Observed bool
+
+// MustObserve is for a method of its own: it says what some state must reach.
+func MustObserve(c bool) { Observed = c }
+
+// Do stands for a call of an action in Step.
+func Do(name string, action any, args ...any) {
+	last = &Call{name, args, true}
+	var in []reflect.Value
+	for _, a := range args {
+		in = append(in, reflect.ValueOf(a))
+	}
+	reflect.ValueOf(action).Call(in)
+	last.Refused = false
+}
+
+// Ways runs f once for each way through it, and then calls done. The call is nil if f has made none with Do.
+func Ways(f func(), done func(c *Call, possible bool)) {
+	path, sizes = nil, nil
+	for {
+		at, last = 0, nil
+		done(last0(f))
+		for len(path) > 0 && path[len(path)-1] == sizes[len(path)-1]-1 {
+			path, sizes = path[:len(path)-1], sizes[:len(path)-1]
+		}
+		if len(path) == 0 {
+			return
+		}
+		path[len(path)-1]++
+	}
+}
+
+func last0(f func()) (c *Call, possible bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(stop); !ok {
+				panic(r)
+			}
+			c, possible = last, false
+		}
+	}()
+	f()
+	return last, true
+}

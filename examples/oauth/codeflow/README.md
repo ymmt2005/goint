@@ -12,6 +12,7 @@ go test ./examples/oauth/codeflow     # do the server and the client follow it?
 |---|---|
 | `../code_flow.qnt` | The design, with an attacker, and comments with [what the server and the client must refuse](https://ymmt2005.github.io/goint/histories.html#what-the-code-must-refuse) |
 | `codeflow_test.go` | Makes each step happen, and compares |
+| `model/`, `model_test.go` | The same design and test for [an experiment with models in Go](../../../docs/gointml.md) |
 
 The test plays the part of the world around the code: the browsers of the victim and of the attacker, and a server of the attacker, which keeps everything that it gets. After each step, it compares with the
 model who has a token for whose account, and what the attacker knows. It also looks at who is signed in to the app in each browser.
