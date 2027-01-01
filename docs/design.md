@@ -242,6 +242,8 @@ Every week, a workflow looks for a release of Quint that the records are not fro
 
 **A pull request that changes `cmd/goint/version.go` makes a release**, and has its notes in `docs/releases`. Nobody makes a tag or a release by hand, and a release cannot change later.
 
+**The manual online is that of the newest release**, since the same workflow publishes it. So it has no feature that a user cannot download yet, and a correction of it waits for the next release, too. To read that of `main`, run `mdbook serve manual`.
+
 On the first day of each month, a workflow opens an issue with the text of `.github/DEPENDENCY_PASS.md`. The updates in it are made with skills of Claude Code. `.claude/dependency-updates.md` has the rules for choosing and reviewing a release. An update
 by hand follows them, too.
 

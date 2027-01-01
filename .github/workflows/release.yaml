@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes the version in cmd/goint/version.go, unless it has a release already or a suffix such as -dev.
+# Publishes the version in cmd/goint/version.go, unless it has a release already or a suffix such as -dev. Then it publishes the manual of the same commit.
 # A pull request that changes how this works builds everything, and publishes nothing.
 # It runs no tests, because the ruleset of main requires "All tests passed" of test.yaml, for a branch that is up to date. So a merged commit has the same files as the tested one.
 
@@ -26,6 +26,8 @@ jobs:
     permissions:
       contents: write
       attestations: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,3 +85,14 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  manual:
+    needs: release
+    if: needs.release.outputs.tag
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/manual.yaml
+    with:
+      publish: true

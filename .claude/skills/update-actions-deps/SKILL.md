@@ -63,7 +63,7 @@ An empty result does not mean that nothing has changed. Say in the report that `
 What an action could do here:
 
 - `release.yaml` may write to the repository. Whatever runs there could change the program that people download, so review `actions/checkout`, `actions/setup-go` and GoReleaser with its action the most carefully.
-- `manual.yaml` publishes the site.
+- `manual.yaml` publishes the site when `release.yaml` calls it.
 - `tj-actions/changed-files` in `test.yaml` decides which tests run, so a wrong answer lets a bug through. In March 2025 somebody took it over and moved its tags to code that wrote secrets into the log. Its job may only read pull requests, and has to stay like that.
 - `actions/cache` and `actions/setup-go` keep files between runs. `release.yaml` sets `cache: false` so that none of them gets into a release. Keep that.
 
@@ -97,4 +97,4 @@ After an update of `tj-actions/changed-files`, `test`, `static` and `race` must 
 The pull request runs `test.yaml` and `manual.yaml`, and builds a release without publishing it if `release.yaml` has changed. It does not run the rest:
 
 - `quint.yaml` and `dependencies.yaml`: after the push, ask the user whether to start them by hand on the branch. The first can take up to an hour. The second opens the issue of the month if there is none.
-- The steps of `release.yaml` and `manual.yaml` that publish something run only after the merge. Say so in the pull request.
+- The steps of `release.yaml` and `manual.yaml` that publish something run only with the next release. Say so in the pull request.
