@@ -146,12 +146,12 @@ theorem reachable_of_states {m : Model} : (n : Nat) → ∀ s ∈ m.states n, m.
 def observes (m : Model) (states : List Value) : Bool :=
   m.observations.all fun o => (states.any fun s => o.eval ⟨s, []⟩ = some (.bool true)) && states.all fun s => o.eval ⟨s, []⟩ ≠ none
 
-/-- **Theorem 2**, with the observations. -/
-theorem ok_of_closed {m : Model} {n : Nat} (h : m.closed (m.states n)) (ho : m.observes (m.states n)) : m.Ok := by
+/-- **Theorem 2**, with the observations. Here, each of the states must be reachable, or else an observation could be true only in one that is not. -/
+theorem ok_of_closed {m : Model} {states : List Value} (hr : ∀ s ∈ states, m.Reachable s) (h : m.closed states) (ho : m.observes states) : m.Ok := by
   simp only [observes, List.all_eq_true, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at ho
-  refine { right_of_closed h with observed := fun o hm => ?_, observable := fun s hr o hm => (ho o hm).2 s (all_of_closed h s hr) }
+  refine { right_of_closed h with observed := fun o hm => ?_, observable := fun s hs o hm => (ho o hm).2 s (all_of_closed h s hs) }
   obtain ⟨s, hs, hv⟩ := (ho o hm).1
-  exact ⟨s, reachable_of_states n s hs, hv⟩
+  exact ⟨s, hr s hs, hv⟩
 
 end Model
 end Goint.Model

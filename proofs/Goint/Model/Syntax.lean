@@ -7,7 +7,7 @@ The section "From Go to Lean" of docs/gointml.md has a table from Go to these tr
 
 - Each name stands for one variable, so there are no scopes.
 - A call has the body of its function in it. No function calls itself, so this comes to an end.
-- What can be written with something else is not here, such as `switch`, `x++` and `x.Append(1)`, which is `x = append(x, 1)` here.
+- What can be written with something else is not here, such as `switch`, `x++` and `x.Append(1)`, which is an assignment to x here.
 -/
 
 namespace Goint.Model
@@ -15,14 +15,15 @@ namespace Goint.Model
 /-- The operators of Go, and the functions and methods of package spec that need only the values of their arguments. A method that changes a value is here as the function that returns the new one. -/
 inductive Prim where
   | not | neg | add | sub | mul | quo | rem | eq | lt | le
+  | min | max
   /-- `Len()` of a list or a set. -/
   | len
   /-- `spec.ListOf`, and `At(i)`, `Slice(i, j)`, `Concat(l)`, `Append(x)` and `Set(i, x)` of a list. -/
   | listOf | elemAt | slice | concat | append | setAt
-  /-- `spec.SetOf`, `spec.Below`, and `Has(x)`, `Union(t)`, `Intersect(t)`, `Minus(t)`, `SubsetOf(t)`, `Add(x)` and `Remove(x)` of a set. -/
-  | setOf | below | has | union | intersect | minus | subsetOf | add1 | remove
-  /-- `Keys()`, `Has(k)`, `Set(k, v)` and `Delete(k)` of a map. `At(k)` is `Expr.atKey`. -/
-  | keys | hasKey | put | delete
+  /-- `spec.SetOf`, `spec.Below`, `All()` as a list, and `Has(x)`, `Union(t)`, `Intersect(t)`, `Minus(t)`, `SubsetOf(t)`, `Add(x)` and `Remove(x)` of a set. -/
+  | setOf | below | all | has | union | intersect | minus | subsetOf | add1 | remove
+  /-- `Keys()`, `Has(k)`, `At(k)`, `Set(k, v)` and `Delete(k)` of a map. The last argument of `atKey` is the zero value of the type of the values, for a key that is not there. -/
+  | keys | hasKey | atKey | put | delete
 deriving Repr, DecidableEq
 
 /-- The functions of package spec that take a function and ask it about each element of a set. -/
@@ -48,8 +49,6 @@ inductive Expr where
   /-- A literal of a struct has all fields, in the order of the declaration. -/
   | struct (fields : Args)
   | field (e : Expr) (f : String)
-  /-- `m.At(k)` of a map. The zero value is that of the type of the values. -/
-  | atKey (m k : Expr) (zero : Value)
   | prim (op : Prim) (args : Args)
   | and (a b : Expr)
   | or (a b : Expr)
@@ -112,7 +111,6 @@ def Expr.ok : Expr → Bool
   | .lit _ | .self | .var _ => true
   | .struct as => as.ok
   | .field e _ => e.ok
-  | .atKey m k _ => m.ok && k.ok
   | .prim _ as => as.ok
   | .and a b => a.ok && b.ok
   | .or a b => a.ok && b.ok

@@ -27,6 +27,8 @@ def apply : Prim → List Value → Option Value
   | .eq, [a, b] => some (.bool (a = b))
   | .lt, [.int a, .int b] => some (.bool (a < b))
   | .le, [.int a, .int b] => some (.bool (a ≤ b))
+  | .min, [.int a, .int b] => some (.int (Min.min a b))
+  | .max, [.int a, .int b] => some (.int (Max.max a b))
   | .len, [.list s] | .len, [.set s] => some (.int s.length)
   | .listOf, vs => some (.list vs)
   | .elemAt, [.list s, .int (.ofNat i)] => s[i]?
@@ -36,6 +38,7 @@ def apply : Prim → List Value → Option Value
   | .setAt, [.list s, .int (.ofNat i), v] => if i < s.length then some (.list (s.set i v)) else none
   | .setOf, vs => some (.set (ofList vs))
   | .below, [.int n] => some (.set (ofList ((List.range n.toNat).map fun (i : Nat) => .int i)))
+  | .all, [.set s] => some (.list s)
   | .has, [.set s, v] => some (.bool (v ∈ s))
   | .union, [.set s, .set t] => some (.set (t.foldr insert s))
   | .intersect, [.set s, .set t] => some (.set (s.filter (· ∈ t)))
@@ -45,11 +48,61 @@ def apply : Prim → List Value → Option Value
   | .remove, [.set s, v] => some (.set (s.filter (· ≠ v)))
   | .keys, [.map es] => some (.set (ofList (es.map (·.1))))
   | .hasKey, [.map es, k] => some (.bool (es.lookup k).isSome)
+  | .atKey, [.map es, k, zero] => some ((es.lookup k).getD zero)
   | .put, [.map es, k, v] => some (.map (Value.put k v es))
   | .delete, [.map es, k] => some (.map (es.filter (·.1 ≠ k)))
   | _, _ => none
 
 end Prim
+
+private theorem int64_normal {n : Int} {r : Value} (h : Value.int64 n = some r) : r.Normal := by
+  unfold Value.int64 at h; split at h
+  · cases h; simp [Value.Normal]
+  · cases h
+
+private theorem union_normal {s t : List Value} (hs : Value.Sorted s ∧ ∀ v ∈ s, v.Normal) (ht : ∀ v ∈ t, v.Normal) :
+    Value.Sorted (t.foldr Value.insert s) ∧ ∀ v ∈ t.foldr Value.insert s, v.Normal := by
+  induction t with
+  | nil => exact hs
+  | cons w t ih =>
+    obtain ⟨h1, h2⟩ := ih fun v hv => ht v (by simp [hv])
+    refine ⟨Value.sorted_insert h1, fun v hv => ?_⟩
+    rcases Value.mem_insert.mp hv with rfl | hv
+    · exact ht _ (by simp)
+    · exact h2 v hv
+
+private theorem ofList_normal {vs : List Value} (h : ∀ v ∈ vs, v.Normal) : Value.Sorted (Value.ofList vs) ∧ ∀ v ∈ Value.ofList vs, v.Normal :=
+  ⟨Value.sorted_ofList vs, fun v hm => h v (Value.mem_ofList.mp hm)⟩
+
+open Value in
+/-- No operator makes a value that is not in the normal form. So `==` compares the contents of sets and maps, see `set_ext` and `map_ext`. -/
+theorem Prim.normal {op : Prim} {vs : List Value} {r : Value} (h : op.apply vs = some r) (hv : ∀ v ∈ vs, v.Normal) : r.Normal := by
+  unfold Prim.apply at h
+  split at h
+  all_goals try simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Normal, normal_elems, normal_entries] at hv
+  all_goals try exact int64_normal h
+  all_goals try split at h
+  all_goals try exact int64_normal h
+  all_goals try cases h
+  all_goals try simp only [Normal, normal_elems, normal_entries]
+  case h_15 | h_23 => simp_all
+  case h_16 => exact hv.1 _ (List.mem_of_getElem? h)
+  case h_17.isTrue.refl => exact fun v hm => hv.1 v (List.mem_of_mem_take (List.mem_of_mem_drop hm))
+  case h_18 | h_19 => exact fun v hm => (List.mem_append.mp hm).elim (hv.1 v) (hv.2 v)
+  case h_20.isTrue.refl => exact fun v hm => (List.mem_or_eq_of_mem_set hm).elim (hv.1 v) fun e => e ▸ hv.2.2
+  case h_21 => exact ofList_normal hv
+  case h_22 => exact ofList_normal fun v hm => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hm; simp [Normal]
+  case h_25 => exact union_normal hv.1 hv.2.2
+  case h_26 | h_27 => exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
+  case h_29 => exact ⟨sorted_insert hv.1.1, fun v hm => (mem_insert.mp hm).elim (· ▸ hv.2) (hv.1.2 v)⟩
+  case h_30 => exact ⟨hv.1.1.sublist List.filter_sublist, fun v hm => hv.1.2 v (List.mem_filter.mp hm).1⟩
+  case h_31 => exact ofList_normal fun v hm => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hm; exact (hv.2 e he).1
+  case h_33 es k zero =>
+    cases hl : es.lookup k with
+    | none => simpa [hl] using hv.2.2
+    | some v => simpa [hl] using (hv.1.2 _ (mem_of_lookup hl)).2
+  case h_34 => exact ⟨keys_put _ _ _ ▸ sorted_insert hv.1.1, fun e hm => (mem_put hm).elim (· ▸ hv.2) (hv.1.2 e)⟩
+  case h_35 => exact ⟨hv.1.1.sublist (List.filter_sublist.map _), fun e hm => hv.1.2 e (List.mem_filter.mp hm).1⟩
 
 /-- The value of a function of package spec that asks about each element, from the elements and the answers. -/
 def Each.apply : Each → List Value → List Value → Value
@@ -58,13 +111,24 @@ def Each.apply : Each → List Value → List Value → Value
   | filter, elems, answers => .set (((elems.zip answers).filter (·.2 = .bool true)).map (·.1))
   | image, _, answers => .set (Value.ofList answers)
 
-namespace Value
+/-- The same for the functions that ask about each element of a set. -/
+theorem Each.normal {op : Each} {elems answers : List Value} (he : (Value.set elems).Normal) (ha : ∀ v ∈ answers, v.Normal) : (op.apply elems answers).Normal := by
+  simp only [Value.Normal, Value.normal_elems] at he
+  cases op <;> simp only [Each.apply, Value.Normal, Value.normal_elems]
+  case filter =>
+    have sub : (((elems.zip answers).filter (·.2 = .bool true)).map (·.1)).Sublist elems := by
+      refine (List.filter_sublist.map _).trans ?_
+      rw [List.zip, List.map_zipWith]
+      clear he ha
+      induction elems generalizing answers with
+      | nil => simp
+      | cons v vs ih => cases answers <;> simp [ih]
+    exact ⟨he.1.sublist sub, fun v hm => he.2 v (sub.subset hm)⟩
+  case image => exact ofList_normal ha
 
-/-- `m.At(k)`. A key that is not there has the zero value. -/
-def atKey (m k zero : Value) : Option Value :=
-  match m with
-  | map es => some ((es.lookup k).getD zero)
-  | _ => none
+/-! ## Places -/
+
+namespace Value
 
 /-- The value after a write to the field at the end of a way. -/
 def write (new : Value) : List String → Value → Option Value
@@ -141,7 +205,6 @@ def Expr.eval : Expr → Store → Option Value
   | .field e f, σ => do
     let .struct fs ← e.eval σ | none
     fs.lookup f
-  | .atKey m k zero, σ => do (← m.eval σ).atKey (← k.eval σ) zero
   | .prim op as, σ => do op.apply ((← as.eval σ).map (·.2))
   | .and a b, σ => do if (← a.eval σ) = .bool true then b.eval σ else return .bool false
   | .or a b, σ => do if (← a.eval σ) = .bool true then return .bool true else b.eval σ

@@ -1,9 +1,10 @@
-// Package proofs has no Go code. Its test asks Go about the facts in Goint/Model/Examples.lean.
+// Package proofs has no Go code. Its test asks Go about the facts about Go in Goint/Model/Examples.lean.
 package proofs
 
 import (
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -23,6 +24,8 @@ func TestGoFacts(t *testing.T) {
 		{"a := x; a.F = 2", func() any { x := inner{F: 1}; a := x; a.F = 2; _ = a; return x.F }, "1"},
 		{"x.G.F = 2", func() any { x := outer{inner{1, 3}}; x.G.F = 2; return x }, "{{2 3}}"},
 		{"division and remainder", func() any { return []int{-seven / 2, -seven % 2, seven / -2, seven % -2} }, "[-3 -1 -3 1]"},
+		{"min and max", func() any { return []int{min(seven, -2), max(seven, -2)} }, "[-2 7]"},
+		{"the order of strings", func() any { return slices.IsSorted([]string{"", "B", "a", "ab", "b", "z", "é", "日"}) }, "true"},
 		{"unused division by zero", func() any { n := seven / zero; n = 0; return n }, mistake},
 		{"switch 7 / zero without a case", func() any {
 			switch seven / zero {

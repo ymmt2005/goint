@@ -55,6 +55,10 @@ def x (body : List Stmt) : List (Option Value) := ((block body).run ⟨.struct [
 #guard Prim.add.apply [.int (2 ^ 63 - 1), .int 1] = none
 #guard Prim.quo.apply [.int (-2 ^ 63), .int (-1)] = none
 #guard Prim.rem.apply [.int (-2 ^ 63), .int (-1)] = some (.int 0)
+-- min(7, -2) and max(7, -2)
+#guard [Prim.min, Prim.max].map (·.apply [.int 7, .int (-2)]) = [some (.int (-2)), some (.int 7)]
+-- "" < "B", "B" < "a", "a" < "ab", "ab" < "b", "z" < "é", "é" < "日"
+#guard let ss := ["", "B", "a", "ab", "b", "z", "é", "日"]; (ss.zip ss.tail).all fun (a, b) => (Value.string a).code < (Value.string b).code
 -- switch 7 / zero { default: }, as v := 7 / zero and no if
 #guard x [set "zero" 0, set "v" (op .quo [7, var "zero"])] = [none]
 
@@ -79,9 +83,24 @@ def list (is : List Int) : Expr := .lit (.list (ints is))
 -- Set replaces a value, Delete of a key that is not there does nothing, and At then has the zero value.
 #guard value (op .put [op .put [.lit (.map []), 1, 5], 1, 7]) = some (.map [(.int 1, .int 7)])
 #guard value (op .delete [op .put [.lit (.map []), 1, 5], 2]) = some (.map [(.int 1, .int 5)])
-#guard value (.atKey (op .put [.lit (.map []), 1, 5]) 2 (.int 0)) = some (.int 0)
+#guard value (op .atKey [op .put [.lit (.map []), 1, 5], 2, 0]) = some (.int 0)
 -- A key with the zero value is not the same as no key.
 #guard value (op .eq [op .put [.lit (.map []), 1, 0], .lit (.map [])]) = some (.bool false)
+-- A message with a list in it, which comes into a set twice
+def message (log : List Int) : Expr := .struct (.cons "To" 1 (.cons "Log" (list log) .nil))
+#guard value (op .len [op .setOf [message [1, 2], message [1], message [1, 2]]]) = some (.int 2)
+#guard value (op .has [op .setOf [message [1, 2]], message [1, 2]]) = some (.bool true)
+-- for i, v := range x.All() { x.Append(v) }, which ends, since the loop has the list from before
+#guard x [set "x" (list [1, 2]), set "l" (var "x"), .range "i" (op .len [var "l"]) (block [set "v" (op .elemAt [var "l", var "i"]), set "x" (op .append [var "x", var "v"])])]
+  = [some (.list (ints [1, 2, 1, 2]))]
+-- The order of a set: numbers go up, and lists, structs and sets go by the first difference.
+#guard value (op .all [op .setOf [10, 9, neg 1, neg 2, 0]]) = some (.list (ints [-2, -1, 0, 9, 10]))
+#guard value (op .all [op .setOf [list [2], list [1, 5], list [], list [1]]]) = some (.list [.list [], .list (ints [1]), .list (ints [1, 5]), .list (ints [2])])
+#guard value (op .all [op .setOf [message [1, 2], message [1]]]) = some (.list ([[1], [1, 2]].map fun l => .struct [("To", .int 1), ("Log", .list (ints l))]))
+#guard value (op .all [op .setOf [op .setOf [3, 1], op .setOf [2], op .setOf [1, 2]]]) = some (.list ([[1, 2], [1, 3], [2]].map fun s => .set (ints s)))
+#guard (Value.bool false).code < (Value.bool true).code
+-- spec.Exists(spec.SetOf(1, 0), func(y int) bool { return 1/y == 1 }). 1 decides, but 0 is a mistake.
+#guard value (.each .exists "y" (op .setOf [1, 0]) (.give (op .eq [op .quo [1, var "y"], 1]))) = none
 -- x := spec.OneOf(spec.Below(3)); spec.Require(x != 1)
 #guard x [.oneOf "x" (op .below [3]), .require (op .not [op .eq [var "x", 1]])] = [some (.int 0), some (.int 2)]
 -- Without an element, and without a function
@@ -98,7 +117,7 @@ def list (is : List Int) : Expr := .lit (.list (ints is))
 /-! ## The ticket shop of the document -/
 
 def state (f : String) : Expr := .field .self f
-def page (buyer : Expr) : Expr := .atKey (state "Page") buyer (.string "")
+def page (buyer : Expr) : Expr := op .atKey [state "Page", buyer, .lit (.string "")]
 def text (s : String) : Expr := .lit (.string s)
 def seats : Expr := .field (state "Setting") "Seats"
 /-- `s.Page.Set(buyer, to)` -/
@@ -140,8 +159,8 @@ def tickets : Int → Model := shop (op .le [seats, state "Sold"])
 -- goint finds as many states for manual/examples/tickets/tickets.qnt.
 #guard ((tickets 1).states 4).length = 9
 
-theorem one_seat_ok : (tickets 1).Ok := Model.ok_of_closed (n := 4) (by decide +kernel) (by decide +kernel)
-theorem two_seats_ok : (tickets 2).Ok := Model.ok_of_closed (n := 4) (by decide +kernel) (by decide +kernel)
+theorem one_seat_ok : (tickets 1).Ok := Model.ok_of_closed (Model.reachable_of_states 4) (by decide +kernel) (by decide +kernel)
+theorem two_seats_ok : (tickets 2).Ok := Model.ok_of_closed (Model.reachable_of_states 4) (by decide +kernel) (by decide +kernel)
 
 -- Two buyers never buy three seats. So the observation is false in every state, and goint may not say that all is well.
 #guard (tickets 3).closed ((tickets 3).states 4)
