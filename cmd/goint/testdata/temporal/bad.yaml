@@ -1,11 +1,6 @@
 models:
   - module: two_failures
     temporal: [answered, may_stop]
-    mutants:
-      - name: nothing is wrong
-        breaks: answered
-        old: failures <= 2
-        new: failures <= 3
   - module: any_failures
     step: careless
     breaks: ends

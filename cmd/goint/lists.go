@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"io"
 	"io/fs"
 	"iter"
 	"os"
@@ -16,7 +15,6 @@ import (
 	"github.com/ymmt2005/goint/internal/mutant"
 	"github.com/ymmt2005/goint/internal/paths"
 	"github.com/ymmt2005/goint/internal/resolve"
-	"github.com/ymmt2005/goint/internal/suite"
 	"github.com/ymmt2005/goint/internal/syntax"
 )
 
@@ -208,15 +206,26 @@ func (f *found) unused(dirs []*directory) ([]string, error) {
 	return out, nil
 }
 
-// strays returns a gap for each mutant below the directories DIR of the arguments DIR/... that is in a directory without a list. Without it, such a mutant would do nothing, and nobody would notice.
+// strays returns a gap for each mutant below the directories DIR of the arguments DIR/... whose spec is next to no list. Without it, such a mutant would do nothing, and nobody would notice.
 // unread are the mistakes in the syntax of the files there.
 func (f *found) strays(dirs *directories) (out, unread []string, err error) {
+	// These are next to a list, also through a link.
+	listed := map[int]bool{}
+	for _, d := range dirs.order {
+		for _, file := range d.home {
+			n, err := f.numbers.Of(file.Path)
+			if err != nil {
+				return nil, nil, err
+			}
+			listed[n] = true
+		}
+	}
 	for _, path := range f.specs {
-		n, err := f.numbers.Of(filepath.Dir(path))
+		spec, err := f.numbers.Of(path)
 		if err != nil {
 			return nil, nil, err
 		}
-		if dirs.known[n] != nil {
+		if listed[spec] {
 			continue
 		}
 		file, err := syntax.ParseFile(path)
@@ -304,29 +313,10 @@ type directories struct {
 	order   []*directory
 	// checked are the invariants and the temporal properties that a model must hold or keep, and broken those that a variant or a mutant must break. A list can do so for the definitions of another directory.
 	checked, broken map[declared]bool
-	// old are the lists that have mutants.
-	old []string
+	// mutants are those that a list checks. Through a link, a spec can be next to lists in several directories.
+	mutants map[declared]bool
 	// asked are the temporal properties for which goint has looked whether something breaks them.
 	asked map[declared]bool
-}
-
-// read reads a list.
-func (ds *directories) read(path string) (*suite.Suite, error) {
-	s, err := suite.Read(path)
-	if err != nil {
-		return nil, noFile(path, err)
-	}
-	if slices.ContainsFunc(s.Models, func(m suite.Model) bool { return len(m.Mutants) > 0 }) {
-		ds.old = append(ds.old, path)
-	}
-	return s, nil
-}
-
-// warn says which lists must change before goint 0.5.0.
-func (ds *directories) warn(w io.Writer) {
-	for _, path := range ds.old {
-		fmt.Fprintf(w, "[warning] %s: goint 0.5.0 will not read mutants from a list. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml\n", path)
-	}
 }
 
 // declared is where a definition is: a file, and the offset in it.
@@ -348,7 +338,7 @@ func (ds *directories) of(list string) (*directory, error) {
 	if d == nil {
 		d = &directory{path: path, all: ds}
 		if ds.known == nil {
-			ds.known, ds.checked, ds.broken, ds.asked = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
+			ds.known, ds.checked, ds.broken, ds.mutants, ds.asked = map[int]*directory{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}, map[declared]bool{}
 		}
 		ds.known[n] = d
 		ds.order = append(ds.order, d)

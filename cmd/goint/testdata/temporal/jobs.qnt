@@ -4,8 +4,23 @@ module jobs {
   var failures: int
   val vars = (job, failures)
   action init = all { job' = "waiting", failures' = 0 }
+
+  //goint:mutant a job never starts
+  //@breaks answered, says_little, assumes_too_much
+  //@- job == "waiting", job'
+  //@+ job == "nobody", job'
   action start = all { job == "waiting", job' = "running", failures' = failures }
+
+  //goint:mutant a job waits again after it is done
+  //@breaks ends
+  //@- job == "running", job' = "done"
+  //@+ job == "running", job' = "waiting"
   action finish = all { job == "running", job' = "done", failures' = failures }
+
+  //goint:mutant a job can fail more often
+  //@breaks few
+  //@- failures < MAX
+  //@+ failures < 4
   action crash = all { job == "running", failures < MAX, job' = "waiting", failures' = failures + 1 }
   action step = any { start, finish, crash }
   action retire = all { job == "done", job' = "retired", failures' = 0 }

@@ -50,61 +50,16 @@
           "$ref": "#/$defs/names"
         },
         "mutants": {
-          "description": "goint 0.5.0 will not read these. Write mutants as comments in the specs: https://ymmt2005.github.io/goint/mutants.html",
+          "description": "goint does not read mutants from this file any more. Write them as comments in the specs: https://ymmt2005.github.io/goint/mutants.html#mutants-in-gointyaml",
           "deprecated": true,
-          "type": "array",
-          "items": { "$ref": "#/$defs/mutant" }
+          "not": {}
         }
       },
       "not": {
-        "$comment": "A mutant proves something only if everything holds without it. And breaks and keeps can name temporal properties themselves.",
-        "allOf": [
-          { "anyOf": [{ "required": ["mutants"] }, { "required": ["temporal"] }] },
-          { "anyOf": [{ "required": ["breaks"] }, { "required": ["keeps"] }] }
-        ]
+        "$comment": "breaks and keeps can name temporal properties themselves.",
+        "required": ["temporal"],
+        "anyOf": [{ "required": ["breaks"] }, { "required": ["keeps"] }]
       }
-    },
-    "mutant": {
-      "description": "A mutant with one change has old and new itself. One with several has a list of changes.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["name", "breaks"],
-      "properties": {
-        "name": {
-          "description": "What is wrong in the mutant, in plain words. No other mutant of the model has the same name.",
-          "type": "string",
-          "minLength": 1
-        },
-        "breaks": {
-          "description": "One or more invariants that must each be false in some state, or temporal properties that must be false.",
-          "$ref": "#/$defs/names"
-        },
-        "in": { "$ref": "#/$defs/in" },
-        "old": { "$ref": "#/$defs/old" },
-        "new": { "$ref": "#/$defs/new" },
-        "changes": {
-          "description": "The changes, if there are several. goint makes them in this order.",
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["old", "new"],
-            "properties": {
-              "in": { "$ref": "#/$defs/in" },
-              "old": { "$ref": "#/$defs/old" },
-              "new": { "$ref": "#/$defs/new" }
-            }
-          }
-        }
-      },
-      "oneOf": [
-        { "required": ["old", "new"], "not": { "required": ["changes"] } },
-        {
-          "required": ["changes"],
-          "not": { "anyOf": [{ "required": ["in"] }, { "required": ["old"] }, { "required": ["new"] }] }
-        }
-      ]
     },
     "data": {
       "type": "object",
@@ -142,20 +97,6 @@
           "deprecated": true
         }
       }
-    },
-    "in": {
-      "description": "The file to change, in the same directory. The default is the file with the module.",
-      "type": "string",
-      "pattern": "^[^/\\\\]+\\.qnt$"
-    },
-    "old": {
-      "description": "The text to replace. It must occur exactly once in the file. Use quotes or |- for a text with a colon, a hash or a brace.",
-      "type": "string",
-      "minLength": 1
-    },
-    "new": {
-      "description": "The text to put there. An empty one, as in '', deletes the old text. It cannot add a comment, since that could hide more than it shows. A comment of YAML, with #, can say more.",
-      "type": "string"
     },
     "names": {
       "anyOf": [

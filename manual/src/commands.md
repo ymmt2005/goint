@@ -63,8 +63,8 @@ goint.schema.json describes the file.
 
 Exit codes:
   0  everything came out as it must
-  1  something did not. This includes a wrong name or type in a spec, and a module, a name or a text in
-     the list that no spec has
+  1  something did not. This includes a wrong name or type in a spec, and a module or a name in the
+     list that no spec has
   2  there is no answer, since the arguments are wrong, goint cannot read the list, a spec next to it or a
      mutant in one, or there is nothing to check
 

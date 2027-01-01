@@ -144,7 +144,7 @@ func hasAnchor(page, anchor string) bool {
 
 // TestManualLinks checks the links to the manual from elsewhere.
 func TestManualLinks(t *testing.T) {
-	names := []string{"README.md", "goint.schema.json", "docs/design.md", "mbt/mbt.go", "cmd/goint/generate.go", "cmd/goint/lists.go", "examples/login/README.md", "oss/README.md"}
+	names := []string{"README.md", "goint.schema.json", "docs/design.md", "mbt/mbt.go", "cmd/goint/generate.go", "internal/suite/suite.go", "examples/login/README.md", "oss/README.md"}
 	notes, err := filepath.Glob("../../docs/releases/*.md")
 	if err != nil || len(notes) == 0 {
 		t.Fatalf("there are no release notes: %v", err)
