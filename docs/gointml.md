@@ -721,12 +721,15 @@ We ported [`code_flow.qnt`](../examples/oauth/code_flow.qnt), a design with an a
 
 ### Raft
 
-We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has lists, and a set of messages with lists in them. Its test is not ported yet.
+We also ported [the design of etcd's Raft](../oss/etcd/raft.qnt), which has lists, and a set of messages with lists in them, and [the test](../oss/etcd/raft_test.go) of the real library. The port is not in this repository yet.
 
-- **It means the same.** In all settings that we compared, there are as many states as in Quint, up to 307,769. They have two or three servers, and logs with up to three entries. The settings in `oss/etcd` are too large for the throwaway.
-- **It has its own functions for the larger and the smaller of two numbers.** So `min` and `max` are now a part of the language.
+- **It means the same.** In all settings that we compared, there are as many states as in Quint, up to 307,769. They have two or three servers, and logs with up to three entries. The larger settings in `oss/etcd` are too large for the throwaway. In the 41,997 steps that goint chooses for the smallest one, each state is the same as in Quint, too.
+- **The test sees the same.** With these steps, it finds exactly the same mistakes in the library as the test for Quint: 90 of the 140 in `oss/etcd/mistakes` that the model can show.
+- **The test has no types of its own for the model any more.** It puts the messages of the library into a `spec.Set[model.Message]`, and compares a whole server with `==`. It has 238 lines, and the one for Quint has 308.
+- **Numbers need conversions.** The library has `uint64`, and the model can only have `int`.
+- **It had its own functions for the larger and the smaller of two numbers.** So `min` and `max` are now a part of the language.
 - **A server is a plain value.** An action takes it out of the map, changes it, and puts it back.
-- **It is longer.** The model has 285 lines without comments and empty lines, and the spec in Quint has 145.
+- **It is longer.** The model has 274 lines without comments and empty lines, and the spec in Quint has 145.
 
 ### What is not known
 
