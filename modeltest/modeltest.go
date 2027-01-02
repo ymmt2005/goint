@@ -254,7 +254,7 @@ func (x *explorer[M]) steps(from int) []step {
 		}
 		k := callKey{c.Name, spec.ListOf(c.Args...)}
 		if before, ok := seen[k]; ok {
-			if before.to != st.to || before.call.Refused != c.Refused {
+			if before.to != st.to || before.call.Refused != c.Refused || before.call.Answer != c.Answer {
 				x.chooses = c.Name
 			}
 			return
@@ -370,7 +370,7 @@ func prepared(t *testing.T, dir string) bool {
 	return false
 }
 
-// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x). It says whether the file has the Settings, and which methods of the state are called as statements, so they are actions.
+// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x). It says whether the file has the Settings, and which methods of the state are called as statements, or are ways of an Any, so they are actions.
 func mark(name string, text []byte) (marked []byte, settings bool, actions []string, err error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
@@ -396,7 +396,13 @@ func mark(name string, text []byte) (marked []byte, settings bool, actions []str
 			if !ok {
 				continue
 			}
-			if x, ok := action.X.(*ast.Ident); !ok || x.Name != f.Recv.List[0].Names[0].Name {
+			self := func(e ast.Expr) bool { x, ok := e.(*ast.Ident); return ok && x.Name == f.Recv.List[0].Names[0].Name }
+			for _, a := range call.Args {
+				if way, ok := a.(*ast.SelectorExpr); ok && self(way.X) && action.Sel.Name == "Any" {
+					actions = append(actions, way.Sel.Name)
+				}
+			}
+			if !self(action.X) {
 				continue
 			}
 			actions = append(actions, action.Sel.Name)

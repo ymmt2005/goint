@@ -58,7 +58,7 @@ inductive Expr where
   | or (a b : Expr)
   /-- The body is that of a function with the parameter x. -/
   | each (op : Each) (x : String) (set : Expr) (body : Stmt)
-  /-- A call of a function with a result. The names are its parameters, its receiver, and the variables around a function literal that it reads. -/
+  /-- A call of a function with a result. The names are its parameters, its receiver, and all other variables that its body reads: those around a function literal, and those that a call in it needs. -/
   | call (args : Args) (body : Stmt)
 /-- Expressions with names, for which some uses have none. -/
 inductive Args where

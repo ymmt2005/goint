@@ -703,7 +703,7 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 |---|---|
 | A name | One variable for each declaration, so there are no scopes. Each copy of a body has variables of its own, since two calls of a function can be active at once |
 | A call | `call`, with the body of the function in it. The receiver of the state is `self` everywhere, and any other receiver is an argument |
-| `isUp`, `x.Has` or `Member.isUp` as a value | The literal for which it [is short](#functions-as-values). Before this, x is assigned to a new variable. If the function is an argument, x is an argument of a `call` around that call |
+| `isUp`, `x.Has` or `Member.isUp` as a value | The literal for which it [is short](#functions-as-values). For `x.Has`, x is assigned to a new variable before this, unless x is the state. If `x.Has` is an argument, a `call` around that call has x as an argument, and also each local variable that the inner call reads |
 | A call of a function that is a value | `call` with the body of the literal. The variables around it that it reads are further arguments, also of the functions through which it came there |
 | `spec.Filter(s, f)` and its relatives | `each`, with the body of f |
 | `switch v { ... }` | An assignment of v to a new variable, and then `ite` for each case |
@@ -866,16 +866,16 @@ We ported [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt),
 
 - **It means the same.** In the settings that we can visit as a whole, there are as many states as in Quint, up to 801,842, if Quint does not count the last answer and the status of the group. In the 30,898 steps that goint chooses for two of them, each state, answer and status is the same as in Quint.
 - **The test sees the same.** With these steps, it finds exactly the same mistakes in the coordinator as the test for Quint: 40 of the 40 in `oss/kafka/mistakes` with two topics, and 32 with three members.
-- **Two variables of the spec are gone.** The last answer is now the result of an action, and the status a method, which the test calls.
-- **The test has no types of its own for the model any more.** It has 333 lines, and the one for Quint has 499.
-- **The model is twice as long**: 462 lines, and the spec has 221.
-- **[Functions as values](#functions-as-values) were enough.** They have the names that the spec gives to its local operators, and one rule about all pairs of members serves three invariants.
+- **The last answer and the status are not in the state any more.** An answer is the result of an action, and the status is a method, which the test calls.
+- **The test has no types of its own for the model any more.** It has 352 lines, and the one for Quint has 499.
+- **The model is twice as long**: 460 lines without comments and empty lines, and the spec has 221.
+- **[Functions as values](#functions-as-values) were enough.** One function that compares all pairs of members serves several invariants.
 
 These were in the way. **None of them is decided:**
 
 - **A test needs the whole run before it begins.** The time of a member runs out in the step in which the model says so, but its timer starts some steps before. The run must also be in a bubble of `testing/synctest`. So `modeltest` has `Runs`, which gives a test all steps with their calls, answers and states, and `Replay`, which makes the calls.
 - **A function has only one result.** A request leads to a group and an answer, so the model needs a struct for both, as the spec does. Go programmers would expect two results.
-- **A map has no literal**, so a setting cannot have one. The settings have a list in its place.
+- **A map has no literal.** A setting needs a function that builds one, or a list in its place, as here.
 - **A limit for what an action leads to** must be in `Step` before the call. Here, the rules are pure functions, so `Step` works out the group first and looks at its epoch, and then the action does it again.
 - **A field of a request has topics or partitions.** A type parameter would say this better than the two functions that the model has for it.
 

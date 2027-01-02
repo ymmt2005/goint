@@ -83,6 +83,13 @@ def plusX (x : String) (y : Expr) : Expr := .call (.cons "y" y (.cons x (var x) 
   = [some (.int 11102)]
 -- never(none[0].user), for a list without an element, and never does not call its argument: func never(f func() int) int { return 0 }
 #guard value (.call (.cons "r" (op .elemAt [op .listOf [], 0]) .nil) (.give (.call .nil (.give 0)))) = none
+-- members := spec.SetOf(1, 2); t := spec.SetOf(1); x := count(members, t.Has), with func count(s spec.Set[int], is func(int) bool) int { return spec.Filter(s, is).Len() }
+-- The outer call has t as r, and also members, which the inner call reads.
+#guard x [set "members" (op .setOf [1, 2]), set "t" (op .setOf [1]), set "x" (.call (.cons "r" (var "t") (.cons "members" (var "members") .nil))
+    (.give (.call (.cons "s" (var "members") (.cons "r" (var "r") .nil)) (.give (op .len [.each .filter "m" (var "s") (.give (op .has [var "r", var "m"]))])))))]
+  = [some (.int 1)]
+-- f := s.get; s.N = 5; x := f(). The state is the same one for both.
+#guard ((block [put (.field .self "N") 5, set "x" (.call .nil (.give (.field .self "N")))]).run ⟨.struct [("N", .int 1)], []⟩).map (fun | .next σ => σ.vars.lookup "x" | _ => none) = [some (.int 5)]
 
 /-! ### Interfaces -/
 

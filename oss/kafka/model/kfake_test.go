@@ -85,7 +85,7 @@ func newCluster(t *testing.T, steps []modeltest.Step[*Kafka]) *cluster {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.conn.Close(); c.Close() })
-	topics := steps[0].State.Topics
+	topics := steps[0].State.Counts
 	for id := range topics.Keys().All() {
 		if n := topics.At(id); n > 0 {
 			if err := c.createTopic(id, n); err != nil {
@@ -191,7 +191,7 @@ func (c *cluster) next() {
 
 func (c *cluster) Join(id int, wants spec.Set[int]) (Response, error) {
 	c.next()
-	return c.request(id, Request{Topics: Topics{wants}, Owns: Partitions{}, Full: true})
+	return c.request(id, Request{Topics: TopicSet{wants}, Owns: PartitionSet{}, Full: true})
 }
 
 func (c *cluster) Heartbeat(id int, r Request, _ spec.Set[Partition]) (Response, error) {
@@ -240,12 +240,12 @@ func (c *cluster) createTopic(t, count int) error {
 func (c *cluster) request(id int, r Request) (Response, error) {
 	req := kmsg.NewPtrConsumerGroupHeartbeatRequest()
 	req.Group, req.MemberID, req.MemberEpoch = groupID, memberID(id), int32(r.Epoch)
-	if wants, ok := r.Topics.(Topics); ok {
+	if wants, ok := r.Topics.(TopicSet); ok {
 		for t := range wants.Set.All() {
 			req.SubscribedTopicNames = append(req.SubscribedTopicNames, topicName(t))
 		}
 	}
-	if owns, ok := r.Owns.(Partitions); ok {
+	if owns, ok := r.Owns.(PartitionSet); ok {
 		req.Topics = []kmsg.ConsumerGroupHeartbeatRequestTopic{}
 		for topicID, t := range c.ids {
 			rt := kmsg.NewConsumerGroupHeartbeatRequestTopic()
@@ -298,15 +298,23 @@ func (c *cluster) request(id int, r Request) (Response, error) {
 		if !ok {
 			return nil, fmt.Errorf("an assignment with the unknown topic %x", t.TopicID)
 		}
-		add(&ps, n, t.Partitions)
+		if err := add(&ps, n, t.Partitions); err != nil {
+			return nil, err
+		}
 	}
-	return Accepted{int(resp.MemberEpoch), Partitions{ps}}, nil
+	return Accepted{int(resp.MemberEpoch), PartitionSet{ps}}, nil
 }
 
-func add(ps *spec.Set[Partition], topic int, parts []int32) {
-	for _, p := range parts {
-		ps.Add(Partition{topic, int(p)})
+// add puts partitions into a set. It is a mistake of the coordinator to name one twice, and the set would not show that.
+func add(ps *spec.Set[Partition], topic int, parts []int32) error {
+	for _, i := range parts {
+		p := Partition{topic, int(i)}
+		if ps.Has(p) {
+			return fmt.Errorf("partition %v is there twice", p)
+		}
+		ps.Add(p)
 	}
+	return nil
 }
 
 // shown is a member as kfake shows it: all that it holds, and without what it must give up. It does not show Previous and Phase. The state of the group and the next answers depend on them.
@@ -340,7 +348,7 @@ func (c *cluster) Same(want *Kafka) error {
 	var got, wanted spec.Map[int, shown]
 	// kfake does not show the partitions of topics that are deleted.
 	existing := func(ps spec.Set[Partition]) spec.Set[Partition] {
-		return spec.Filter(ps, func(p Partition) bool { return want.Topics.At(p.Topic) > 0 })
+		return spec.Filter(ps, func(p Partition) bool { return want.Counts.At(p.Topic) > 0 })
 	}
 	for id := range want.Group.Members.Keys().All() {
 		m := want.Group.Members.At(id)
@@ -349,13 +357,23 @@ func (c *cluster) Same(want *Kafka) error {
 	for _, m := range g.Members {
 		s := shown{Epoch: int(m.MemberEpoch)}
 		for _, t := range m.SubscribedTopics {
+			if s.Topics.Has(number(t)) {
+				return fmt.Errorf("%s has %s twice", m.MemberID, t)
+			}
 			s.Topics.Add(number(t))
 		}
 		for _, t := range m.TargetAssignment.TopicPartitions {
-			add(&s.Target, number(t.Topic), t.Partitions)
+			if err := add(&s.Target, number(t.Topic), t.Partitions); err != nil {
+				return fmt.Errorf("the target of %s: %w", m.MemberID, err)
+			}
 		}
 		for _, t := range m.Assignment.TopicPartitions {
-			add(&s.Holds, number(t.Topic), t.Partitions)
+			if err := add(&s.Holds, number(t.Topic), t.Partitions); err != nil {
+				return fmt.Errorf("the assignment of %s: %w", m.MemberID, err)
+			}
+		}
+		if got.Has(number(m.MemberID)) {
+			return errors.New(m.MemberID + " is there twice")
 		}
 		got.Set(number(m.MemberID), s)
 	}
@@ -366,7 +384,9 @@ func (c *cluster) Same(want *Kafka) error {
 		}
 		s := got.At(id)
 		for topic, ps := range m.Assignment {
-			add(&s.Assigned, number(topic), ps)
+			if err := add(&s.Assigned, number(topic), ps); err != nil {
+				return fmt.Errorf("what %s has: %w", m.MemberID, err)
+			}
 		}
 		got.Set(id, s)
 	}

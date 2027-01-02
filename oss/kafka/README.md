@@ -22,4 +22,4 @@ After each step, the test compares the answer of the coordinator, the state and 
 
 `mistakes/` has 40 planted mistakes, and none that kfake once had.
 
-`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it.
+`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it. Its settings "one topic", "two topics", "three members" and "large" are `m2p34e6`, `m2t2e4`, `m3p3e5` and `m3t2e6`.
