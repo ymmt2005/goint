@@ -140,7 +140,7 @@ func (s *search) graph(ctx context.Context) (*Graph, error) {
 	for i, v := range t.shape.columns {
 		g.fields[v] = t.shape.fields[i]
 	}
-	if t.n >= math.MaxUint32 {
+	if uint64(t.n) >= math.MaxUint32 {
 		s.end(StoreLimit)
 		return nil, errFull
 	}

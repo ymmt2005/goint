@@ -243,6 +243,11 @@ func simple(t *testing.T, p *core.Program, o Simulation) (*Outcome, error) {
 				}
 			}
 			if len(end.Violated) > 0 {
+				for _, p := range o.Observations {
+					if seen[p] {
+						end.Reached = append(end.Reached, p)
+					}
+				}
 				return end, nil
 			}
 			for _, p := range o.Observations {

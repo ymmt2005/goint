@@ -167,9 +167,26 @@ func (t *Type) isUnit() bool {
 // maxText is about how long a type can be in a message.
 const maxText = 300
 
+// Alias returns the name of the definition that the type is written with, or nothing.
+func (t *Type) Alias() string {
+	if t = t.Value(); t.alias != nil {
+		return t.alias.Name
+	}
+	return ""
+}
+
 // String returns the type for a message. It has the names from the source.
 func (t *Type) String() string {
 	p := newPrinter()
+	p.taken(t)
+	return p.text(t)
+}
+
+// FullString prints a type for callers that need the entire type, including
+// fields beyond the diagnostic length limit.
+func (t *Type) FullString() string {
+	p := newPrinter()
+	p.full = true
 	p.taken(t)
 	return p.text(t)
 }
@@ -180,6 +197,7 @@ type printer struct {
 	names map[*Type]string
 	used  map[string]bool
 	seen  int
+	full  bool
 }
 
 func newPrinter() *printer { return &printer{names: map[*Type]string{}, used: map[string]bool{}} }
@@ -221,12 +239,18 @@ func (p *printer) sprintf(format string, args []any) string {
 // taken finds the names of the variables that come from the source.
 func (p *printer) taken(t *Type) {
 	t = t.Value()
-	if p.seen++; t.ground || p.seen > maxText {
+	if p.seen++; t.ground || !p.full && p.seen > maxText {
 		return
 	}
 	if t.Kind == syntax.TypeVar && t.name != "" && !p.used[t.name] {
 		p.names[t] = t.name
 		p.used[t.name] = true
+	}
+	if p.full && t.alias != nil {
+		for _, a := range t.aliasArgs {
+			p.taken(a)
+		}
+		return
 	}
 	for _, a := range t.Args {
 		p.taken(a)
@@ -266,7 +290,7 @@ func (p *printer) list(ts []*Type) {
 }
 
 func (p *printer) write(t *Type) {
-	if p.Len() > maxText {
+	if !p.full && p.Len() > maxText {
 		p.WriteString("...")
 		return
 	}

@@ -602,7 +602,7 @@ func (b *builder) let(e *syntax.Expr, in scope) result {
 	out := result{effect: body.effect, live: true}
 	out.effect.sets[choice] = union(out.effect.sets[choice], set{{v: chosen}})
 	if a := body.asAction(e.Body.Pos); a != nil && of.value != nil {
-		out.action = &core.Pick{Local: m.local, Of: of.value, In: a, Pos: d.Pos}
+		out.action = &core.Pick{Local: m.local, Type: b.info.Exprs[d.Expr], Of: of.value, In: a, Pos: d.Pos}
 	}
 	if b.relation && body.value != nil && of.value != nil {
 		out.value = &core.Over{Name: "exists", Args: []core.Value{of.value}, Func: core.Lambda{Params: []*core.Local{m.local}, Body: body.value}, Pos: d.Pos}

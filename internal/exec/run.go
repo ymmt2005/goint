@@ -296,7 +296,7 @@ func (c *compiler) try(fn *function, a core.Action) try {
 		if c.m.Explain {
 			enter = entered(d, a, args)
 		}
-		return c.noted(func(w *Worker, f frame) bool {
+		return c.noted(noteEnd, func(w *Worker, f frame) bool {
 			sp := w.sp
 			g := w.push(d.slots)
 			enter(w, f, g)
@@ -305,15 +305,22 @@ func (c *compiler) try(fn *function, a core.Action) try {
 			return ok
 		})
 	case *core.UsedArgument:
-		return c.try(fn, a.In)
+		in := c.try(fn, a.In)
+		if !c.m.Explain {
+			return in
+		}
+		return c.noted(noteArgumentEnd, func(w *Worker, f frame) bool {
+			w.notes = append(w.notes, note{kind: noteArgument, of: a.Of})
+			return in(w, f)
+		})
 	case *core.NamedAction:
 		in := c.try(fn, a.In)
 		if !c.m.Explain {
 			return in
 		}
 		args := c.arguments(fn, &a.Written)
-		return c.noted(func(w *Worker, f frame) bool {
-			w.notes = append(w.notes, note{kind: noteAction, name: a.Name, pos: a.Pos})
+		return c.noted(noteEnd, func(w *Worker, f frame) bool {
+			w.notes = append(w.notes, note{kind: noteAction, name: a.Name, pos: a.Pos, declared: a.Declared, gets: a.Gets})
 			args(w, f)
 			return in(w, f)
 		})
@@ -334,7 +341,7 @@ func (c *compiler) tries(fn *function, as []core.Action) []try {
 }
 
 // noted ends the note of a call, or forgets it if the action was not possible.
-func (c *compiler) noted(call try) try {
+func (c *compiler) noted(end noteKind, call try) try {
 	if !c.m.Explain {
 		return call
 	}
@@ -342,7 +349,7 @@ func (c *compiler) noted(call try) try {
 		before := len(w.notes)
 		ok := call(w, f)
 		if ok {
-			w.notes = append(w.notes, note{kind: noteEnd})
+			w.notes = append(w.notes, note{kind: end})
 		} else {
 			w.notes = w.notes[:min(before, len(w.notes))]
 			w.since = min(w.since, before)
@@ -363,6 +370,9 @@ func (w *Worker) any(parts []try, f frame) bool {
 		i := 0
 		if len(rest) > 1 {
 			i = int(w.random.Next() % uint64(len(rest)))
+		}
+		if w.m.Explain {
+			w.notes = append(w.notes, note{kind: noteTry})
 		}
 		if parts[rest[i]](w, f) {
 			return true

@@ -40,6 +40,8 @@ type Event struct {
 	Depth int
 	// Pos is where the call or the nondet is.
 	Pos syntax.Pos
+	// Names is true for the call that gives the step its name: that of Call.Action. At most one call of a step has it.
+	Names bool
 }
 
 // Arg is an argument of a call.
@@ -416,6 +418,40 @@ func answered(is expr, pos syntax.Pos, next step) step {
 // call returns the call of a step that is over, and whether it lacks a choice that is unknown.
 func (w *Worker) call() (c Call, partial bool) {
 	notes := w.notes[min(w.since, len(w.notes)):]
+	at, _ := naming(notes)
+	if at >= 0 {
+		c.Action = Declared(notes[at].name)
+		for _, a := range notes[at].args {
+			if a.Name != "_" {
+				c.Data = append(c.Data, a)
+			}
+		}
+	}
+	depth := 1
+	for _, n := range notes[at+1:] {
+		switch n.kind {
+		case noteAction:
+			depth++
+		case noteEnd:
+			depth--
+		case notePick:
+			if isUnknown(n.v) {
+				partial = true
+				break
+			}
+			c.Data = append(c.Data, Arg{n.name, n.v})
+		}
+		if depth == 0 {
+			break
+		}
+	}
+	// JSON has no order for them, so the same data in another order are the same call.
+	slices.SortStableFunc(c.Data, func(a, b Arg) int { return strings.Compare(a.Name, b.Name) })
+	return c, partial
+}
+
+// naming returns the place of the call that Call.Action is about, or -1 if there is none. open is true if what follows can still take its place without another any.
+func naming(notes []note) (at int, open bool) {
 	// at is the action so far, and open is true if the next one counts.
 	type found struct {
 		at   int
@@ -447,11 +483,19 @@ func (w *Worker) call() (c Call, partial bool) {
 				around = found{at: i}
 			}
 		case noteEnd:
+			if len(outer) == 0 {
+				// In a test, the call can have started in an earlier step.
+				around = found{at: -1, open: true}
+				break
+			}
 			around, outer = outer[len(outer)-1], outer[:len(outer)-1]
 		case noteArgument:
 			before, outer = append(before, now), append(outer, around)
 			now, around = in(now, n.of), in(around, n.of)
 		case noteArgumentEnd:
+			if len(before) == 0 || len(outer) == 0 {
+				break
+			}
 			around, outer = outer[len(outer)-1], outer[:len(outer)-1]
 			last := before[len(before)-1]
 			before = before[:len(before)-1]
@@ -462,36 +506,7 @@ func (w *Worker) call() (c Call, partial bool) {
 			}
 		}
 	}
-	at := now.at
-	if at >= 0 {
-		c.Action = Declared(notes[at].name)
-		for _, a := range notes[at].args {
-			if a.Name != "_" {
-				c.Data = append(c.Data, a)
-			}
-		}
-	}
-	depth := 1
-	for _, n := range notes[at+1:] {
-		switch n.kind {
-		case noteAction:
-			depth++
-		case noteEnd:
-			depth--
-		case notePick:
-			if isUnknown(n.v) {
-				partial = true
-				break
-			}
-			c.Data = append(c.Data, Arg{n.name, n.v})
-		}
-		if depth == 0 {
-			break
-		}
-	}
-	// JSON has no order for them, so the same data in another order are the same call.
-	slices.SortStableFunc(c.Data, func(a, b Arg) int { return strings.Compare(a.Name, b.Name) })
-	return c, partial
+	return now.at, now.open
 }
 
 // Declared returns the name that something is declared with, without those of modules and instances.
@@ -524,9 +539,20 @@ func (w *Worker) attempt(s step, f frame) {
 	s(w, f)
 }
 
+// Ways calls yield for each way through an action from a state, with the state after it and what happens on the way. from is nil if the action is an initial one. yield must copy the state to keep it, and must not use the explainer.
+func (x *Explainer) Ways(condition int, from State, yield func(to State, events []Event)) error {
+	return x.walk(condition, nil, from, func(w *Worker) { yield(w.next, w.done()) })
+}
+
 // Property returns the mistake that evaluating a condition in a state runs into, or nil.
 func (x *Explainer) Property(condition int, s State) error {
 	return x.property(x.w.m.conditions[condition], s)
+}
+
+// Holds evaluates a condition in a state.
+func (x *Explainer) Holds(condition int, s State) (bool, error) {
+	x.w.notes = x.w.notes[:0]
+	return x.w.Holds(condition, s)
 }
 
 // Assumption is Property for an assumption.
@@ -542,10 +568,12 @@ func (x *Explainer) property(fn *function, s State) error {
 func (w *Worker) done() []Event {
 	out := []Event{}
 	depth := 0
-	for _, n := range w.notes[min(w.since, len(w.notes)):] {
+	notes := w.notes[min(w.since, len(w.notes)):]
+	at, _ := naming(notes)
+	for i, n := range notes {
 		switch n.kind {
 		case noteAction:
-			out = append(out, Event{Name: n.name, Args: slices.Clone(n.args), Depth: depth, Pos: n.pos})
+			out = append(out, Event{Name: n.name, Args: slices.Clone(n.args), Depth: depth, Pos: n.pos, Names: i == at})
 			depth++
 		case noteEnd:
 			// In a run, the call can have started in an earlier step.

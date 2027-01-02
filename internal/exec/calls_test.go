@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ymmt2005/goint/internal/compile"
+	"github.com/ymmt2005/goint/internal/core"
 	"github.com/ymmt2005/goint/internal/specgen"
 	"github.com/ymmt2005/goint/internal/value"
 )
@@ -235,8 +236,7 @@ func TestCallsAroundAny(t *testing.T) {
 	}
 }
 
-// callsOf returns the calls of the steps from the state 0.
-func callsOf(t *testing.T, text string, skip bool, stop *atomic.Bool) (got []string, err error) {
+func programOf(t *testing.T, text string) *core.Program {
 	t.Helper()
 	p, main, err := specgen.Load(map[string]string{"main.qnt": text})
 	if err != nil {
@@ -246,15 +246,27 @@ func callsOf(t *testing.T, text string, skip bool, stop *atomic.Bool) (got []str
 	if err != nil {
 		t.Fatalf("%v\n%s", err, text)
 	}
+	return program
+}
+
+// callsOf returns the calls of the steps from the state 0.
+func callsOf(t *testing.T, text string, skip bool, stop *atomic.Bool) (got []string, err error) {
+	t.Helper()
+	program := programOf(t, text)
 	m, err := New(program, Options{Explain: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	x := m.Explainer(stop)
 	from := State(slices.Repeat([]value.Value{value.Int(0)}, len(program.Vars)))
+	var calls []Call
 	err = x.Calls(1, from, skip, func(_ State, c Call) {
 		got = append(got, Event{Name: c.Action, Args: c.Data}.String())
+		calls = append(calls, c)
 	})
+	if err == nil && !skip {
+		checkWays(t, text, program, from, calls)
+	}
 	return got, err
 }
 
