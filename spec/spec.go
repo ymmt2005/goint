@@ -71,6 +71,14 @@ func (l List[T]) String() string           { return fmt.Sprint(l.slice()) }
 // Map is a map as a value: a copy shares nothing with it. At returns the zero value for a key that is not there, as in Go.
 type Map[K, V comparable] struct{ l List[entry[K, V]] }
 
+// MapOf has the entries of a literal of a map of Go.
+func MapOf[K, V comparable](entries map[K]V) (m Map[K, V]) {
+	for k, v := range entries {
+		m.Set(k, v)
+	}
+	return m
+}
+
 type entry[K, V comparable] struct {
 	key   K
 	value V
@@ -236,8 +244,8 @@ type Call struct {
 	Name    string
 	Args    []any
 	Refused bool
-	// Answer is what the action returns, or nil.
-	Answer any
+	// Answers has what the action returns.
+	Answers []any
 }
 
 func choose(n int) int {
@@ -285,8 +293,8 @@ func CallWith(f reflect.Value, args []any) []reflect.Value {
 // Do stands for a call of an action in Step.
 func Do(name string, action any, args ...any) {
 	last = &Call{Name: name, Args: args, Refused: true}
-	if out := CallWith(reflect.ValueOf(action), args); len(out) > 0 {
-		last.Answer = out[0].Interface()
+	for _, out := range CallWith(reflect.ValueOf(action), args) {
+		last.Answers = append(last.Answers, out.Interface())
 	}
 	last.Refused = false
 }

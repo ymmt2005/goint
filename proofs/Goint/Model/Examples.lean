@@ -35,6 +35,15 @@ def x (body : List Stmt) : List (Option Value) := ((block body).run ⟨.struct [
 #guard x [.assign (.cons (.var "x") 1 (.cons (.var "x") 2 .nil))] = [some (.int 2)]
 -- a, x = x, a
 #guard x [set "a" 1, set "x" 2, .assign (.cons (.var "a") (var "x") (.cons (.var "x") (var "a") .nil))] = [some (.int 1)]
+-- func swap(a, b int) (int, int) { return b, a }. Several results are a struct with the fields 1, 2 and so on.
+def swap (a b : Expr) : Expr := .call (.cons "a" a (.cons "b" b .nil)) (.give (.struct (.cons "1" (var "b") (.cons "2" (var "a") .nil))))
+def results (p q : String) (call : Expr) : Stmt := block [set "r" call, .assign (.cons (.var p) (.field (var "r") "1") (.cons (.var q) (.field (var "r") "2") .nil))]
+-- x, y = swap(x, y)
+#guard x [set "x" 1, set "y" 2, results "x" "y" (swap (var "x") (var "y"))] = [some (.int 2)]
+-- x, x = swap(1, 2)
+#guard x [results "x" "x" (swap 1 2)] = [some (.int 1)]
+-- x, _ := half(7, zero), with func half(n, by int) (int, int) { return n, n / by }
+#guard x [results "x" "_" (.call (.cons "n" 7 (.cons "by" 0 .nil)) (.give (.struct (.cons "1" (var "n") (.cons "2" (op .quo [var "n", var "by"]) .nil)))))] = [none]
 -- a := x; a.F = 2
 #guard x [set "x" (.lit (.struct [("F", .int 1)])), set "a" (var "x"), put (.field (.var "a") "F") 2] = [some (.struct [("F", .int 1)])]
 -- x.G.F = 2

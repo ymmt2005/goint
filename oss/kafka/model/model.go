@@ -21,7 +21,7 @@ type Setting struct {
 	// Members have numbers from 1 on. The order of their IDs is that of the numbers.
 	Members int
 	// Topics have numbers from 1 on, too.
-	Topics spec.List[Topic]
+	Topics spec.Map[int, Topic]
 	// Subscriptions are the sets of topics that a member can subscribe to.
 	Subscriptions spec.Set[spec.Set[int]]
 	// Epochs is the highest epoch of the group. Only messages that are lost do not lead to a new one.
@@ -39,23 +39,23 @@ type Topic struct {
 var Settings = map[string]Setting{
 	"one topic": {
 		Members: 2, Epochs: 6,
-		Topics:        spec.ListOf(Topic{Start: 3, Most: 4}),
+		Topics:        spec.MapOf(map[int]Topic{1: {Start: 3, Most: 4}}),
 		Subscriptions: spec.SetOf(spec.SetOf(1)),
 	},
 	"two topics": {
 		Members: 2, Epochs: 4,
-		Topics:        spec.ListOf(Topic{Start: 2, Most: 3}, Topic{Most: 2, Deletable: true}),
+		Topics:        spec.MapOf(map[int]Topic{1: {Start: 2, Most: 3}, 2: {Most: 2, Deletable: true}}),
 		Subscriptions: spec.SetOf(spec.SetOf(1), spec.SetOf(1, 2)),
 	},
 	"three members": {
 		Members: 3, Epochs: 5,
-		Topics:        spec.ListOf(Topic{Start: 3, Most: 3}),
+		Topics:        spec.MapOf(map[int]Topic{1: {Start: 3, Most: 3}}),
 		Subscriptions: spec.SetOf(spec.SetOf(1)),
 	},
 	// This one is too large to visit all states.
 	"large": {
 		Members: 3, Epochs: 6,
-		Topics:        spec.ListOf(Topic{Start: 3, Most: 4}, Topic{Most: 2, Deletable: true}),
+		Topics:        spec.MapOf(map[int]Topic{1: {Start: 3, Most: 4}, 2: {Most: 2, Deletable: true}}),
 		Subscriptions: spec.SetOf(spec.SetOf(1), spec.SetOf(2), spec.SetOf(1, 2)),
 	},
 }
@@ -169,8 +169,8 @@ const Deleted = -1
 // Init has no group. kfake: the first member makes epoch 1. In the source, the empty group has it already.
 func (k *Kafka) Init(setting Setting) {
 	k.Setting = setting
-	for i, t := range setting.Topics.All() {
-		k.Counts.Set(i+1, t.Start)
+	for t := range setting.Topics.Keys().All() {
+		k.Counts.Set(t, setting.Topics.At(t).Start)
 	}
 	for i := range setting.Members {
 		k.Clients.Set(i+1, Client{})
@@ -184,7 +184,8 @@ func (k *Kafka) Step() {
 		func() {
 			id := spec.OneOf(k.Clients.Keys())
 			wants := spec.OneOf(k.Setting.Subscriptions)
-			spec.Require(inLimit(k.Group.join(id, wants, k.Counts).Group))
+			after, _ := k.Group.join(id, wants, k.Counts)
+			spec.Require(inLimit(after))
 			k.Join(id, wants)
 		},
 		func() {
@@ -201,7 +202,8 @@ func (k *Kafka) Step() {
 			if full || c.Owns != k.Clients.At(id).Owns {
 				r.Owns = PartitionSet{c.Owns}
 			}
-			spec.Require(inLimit(k.Group.heartbeat(id, r, k.Counts).Group))
+			after, _ := k.Group.heartbeat(id, r, k.Counts)
+			spec.Require(inLimit(after))
 			k.Heartbeat(id, r, c.Target)
 		},
 		func() {
@@ -224,7 +226,7 @@ func (k *Kafka) Step() {
 		func() {
 			t := spec.OneOf(k.Counts.Keys())
 			has := k.Counts.At(t)
-			last := spec.OneOf(spec.Below(k.Setting.Topics.At(t - 1).Most))
+			last := spec.OneOf(spec.Below(k.Setting.Topics.At(t).Most))
 			count := last + 1
 			spec.Require(count > has && inLimit(k.Group.changeTopic(t, k.withTopic(t, count))))
 			spec.Any(
@@ -241,7 +243,7 @@ func (k *Kafka) Step() {
 		},
 		func() {
 			t := spec.OneOf(k.Counts.Keys())
-			spec.Require(k.Setting.Topics.At(t-1).Deletable && k.Counts.At(t) > 0)
+			spec.Require(k.Setting.Topics.At(t).Deletable && k.Counts.At(t) > 0)
 			spec.Require(inLimit(k.Group.changeTopic(t, k.withTopic(t, Deleted))))
 			k.DeleteTopic(t)
 		},
@@ -250,20 +252,20 @@ func (k *Kafka) Step() {
 
 // Join is a member that joins, or joins again with its old ID. It does not matter what the group still knows about it.
 func (k *Kafka) Join(id int, wants spec.Set[int]) Response {
-	r := k.Group.join(id, wants, k.Counts)
-	k.Group = r.Group
-	k.Clients.Set(id, Client{Topics: wants}.await(r.Answer))
-	return r.Answer
+	group, answer := k.Group.join(id, wants, k.Counts)
+	k.Group = group
+	k.Clients.Set(id, Client{Topics: wants}.await(answer))
+	return answer
 }
 
 // Heartbeat is a request of a member. knows is what the member should own as far as it knows. It is not a part of the request.
 func (k *Kafka) Heartbeat(id int, r Request, knows spec.Set[Partition]) Response {
-	result := k.Group.heartbeat(id, r, k.Counts)
-	k.Group = result.Group
+	group, answer := k.Group.heartbeat(id, r, k.Counts)
+	k.Group = group
 	c := k.Clients.At(id)
 	c = Client{Epoch: r.Epoch, Topics: topicsOr(r.Topics, c.Topics), Owns: partitionsOr(r.Owns, c.Owns), Target: knows}
-	k.Clients.Set(id, c.await(result.Answer))
-	return result.Answer
+	k.Clients.Set(id, c.await(answer))
+	return answer
 }
 
 // Leave is a member that gives up everything and leaves. It does not wait for the response.
@@ -436,14 +438,8 @@ func (g Group) reconcile(id int, m Member, owns Field, changed bool, topics spec
 	return m
 }
 
-// Result is what a request leads to.
-type Result struct {
-	Group  Group
-	Answer Response
-}
-
 // accept is for a member that the group knows, which sends a heartbeat or joins again.
-func (g Group) accept(id int, wants, owns Field, full bool, topics spec.Map[int, int]) Result {
+func (g Group) accept(id int, wants, owns Field, full bool, topics spec.Map[int, int]) (Group, Response) {
 	old := g.Members.At(id)
 	changed := topicsOr(wants, old.Topics) != old.Topics
 	if changed {
@@ -458,10 +454,10 @@ func (g Group) accept(id int, wants, owns Field, full bool, topics spec.Map[int,
 	if full || m.Assigned != old.Assigned {
 		answer.Assignment = PartitionSet{m.Assigned}
 	}
-	return Result{g, answer}
+	return g, answer
 }
 
-func (g Group) join(id int, wants spec.Set[int], topics spec.Map[int, int]) Result {
+func (g Group) join(id int, wants spec.Set[int], topics spec.Map[int, int]) (Group, Response) {
 	nothing := PartitionSet{}
 	if g.Members.Has(id) {
 		// The member can still be there, if the request to leave was lost, or the response to the last request to join.
@@ -471,19 +467,19 @@ func (g Group) join(id int, wants spec.Set[int], topics spec.Map[int, int]) Resu
 	g = g.rebalance(topics)
 	m := g.advance(id, g.Members.At(id), nothing)
 	g.Members.Set(id, m)
-	return Result{g, Accepted{m.Epoch, PartitionSet{m.Assigned}}}
+	return g, Accepted{m.Epoch, PartitionSet{m.Assigned}}
 }
 
-func (g Group) heartbeat(id int, r Request, topics spec.Map[int, int]) Result {
+func (g Group) heartbeat(id int, r Request, topics spec.Map[int, int]) (Group, Response) {
 	if !g.Members.Has(id) {
-		return Result{g, UnknownMember{}}
+		return g, UnknownMember{}
 	}
 	m := g.Members.At(id)
 	// A member that missed a response has the previous epoch. It can go on if it owns nothing that it should not have.
 	owns, ok := r.Owns.(PartitionSet)
 	missedOne := r.Epoch == m.Previous && ok && owns.Set.SubsetOf(m.Assigned)
 	if r.Epoch != m.Epoch && !missedOne {
-		return Result{g, FencedEpoch{}}
+		return g, FencedEpoch{}
 	}
 	return g.accept(id, r.Topics, r.Owns, r.Full, topics)
 }

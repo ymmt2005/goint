@@ -122,11 +122,12 @@ StructType   = "struct" "{" { IdentifierList Type ";" } "}" .
 CollectionType = "spec.List" "[" Type "]" | "spec.Set" "[" Type "]" | "spec.Map" "[" Type "," Type "]" .
 InterfaceType = "interface" "{" identifier "(" ")" ";" "}" .      // See "Interfaces".
 
-FunctionDecl = "func" [ Receiver ] identifier Parameters [ Type ] Block .
+FunctionDecl = "func" [ Receiver ] identifier Parameters [ Result ] Block .
+Result       = Type | "(" Type { "," Type } [ "," ] ")" .
 Receiver     = "(" [ identifier ] [ "*" ] TypeName ")" .
 Parameters   = "(" [ ParameterDecl { "," ParameterDecl } [ "," ] ] ")" .
 ParameterDecl = [ IdentifierList ] ( Type | FunctionType ) .
-FunctionType = "func" Parameters Type .                           // See "Functions as values".
+FunctionType = "func" Parameters Result .                         // See "Functions as values".
 ```
 
 There are no type parameters, no embedded fields, no fields with the name `_`, and no type has itself in it.
@@ -156,7 +157,7 @@ SimpleStmt   = ShortVarDecl | Assignment | IncDecStmt .
 ForStmt      = "for" [ identifier ":=" ] "range" Expression Block                   // The expression is an int,
              | "for" identifier "," identifier ":=" "range" Expression ".All()" Block     // a spec.List: index and element
              | "for" identifier ":=" "range" Expression ".All()" Block .                  // a spec.Set
-ReturnStmt   = "return" [ Expression ] .
+ReturnStmt   = "return" [ ExpressionList ] .
 
 Require      = "spec.Require" "(" Expression ")" .
 RefuseIf     = "spec.RefuseIf" "(" Expression ")" .
@@ -173,12 +174,13 @@ Expression   = UnaryExpr | Expression binary_op Expression .
 binary_op    = "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "+" | "-" | "*" | "/" | "%" .
 UnaryExpr    = PrimaryExpr | ( "!" | "-" ) UnaryExpr .
 PrimaryExpr  = Constant | identifier | "(" Expression ")" | Literal | Call | Library
-             | PrimaryExpr "." identifier .
+             | MapOf | PrimaryExpr "." identifier .
 Literal      = TypeName LiteralValue .                           // The type is a struct.
+MapOf        = "spec.MapOf" "(" "map" "[" Type "]" Type LiteralValue ")" .
 Call         = [ PrimaryExpr "." ] identifier "(" [ Argument { "," Argument } [ "," ] ] ")" .
 Argument     = Expression | Function .
 Function     = FunctionLit | [ PrimaryExpr "." ] identifier .       // The second form is short for a literal.
-FunctionLit  = "func" Parameters Type Block .
+FunctionLit  = "func" Parameters Result Block .
 Library      = ( "min" | "max" ) "(" ExpressionList [ "," ] ")" | "spec." identifier [ "[" Type "]" ] "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
 ```
 
@@ -188,7 +190,7 @@ A `Constant` is any expression for which Go has a constant value of one of the t
 
 | Type | `Change`, a statement | `Library`, an expression |
 |---|---|---|
-| `spec.Map[K, V]` | `m.Set(k, v)`, `m.Delete(k)` | `m.At(k)`, `m.Has(k)`, `m.Keys()` |
+| `spec.Map[K, V]` | `m.Set(k, v)`, `m.Delete(k)` | `m.At(k)`, `m.Has(k)`, `m.Keys()`, `spec.MapOf(map[K]V{k: v})` |
 | `spec.List[T]` | `l.Append(x, y)`, `l.Set(i, x)` | `l.At(i)`, `l.Len()`, `l.Slice(i, j)`, `l.Concat(l2)`, `spec.ListOf(x, y)` |
 | `spec.Set[T]` | `s.Add(x)`, `s.Remove(x)` | `s.Has(x)`, `s.Len()`, `s.Union(t)`, `s.Intersect(t)`, `s.Minus(t)`, `s.SubsetOf(t)`, `spec.SetOf(x, y)`, `spec.Below(n)` |
 
@@ -201,6 +203,8 @@ A `Constant` is any expression for which Go has a constant value of one of the t
 
 f is a [`Function`](#functions-as-values) with one parameter. Go must know the type of the elements. So the empty set is `spec.SetOf[T]()`, and a set with several cases of an [interface](#interfaces) is `spec.SetOf[Phase](Waiting{}, Denied{})`.
 
+`spec.MapOf` has a literal of a map of Go in it, such as `spec.MapOf(map[string]Page{"ann": Choosing, "bob": Paying})`. Its keys are constants, so that Go finds a key that is there twice. For other keys, there is `m.Set(k, v)`.
+
 Nothing in the column `Library` is a statement, so `s.Union(t)` alone in a line is refused: its value would be lost. A `Call` is of a function or a method of this package, or of a variable that has a function.
 
 ## Rules
@@ -210,9 +214,14 @@ A program with this syntax is a model if it also follows these rules. Each of th
 **Names and types.** The grammar alone cannot say what a name is, so this rule is about what `go/types` finds:
 
 - Each name stands for one of these: a constant, a type, a field, a function or a method of this package, a parameter or a local variable, `bool`, `int`, `string`, `true`, `false`, `iota`, `min`, `max`, `nil` as the value of an interface, or something of the package `spec` that this document lists. So `len`, `append`, `make` and `panic` are not possible.
-- Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state. A local variable or a parameter can also have [a function](#functions-as-values).
+- Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state and a call with several results. A local variable or a parameter can also have [a function](#functions-as-values).
 - A type is not a function: there are no conversions, except in constants.
 - A constant string is valid UTF-8.
+
+**Several results.** A function can have more than one, as `func (g Group) join(id int) (Group, Response)`.
+
+- A call of it stands alone after `=`, `:=` or `return`, as in `group, answer := g.join(id)`. Go also takes `f(g.join(id))`, with the results as all arguments of f. goint refuses this, since a reader cannot see there how many arguments f gets.
+- Results have no names. With names, `return` alone would return something, and a result would be one more local variable.
 
 **No recursion.** No function calls itself, directly or through others. With loops only over a number, a list or a set, everything comes to an end.
 
@@ -227,7 +236,7 @@ A program with this syntax is a model if it also follows these rules. Each of th
 No function has the name `init`, since Go would call it before everything else.
 
 **Everything is a value.** A copy of a list, a set or a map shares nothing with it, as with a number. After `b := a`, a change of b leaves a as it is. `==` compares the contents. So each type can be that of an element or a key, and a message with a list in it can be in a set. There are no slices and no maps of Go, which are shared, and which Go cannot compare. The
-only map of Go is the literal of [`Settings`](#settings).
+only maps of Go are the literals of [`Settings`](#settings) and in `spec.MapOf`.
 
 **No change is lost.** A change of a copy has no effect if nobody reads the copy afterwards. Go refuses `s.Nodes.At(i).Log.Append(x)`, since there is no place for the change. goint refuses these, too:
 
@@ -352,7 +361,7 @@ An expression has a value in a store, or it is a **mistake**. A **store** is the
 - `m.At(k)` is the value of V that is not set if m does not have the key. Two maps are different if one has a key with this value, and the other one does not have the key.
 - `l.At(i)` is a mistake if i is not from 0 to the length minus 1, and `l.Slice(i, j)` if not 0 ≤ i ≤ j ≤ the length. `l.Slice(i, j)` has the elements from i to before j, as in Go.
 - Two values of an interface are equal if both are nil, or if they have the same case with the same value. So `Approved{Victim}` is not `Redeemed{Victim}`.
-- A call evaluates the arguments, and then runs the body with only these as local variables. Its value is what the body returns. The body of a [function literal](#functions-as-values) also has the variables around it, with the values that they have at the time of the call.
+- A call evaluates the arguments, and then runs the body with only these as local variables. Its value is what the body returns, or its values if the function has several results. The body of a [function literal](#functions-as-values) also has the variables around it, with the values that they have at the time of the call.
 - `ForAll` and its relatives call f for every element, also if one of them decides already. So a mistake for one element is a mistake of the whole, and the order does not matter.
 
 ### What statements do
@@ -362,7 +371,7 @@ A statement in a store has a list of **ends**. Each end is one of these:
 | End | |
 |---|---|
 | next(store) | The next statement follows |
-| return(value, store) | The function returns |
+| return(values, store) | The function returns, with none, one or several values |
 | mistake | Go panics, or [goes on where goint does not](#where-go-goes-on) |
 
 **The list is empty if the statement is not possible.** It has several ends if there is a choice. Most statements have exactly one:
@@ -383,7 +392,8 @@ A statement in a store has a list of **ends**. Each end is one of these:
 | `for i := range n { a }` | n gets its value once. Then a runs for i = 0, ..., n-1, and not at all if n is negative. An assignment to i ends with the round. A return ends the loop |
 | `for i, x := range l.All() { a }` | As `for i := range l.Len() { x := l.At(i); a }`, with the value that l has before the loop |
 | `for x := range s.All() { a }` | The same with the list of the elements of s, in the [order of values](#values) |
-| `return e` | return(value of e, store) |
+| `p, q = f(e)` | f runs once. Then its results are written to p and q as in `p, q = e, f` |
+| `return e, f`, `return g(e)` | return(values of e and f, store), or return(all values of g(e), store) |
 | `f(e)` | Those of the body with only the arguments as local variables. A return becomes next, and the caller has its own variables again |
 
 A write goes to a place such as `x.F.G`. An expression that is a mistake makes the statement one.
@@ -441,7 +451,7 @@ func (s *CodeFlow) Init(setting Setting) {
 	...
 ```
 
-- `Settings` is the only variable outside of functions, and the only map of Go. It is a literal with at least one entry and constant keys, which are not empty, and its type is a map from `string` to a struct. Nothing in the model reads or changes it. A mistake in a value is a mistake of the model in every setting, since Go works out all of them first.
+- `Settings` is the only variable outside of functions. It is a literal of a map of Go with at least one entry and constant keys, which are not empty, and its type is a map from `string` to a struct. Nothing in the model reads or changes it. A mistake in a value is a mistake of the model in every setting, since Go works out all of them first.
 - If there is one, `Init` has one parameter, of the type of its values. Otherwise, `Init` has none.
 - goint checks the model once for each setting, and names it in the result. The model must be right in every one.
 - A test says in which setting the real code is in use.
@@ -565,6 +575,20 @@ make it happen.
 
 - States for which `Same` finds no difference to the same state of the model do the same from then on. A counter that `Same` does not compare is an example where this fails.
 - What the real code does depends only on its state and the call. So chance, a clock and other goroutines may not change what a test sees. A test that sets the clock itself, as in [examples/login](../examples/login), is fine.
+
+**A test can have the whole run in advance.** Some real code does something by itself when a time is over, such as a server that gives up a client. In the model, this is a step like any other. But the test must set the timer some steps before, so that it runs out in the right one. It gets all steps from `Runs`, and lets `Replay` make the calls. `Run` is both, for a test that does not need this:
+
+```go
+modeltest.Runs(t, ".", "one topic", func(t *testing.T, steps []modeltest.Step[*Kafka]) {
+	synctest.Test(t, func(t *testing.T) {
+		modeltest.Replay(t, steps, newCluster(t, steps))
+	})
+})
+```
+
+Each `Step` has the name of the action, its arguments, whether the model refuses the call, its answers, and the state after it. The first one has only the state after `Init`. In a bubble of `testing/synctest`, as here, no time is lost with waiting.
+
+Then the test knows something that the real code does not depend on in practice: the future. So it shows less than Theorem 3, which has no times: **the real code is right if its timers run out as in these runs**, and nothing is known about others.
 
 `Same` need not look at everything in the model, such as a variable that is there only for an invariant.
 
@@ -704,6 +728,9 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 | A name | One variable for each declaration, so there are no scopes. Each copy of a body has variables of its own, since two calls of a function can be active at once |
 | A call | `call`, with the body of the function in it. The receiver of the state is `self` everywhere, and any other receiver is an argument |
 | `isUp`, `x.Has` or `Member.isUp` as a value | The literal for which it [is short](#functions-as-values). For `x.Has`, x is assigned to a new variable before this, unless x is the state. If `x.Has` is an argument, a `call` around that call has x as an argument, and also each local variable that the inner call reads |
+| `return e, f` for several results | `give` of a struct with the fields `1`, `2` and so on, which no field in Go can have as its name |
+| `p, q = f(e)` | An assignment of the call to a new variable, and then one of its fields to p and q |
+| `spec.MapOf(map[K]V{k: v})` | `put` for each entry, beginning with the empty map |
 | A call of a function that is a value | `call` with the body of the literal. The variables around it that it reads are further arguments, also of the functions through which it came there |
 | `spec.Filter(s, f)` and its relatives | `each`, with the body of f |
 | `switch v { ... }` | An assignment of v to a new variable, and then `ite` for each case |
@@ -795,7 +822,7 @@ Mostly there is a simpler model. If messages arrive one by one, one server in ea
 
 ## Left out
 
-These could come as well, for the sake of Go and not of Quint: `break` and `continue`, arrays, conversions, `+` and `<` for strings, and several results.
+These could come as well, for the sake of Go and not of Quint: `break` and `continue`, arrays, conversions, and `+` and `<` for strings.
 
 **There is only one type of numbers**, `int`, and no others are planned. They would save a test some conversions, but prove nothing more. A model with numbers that wrap around needs a small limit anyway, such as `(n + 1) % 8`, or else it has too many states.
 
@@ -862,20 +889,23 @@ We ported [`device.qnt`](../examples/oauth/device.qnt) for its phases, which are
 
 ### Kafka's consumer groups
 
-We ported [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt), which has many rules, and [its test](../oss/kafka/consumergroup_test.go) of a real coordinator. [The model](../oss/kafka/model/model.go) and [its test](../oss/kafka/model/kfake_test.go) use most of the language: functions as values, cases with data, nil, and answers.
+We ported [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt), which has many rules, and [its test](../oss/kafka/consumergroup_test.go) of a real coordinator. [The model](../oss/kafka/model/model.go) and [its test](../oss/kafka/model/kfake_test.go) use most of the language: functions as values, several results, cases with data, nil, and answers.
 
 - **It means the same.** In the settings that we can visit as a whole, there are as many states as in Quint, up to 801,842, if Quint does not count the last answer and the status of the group. In the 30,898 steps that goint chooses for two of them, each state, answer and status is the same as in Quint.
 - **The test sees the same.** With these steps, it finds exactly the same mistakes in the coordinator as the test for Quint: 40 of the 40 in `oss/kafka/mistakes` with two topics, and 32 with three members.
 - **The last answer and the status are not in the state any more.** An answer is the result of an action, and the status is a method, which the test calls.
-- **The test has no types of its own for the model any more.** It has 352 lines, and the one for Quint has 499.
-- **The model is twice as long**: 460 lines without comments and empty lines, and the spec has 221.
+- **The test has no types of its own for the model any more.** It has 354 lines, and the one for Quint has 499.
+- **The model is twice as long**: 458 lines without comments and empty lines, and the spec has 221.
 - **[Functions as values](#functions-as-values) were enough.** One function that compares all pairs of members serves several invariants.
 
-These were in the way. **None of them is decided:**
+Some of GointML is there because this port needed it:
 
-- **A test needs the whole run before it begins.** The time of a member runs out in the step in which the model says so, but its timer starts some steps before. The run must also be in a bubble of `testing/synctest`. So `modeltest` has `Runs`, which gives a test all steps with their calls, answers and states, and `Replay`, which makes the calls.
-- **A function has only one result.** A request leads to a group and an answer, so the model needs a struct for both, as the spec does. Go programmers would expect two results.
-- **A map has no literal.** A setting needs a function that builds one, or a list in its place, as here.
+- **[A test can have the whole run in advance](#testing-real-code).** The time of a member runs out in the step in which the model says so, but its timer starts some steps before.
+- **A function can have [several results](#rules).** A request leads to a group and an answer. The first version of the model had a struct for both, as the spec does.
+- **`spec.MapOf`** writes down a map. The settings had a list in its place, and the topic 1 was its element 0.
+
+These were in the way, too. **None of them is decided:**
+
 - **A limit for what an action leads to** must be in `Step` before the call. Here, the rules are pure functions, so `Step` works out the group first and looks at its epoch, and then the action does it again.
 - **A field of a request has topics or partitions.** A type parameter would say this better than the two functions that the model has for it.
 

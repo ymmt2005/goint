@@ -137,7 +137,9 @@ func member(s modeltest.Step[*Kafka]) int {
 	return s.Args[0].(int)
 }
 
-func accepted(s modeltest.Step[*Kafka]) bool { _, ok := s.Answer.(Accepted); return ok }
+func accepted(s modeltest.Step[*Kafka]) bool {
+	return slices.ContainsFunc(s.Answers, func(a any) bool { _, ok := a.(Accepted); return ok })
+}
 
 // until is the time from now to a step in the future. If something must run out there, it does so before the step, and else after it.
 func (c *cluster) until(step int, runsOut bool) time.Duration {

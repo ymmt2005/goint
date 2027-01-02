@@ -21,6 +21,10 @@ func (a approved) user() int { return a.User }
 
 func never(func() int) int { return 0 }
 
+func swap(a, b int) (int, int) { return b, a }
+
+func half(n, by int) (int, int) { return n, n / by }
+
 func twice(n int, f func(int) int) int { return f(f(n)) }
 
 func user(from phase) int {
@@ -54,6 +58,9 @@ func TestGoFacts(t *testing.T) {
 	}{
 		{"x, x = 1, 2", func() any { var x int; x, x = 1, 2; return x }, "2"},
 		{"a, x = x, a", func() any { a, x := 1, 2; a, x = x, a; _ = a; return x }, "1"},
+		{"x, y = swap(x, y)", func() any { x, y := 1, 2; x, y = swap(x, y); return []int{x, y} }, "[2 1]"},
+		{"x, x = swap(1, 2)", func() any { var x int; x, x = swap(1, 2); return x }, "1"},
+		{"x, _ := half(7, zero)", func() any { x, _ := half(seven, zero); return x }, mistake},
 		{"a := x; a.F = 2", func() any { x := inner{F: 1}; a := x; a.F = 2; _ = a; return x.F }, "1"},
 		{"x.G.F = 2", func() any { x := outer{inner{1, 3}}; x.G.F = 2; return x }, "{{2 3}}"},
 		{"division and remainder", func() any { return []int{-seven / 2, -seven % 2, seven / -2, seven % -2} }, "[-3 -1 -3 1]"},
