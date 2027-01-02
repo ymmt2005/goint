@@ -92,11 +92,6 @@ def plusX (x : String) (y : Expr) : Expr := .call (.cons "y" y (.cons x (var x) 
   = [some (.int 11102)]
 -- never(none[0].user), for a list without an element, and never does not call its argument: func never(f func() int) int { return 0 }
 #guard value (.call (.cons "r" (op .elemAt [op .listOf [], 0]) .nil) (.give (.call .nil (.give 0)))) = none
--- members := spec.SetOf(1, 2); t := spec.SetOf(1); x := count(members, t.Has), with func count(s spec.Set[int], is func(int) bool) int { return spec.Filter(s, is).Len() }
--- The outer call has t as r, and also members, which the inner call reads.
-#guard x [set "members" (op .setOf [1, 2]), set "t" (op .setOf [1]), set "x" (.call (.cons "r" (var "t") (.cons "members" (var "members") .nil))
-    (.give (.call (.cons "s" (var "members") (.cons "r" (var "r") .nil)) (.give (op .len [.each .filter "m" (var "s") (.give (op .has [var "r", var "m"]))])))))]
-  = [some (.int 1)]
 -- f := s.get; s.N = 5; x := f(). The state is the same one for both.
 #guard ((block [put (.field .self "N") 5, set "x" (.call .nil (.give (.field .self "N")))]).run ⟨.struct [("N", .int 1)], []⟩).map (fun | .next σ => σ.vars.lookup "x" | _ => none) = [some (.int 5)]
 
@@ -121,6 +116,9 @@ def sign (v : Value) : List (Option Value) := x [set "t" (.lit v), set "x" 0,
   .ite (op (.is "Approved") [var "t"]) (.seq (set "v" (op (.unwrap "Approved") [var "t", .lit noUser])) (set "x" (.field (var "v") "User")))
     (.ite (op (.is "Redeemed") [var "t"]) (.seq (set "v" (op (.unwrap "Redeemed") [var "t", .lit noUser])) (set "x" (op .neg [.field (var "v") "User"]))) .mistake)]
 #guard [approved 5, redeemed 5, .nil].map sign = [[some (.int 5)], [some (.int (-5))], [none]]
+-- func one(n int) (int, approved) { return n, approved{n} }; func wide(n int) (int, phase) { return one(n) }; _, x := wide(5). The result of wide is a value of the interface.
+def one : Expr := .call (.cons "n" 5 .nil) (.give (.struct (.cons "1" (var "n") (.cons "2" (.struct (.cons "User" (var "n") .nil)) .nil))))
+#guard x [results "_" "x" (.call .nil (.seq (results "a" "b" one) (.give (.struct (.cons "1" (var "a") (.cons "2" (op (.wrap "Approved") [var "b"]) .nil))))))] = [some (approved 5)]
 -- switch from.(type) { case nil: x = 1; default: x = 2 }
 #guard x [.ite (op .eq [.lit .nil, .lit .nil]) (set "x" 1) (set "x" 2)] = [some (.int 1)]
 
@@ -167,6 +165,11 @@ def message (log : List Int) : Expr := .struct (.cons "To" 1 (.cons "Log" (list 
 #guard value (op .all [op .setOf ([redeemed 1, approved 2, .nil, approved 1].map .lit)]) = some (.list [.nil, approved 1, approved 2, redeemed 1])
 -- spec.Exists(spec.SetOf(1, 0), func(y int) bool { return 1/y == 1 }). 1 decides, but 0 is a mistake.
 #guard value (.each .exists "y" (op .setOf [1, 0]) (.give (op .eq [op .quo [1, var "y"], 1]))) = none
+-- members := spec.SetOf(1, 2); t := spec.SetOf(1); x := count(members, t.Has), with func count(s spec.Set[int], is func(int) bool) int { return spec.Filter(s, is).Len() }
+-- The outer call has t as r, and also members, which the inner call reads.
+#guard x [set "members" (op .setOf [1, 2]), set "t" (op .setOf [1]), set "x" (.call (.cons "r" (var "t") (.cons "members" (var "members") .nil))
+    (.give (.call (.cons "s" (var "members") (.cons "r" (var "r") .nil)) (.give (op .len [.each .filter "m" (var "s") (.give (op .has [var "r", var "m"]))])))))]
+  = [some (.int 1)]
 -- x := spec.OneOf(spec.Below(3)); spec.Require(x != 1)
 #guard x [.oneOf "x" (op .below [3]), .require (op .not [op .eq [var "x", 1]])] = [some (.int 0), some (.int 2)]
 -- for i := range spec.Below(2).All() { in := spec.OneOf(spec.SetOf(true, false)); if in { x.Add(i) } }. This is every subset.

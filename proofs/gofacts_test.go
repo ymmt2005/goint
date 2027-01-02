@@ -19,6 +19,14 @@ func (redeemed) isPhase() {}
 
 func (a approved) user() int { return a.User }
 
+type state struct{ N int }
+
+func (s *state) get() int { return s.N }
+
+func one(n int) (int, approved) { return n, approved{n} }
+
+func wide(n int) (int, phase) { return one(n) }
+
 func never(func() int) int { return 0 }
 
 func swap(a, b int) (int, int) { return b, a }
@@ -74,6 +82,8 @@ func TestGoFacts(t *testing.T) {
 		{"a function reads a variable when it is called", func() any { n := one; f := func(a int) int { return a + n }; n = 5; return f(2) }, "7"},
 		{"a function as an argument", func() any { n := 5; return twice(2, func(a int) int { return a + n }) }, "12"},
 		{"a method as a function", func() any { v := approved{1}; f := v.user; v.User = 2; _ = v; return f() }, "1"},
+		{"a method of the state as a function", func() any { s := &state{1}; f := s.get; s.N = 5; return f() }, "5"},
+		{"return f(x) with a case for an interface", func() any { _, x := wide(5); return x == phase(approved{5}) }, "true"},
 		{"two active calls of a function", func() any {
 			p := func(g func(h func(int) int) int, n int) int { x := n; return g(func(y int) int { return x + y }) }
 			return p(func(h func(int) int) int { return p(func(k func(int) int) int { return h(10)*1000 + k(100) }, 2) }, one)

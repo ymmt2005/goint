@@ -108,12 +108,21 @@ func Replay[M Model, R interface{ Same(M) error }](t *testing.T, steps []Step[M]
 			answers = append(answers, a.Interface())
 		}
 		if !s.Refused && !slices.Equal(answers, s.Answers) {
-			t.Fatalf("step %d, %s%+v: the answer is %#v, want %#v", i+1, s.Action, s.Args, answers, s.Answers)
+			t.Fatalf("step %d, %s%+v: the answer is %s, want %s", i+1, s.Action, s.Args, show(answers), show(s.Answers))
 		}
 		if err := real.Same(s.State); err != nil {
 			t.Fatalf("step %d, %s%+v: %v", i+1, s.Action, s.Args, err)
 		}
 	}
+}
+
+// show also has the type of each answer, which is the case of an interface.
+func show(answers []any) string {
+	var all []string
+	for _, a := range answers {
+		all = append(all, fmt.Sprintf("%T %+v", a, a))
+	}
+	return "(" + strings.Join(all, ", ") + ")"
 }
 
 // Runs is like Run for a test that needs a whole run at once, such as one that sets timers or has to be in a bubble of testing/synctest.
@@ -179,7 +188,7 @@ type explorer[M Model] struct {
 	index  map[any]int
 	first  []step // how each state came up first. This is empty for an initial one.
 	next   map[int][]step
-	// chooses has the name of a function that leads to several states, or is empty.
+	// chooses has the name of a function with several ends for the same call, or is empty.
 	chooses string
 }
 
@@ -370,14 +379,19 @@ func prepared(t *testing.T, dir string) bool {
 	return false
 }
 
-// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x). It says whether the file has the Settings, and which methods of the state are called as statements, or are ways of an Any, so they are actions.
+// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x), also if it is a way s.Action of an Any. It says whether the file has the Settings, and which methods of the state are called as statements, or are ways of an Any, so they are actions.
 func mark(name string, text []byte) (marked []byte, settings bool, actions []string, err error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, false, nil, err
 	}
-	out, at := []byte{}, 0
+	type edit struct {
+		from, to int
+		text     string
+	}
+	var edits []edit
+	offset := func(p token.Pos) int { return fset.Position(p).Offset }
 	for _, d := range file.Decls {
 		f, ok := d.(*ast.FuncDecl)
 		if !ok || f.Recv == nil || len(f.Recv.List[0].Names) == 0 {
@@ -400,6 +414,10 @@ func mark(name string, text []byte) (marked []byte, settings bool, actions []str
 			for _, a := range call.Args {
 				if way, ok := a.(*ast.SelectorExpr); ok && self(way.X) && action.Sel.Name == "Any" {
 					actions = append(actions, way.Sel.Name)
+					if f.Name.Name == "Step" {
+						from, to := offset(way.Pos()), offset(way.End())
+						edits = append(edits, edit{from, to, fmt.Sprintf("func() { spec.Do(%q, %s) }", way.Sel.Name, text[from:to])})
+					}
 				}
 			}
 			if !self(action.X) {
@@ -409,13 +427,17 @@ func mark(name string, text []byte) (marked []byte, settings bool, actions []str
 			if f.Name.Name != "Step" {
 				continue
 			}
-			from, to := fset.Position(call.Pos()).Offset, fset.Position(call.Lparen).Offset+1
-			out = append(out, text[at:from]...)
-			out = fmt.Appendf(out, "spec.Do(%q, %s, ", action.Sel.Name, text[from:to-1])
-			at = to
+			from, to := offset(call.Pos()), offset(call.Lparen)
+			edits = append(edits, edit{from, to + 1, fmt.Sprintf("spec.Do(%q, %s, ", action.Sel.Name, text[from:to])})
 		}
 	}
-	return append(out, text[at:]...), slices.ContainsFunc(file.Decls, func(d ast.Decl) bool {
+	slices.SortFunc(edits, func(a, b edit) int { return a.from - b.from })
+	at := 0
+	for _, e := range edits {
+		marked = append(append(marked, text[at:e.from]...), e.text...)
+		at = e.to
+	}
+	return append(marked, text[at:]...), slices.ContainsFunc(file.Decls, func(d ast.Decl) bool {
 		g, ok := d.(*ast.GenDecl)
 		return ok && g.Tok == token.VAR
 	}), actions, nil

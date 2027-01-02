@@ -5,7 +5,7 @@
 // The members get there in steps. With the answer to a heartbeat, the coordinator tells a member what to give up. A later heartbeat says that it has done so. Only then can another member get these partitions.
 // Requests and responses can be lost, so a member and the coordinator can know different things.
 //
-// There is one action for each call that reaches the coordinator.
+// There is one action for each call that reaches the coordinator, and for each time that runs out there.
 //
 // Derived from groupprotocol/consumergroup/consumer_group_protocol.tla of https://github.com/Vanlightly/kafka-tlaplus (Copyright 2022 Jack Vanlightly, MIT License). It is changed:
 //   - It is written in Go, and has bigger steps. A client is only what decides which requests it can send. What it does between two requests is a part of the next one: whether the last
@@ -24,7 +24,7 @@ type Setting struct {
 	Topics spec.Map[int, Topic]
 	// Subscriptions are the sets of topics that a member can subscribe to.
 	Subscriptions spec.Set[spec.Set[int]]
-	// Epochs is the highest epoch of the group. Only messages that are lost do not lead to a new one.
+	// Epochs is the highest epoch of the group. Without a limit, members could join and leave for ever.
 	Epochs int
 }
 
@@ -74,6 +74,20 @@ type (
 func (TopicSet) isField()     {}
 func (PartitionSet) isField() {}
 
+func topicsOr(f Field, old spec.Set[int]) spec.Set[int] {
+	if now, ok := f.(TopicSet); ok {
+		return now.Set
+	}
+	return old
+}
+
+func partitionsOr(f Field, old spec.Set[Partition]) spec.Set[Partition] {
+	if now, ok := f.(PartitionSet); ok {
+		return now.Set
+	}
+	return old
+}
+
 // Phase is the state of a member. In the source, these are Stable, UnrevokedPartitions and UnreleasedPartitions.
 type Phase string
 
@@ -87,7 +101,7 @@ const (
 
 // Member is what the coordinator knows about a member.
 type Member struct {
-	// Previous is the epoch before the last one, for a member that missed a response.
+	// Epoch is the epoch of the group that the member has reached. It stays behind while the member must give up partitions. Previous is the one before, for a member that missed a response.
 	Epoch, Previous int
 	Phase           Phase
 	Topics          spec.Set[int]
@@ -126,9 +140,12 @@ type (
 		Epoch      int
 		Assignment Field
 	}
-	Left          struct{}
+	// Left is the answer to a member that leaves.
+	Left struct{}
+	// UnknownMember: the group does not have this member any more, so it must join again.
 	UnknownMember struct{}
-	FencedEpoch   struct{}
+	// FencedEpoch: the request has a wrong epoch, so the member must join again.
+	FencedEpoch struct{}
 )
 
 func (Accepted) isResponse()      {}
@@ -192,8 +209,9 @@ func (k *Kafka) Step() {
 			id := spec.OneOf(k.Clients.Keys())
 			view := spec.OneOf(k.Clients.At(id).views())
 			wants := spec.OneOf(k.Setting.Subscriptions)
-			// After a request without a response, the next one has all fields. Others have what has changed.
-			full := spec.OneOf(spec.SetOf(true, view.Lost))
+			// A request has all fields, or only what has changed. After one without a response, it must have all.
+			full := spec.OneOf(spec.SetOf(true, false))
+			spec.Require(full || !view.Lost)
 			c := view.Client
 			r := Request{Epoch: c.Epoch, Full: full}
 			if full || wants != c.Topics {
@@ -258,12 +276,12 @@ func (k *Kafka) Join(id int, wants spec.Set[int]) Response {
 	return answer
 }
 
-// Heartbeat is a request of a member. knows is what the member should own as far as it knows. It is not a part of the request.
-func (k *Kafka) Heartbeat(id int, r Request, knows spec.Set[Partition]) Response {
+// Heartbeat is a request of a member. target is what the member should own as far as it knows. It is not a part of the request.
+func (k *Kafka) Heartbeat(id int, r Request, target spec.Set[Partition]) Response {
 	group, answer := k.Group.heartbeat(id, r, k.Counts)
 	k.Group = group
 	c := k.Clients.At(id)
-	c = Client{Epoch: r.Epoch, Topics: topicsOr(r.Topics, c.Topics), Owns: partitionsOr(r.Owns, c.Owns), Target: knows}
+	c = Client{Epoch: r.Epoch, Topics: topicsOr(r.Topics, c.Topics), Owns: partitionsOr(r.Owns, c.Owns), Target: target}
 	k.Clients.Set(id, c.await(answer))
 	return answer
 }
@@ -299,96 +317,77 @@ func (k *Kafka) changeTopic(t, count int) {
 }
 
 func (k *Kafka) withTopic(t, count int) spec.Map[int, int] {
-	topics := k.Counts
-	topics.Set(t, count)
-	return topics
+	counts := k.Counts
+	counts.Set(t, count)
+	return counts
 }
 
 // ----- The coordinator -----
 
-func topicsOr(f Field, old spec.Set[int]) spec.Set[int] {
-	if now, ok := f.(TopicSet); ok {
-		return now.Set
+func (g Group) join(id int, wants spec.Set[int], counts spec.Map[int, int]) (Group, Response) {
+	nothing := PartitionSet{}
+	if g.Members.Has(id) {
+		// The member can still be there, if the request to leave was lost, or the response to the last request to join.
+		return g.accept(id, TopicSet{wants}, nothing, true, counts)
 	}
-	return old
+	g.Members.Set(id, Member{Phase: Steady, Topics: wants})
+	g = g.rebalance(counts)
+	m := g.advance(id, g.Members.At(id), nothing)
+	g.Members.Set(id, m)
+	return g, Accepted{m.Epoch, PartitionSet{m.Assigned}}
 }
 
-func partitionsOr(f Field, old spec.Set[Partition]) spec.Set[Partition] {
-	if now, ok := f.(PartitionSet); ok {
-		return now.Set
+func (g Group) heartbeat(id int, r Request, counts spec.Map[int, int]) (Group, Response) {
+	if !g.Members.Has(id) {
+		return g, UnknownMember{}
 	}
-	return old
+	m := g.Members.At(id)
+	// A member that missed a response has the previous epoch. It can go on if it owns nothing that it should not have.
+	owns, ok := r.Owns.(PartitionSet)
+	missedOne := r.Epoch == m.Previous && ok && owns.Set.SubsetOf(m.Assigned)
+	if r.Epoch != m.Epoch && !missedOne {
+		return g, FencedEpoch{}
+	}
+	return g.accept(id, r.Topics, r.Owns, r.Full, counts)
 }
 
-func partitions(topics spec.Map[int, int]) spec.Set[Partition] {
-	var all spec.Set[Partition]
-	for t := range topics.Keys().All() {
-		for i := range topics.At(t) {
-			all.Add(Partition{t, i})
-		}
-	}
-	return all
-}
-
-// rebalance gives the members new targets.
-//
-// kfake: each change leads to a new target at once, while Kafka can compute it later. So the group has no state Assigning, and the epoch of the target is that of the group.
-//
-// kfake: the assignor keeps what it can, as the one of Kafka does, but it chooses other partitions than the source. All members get the same number, or one more. Those with the most keep one more.
-// A member with too many gives up the last partitions of its first topic. Then each free partition goes to the member with the fewest.
-func (g Group) rebalance(topics spec.Map[int, int]) Group {
-	before, ids := g.Members, g.Members.Keys()
-	wanted := spec.Filter(partitions(topics), func(p Partition) bool {
-		return spec.Exists(ids, func(id int) bool { return before.At(id).wants(p) })
-	})
-	old := func(id int) spec.Set[Partition] {
-		return spec.Filter(before.At(id).Target.Intersect(wanted), before.At(id).wants)
-	}
-	more := func(a, b int) bool { return old(a).Len() > old(b).Len() || old(a).Len() == old(b).Len() && a < b }
-	sooner := func(p, q Partition) bool { return p.Topic < q.Topic || p.Topic == q.Topic && p.Index > q.Index }
-
-	free := wanted
-	for id := range ids.All() {
-		share := wanted.Len() / ids.Len()
-		if spec.Filter(ids, func(o int) bool { return more(o, id) }).Len() < wanted.Len()%ids.Len() {
-			share++
-		}
-		m := before.At(id)
-		m.Target = spec.Filter(old(id), func(p Partition) bool {
-			return spec.Filter(old(id), func(q Partition) bool { return sooner(q, p) }).Len() >= old(id).Len()-share
-		})
-		free = free.Minus(m.Target)
+// accept is for a member that the group knows, which sends a heartbeat or joins again.
+func (g Group) accept(id int, wants, owns Field, full bool, counts spec.Map[int, int]) (Group, Response) {
+	old := g.Members.At(id)
+	now := topicsOr(wants, old.Topics)
+	changed := now != old.Topics
+	if changed {
+		m := old
+		m.Topics = now
 		g.Members.Set(id, m)
+		g = g.rebalance(counts)
 	}
-	// The order matters. It is by topic, and then by index, as loops over a set have the order of the fields.
-	for p := range free.All() {
-		fewest := 0
-		for id := range ids.All() {
-			if before.At(id).wants(p) && (fewest == 0 || g.Members.At(id).Target.Len() < g.Members.At(fewest).Target.Len()) {
-				fewest = id
-			}
-		}
-		m := g.Members.At(fewest)
-		m.Target.Add(p)
-		g.Members.Set(fewest, m)
+	m := g.reconcile(id, g.Members.At(id), owns, changed, counts)
+	g.Members.Set(id, m)
+	answer := Accepted{Epoch: m.Epoch}
+	if full || m.Assigned != old.Assigned {
+		answer.Assignment = PartitionSet{m.Assigned}
 	}
-	g.Epoch++
-	return g
+	return g, answer
 }
 
-// Status is what the group shows.
-func (k *Kafka) Status() Status {
-	g := k.Group
-	behind := func(id int) bool { return g.Members.At(id).Phase != Steady || g.Members.At(id).Epoch != g.Epoch }
-	switch {
-	case g.Epoch == 0:
-		return NoGroup
-	case g.Members.Keys().Len() == 0:
-		return Empty
-	case spec.Exists(g.Members.Keys(), behind):
-		return Reconciling
+// reconcile brings a member closer to its target. changed is whether it wants other topics now.
+func (g Group) reconcile(id int, m Member, owns Field, changed bool, counts spec.Map[int, int]) Member {
+	// kfake: a partition is free as soon as the member does not report it any more. In Kafka and the source, it must give up all of them first.
+	m.Revoking = m.Revoking.Intersect(partitionsOr(owns, m.Revoking))
+	if m.Phase == Steady && m.Epoch == g.Epoch {
+		return m
 	}
-	return Stable
+	if m.Phase != Unrevoked || m.Revoking.Len() == 0 {
+		return g.advance(id, m, owns)
+	}
+	if changed {
+		// While it gives up partitions, only those of topics that it does not want any more, or that are deleted, are added.
+		gone := spec.Filter(m.Assigned, func(p Partition) bool { return !m.wants(p) || counts.At(p.Topic) <= 0 })
+		m.Assigned = m.Assigned.Minus(gone)
+		m.Revoking = m.Revoking.Union(gone)
+	}
+	return m
 }
 
 // advance is a member that goes on to the epoch of the group, unless it must give up partitions first.
@@ -419,83 +418,90 @@ func (g Group) advance(id int, m Member, owns Field) Member {
 	return m
 }
 
-// reconcile brings a member closer to its target. changed is whether it wants other topics now.
-func (g Group) reconcile(id int, m Member, owns Field, changed bool, topics spec.Map[int, int]) Member {
-	// kfake: a partition is free as soon as the member does not report it any more. In Kafka and the source, it must give up all of them first.
-	m.Revoking = m.Revoking.Intersect(partitionsOr(owns, m.Revoking))
-	if m.Phase == Steady && m.Epoch == g.Epoch {
-		return m
+func partitions(counts spec.Map[int, int]) spec.Set[Partition] {
+	var all spec.Set[Partition]
+	for t := range counts.Keys().All() {
+		for i := range counts.At(t) {
+			all.Add(Partition{t, i})
+		}
 	}
-	if m.Phase != Unrevoked || m.Revoking.Len() == 0 {
-		return g.advance(id, m, owns)
-	}
-	if changed {
-		// While it gives up partitions, only those of topics that it does not want any more, or that are deleted, are added.
-		gone := spec.Filter(m.Assigned, func(p Partition) bool { return !m.wants(p) || topics.At(p.Topic) <= 0 })
-		m.Assigned = m.Assigned.Minus(gone)
-		m.Revoking = m.Revoking.Union(gone)
-	}
-	return m
+	return all
 }
 
-// accept is for a member that the group knows, which sends a heartbeat or joins again.
-func (g Group) accept(id int, wants, owns Field, full bool, topics spec.Map[int, int]) (Group, Response) {
-	old := g.Members.At(id)
-	changed := topicsOr(wants, old.Topics) != old.Topics
-	if changed {
-		m := old
-		m.Topics = topicsOr(wants, old.Topics)
+// rebalance gives the members new targets.
+//
+// kfake: each change leads to a new target at once, while Kafka can compute it later. So the group has no state Assigning, and the epoch of the target is that of the group.
+//
+// kfake: the assignor keeps what it can, as the one of Kafka does, but it chooses other partitions than the source. All members get the same number, or one more. Those with the most keep one more.
+// A member with too many gives up the last partitions of its first topic. Then each free partition goes to the member with the fewest.
+func (g Group) rebalance(counts spec.Map[int, int]) Group {
+	before, ids := g.Members, g.Members.Keys()
+	wanted := spec.Filter(partitions(counts), func(p Partition) bool {
+		return spec.Exists(ids, func(id int) bool { return before.At(id).wants(p) })
+	})
+	old := func(id int) spec.Set[Partition] {
+		return spec.Filter(before.At(id).Target.Intersect(wanted), before.At(id).wants)
+	}
+	more := func(a, b int) bool { return old(a).Len() > old(b).Len() || old(a).Len() == old(b).Len() && a < b }
+	// sooner is the order in which a member gives up partitions.
+	sooner := func(p, q Partition) bool { return p.Topic < q.Topic || p.Topic == q.Topic && p.Index > q.Index }
+
+	free := wanted
+	for id := range ids.All() {
+		share := wanted.Len() / ids.Len()
+		if spec.Filter(ids, func(o int) bool { return more(o, id) }).Len() < wanted.Len()%ids.Len() {
+			share++
+		}
+		m := before.At(id)
+		m.Target = spec.Filter(old(id), func(p Partition) bool {
+			return spec.Filter(old(id), func(q Partition) bool { return sooner(q, p) }).Len() >= old(id).Len()-share
+		})
+		free = free.Minus(m.Target)
 		g.Members.Set(id, m)
-		g = g.rebalance(topics)
 	}
-	m := g.reconcile(id, g.Members.At(id), owns, changed, topics)
-	g.Members.Set(id, m)
-	answer := Accepted{Epoch: m.Epoch}
-	if full || m.Assigned != old.Assigned {
-		answer.Assignment = PartitionSet{m.Assigned}
+	// The order matters: by topic, and then by index, since these are the fields of a Partition in this order.
+	for p := range free.All() {
+		fewest := 0
+		for id := range ids.All() {
+			if before.At(id).wants(p) && (fewest == 0 || g.Members.At(id).Target.Len() < g.Members.At(fewest).Target.Len()) {
+				fewest = id
+			}
+		}
+		m := g.Members.At(fewest)
+		m.Target.Add(p)
+		g.Members.Set(fewest, m)
 	}
-	return g, answer
+	g.Epoch++
+	return g
 }
 
-func (g Group) join(id int, wants spec.Set[int], topics spec.Map[int, int]) (Group, Response) {
-	nothing := PartitionSet{}
-	if g.Members.Has(id) {
-		// The member can still be there, if the request to leave was lost, or the response to the last request to join.
-		return g.accept(id, TopicSet{wants}, nothing, true, topics)
-	}
-	g.Members.Set(id, Member{Phase: Steady, Topics: wants})
-	g = g.rebalance(topics)
-	m := g.advance(id, g.Members.At(id), nothing)
-	g.Members.Set(id, m)
-	return g, Accepted{m.Epoch, PartitionSet{m.Assigned}}
-}
-
-func (g Group) heartbeat(id int, r Request, topics spec.Map[int, int]) (Group, Response) {
-	if !g.Members.Has(id) {
-		return g, UnknownMember{}
-	}
-	m := g.Members.At(id)
-	// A member that missed a response has the previous epoch. It can go on if it owns nothing that it should not have.
-	owns, ok := r.Owns.(PartitionSet)
-	missedOne := r.Epoch == m.Previous && ok && owns.Set.SubsetOf(m.Assigned)
-	if r.Epoch != m.Epoch && !missedOne {
-		return g, FencedEpoch{}
-	}
-	return g.accept(id, r.Topics, r.Owns, r.Full, topics)
-}
-
-func (g Group) remove(id int, topics spec.Map[int, int]) Group {
+func (g Group) remove(id int, counts spec.Map[int, int]) Group {
 	g.Members.Delete(id)
-	return g.rebalance(topics)
+	return g.rebalance(counts)
 }
 
 // changeTopic is for a group when the topic t has changed.
 // kfake: the group notices it at once. In the source, it does so with the next heartbeat.
-func (g Group) changeTopic(t int, topics spec.Map[int, int]) Group {
+func (g Group) changeTopic(t int, counts spec.Map[int, int]) Group {
 	if spec.Exists(g.Members.Keys(), func(id int) bool { return g.Members.At(id).Topics.Has(t) }) {
-		return g.rebalance(topics)
+		return g.rebalance(counts)
 	}
 	return g
+}
+
+// Status is what the group shows.
+func (k *Kafka) Status() Status {
+	g := k.Group
+	behind := func(id int) bool { return g.Members.At(id).Phase != Steady || g.Members.At(id).Epoch != g.Epoch }
+	switch {
+	case g.Epoch == 0:
+		return NoGroup
+	case g.Members.Keys().Len() == 0:
+		return Empty
+	case spec.Exists(g.Members.Keys(), behind):
+		return Reconciling
+	}
+	return Stable
 }
 
 // ----- The clients -----
