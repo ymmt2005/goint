@@ -10,6 +10,8 @@ began and before it got its pessimistic lock. `tikv.qnt` says what happens there
 
 On macOS, the library needs a C compiler.
 
+`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it.
+
 | Module | Clients | Keys | States |
 |---|---|--:|--:|
 | `test4` | one pessimistic, one optimistic | 1 | 3,026 |

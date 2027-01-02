@@ -8,6 +8,8 @@ A server signs people in with a code that comes by mail. `login.qnt` has its rul
 | `login_design` | `login.qnt` | Every order of the steps, for `goint check`. The histories of `TestHistories` are runs of it |
 | `login_cases` | `login.qnt` | Every entry in every state of a code, for `TestCases` |
 
+`model/` and `model_test.go` are the same design and tests for [an experiment with models in Go](../../docs/gointml.md).
+
 ```
 goint check examples/login      # is the design right?
 go test ./examples/login        # does the server follow it?

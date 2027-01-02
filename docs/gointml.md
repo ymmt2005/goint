@@ -936,6 +936,35 @@ These were in the way, too. **None of them is decided:**
 - **A limit for what an action leads to** must be in `Step` before the call. Here, the rules are pure functions, so `Step` works out the group first and looks at its epoch, and then the action does it again.
 - **A field of a request has topics or partitions.** A type parameter would say this better than the two functions that the model has for it.
 
+### TiKV's transactions
+
+We ported [the spec of TiKV's transactions](../oss/tidb/tikv.qnt), the largest one that we have, and [its test](../oss/tidb/tikv_test.go) of a real storage engine. [The model](../oss/tidb/model/model.go) and [its test](../oss/tidb/model/tikv_test.go) are next to those for Quint. Nothing was missing in the language.
+
+- **It means the same.** In the settings that we can visit as a whole, there are as many states as in Quint, up to 396,296, if Quint does not count the last answer. In the 123,603 steps that goint makes for the four settings, each state and answer is the same as in Quint.
+- **The test sees the same.** With the steps of the two largest settings, it finds exactly the same mistakes in the engine as the test for Quint: 105 and 109 of the 112 in `oss/tidb/mistakes` that the model can show.
+- **The invariants found a mistake in the port.** A function wrote the record of a transaction and always took the lock away, also that of another transaction. Two invariants were false.
+- **The requests are an [interface](#interfaces) with six cases.** The spec has one record for all of them, with fields that most requests do not use. In `Step`, a type switch says which action a request leads to, so no action has to look at its kind.
+- **`fold` is a loop**, such as the one for the highest time, and the one that looks for deadlocks.
+- **Nothing is a `RefuseIf`.** The engine says no in many ways. Each has a reason that the client needs, and some also change what the engine remembers. So each is an answer. `RefuseIf` is only for a no that changes nothing and needs no reason.
+- **Two calls are left out**, since the answers of the engine look like mistakes. Each is a `Require` in `Step`, and asks the same questions again as the action. This is as with the limit for Kafka.
+- **It is longer.** The model has 505 lines without comments and empty lines, and the spec has 297. The test has 337, and the one for Quint has 400.
+
+### MongoDB's storage
+
+We also ported [the model of MongoDB's storage](../oss/mongodb), and its test of a small storage that we wrote. They are not here, since the original has no license.
+
+- **It means the same.** There are as many states as in Quint in three settings, up to 1,137,646, if Quint does not count the last answers. In the 8,064 steps that goint chooses, each state and answer is the same, too.
+- **The test sees the same.** With these steps, it finds 119 of 130 planted mistakes, and these are exactly those that the test for Quint finds.
+- **An answer does not have to be guessed.** In Quint, the action for a read has the value as a parameter: `step` tries every value, and a condition takes the right one. In Go, the action returns it.
+- **A question about the elements of a list is a loop**, since only a set has `spec.Exists`. A small function with a `return` in the loop was good to read.
+
+### Signing in
+
+[The example for the tests of Go code](../examples/login) has two tests: of the server, and of the function that decides, with a table of all cases. [The model](../examples/login/model/model.go) and [its tests](../examples/login/model_test.go) have both.
+
+- **A table of cases needs nothing from goint.** The test has a loop over the cases, and calls the function of the model. In Quint, a module of its own writes them down.
+- **It means the same.** There are 22 states, as in Quint, and both mutants break what they name. Each of the 12 mistakes that we planted in the server fails the tests for Quint and the tests for Go.
+
 ### What is not known
 
-Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). No port needed any of it.
+Every design of this repository with a test of real code is a model in Go now, and no port needed what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). Whether a model in Go is still good to read with that is not known.
