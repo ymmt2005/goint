@@ -761,7 +761,7 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 | In Quint | Idea for Go | What is hard |
 |---|---|---|
 | Tuples | Structs | Nothing |
-| Polymorphic operators | Type parameters, such as `[T comparable]` | Little, but no model here needs them |
+| Polymorphic operators | Type parameters, such as `[T comparable]` | Little. In [the model of Kafka](#kafkas-consumer-groups), one would save a second function |
 | Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
 | `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
 | `run`, `then`, `expect`, `fail` | A test of Go that calls the methods of the model | What `RefuseIf` and `OneOf` do in compiled Go |
@@ -803,7 +803,7 @@ These are not planned either: goroutines, channels, `select`, `defer`, `panic` a
 
 ## What a prototype has shown
 
-The packages [`spec`](../spec/spec.go) and [`modeltest`](../modeltest/modeltest.go) are throwaways, with which the ports below run as ordinary tests of Go. They refuse nothing, ignore the mutants, and do not choose the runs as goint does. In a small model they make every call in every state, and random runs in a larger one. They do not compare what an action returns.
+The packages [`spec`](../spec/spec.go) and [`modeltest`](../modeltest/modeltest.go) are throwaways, with which the ports below run as ordinary tests of Go. They refuse nothing, ignore the mutants, and do not choose the runs as goint does. In a small model they make every call in every state, and random runs in a larger one.
 
 Another prototype, which is not in this repository, translates such models to [the core of goint](design.md#architecture), so the search, the traces and the choice of runs stay as they are. The numbers are from single runs.
 
@@ -860,8 +860,25 @@ We ported [`device.qnt`](../examples/oauth/device.qnt) for its phases, which are
 
 **A condition needs parentheses** around a struct without data: `if phase == (Waiting{}) {`. Without them, Go takes the `{` for the beginning of the block. The error is `unexpected { at end of statement`, which does not name the reason. `RefuseIf(phase != Waiting{})` needs none.
 
+### Kafka's consumer groups
+
+We ported [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt), which has many rules, and [its test](../oss/kafka/consumergroup_test.go) of a real coordinator. [The model](../oss/kafka/model/model.go) and [its test](../oss/kafka/model/kfake_test.go) use most of the language: functions as values, cases with data, nil, and answers.
+
+- **It means the same.** In the settings that we can visit as a whole, there are as many states as in Quint, up to 801,842, if Quint does not count the last answer and the status of the group. In the 30,898 steps that goint chooses for two of them, each state, answer and status is the same as in Quint.
+- **The test sees the same.** With these steps, it finds exactly the same mistakes in the coordinator as the test for Quint: 40 of the 40 in `oss/kafka/mistakes` with two topics, and 32 with three members.
+- **Two variables of the spec are gone.** The last answer is now the result of an action, and the status a method, which the test calls.
+- **The test has no types of its own for the model any more.** It has 333 lines, and the one for Quint has 499.
+- **The model is twice as long**: 462 lines, and the spec has 221.
+- **[Functions as values](#functions-as-values) were enough.** They have the names that the spec gives to its local operators, and one rule about all pairs of members serves three invariants.
+
+These were in the way. **None of them is decided:**
+
+- **A test needs the whole run before it begins.** The time of a member runs out in the step in which the model says so, but its timer starts some steps before. The run must also be in a bubble of `testing/synctest`. So `modeltest` has `Runs`, which gives a test all steps with their calls, answers and states, and `Replay`, which makes the calls.
+- **A function has only one result.** A request leads to a group and an answer, so the model needs a struct for both, as the spec does. Go programmers would expect two results.
+- **A map has no literal**, so a setting cannot have one. The settings have a list in its place.
+- **A limit for what an action leads to** must be in `Step` before the call. Here, the rules are pure functions, so `Step` works out the group first and looks at its epoch, and then the action does it again.
+- **A field of a request has topics or partitions.** A type parameter would say this better than the two functions that the model has for it.
+
 ### What is not known
 
 Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). No port needed any of it.
-
-No port has [functions as values](#functions-as-values) either. The example there is the rule by which [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt) shares partitions, so a port of it would show whether they are enough.

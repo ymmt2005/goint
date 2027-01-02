@@ -21,3 +21,5 @@ After each step, the test compares the answer of the coordinator, the state and 
 | `m3t2e6` | 40,000 | 40 | **39** | 39–40 |
 
 `mistakes/` has 40 planted mistakes, and none that kfake once had.
+
+`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it.

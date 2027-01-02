@@ -236,6 +236,8 @@ type Call struct {
 	Name    string
 	Args    []any
 	Refused bool
+	// Answer is what the action returns, or nil.
+	Answer any
 }
 
 func choose(n int) int {
@@ -268,14 +270,24 @@ var Observed bool
 // MustObserve is for a method of its own: it says what some state must reach.
 func MustObserve(c bool) { Observed = c }
 
+// CallWith calls a function with arguments, of which those for interfaces can be nil.
+func CallWith(f reflect.Value, args []any) []reflect.Value {
+	in := make([]reflect.Value, len(args))
+	for i, a := range args {
+		in[i] = reflect.New(f.Type().In(i)).Elem()
+		if a != nil {
+			in[i].Set(reflect.ValueOf(a))
+		}
+	}
+	return f.Call(in)
+}
+
 // Do stands for a call of an action in Step.
 func Do(name string, action any, args ...any) {
-	last = &Call{name, args, true}
-	var in []reflect.Value
-	for _, a := range args {
-		in = append(in, reflect.ValueOf(a))
+	last = &Call{Name: name, Args: args, Refused: true}
+	if out := CallWith(reflect.ValueOf(action), args); len(out) > 0 {
+		last.Answer = out[0].Interface()
 	}
-	reflect.ValueOf(action).Call(in)
 	last.Refused = false
 }
 

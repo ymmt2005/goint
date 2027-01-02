@@ -74,10 +74,50 @@ func Check[M Model](t *testing.T, dir string) {
 
 // Run tests real code against the model in a directory, in one of its Settings. start makes new real code for each run.
 //
-// For each action that Step calls, R has a method with the same name and the same parameters. It returns only an error, which says that the code refuses the call. What an action of the model returns is not compared.
+// For each action that Step calls, R has a method with the same name, the same parameters and the same result, and an error at the end, which says that the code refuses the call.
 //
 // Init and the actions must not choose, since real code would have to choose the same.
 func Run[M Model, R interface{ Same(M) error }](t *testing.T, dir, setting string, start func(t *testing.T) R) {
+	Runs(t, dir, setting, func(t *testing.T, steps []Step[M]) { Replay(t, steps, start(t)) })
+}
+
+// Step is a call of an action in a run, with the answer of the model, which is nil if the action has none, and the state after it. The first one of a run has no call, and the state after Init.
+type Step[M Model] struct {
+	Action  string
+	Args    []any
+	Refused bool
+	Answer  any
+	State   M
+}
+
+// Replay makes the calls of a run in real code, as Run describes it.
+func Replay[M Model, R interface{ Same(M) error }](t *testing.T, steps []Step[M], real R) {
+	if err := real.Same(steps[0].State); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range steps[1:] {
+		out := spec.CallWith(reflect.ValueOf(real).MethodByName(s.Action), s.Args)
+		if n := len(out); n == 0 || n > 2 || out[n-1].Type() != reflect.TypeFor[error]() {
+			t.Fatalf("%s of the real code must return an error at the end", s.Action)
+		}
+		if err, _ := out[len(out)-1].Interface().(error); (err != nil) != s.Refused {
+			t.Fatalf("step %d, %s%+v: the code says %v, and must refuse it: %v", i+1, s.Action, s.Args, err, s.Refused)
+		}
+		var answer any
+		if len(out) == 2 {
+			answer = out[0].Interface()
+		}
+		if !s.Refused && answer != s.Answer {
+			t.Fatalf("step %d, %s%+v: the answer is %T%+v, want %T%+v", i+1, s.Action, s.Args, answer, answer, s.Answer, s.Answer)
+		}
+		if err := real.Same(s.State); err != nil {
+			t.Fatalf("step %d, %s%+v: %v", i+1, s.Action, s.Args, err)
+		}
+	}
+}
+
+// Runs is like Run for a test that needs a whole run at once, such as one that sets timers or has to be in a bubble of testing/synctest.
+func Runs[M Model](t *testing.T, dir, setting string, test func(t *testing.T, steps []Step[M])) {
 	if !prepared(t, dir) {
 		return
 	}
@@ -88,33 +128,13 @@ func Run[M Model, R interface{ Same(M) error }](t *testing.T, dir, setting strin
 			t.Fatalf("%s chooses, so the model is not for a test", x.chooses)
 		}
 		total, runs = total+len(run), runs+1
-		want := make([]M, len(run))
-		for i, st := range run {
-			want[i] = x.states[st.to]
+		steps := []Step[M]{{State: x.states[0]}}
+		for _, st := range run {
+			steps = append(steps, Step[M]{st.call.Name, st.call.Args, st.call.Refused, st.call.Answer, x.states[st.to]})
 		}
 		t.Run(fmt.Sprint(runs), func(t *testing.T) {
 			t.Parallel()
-			real := start(t)
-			if err := real.Same(x.states[0]); err != nil {
-				t.Fatal(err)
-			}
-			for i, st := range run {
-				var in []reflect.Value
-				for _, a := range st.call.Args {
-					in = append(in, reflect.ValueOf(a))
-				}
-				out := reflect.ValueOf(real).MethodByName(st.call.Name).Call(in)
-				if len(out) != 1 || out[0].Type() != reflect.TypeFor[error]() {
-					t.Fatalf("%s of the real code must return an error, and nothing else", st.call.Name)
-				}
-				err, _ := out[0].Interface().(error)
-				if (err != nil) != st.call.Refused {
-					t.Fatalf("step %d, %s%v: the code says %v, and must refuse it: %v", i+1, st.call.Name, st.call.Args, err, st.call.Refused)
-				}
-				if err := real.Same(want[i]); err != nil {
-					t.Fatalf("step %d, %s%v: %v", i+1, st.call.Name, st.call.Args, err)
-				}
-			}
+			test(t, steps)
 		})
 	}
 
