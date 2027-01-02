@@ -120,9 +120,9 @@ func (c *checker) decl(d *syntax.Decl) *Type {
 		switch d.Kind {
 		case syntax.TypeDef:
 			if len(d.TypeParams) == 0 {
-				c.alias(d)
+				t = c.alias(d)
 			} else {
-				c.convert(d.Type, &scope{})
+				t = c.convert(d.Type, &scope{})
 			}
 		case syntax.Var, syntax.Const:
 			t = c.convert(d.Type, c.state[d])

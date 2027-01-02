@@ -43,6 +43,16 @@ func Marshal(source, status string, t *check.Trace) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
+// Value returns a value as it is in a trace.
+func Value(v value.Value) ([]byte, error) {
+	b, err := json.Marshal(tree(v), json.Deterministic(true))
+	if err != nil {
+		// This can only be a string that is no text in UTF-8.
+		return nil, fmt.Errorf("a value in the format ITF: %w", err)
+	}
+	return b, nil
+}
+
 // tree returns a value as the JSON package writes it.
 func tree(v value.Value) any {
 	switch v := v.(type) {

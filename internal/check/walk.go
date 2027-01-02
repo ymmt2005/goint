@@ -301,7 +301,7 @@ func (w *Walks) Trace(r *Walk) *Trace {
 			// Equal sets can have different texts, and which one came first depends on chance.
 			args[i].Value = value.Settle(a.Value)
 		}
-		t.Steps = append(t.Steps, []exec.Event{{Name: c.Action, Args: args}})
+		t.Steps = append(t.Steps, []exec.Event{{Name: c.Action, Args: args, Names: true}})
 	}
 	return t
 }

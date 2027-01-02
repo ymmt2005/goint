@@ -72,7 +72,8 @@ Others in Go: [quint-connect-go](https://github.com/senna-lang/quint-connect-go)
 | `proofs` | The proofs of [temporal.md](temporal.md) for Lean, and programs that are proved right, to compare the Go code with. Only tests use it |
 | `cmd/goint` | Command line |
 | `oss` | [Models of others](../oss/README.md) with tests of real systems, to measure how many mistakes the histories find. Each one is a Go module of its own |
-| `mbt` | The only public package: cases and histories in Go tests. Everything else stays internal until somebody needs it |
+| `mbt` | Public: cases and histories in Go tests |
+| `goint`, in the root | Public: searches, random runs, single steps and the outline of a module, for tools that bring their own commands and reports. It only changes the types, so that the packages below can change. Everything else stays internal until somebody needs it |
 
 ## Principles
 

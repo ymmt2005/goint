@@ -403,13 +403,19 @@ func (c *compiler) fail(pos syntax.Pos, format string, args ...any) {
 	}
 }
 
-func (c *compiler) root(f *core.Func) *function {
-	// If a condition is only the name of a definition, that is not a call for a reader of a trace.
+// rootOf returns the definition that a condition stands for. If it is only the name of one, that is not a call for a reader of a trace.
+func rootOf(f *core.Func) *core.Func {
 	if v, ok := f.Value.(*core.Call); ok && f.Action == nil && len(v.Args) == 0 {
-		f = v.Func
-	} else if a, ok := f.Action.(*core.Do); ok && len(a.Args) == 0 {
-		f = a.Func
+		return v.Func
 	}
+	if a, ok := f.Action.(*core.Do); ok && len(a.Args) == 0 {
+		return a.Func
+	}
+	return f
+}
+
+func (c *compiler) root(f *core.Func) *function {
+	f = rootOf(f)
 	fn := c.function(f)
 	if f.Action != nil && c.m.Runs {
 		c.runner(fn)

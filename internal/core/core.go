@@ -251,6 +251,7 @@ type (
 	// Pick is nondet: the local is an element of the set.
 	Pick struct {
 		Local *Local
+		Type  *types.Type
 		Of    Value
 		In    Action
 		Pos   syntax.Pos

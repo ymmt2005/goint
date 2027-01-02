@@ -35,7 +35,8 @@ type Outcome struct {
 	// Samples counts the samples up to the one that ended the simulation.
 	Samples int
 
-	// Violated and Reached have the invariants that are false and the observations that are true in the last state of the trace.
+	// Violated lists the invariants that failed in the final state. Reached
+	// lists observations seen in this sample before checking stopped.
 	Violated, Reached []int
 	// Trace is that of the sample that ended the simulation. It is nil if none did.
 	Trace *check.Trace
@@ -374,11 +375,9 @@ func (o *Simulation) explain(ctx context.Context, p *core.Program, sample int) (
 		return out, &check.SpecError{Property: s.property, Trace: out.Trace, Err: s.err}
 	}
 	out.Violated = s.violated
-	if len(out.Violated) == 0 {
-		for i, p := range o.Observations {
-			if s.seen[i] {
-				out.Reached = append(out.Reached, p)
-			}
+	for i, p := range o.Observations {
+		if s.seen[i] {
+			out.Reached = append(out.Reached, p)
 		}
 	}
 	return out, nil
