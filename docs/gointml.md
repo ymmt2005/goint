@@ -814,7 +814,9 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 |---|---|---|
 | Tuples | Structs | Nothing |
 | Polymorphic operators | Type parameters, such as `[T comparable]` | Little. In [the model of Kafka](#kafkas-consumer-groups), one would save a second function |
-| Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
+| Modules with constants | [A map of settings](#settings) does this already | |
+| Modules with shared definitions | A model imports a package that has only types, constants and pure functions, with the same rules as in a model | Little. It waits until two models need the same function |
+| A module that uses the state and the actions of another one | Not planned without a real design that needs it | What it means: whether the invariants of the inner model hold for the outer one, too, and who refuses if the inner one does |
 | `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
 | `assume` | A condition on the settings | Nothing |
 | `nondet` or `step` in a `run`, which goint repeats with other choices | Not planned. goint visits every state, and [a test](#tests-of-a-model) can have a loop over the choices | |
