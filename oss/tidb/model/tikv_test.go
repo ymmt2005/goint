@@ -24,7 +24,7 @@ const (
 	prewriteTTL    = 3000
 )
 
-// The times of the spec are small numbers, so their physical part is 0. This one is later than the end of every lock. The client uses it, too, for a lock that has to go.
+// The times of the model are small numbers, so their physical part is 0. This one is later than the end of every lock. The client uses it, too, for a lock that has to go.
 const muchLater = math.MaxUint64
 
 // store is the mock of TiKV with a region for each key. It has a method for each action of the model.
@@ -385,7 +385,12 @@ func (s *store) compareLock(key string, got *kvrpcpb.MvccLock, want Lock, askLim
 
 func TestTiKV(t *testing.T) {
 	log.ReplaceGlobals(zap.NewNop(), &log.ZapProperties{})
-	modeltest.Runs(t, ".", "test4", func(t *testing.T, steps []modeltest.Step[*TiKV]) {
-		modeltest.Replay(t, steps, newStore(t, steps))
-	})
+	// This makes every call in every state of the first one. The second one is too large for that, so its runs are random. But only there, deadlocks happen.
+	for _, setting := range []string{"test4", "mixed"} {
+		t.Run(setting, func(t *testing.T) {
+			modeltest.Runs(t, ".", setting, func(t *testing.T, steps []modeltest.Step[*TiKV]) {
+				modeltest.Replay(t, steps, newStore(t, steps))
+			})
+		})
+	}
 }

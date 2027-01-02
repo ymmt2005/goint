@@ -256,7 +256,7 @@ After a `Change` of a local variable, and after an assignment to one of its fiel
 **There is one state.** Exactly one type has the methods `Init` and `Step`, and is a struct: the state. They return nothing, and only `Init` can have a parameter, which is the [setting](#settings). The name of this type appears only in its declaration and in receivers, as `*T`. So no variable, field or literal can be a second state. The receiver appears only in `s.Field`, in `s.Method()`, and as `s.Method` in an `Any` or where a function is wanted. No other type has methods with
 a pointer receiver.
 
-**Who says no.** `Require` is what the world cannot do, and is only in `Step` and `Init` themselves. `RefuseIf` is what the system refuses, and is only in the actions that `Step` calls, and in functions that only these call.
+**Who says no.** `Require` is what the world cannot do, and is only in `Step` and `Init` themselves. `RefuseIf` is what the system refuses, and is only in the actions that `Step` calls, and in functions that only these call. A no that changes the state, or whose reason matters, is an answer of the action instead.
 
 **Invariants.** Each exported pure method of the state without a parameter and with the result `bool` is one. There must be at least one. Such a method with a small letter is an error if nothing calls it, since it is most likely an invariant that nobody checks.
 
@@ -518,7 +518,7 @@ func TestTooLate(t *testing.T) {
 
 - **A call that the model refuses panics**, with `the model refuses this call`. The stack shows the line of the test and the `RefuseIf`.
 - **`modeltest.Refuses(t, &s, f)`** is for a call that the model must refuse. The test fails if the model allows it. After a refusal, the state is the one before, as for goint, also if the action has assigned something before its `RefuseIf`.
-- **The state is an ordinary struct.** So the test looks at its fields, such as `s.Sold`, and asks an invariant with `if !s.NeverOversold()`. An [observation](#observations) panics if the state is none that it must reach, so `s.SoldOut()` alone is enough.
+- **The state is an ordinary struct.** So the test looks at its fields, such as `s.Sold`, and asks an invariant with `if !s.NeverOversold()`. An [observation](#observations) panics if its condition is false in this state, so `s.SoldOut()` alone is enough.
 - **`spec.OneOf` and `spec.Any` panic.** A test has to say what happens, and a choice at random would make another test each time. So it cannot call `Step`, or an action or an `Init` that chooses. To try several buyers, it has a loop.
 - **A `Require` in `Init` that is false** panics, too.
 
@@ -536,7 +536,7 @@ if s.Pay("bob") {
 - **A refusal for another reason.** `Refuses` does not know which `RefuseIf` the author had in mind. With a name that is not in `Settings`, Go gives a shop with 0 seats, which refuses everybody.
 - **A call that `Step` never makes.** What the world cannot do is a `Require` in `Step`, which the test does not call. So in the [shop with a lock](#code-that-many-goroutines-use), a test can cancel a payment that nobody has begun.
 
-The test also does not notice [where Go goes on](#where-go-goes-on), such as with a number that does not fit in an `int`. But goint does when it checks the model.
+The test also does not notice [where Go goes on](#where-go-goes-on), such as with a number that does not fit in an `int`. But goint does when it checks the model, in all states that `Step` reaches.
 
 ## Testing real code
 
@@ -864,7 +864,7 @@ Another prototype, which is not in this repository, translates such models to [t
 **Rules that nobody had written down were wrong.** The prototype still had the maps of Go. It said nothing about a write to a nil map and about a division by zero whose result nobody uses, and it wrote `i, m[i] = 1, 5` to the wrong key. This showed only while writing this document. A review then found three more in the document itself: a key that is twice in a
 literal, a `switch` without a case, and a second value of the type of the state.
 
-**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test of the real code has 23 lines, without comments and empty lines, and the shop did not change. This test is not in the repository. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec.
+**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test of the real code has 23 lines, without comments and empty lines, and the shop did not change. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec. This test is not in the repository.
 
 **[Tests of a model](#tests-of-a-model) need only one function**, `modeltest.Refuses`. [The model of this shop](../manual/examples/tickets/model/model.go) has [the two tests](../manual/examples/tickets/model/model_test.go) of its spec in Quint. None of our other specs has any.
 
@@ -945,7 +945,8 @@ We ported [the spec of TiKV's transactions](../oss/tidb/tikv.qnt), the largest o
 - **The invariants found a mistake in the port.** A function wrote the record of a transaction and always took the lock away, also that of another transaction. Two invariants were false.
 - **The requests are an [interface](#interfaces) with six cases.** The spec has one record for all of them, with fields that most requests do not use. In `Step`, a type switch says which action a request leads to, so no action has to look at its kind.
 - **`fold` is a loop**, such as the one for the highest time, and the one that looks for deadlocks.
-- **Nothing is a `RefuseIf`.** The engine says no in many ways. Each has a reason that the client needs, and some also change what the engine remembers. So each is an answer. `RefuseIf` is only for a no that changes nothing and needs no reason.
+- **Nothing is a `RefuseIf`.** The engine says no in many ways. Each has a reason that the client needs, and some also change what the engine remembers. So [each is an answer](#rules).
+- **The details of an error are only in the state after the step**, such as which lock it was. The method for an action does not get this state. So the test looks it up in the whole run, which [`Runs`](#testing-real-code) gives in advance. `Same` could compare the details, too, if the method keeps the error for it.
 - **Two calls are left out**, since the answers of the engine look like mistakes. Each is a `Require` in `Step`, and asks the same questions again as the action. This is as with the limit for Kafka.
 - **It is longer.** The model has 505 lines without comments and empty lines, and the spec has 297. The test has 337, and the one for Quint has 400.
 
@@ -954,17 +955,17 @@ We ported [the spec of TiKV's transactions](../oss/tidb/tikv.qnt), the largest o
 We also ported [the model of MongoDB's storage](../oss/mongodb), and its test of a small storage that we wrote. They are not here, since the original has no license.
 
 - **It means the same.** There are as many states as in Quint in three settings, up to 1,137,646, if Quint does not count the last answers. In the 8,064 steps that goint chooses, each state and answer is the same, too.
-- **The test sees the same.** With these steps, it finds 119 of 130 planted mistakes, and these are exactly those that the test for Quint finds.
+- **The test sees the same.** We tried the 40 unseen mistakes of that page and 90 of the others. With these steps, it finds 119 of the 130, and these are exactly those that the test for Quint finds.
 - **An answer does not have to be guessed.** In Quint, the action for a read has the value as a parameter: `step` tries every value, and a condition takes the right one. In Go, the action returns it.
 - **A question about the elements of a list is a loop**, since only a set has `spec.Exists`. A small function with a `return` in the loop was good to read.
 
 ### Signing in
 
-[The example for the tests of Go code](../examples/login) has two tests: of the server, and of the function that decides, with a table of all cases. [The model](../examples/login/model/model.go) and [its tests](../examples/login/model_test.go) have both.
+[The example for the tests of Go code](../examples/login) has two tests: of the server, and of the function that decides, with a table of all cases. There is [a model](../examples/login/model/model.go) and [the same two tests](../examples/login/model_test.go) for it.
 
 - **A table of cases needs nothing from goint.** The test has a loop over the cases, and calls the function of the model. In Quint, a module of its own writes them down.
-- **It means the same.** There are 22 states, as in Quint, and both mutants break what they name. Each of the 12 mistakes that we planted in the server fails the tests for Quint and the tests for Go.
+- **It means the same.** There are 22 states, as in Quint, and both mutants break what they name. Each of the 12 mistakes that we planted in the server fails the tests for Quint and the tests for Go. Another one fails only those for Quint: a server that counts the wrong entries of all codes together. `Same` cannot see such a counter, and the runs of the throwaway are not those of goint.
 
 ### What is not known
 
-Every design of this repository with a test of real code is a model in Go now, and no port needed what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). Whether a model in Go is still good to read with that is not known.
+Every design with steps in this repository that has a test of real code is a model in Go now, and no port needed what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). Whether a model in Go is still good to read with that is not known.

@@ -33,7 +33,7 @@ func modelAnswer(err error) (model.Answer, error) {
 
 // TestModelCases compares the decision with the model, for every entry in every state of a code.
 func TestModelCases(t *testing.T) {
-	for _, state := range []model.State{model.Open, model.Used, model.Expired} {
+	for _, state := range []model.CodeState{model.Open, model.Used, model.Expired} {
 		for wrong := range model.MaxWrong + 1 {
 			for _, right := range []bool{false, true} {
 				before := model.Code{State: state, Wrong: wrong}
@@ -74,12 +74,16 @@ func (s modelServer) Expire() error {
 }
 
 func (s modelServer) Enter(what model.Entry) (model.Answer, error) {
-	text := "guess"
+	var text string
 	switch what {
 	case model.Last:
 		text = s.mailed[len(s.mailed)-1]
 	case model.Old:
 		text = s.mailed[len(s.mailed)-2]
+	case model.Guess:
+		text = "guess"
+	default:
+		return "", fmt.Errorf("there is no entry %q", what)
 	}
 	answer, err := modelAnswer(s.server.Enter(person, text))
 	if answer == model.SignedIn {

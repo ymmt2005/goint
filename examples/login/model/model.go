@@ -8,18 +8,18 @@ import "github.com/ymmt2005/goint/spec"
 // MaxWrong wrong entries lock a code.
 const MaxWrong = 3
 
-// State is the state of a code.
-type State string
+// CodeState is the state of a code.
+type CodeState string
 
 const (
-	Open    State = "open"
-	Used    State = "used"
-	Expired State = "expired"
+	Open    CodeState = "open"
+	Used    CodeState = "used"
+	Expired CodeState = "expired"
 )
 
 // Code is the last code that the server sent.
 type Code struct {
-	State State
+	State CodeState
 	Wrong int
 }
 
@@ -77,7 +77,7 @@ type Login struct {
 	Code Code
 	// Sent is how many codes the server has sent.
 	Sent int
-	// Uses is how often the last code has signed somebody in. Only an invariant looks at it.
+	// Uses is how often the last code has signed somebody in. No step looks at it.
 	Uses int
 }
 
@@ -106,7 +106,7 @@ func (l *Login) Send() {
 // Expire is when the time of the last code is over.
 func (l *Login) Expire() { l.Code.State = Expired }
 
-// Enter is an entry of somebody. A wrong one counts, so the server does not only refuse it.
+// Enter is an entry of somebody. Nothing here is a RefuseIf: a wrong entry counts, and the person wants to know the reason of every other no.
 func (l *Login) Enter(what Entry) Answer {
 	code, answer := l.Code.Enter(what == Last)
 	l.Code = code

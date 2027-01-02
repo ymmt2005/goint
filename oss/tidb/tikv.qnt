@@ -24,7 +24,7 @@ module tikv {
   type Request = { kind: Kind, start: int, primary: str, key: str, forUpdate: int, commit: int, caller: int, pessimistic: bool }
 
   type LockKind = Pessimistic | Prewritten
-  // The transaction cannot commit before minCommit. It is 0 if there is no such limit. In the source, only a reader sets one.
+  // The transaction cannot commit before minCommit. It is 0 if there is no such limit. In the source, only a check sets one.
   type KeyLock = { kind: LockKind, start: int, primary: str, forUpdate: int, minCommit: int }
 
   type RecordKind = Put | Rollback
@@ -77,7 +77,7 @@ module tikv {
   // The time of the commit of a transaction, or 0.
   pure def commitOf(rs: Set[Record], start: int): int = rs.filter(r => r.kind == Put and r.start == start).map(r => r.time).highest()
   pure def withPut(rs: Set[Record], start: int, commit: int): Set[Record] = rs.union(Set({ kind: Put, start: start, time: commit }))
-  // The engine keeps all rollbacks. In the source, a new one replaces older ones of optimistic transactions.
+  // The engine keeps all rollbacks. In the source, a new one replaces older ones, except for those on the primary key of a pessimistic transaction that still had its lock there.
   pure def withRollback(rs: Set[Record], start: int): Set[Record] = rs.union(Set({ kind: Rollback, start: start, time: start }))
 
   // Whether a transaction waits for another one, maybe through others.

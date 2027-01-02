@@ -66,7 +66,7 @@ type Client struct {
 	Stage Stage
 	// Start is when the transaction has begun, which is also its name. ForUpdate is the time of its pessimistic locks, and Commit that of its commit.
 	Start, ForUpdate, Commit int
-	// Waits has the keys whose answers are missing.
+	// Waits has the keys whose answers are missing. It is empty for a client that commits, since that is its last step.
 	Waits spec.Set[string]
 	// Seen has the time of the commit that wrote the value that the client has read.
 	Seen spec.Map[string, int]
@@ -123,7 +123,7 @@ type Lock struct {
 	Start      int
 	Primary    string
 	ForUpdate  int
-	// MinCommit: the transaction cannot commit before this time. It is 0 if there is no such limit. In the source, only a reader sets one.
+	// MinCommit: the transaction cannot commit before this time. It is 0 if there is no such limit. In the source, only a check sets one.
 	MinCommit int
 }
 
@@ -200,7 +200,7 @@ func (t *TiKV) Step() {
 		func() {
 			// A client that never goes on has crashed.
 			c := spec.OneOf(t.Clients.Keys())
-			spec.Require(t.Clients.At(c).Waits.Len() == 0)
+			spec.Require(t.Clients.At(c).Stage != Committing && t.Clients.At(c).Waits.Len() == 0)
 			switch t.Clients.At(c).Stage {
 			case Idle:
 				t.Begin(c)
@@ -245,7 +245,7 @@ func (t *TiKV) Step() {
 func (t *TiKV) waiting(stage Stage, start int, key string) spec.Set[string] {
 	who := spec.Filter(t.Clients.Keys(), func(name string) bool {
 		c := t.Clients.At(name)
-		return c.Stage == stage && c.Start == start && c.Waits.Has(key)
+		return c.Stage == stage && c.Start == start && (stage == Committing || c.Waits.Has(key))
 	})
 	who.Add(Nobody)
 	return who
@@ -300,7 +300,7 @@ func (t *TiKV) SendPrewrites(c string) {
 // SendCommit is the second phase. The client only commits the primary key. Whoever meets a lock on another one does the rest.
 func (t *TiKV) SendCommit(c string) {
 	primary, client := t.Setting.Roles.At(c).Primary, t.Clients.At(c)
-	client.Stage, client.Commit, client.Waits = Committing, t.Now, spec.SetOf(primary)
+	client.Stage, client.Commit = Committing, t.Now
 	t.Clients.Set(c, client)
 	t.Requests.Add(Commit{client.Start, primary, t.Now})
 	t.Now++
@@ -328,7 +328,7 @@ func (t *TiKV) meetLock(heardBy string, l Lock, caller int) {
 
 // ----- The server: what it does with each request, and what the client does with the answer -----
 
-// Read reads a key. A pessimistic lock does not stop readers, since its transaction gets the time of its commit later.
+// Read reads a key. With Value, it also returns the time of the commit that wrote it. A pessimistic lock does not stop readers, since its transaction gets the time of its commit later.
 // In the source, a lock that is younger than the reader stops it, and one of its own does not.
 func (t *TiKV) Read(r Read, heardBy string) (Answer, int) {
 	l := t.Locks.At(r.Key)
@@ -341,7 +341,7 @@ func (t *TiKV) Read(r Read, heardBy string) (Answer, int) {
 	return Value, value
 }
 
-// Lock gives a pessimistic lock.
+// Lock gives a pessimistic lock, and reads the key as Read does.
 // In the source, a transaction that has the lock already always gets it again, one that is rolled back hears that before a conflict, and one that has committed the key gets no answer.
 func (t *TiKV) Lock(r LockKey, heardBy string) (Answer, int) {
 	l, rs, client := t.Locks.At(r.Key), t.Records.At(r.Key), t.Clients.At(heardBy)
@@ -372,6 +372,7 @@ func (t *TiKV) Lock(r LockKey, heardBy string) (Answer, int) {
 		t.Locks.Set(r.Key, Lock{Start: r.Start, Primary: r.Primary, ForUpdate: r.ForUpdate, MinCommit: r.ForUpdate + 1})
 	}
 	value := readable(rs, r.ForUpdate)
+	// If the client has tried again with a new time, this answer is an old one.
 	if client.ForUpdate == r.ForUpdate {
 		t.hear(heardBy, r.Key, value, true)
 	}
@@ -440,7 +441,7 @@ func (t *TiKV) Commit(r Commit, heardBy string) Answer {
 	return Done
 }
 
-// Check is somebody who asks what became of a transaction. Only if its lock is old enough, the server takes it away. Otherwise, a reader makes it commit later.
+// Check is somebody who asks what became of a transaction. Only if its lock is old enough, the server takes it away. Otherwise, a reader makes it commit later. With Committed, it also returns the time of the commit.
 func (t *TiKV) Check(r Check, expired bool) (Answer, int) {
 	l, rs := t.Locks.At(r.Key), t.Records.At(r.Key)
 	commit, rolledBack := commitOf(rs, r.Start), isRolledBack(rs, r.Start)
@@ -488,7 +489,7 @@ func (t *TiKV) Resolve(r Resolve, key string) {
 }
 
 // write writes down how a transaction has ended on a key. commit is 0 if it is rolled back.
-// The engine keeps all rollbacks. In the source, a new one replaces older ones of optimistic transactions.
+// The engine keeps all rollbacks. In the source, a new one replaces older ones, except for those on the primary key of a pessimistic transaction that still had its lock there.
 func (t *TiKV) write(key string, start, commit int) {
 	rs := t.Records.At(key)
 	if commit > 0 {

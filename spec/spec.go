@@ -294,10 +294,11 @@ var observing, observed bool
 
 // MustObserve is for a method of its own: it says what some state must reach. If a test calls the method itself, its state must be one of these.
 func MustObserve(c bool) {
-	if !observing && !c {
+	if observing {
+		observed = c
+	} else if !c {
 		panic("the state does not have this observation")
 	}
-	observed = c
 }
 
 // Observes asks whether the state of an observation is one that it must reach.

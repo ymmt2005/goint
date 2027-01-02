@@ -10,8 +10,6 @@ began and before it got its pessimistic lock. `tikv.qnt` says what happens there
 
 On macOS, the library needs a C compiler.
 
-`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it.
-
 | Module | Clients | Keys | States |
 |---|---|--:|--:|
 | `test4` | one pessimistic, one optimistic | 1 | 3,026 |
@@ -27,3 +25,5 @@ On macOS, the library needs a C compiler.
 | `test1`, the others | 40,000 | 40 | **39** | 35–38 |
 
 `mistakes/` has 80 planted mistakes, and 46 bugs that TiKV or one of its two mocks once had. The model can show 32 of these, and `mixed` 31.
+
+`model/` has the same model and test for [an experiment with models in Go](../../docs/gointml.md). The figures here are not from it.
