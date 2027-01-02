@@ -948,7 +948,7 @@ We ported [the spec of TiKV's transactions](../oss/tidb/tikv.qnt), the largest o
 - **Nothing is a `RefuseIf`.** The engine says no in many ways. Each has a reason that the client needs, and some also change what the engine remembers. So [each is an answer](#rules).
 - **The details of an error are only in the state after the step**, such as which lock it was. The method for an action does not get this state. So the test looks it up in the whole run, which [`Runs`](#testing-real-code) gives in advance. `Same` could compare the details, too, if the method keeps the error for it.
 - **Two calls are left out**, since the answers of the engine look like mistakes. Each is a `Require` in `Step`, and asks the same questions again as the action. This is as with the limit for Kafka.
-- **It is longer.** The model has 505 lines without comments and empty lines, and the spec has 297. The test has 337, and the one for Quint has 400.
+- **It is longer.** The model has 505 lines without comments and empty lines, and the spec has 297. The test has 341, and the one for Quint has 400.
 
 ### MongoDB's storage
 
