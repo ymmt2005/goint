@@ -3,7 +3,7 @@ import Goint.Model.Syntax
 /-!
 # What a model in GointML means
 
-This is the definition, and docs/gointml.md only explains it. These are programs, so there is a result for each model and each state, and it can be computed. Everything comes to an end, or else Lean would not take these definitions.
+These are programs, so there is a result for each model and each state, and it can be computed. Everything comes to an end, or else Lean would not take these definitions.
 
 The functions have no result (`none`) if goint would stop with a mistake, and also if `go/types` would not have accepted the model. Here, nothing tells the two apart.
 -/

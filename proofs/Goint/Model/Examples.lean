@@ -116,9 +116,12 @@ def sign (v : Value) : List (Option Value) := x [set "t" (.lit v), set "x" 0,
   .ite (op (.is "Approved") [var "t"]) (.seq (set "v" (op (.unwrap "Approved") [var "t", .lit noUser])) (set "x" (.field (var "v") "User")))
     (.ite (op (.is "Redeemed") [var "t"]) (.seq (set "v" (op (.unwrap "Redeemed") [var "t", .lit noUser])) (set "x" (op .neg [.field (var "v") "User"]))) .mistake)]
 #guard [approved 5, redeemed 5, .nil].map sign = [[some (.int 5)], [some (.int (-5))], [none]]
--- func one(n int) (int, approved) { return n, approved{n} }; func wide(n int) (int, phase) { return one(n) }; _, x := wide(5). The result of wide is a value of the interface.
-def one : Expr := .call (.cons "n" 5 .nil) (.give (.struct (.cons "1" (var "n") (.cons "2" (.struct (.cons "User" (var "n") .nil)) .nil))))
-#guard x [results "_" "x" (.call .nil (.seq (results "a" "b" one) (.give (.struct (.cons "1" (var "a") (.cons "2" (op (.wrap "Approved") [var "b"]) .nil))))))] = [some (approved 5)]
+-- func narrow(n int) (int, approved) { return n, approved{n} }; func wide(n int) (int, phase) { return narrow(n) }; _, x := wide(5). The result of wide is a value of the interface.
+def narrow : Expr := .call (.cons "n" 5 .nil) (.give (.struct (.cons "1" (var "n") (.cons "2" (.struct (.cons "User" (var "n") .nil)) .nil))))
+#guard x [results "_" "x" (.call .nil (.seq (results "a" "b" narrow) (.give (.struct (.cons "1" (var "a") (.cons "2" (op (.wrap "Approved") [var "b"]) .nil))))))] = [some (approved 5)]
+-- switch v := from.(type) { default: x = v; case redeemed: x = nil }. Here, v is from itself.
+#guard [approved 5, redeemed 5, .nil].map (fun from' => x [set "t" (.lit from'), .ite (op (.is "Redeemed") [var "t"]) (.seq (set "v" (op (.unwrap "Redeemed") [var "t", .lit noUser])) (set "x" (.lit .nil))) (.seq (set "v" (var "t")) (set "x" (var "v")))])
+  = [[some (approved 5)], [some .nil], [some .nil]]
 -- switch from.(type) { case nil: x = 1; default: x = 2 }
 #guard x [.ite (op .eq [.lit .nil, .lit .nil]) (set "x" 1) (set "x" 2)] = [some (.int 1)]
 

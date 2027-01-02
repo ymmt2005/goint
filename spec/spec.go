@@ -120,7 +120,7 @@ type Set[T comparable] struct{ l List[T] }
 
 func SetOf[T comparable](elems ...T) Set[T] { return Set[T]{ListOf(sorted(elems)...)} }
 
-// sorted returns the elements once each, in the order of values that docs/gointml.md defines.
+// sorted returns the elements once each, in the order of values that proofs/Goint/Model/Value.lean defines.
 func sorted[T comparable](elems []T) []T {
 	elems = slices.SortedFunc(slices.Values(elems), func(a, b T) int { return order(reflect.ValueOf(&a).Elem(), reflect.ValueOf(&b).Elem()) })
 	return slices.Compact(elems)

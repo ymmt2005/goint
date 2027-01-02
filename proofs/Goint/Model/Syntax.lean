@@ -75,7 +75,7 @@ inductive Stmt where
   /-- `p1, p2 = e1, e2`, and also `:=` and `var`. -/
   | assign (as : Assigns)
   | ite (cond : Expr) (yes no : Stmt)
-  /-- `for x := range n`. -/
+  /-- `for x := range n`. n gets its value once, and there is no round if it is negative. What the body assigns to x ends with the round. -/
   | range (x : String) (n : Expr) (body : Stmt)
   | ret
   | give (e : Expr)

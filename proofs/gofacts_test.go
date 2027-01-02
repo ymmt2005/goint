@@ -23,9 +23,9 @@ type state struct{ N int }
 
 func (s *state) get() int { return s.N }
 
-func one(n int) (int, approved) { return n, approved{n} }
+func narrow(n int) (int, approved) { return n, approved{n} }
 
-func wide(n int) (int, phase) { return one(n) }
+func wide(n int) (int, phase) { return narrow(n) }
 
 func never(func() int) int { return 0 }
 
@@ -49,6 +49,16 @@ func sign(from phase) (x int) {
 		x = v.User
 	case redeemed:
 		x = -v.User
+	}
+	return x
+}
+
+func notRedeemed(from phase) (x phase) {
+	switch v := from.(type) {
+	default:
+		x = v
+	case redeemed:
+		x = nil
 	}
 	return x
 }
@@ -89,6 +99,9 @@ func TestGoFacts(t *testing.T) {
 			return p(func(h func(int) int) int { return p(func(k func(int) int) int { return h(10)*1000 + k(100) }, 2) }, one)
 		}, "11102"},
 		{"a method of nothing as an argument", func() any { var none []approved; return never(none[zero].user) }, mistake},
+		{"the variable of a type switch in default", func() any {
+			return []bool{notRedeemed(approved{5}) == approved{5}, notRedeemed(redeemed{5}) == nil, notRedeemed(nil) == nil}
+		}, "[true true true]"},
 		{"case nil", func() any {
 			var p phase
 			switch p.(type) {
