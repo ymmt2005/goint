@@ -104,7 +104,10 @@ namespace Model
 def closed (m : Model) (states : List Value) : Bool :=
   let known := fun | some s => decide (s ∈ states) | none => false
   !(m.init.after m.zero).isEmpty && (m.init.after m.zero).all known && states.all fun s =>
-    (m.step.after s).all known && m.invariants.all fun i => i.eval ⟨s, []⟩ = some (.bool true)
+    (m.step.after s).all known && (m.invariants.all fun i => i.eval ⟨s, []⟩ = some (.bool true)) &&
+      (m.step.after s).all fun
+        | some t => t = s || m.steps.all fun p => p.eval ⟨s, [("next", t)]⟩ = some (.bool true)
+        | none => false
 
 theorem all_of_closed {m : Model} {states : List Value} (h : m.closed states) : ∀ s, m.Reachable s → s ∈ states := by
   simp only [closed, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
@@ -112,14 +115,18 @@ theorem all_of_closed {m : Model} {states : List Value} (h : m.closed states) : 
   intro s hr
   induction hr with
   | init h => simpa using hi _ h
-  | step _ h ih => simpa using (hs _ ih).1 _ h
+  | step _ h ih => simpa using (hs _ ih).1.1 _ h
 
 /-- **Theorem 2.** If a set of states has the initial ones, and also each state that a step leads to from one of them, a model without a mistake in these states is right in all that it can reach. -/
 theorem right_of_closed {m : Model} {states : List Value} (h : m.closed states) : m.Right := by
   have all := all_of_closed h
   simp only [closed, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
   obtain ⟨⟨hne, hi⟩, hs⟩ := h
-  refine ⟨?_, fun h => by simpa using hi _ h, fun s hr h => by simpa using (hs s (all s hr)).1 _ h, fun s hr => (hs s (all s hr)).2⟩
+  refine ⟨?_, fun h => by simpa using hi _ h, fun s hr h => by simpa using (hs s (all s hr)).1.1 _ h, fun s hr => (hs s (all s hr)).1.2, fun s t hr h ne p hp => ?_⟩
+  case refine_2 =>
+    have := (hs s (all s hr)).2 _ h
+    simp only [Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at this
+    exact this.resolve_left ne p hp
   cases e : m.init.after m.zero with
   | nil => simp [e] at hne
   | cons a l =>
@@ -147,12 +154,18 @@ theorem reachable_of_states {m : Model} : (n : Nat) → ∀ s ∈ m.states n, m.
 def observes (m : Model) (states : List Value) : Bool :=
   m.observations.all fun o => (states.any fun s => o.eval ⟨s, []⟩ = some (.bool true)) && states.all fun s => o.eval ⟨s, []⟩ ≠ none
 
-/-- **Theorem 2**, with the observations. Here, each of the states must be reachable, or else an observation could be true only in one that is not. -/
-theorem ok_of_closed {m : Model} {states : List Value} (hr : ∀ s ∈ states, m.Reachable s) (h : m.closed states) (ho : m.observes states) : m.Ok := by
+/-- **Theorem 2**, with the observations and the temporal properties, which need a proof of their own. Here, each of the states must be reachable, or else an observation could be true only in one that is not. -/
+theorem ok_of_closed {m : Model} {states : List Value} (hr : ∀ s ∈ states, m.Reachable s) (h : m.closed states) (ho : m.observes states)
+    (ht : ∀ t ∈ m.temporal, m.Keeps t) : m.Ok := by
   simp only [observes, List.all_eq_true, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at ho
-  refine { right_of_closed h with observed := fun o hm => ?_, observable := fun s hs o hm => (ho o hm).2 s (all_of_closed h s hs) }
+  refine { right_of_closed h with observed := fun o hm => ?_, observable := fun s hs o hm => (ho o hm).2 s (all_of_closed h s hs), temporal := ht }
   obtain ⟨s, hs, hv⟩ := (ho o hm).1
   exact ⟨s, hr s hs, hv⟩
+
+/-- Each state of a behavior is reachable. So a set that has all reachable states has them, too. -/
+theorem Behavior.reachable {m : Model} (b : Behavior m) : ∀ n, m.Reachable (b.state n)
+  | 0 => .init b.init
+  | n + 1 => (b.step n).elim (fun h => h ▸ b.reachable n) fun h => .step (b.reachable n) h
 
 end Model
 end Goint.Model

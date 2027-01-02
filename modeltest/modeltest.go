@@ -31,7 +31,7 @@ const maxStates, randomRuns, randomSteps = 50_000, 500, 100
 // A Model is a pointer to the state. It also has Init, with a setting if the model has Settings.
 type Model interface{ Step() }
 
-// Check looks at the invariants and the observations of the model in a directory, in each of its Settings. If there are too many states, it only looks at the first ones, and at no observation.
+// Check looks at the invariants, the observations, and the properties of steps and in the end of the model in a directory, in each of its Settings. If there are too many states, it only looks at the first ones, and not at what some state or a run without an end must have.
 func Check[M Model](t *testing.T, dir string) {
 	if !prepared(t, dir) {
 		return
@@ -47,6 +47,16 @@ func Check[M Model](t *testing.T, dir string) {
 			typ := reflect.TypeFor[M]()
 			for i := range typ.NumMethod() {
 				m, seen := typ.Method(i), false
+				if m.Type.NumIn() == 2 && m.Type.In(1) == typ && m.Type.NumOut() == 1 {
+					x.checkSteps(t, m)
+					continue
+				}
+				if m.Type.NumIn() == 1 && m.Type.NumOut() == 1 && m.Type.Out(0) == reflect.TypeFor[spec.Temporal]() {
+					if x.complete() {
+						x.checkTemporal(t, m)
+					}
+					continue
+				}
 				if m.Type.NumIn() != 1 || m.Name == "Init" || m.Name == "Step" || slices.Contains(spec.Actions, m.Name) {
 					continue
 				}
@@ -215,6 +225,8 @@ type explorer[M Model] struct {
 	index  map[any]int
 	first  []step // how each state came up first. This is empty for an initial one.
 	next   map[int][]step
+	// changes has the steps from a state to others, with their marks.
+	changes map[int][]change
 	// chooses has the name of a function with several ends for the same call, or is empty.
 	chooses string
 }
@@ -230,7 +242,7 @@ func explore[M Model](t *testing.T, setting string) *explorer[M] {
 	if !c.IsValid() {
 		t.Fatalf("the model has no setting %q", setting)
 	}
-	x := &explorer[M]{t: t, index: map[any]int{}, next: map[int][]step{}}
+	x := &explorer[M]{t: t, index: map[any]int{}, next: map[int][]step{}, changes: map[int][]change{}}
 	var s M
 	spec.Ways(func() {
 		s = reflect.New(reflect.TypeFor[M]().Elem()).Interface().(M)
@@ -287,6 +299,9 @@ func (x *explorer[M]) steps(from int) []step {
 		st := step{c, from, from}
 		if possible {
 			st.to = x.add(s, st)
+			if st.to != from {
+				x.changes[from] = append(x.changes[from], change{st.to, spec.Marks()})
+			}
 		}
 		k := callKey{c.Name, spec.ListOf(c.Args...)}
 		if before, ok := seen[k]; ok {

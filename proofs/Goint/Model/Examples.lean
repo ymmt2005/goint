@@ -234,8 +234,8 @@ def tickets : Int → Model := shop (op .le [seats, state "Sold"])
 -- goint finds as many states for manual/examples/tickets/tickets.qnt.
 #guard ((tickets 1).states 4).length = 9
 
-theorem one_seat_ok : (tickets 1).Ok := Model.ok_of_closed (Model.reachable_of_states 4) (by decide +kernel) (by decide +kernel)
-theorem two_seats_ok : (tickets 2).Ok := Model.ok_of_closed (Model.reachable_of_states 4) (by decide +kernel) (by decide +kernel)
+theorem one_seat_ok : (tickets 1).Ok := Model.ok_of_closed (Model.reachable_of_states 4) (by decide +kernel) (by decide +kernel) (by simp [tickets, shop])
+theorem two_seats_ok : (tickets 2).Ok := Model.ok_of_closed (Model.reachable_of_states 4) (by decide +kernel) (by decide +kernel) (by simp [tickets, shop])
 
 -- Two buyers never buy three seats. So the observation is false in every state, and goint may not say that all is well.
 #guard (tickets 3).closed ((tickets 3).states 4)
@@ -250,5 +250,83 @@ theorem two_seats_ok : (tickets 2).Ok := Model.ok_of_closed (Model.reachable_of_
 def mutant : Int → Model := shop (.lit (.bool false))
 #guard ((mutant 1).states 4).any fun s => ((mutant 1).invariants.any fun i => i.eval ⟨s, []⟩ = some (.bool false))
 #guard (mutant 2).closed ((mutant 2).states 4)
+
+/-! ## The printer of the document -/
+
+def people : List String := ["ann", "bob"]
+def waits (p : Expr) : Expr := op .has [state "Waiting", p]
+
+/-- The printer, with a mark or without. The variable of `spec.WeakFair(person)` is `fair`. -/
+def printer (isFair : Bool) : Model where
+  zero := (Ty.struct [("Waiting", .set .string)]).zero
+  init := .skip
+  step := block [
+    .oneOf "person" (.lit (.set (people.map .string))),
+    anyOf [
+      .call "Ask" (.cons "person" (var "person") .nil) (block [refuseIf (waits (var "person")), put (.field .self "Waiting") (op .add1 [state "Waiting", var "person"])]),
+      block [
+        set "fair" (.struct (.cons "1" (var "person") .nil)),
+        .call "Print" (.cons "person" (var "person") .nil) (block [refuseIf (op .not [waits (var "person")]), put (.field .self "Waiting") (op .remove [state "Waiting", var "person"])])]]]
+  invariants := []
+  -- OneByOne: in each step, somebody asks or gets a page, so the number of those who wait changes by one.
+  steps := [.or (op .eq [op .len [.field (var "next") "Waiting"], op .add [op .len [state "Waiting"], 1]])
+    (op .eq [op .len [state "Waiting"], op .add [op .len [.field (var "next") "Waiting"], 1]])]
+  fair := if isFair then [("fair", false)] else []
+  temporal := [.forEach "person" (.lit (.set (people.map .string))) (.leadsTo (waits (var "person")) (op .not [waits (var "person")]))]
+
+-- goint finds as many states for manual/examples/temporal/printer.qnt.
+#guard ((printer true).states 2).length = 4
+
+def mark (p : String) : Value := .struct [("1", .string p)]
+def waiting (ps : List String) : Value := .struct [("Waiting", .set (ps.map .string))]
+-- The step that prints for Ann has her mark, and not that of Bob. The step in which she asks has none.
+#guard (printer true).marks "fair" (mark "ann") (waiting ["ann", "bob"]) (waiting ["bob"])
+#guard !(printer true).marks "fair" (mark "bob") (waiting ["ann", "bob"]) (waiting ["bob"])
+#guard !(printer true).marks "fair" (mark "ann") (waiting []) (waiting ["ann"])
+
+theorem printer_state {isFair} (b : Model.Behavior (printer isFair)) (n : Nat) : b.state n ∈ (printer true).states 2 :=
+  Model.all_of_closed (m := printer isFair) (by cases isFair <;> decide +kernel) _ (b.reachable n)
+
+/-- Whoever waits gets a page at some time, since the printer forgets nobody. -/
+theorem printer_ok : (printer true).Ok := by
+  refine Model.ok_of_closed (Model.reachable_of_states 2) (by decide +kernel) (by decide +kernel) ?_
+  intro t ht b
+  simp only [printer, List.mem_singleton] at ht
+  subst ht
+  have mem := printer_state b
+  -- What follows is about all four states, or all steps between two of them.
+  have defined : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, (waits (var "person")).eval ⟨s, [("person", .string p)]⟩ ≠ none ∧
+      (op .not [waits (var "person")]).eval ⟨s, [("person", .string p)]⟩ ≠ none := by decide +kernel
+  have can : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, (op .not [waits (var "person")]).eval ⟨s, [("person", .string p)]⟩ ≠ some (.bool true) →
+      ∃ t ∈ (printer true).states 2, (printer true).marks "fair" (mark p) s t := by decide +kernel
+  have prints : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, ∀ t ∈ (printer true).states 2, (printer true).marks "fair" (mark p) s t →
+      (op .not [waits (var "person")]).eval ⟨t, [("person", .string p)]⟩ = some (.bool true) := by decide +kernel
+  refine ⟨⟨_, rfl, fun v hv n => ?_⟩, fun fair elems he v hv n _ => ?_⟩
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hv
+    exact defined p hp _ (mem n)
+  · cases he
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hv
+    apply Classical.byContradiction; intro never
+    have never : ∀ k, n ≤ k → (op .not [waits (var "person")]).eval ⟨b.state k, [("person", .string p)]⟩ ≠ some (.bool true) := fun k hk h => never ⟨k, hk, h⟩
+    obtain ⟨k, hk, h⟩ := fair "fair" false (by simp [printer]) (mark p) (by
+      simp only [Bool.false_eq_true, ite_false]
+      exact ⟨n, fun k hk => let ⟨t, _, h⟩ := can p hp _ (mem k) (never k hk); ⟨t, h⟩⟩) n
+    exact never (k + 1) (by omega) (prints p hp _ (mem k) _ (mem (k + 1)) h)
+
+/-- Without the mark, Ann asks, and then nothing happens any more. -/
+theorem printer_can_stop : ¬ (printer false).Ok := by
+  intro ok
+  let b : Model.Behavior (printer false) := {
+    state := fun n => if n = 0 then waiting [] else waiting ["ann"]
+    init := by decide +kernel
+    step := fun n => by
+      cases n with
+      | zero => exact .inr (by decide +kernel)
+      | succ n => exact .inl (by simp) }
+  have := (ok.temporal _ (by simp [printer]; rfl) b).2 (by simp [Model.Fair, printer])
+  obtain ⟨k, hk, h⟩ := this _ rfl (.string "ann") (by decide +kernel) 1 (by decide +kernel)
+  have : b.state k = waiting ["ann"] := by simp [b]; omega
+  rw [Temporal.valueAt, this] at h
+  exact absurd h (by decide +kernel)
 
 end Goint.Model.Examples

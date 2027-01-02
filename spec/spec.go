@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -248,6 +249,7 @@ var (
 	path, sizes []int
 	at          int
 	last        *Call
+	marks       []Mark
 )
 
 // Call is a call of an action by Step.
@@ -288,6 +290,50 @@ func RefuseIf(c bool) {
 	if c {
 		panic(Refused)
 	}
+}
+
+// Mark is what StrongFair or WeakFair says about a way through Step. Two calls in the source are two different marks, also with the same values.
+type Mark struct {
+	at     uintptr
+	Strong bool
+	Of     List[any]
+}
+
+// StrongFair is for Step: if this step is possible again and again, it happens again and again. That is so for each value of its arguments.
+func StrongFair(of ...any) { mark(true, of) }
+
+// WeakFair is for Step: if this step is possible all the time, it happens again and again. That is so for each value of its arguments.
+func WeakFair(of ...any) { mark(false, of) }
+
+func mark(strong bool, of []any) {
+	at, _, _, _ := runtime.Caller(2)
+	marks = append(marks, Mark{at, strong, ListOf(of...)})
+}
+
+// Marks has the marks of the way that Ways has just tried.
+func Marks() []Mark { return slices.Clone(marks) }
+
+// Temporal says what must happen in the end. Its functions look at the state at any later time.
+type Temporal struct {
+	// All has the parts of a ForEach. They must all be true.
+	All []Temporal
+	// If is nil for EventuallyAlways.
+	If, Then func() bool
+}
+
+// EventuallyAlways: from some time on, f is true forever.
+func EventuallyAlways(f func() bool) Temporal { return Temporal{Then: f} }
+
+// LeadsTo: whenever p is true, q is true at that time or later.
+func LeadsTo(p, q func() bool) Temporal { return Temporal{If: p, Then: q} }
+
+// ForEach wants a property for each element of a set.
+func ForEach[T comparable](s Set[T], f func(T) Temporal) Temporal {
+	t := Temporal{All: []Temporal{}}
+	for x := range s.All() {
+		t.All = append(t.All, f(x))
+	}
+	return t
 }
 
 var observing, observed bool
@@ -335,7 +381,7 @@ func Ways(f func(), done func(c *Call, possible bool)) {
 	path, sizes, exploring = nil, nil, true
 	defer func() { exploring = false }()
 	for {
-		at, last = 0, nil
+		at, last, marks = 0, nil, nil
 		done(last0(f))
 		for len(path) > 0 && path[len(path)-1] == sizes[len(path)-1]-1 {
 			path, sizes = path[:len(path)-1], sizes[:len(path)-1]

@@ -296,6 +296,13 @@ end
 
 /-! ## What a model means -/
 
+/-- What a method with the result `spec.Temporal` returns. Its conditions are about the state at any time, and a set gets its value at the beginning. -/
+inductive Temporal where
+  | eventuallyAlways (p : Expr)
+  | leadsTo (p q : Expr)
+  /-- `spec.ForEach(set, func(x T) spec.Temporal { return body })`. -/
+  | forEach (x : String) (set : Expr) (body : Temporal)
+
 structure Model where
   /-- The zero value of the state. -/
   zero : Value
@@ -305,6 +312,11 @@ structure Model where
   invariants : List Expr
   /-- What `spec.MustObserve` has in each observation. -/
   observations : List Expr := []
+  /-- The properties of a step. They have the state before it as the state, and the one after it in the variable `next`. -/
+  steps : List Expr := []
+  /-- The variables of `spec.StrongFair` and `spec.WeakFair` in `Step`, and whether it is the strong one. -/
+  fair : List (String × Bool) := []
+  temporal : List Temporal := []
 
 /-- The state after a function has ended, or none for a mistake. -/
 def End.state : End → Option Value
@@ -320,18 +332,67 @@ inductive Reachable (m : Model) : Value → Prop where
   | init {s} : some s ∈ m.init.after m.zero → Reachable m s
   | step {s t} : Reachable m s → some t ∈ m.step.after s → Reachable m t
 
-/-- Nothing is wrong in any state. -/
+/-- Nothing is wrong in any state or step. A step that changes nothing does not count for the properties of a step. -/
 structure Right (m : Model) : Prop where
   /-- Something was checked. -/
   possible : ∃ s, m.Reachable s
   init : none ∉ m.init.after m.zero
   step : ∀ s, m.Reachable s → none ∉ m.step.after s
   invariants : ∀ s, m.Reachable s → ∀ i ∈ m.invariants, i.eval ⟨s, []⟩ = some (.bool true)
+  steps : ∀ s t, m.Reachable s → some t ∈ m.step.after s → t ≠ s → ∀ p ∈ m.steps, p.eval ⟨s, [("next", t)]⟩ = some (.bool true)
 
-/-- When goint may say `[ok]`: some state has each observation as well, and none is a mistake in any state. -/
+/-! ### What happens in the end -/
+
+/-- What can happen from the beginning on, without an end. At any time, nothing may happen, also forever. -/
+structure Behavior (m : Model) where
+  state : Nat → Value
+  init : some (state 0) ∈ m.init.after m.zero
+  step : ∀ n, state (n + 1) = state n ∨ some (state (n + 1)) ∈ m.step.after (state n)
+
+/-- `Step` can lead from s to t in a way that has given the variable x of a mark the value v. A step that changes nothing has no mark. -/
+def marks (m : Model) (x : String) (v s t : Value) : Bool :=
+  t ≠ s && (m.step.run ⟨s, []⟩).any fun
+    | .next σ | .ret _ σ => σ.state = t && σ.vars.lookup x = some v
+    | .mistake => false
+
+/-- A step with this mark is possible. -/
+def Can (m : Model) (x : String) (v s : Value) : Prop := ∃ t, m.marks x v s t
+
+/-- What is possible again and again happens again and again, for each mark and each value of it. For a weak one, it has to be possible all the time from some point on. -/
+def Fair (m : Model) (b : Behavior m) : Prop := ∀ x strong, (x, strong) ∈ m.fair → ∀ v,
+  (if strong then ∀ n, ∃ k, n ≤ k ∧ m.Can x v (b.state k) else ∃ n, ∀ k, n ≤ k → m.Can x v (b.state k)) →
+    ∀ n, ∃ k, n ≤ k ∧ m.marks x v (b.state k) (b.state (k + 1))
+
+end Model
+
+namespace Temporal
+
+/-- The values of the conditions at the time n. -/
+def valueAt (p : Expr) (vars : List (String × Value)) (b : Nat → Value) (n : Nat) : Option Value := p.eval ⟨b n, vars⟩
+
+/-- No condition is a mistake at any time. -/
+def defined : Temporal → List (String × Value) → (Nat → Value) → Prop
+  | eventuallyAlways p, vars, b => ∀ n, valueAt p vars b n ≠ none
+  | leadsTo p q, vars, b => ∀ n, valueAt p vars b n ≠ none ∧ valueAt q vars b n ≠ none
+  | forEach x set body, vars, b => ∃ elems, set.eval ⟨b 0, vars⟩ = some (.set elems) ∧ ∀ v ∈ elems, body.defined (Value.update x v vars) b
+
+def holds : Temporal → List (String × Value) → (Nat → Value) → Prop
+  | eventuallyAlways p, vars, b => ∃ n, ∀ k, n ≤ k → valueAt p vars b k = some (.bool true)
+  | leadsTo p q, vars, b => ∀ n, valueAt p vars b n = some (.bool true) → ∃ k, n ≤ k ∧ valueAt q vars b k = some (.bool true)
+  | forEach x set body, vars, b => ∀ elems, set.eval ⟨b 0, vars⟩ = some (.set elems) → ∀ v ∈ elems, body.holds (Value.update x v vars) b
+
+end Temporal
+
+namespace Model
+
+/-- A temporal property is true for everything fair that can happen. A mistake counts also if it is not fair. -/
+def Keeps (m : Model) (t : Temporal) : Prop := ∀ b : Behavior m, t.defined [] b.state ∧ (m.Fair b → t.holds [] b.state)
+
+/-- When goint may say `[ok]`: some state has each observation as well, and none is a mistake in any state. And each temporal property is true. -/
 structure Ok (m : Model) : Prop extends m.Right where
   observed : ∀ o ∈ m.observations, ∃ s, m.Reachable s ∧ o.eval ⟨s, []⟩ = some (.bool true)
   observable : ∀ s, m.Reachable s → ∀ o ∈ m.observations, o.eval ⟨s, []⟩ ≠ none
+  temporal : ∀ t ∈ m.temporal, m.Keeps t
 
 end Model
 end Goint.Model
