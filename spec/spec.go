@@ -231,9 +231,20 @@ var (
 	Actions  []string
 )
 
-type stop struct{}
+// stop is the reason why a way ends.
+type stop string
+
+func (s stop) Error() string { return string(s) }
+
+const (
+	// Refused is what RefuseIf panics with.
+	Refused    stop = "the model refuses this call"
+	impossible stop = "spec.Require is false, so this cannot happen"
+)
 
 var (
+	// exploring is whether Ways follows all choices. A test of a model calls its functions without that.
+	exploring   bool
 	path, sizes []int
 	at          int
 	last        *Call
@@ -249,8 +260,11 @@ type Call struct {
 }
 
 func choose(n int) int {
+	if !exploring {
+		panic("a test of a model cannot call what chooses with spec.OneOf or spec.Any")
+	}
 	if n == 0 {
-		panic(stop{})
+		panic(impossible)
 	}
 	if at == len(path) {
 		path, sizes = append(path, 0), append(sizes, n)
@@ -265,12 +279,16 @@ func Any(ways ...func())             { ways[choose(len(ways))]() }
 // Require is for Step: it says what the world cannot do or know.
 func Require(ok bool) {
 	if !ok {
-		panic(stop{})
+		panic(impossible)
 	}
 }
 
 // RefuseIf is for an action: it says what the system refuses.
-func RefuseIf(c bool) { Require(!c) }
+func RefuseIf(c bool) {
+	if c {
+		panic(Refused)
+	}
+}
 
 // Observed is whether the last MustObserve saw what it must.
 var Observed bool
@@ -301,7 +319,8 @@ func Do(name string, action any, args ...any) {
 
 // Ways runs f once for each way through it, and then calls done. The call is nil if f has made none with Do.
 func Ways(f func(), done func(c *Call, possible bool)) {
-	path, sizes = nil, nil
+	path, sizes, exploring = nil, nil, true
+	defer func() { exploring = false }()
 	for {
 		at, last = 0, nil
 		done(last0(f))

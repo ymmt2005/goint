@@ -483,6 +483,45 @@ In Quint, a check that is gone can only be noticed if it has a `//goint:refuses`
 
 In Lean, there is nothing new: a model with a mutant is another model.
 
+## Tests of a model
+
+goint visits every state, so nobody has to write down steps to find a mistake. But one certain order of steps is a good example for readers, and says what the model must do there. This is an ordinary test of Go, in a file `_test.go` next to the model. It makes a state, and calls the actions:
+
+```go
+// Both choose the last seat before one of them pays.
+func TestLastSeat(t *testing.T) {
+	var s Shop
+	s.Init(Settings["one seat"])
+	s.Choose("ann")
+	s.Choose("bob")
+	if !s.Pay("ann") {
+		t.Error("ann has paid first, and has no ticket")
+	}
+	if s.Pay("bob") {
+		t.Error("bob has got a ticket, too")
+	}
+}
+
+func TestTooLate(t *testing.T) {
+	var s Shop
+	s.Init(Settings["one seat"])
+	s.Choose("ann")
+	s.Pay("ann")
+	modeltest.Refuses(t, &s, func() { s.Choose("bob") })
+}
+```
+
+The test is not a part of the model. So everything of Go is possible there, goint does not read it, and `go test` runs it. A test can also begin in another state, such as `s := Shop{Sold: 1}`, and call any function of the model.
+
+- **A call that the model refuses panics**, with `the model refuses this call`. The stack shows the line of the test and the `RefuseIf`. So does a `Require` in `Init` that is false, with another text.
+- **`modeltest.Refuses(t, &s, f)`** is for a call that the model must refuse. The test fails if the model allows it. After a refusal, the state is the one before, as for goint, also if the action has assigned something before its `RefuseIf`.
+- **`spec.OneOf` and `spec.Any` panic.** A test has to say what happens, and a choice at random would make another test each time. So it cannot call `Step`, or an action that chooses.
+
+Such a test does not notice these, and goint does:
+
+- **A call that `Step` never makes**, such as `s.Choose("carl")` if there are only ann and bob. What the world cannot do is a `Require` or a choice in `Step`, which the test does not call.
+- **[What Go goes on with](#where-go-goes-on)**, such as a number that does not fit in an `int`.
+
 ## Testing real code
 
 The model and the real code are in one language and one module, so nothing has to translate names, types or values.
@@ -748,11 +787,12 @@ But running the compiled model is the only way to find out whether goint agrees 
 | Sizes, and other assumptions | [A map of settings](#settings) | A comment for each variant would be one more thing to learn. A map is ordinary Go |
 | A refusal | `spec.RefuseIf(c)`, and `spec.Require(c)` only for the world | With one word for both, readers asked who requires it |
 | An observation | [A method with `spec.MustObserve(c)`](#observations) | A comment, or a prefix for the name. With a prefix, an invariant could be taken for an observation by mistake, and goint would say `[ok]` |
+| One certain order of steps | [An ordinary test of Go](#tests-of-a-model) | goint could have functions for it, as Quint has. But calls, `if` and `t.Error` say the same, and everybody knows them |
 | Mutants | [The comments of Quint](#mutants), with a blank line above a declaration | One form for both languages. A form with `//goint:` in each line would not need the blank line, but would be a second one to learn, and would put mutants into the documentation |
 
 ## What Quint can do and GointML cannot yet
 
-The aim is that a model in Go can say everything that a spec in Quint can, as far as goint supports it. For `fold`, `foldl`, `foldr`, `chooseSome` and `getOnlyElement`, it has loops. This is what is missing, with a first idea for each. **None of these is decided.**
+The aim is that a model in Go can say everything that a spec in Quint can, as far as goint supports it. For `fold`, `foldl`, `foldr`, `chooseSome` and `getOnlyElement`, it has loops. For `run`, `then`, `expect` and `fail`, there are [tests of Go](#tests-of-a-model). This is what is missing, with a first idea for each. **None of these is decided.**
 
 | In Quint | Idea for Go | What is hard |
 |---|---|---|
@@ -760,7 +800,6 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 | Polymorphic operators | Type parameters, such as `[T comparable]` | Little. In [the model of Kafka](#kafkas-consumer-groups), one would save a second function |
 | Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
 | `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
-| `run`, `then`, `expect`, `fail` | A test of Go that calls the methods of the model | What `RefuseIf` and `OneOf` do in compiled Go |
 | `assume` | A condition on the settings | Nothing |
 | Numbers without a limit, `^` | Not planned. An `int` that does not fit is a mistake | |
 | `Int` and `Nat` as sets, for `goint run` | Not planned. `goint verify` cannot use them either | |
@@ -809,6 +848,8 @@ Another prototype, which is not in this repository, translates such models to [t
 literal, a `switch` without a case, and a second value of the type of the state.
 
 **The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, without comments and empty lines, and the shop did not change. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec.
+
+**[Tests of a model](#tests-of-a-model) need only one function**, `modeltest.Refuses`. [The same shop](../manual/examples/tickets/model/shop.go) has [the two tests](../manual/examples/tickets/model/shop_test.go) of its spec in Quint. None of our other specs has any.
 
 **Mutants as comments work.** We put mutants into the shop above and gave each changed file to compiled Go: in a condition, over several lines, for a whole `if`, above an invariant, and in an expression that goes over two lines. Each broke the invariants that it named. `go vet` says nothing about the comments, and `go doc` does not show them if a blank line follows.
 

@@ -72,6 +72,24 @@ func Check[M Model](t *testing.T, dir string) {
 	}
 }
 
+// Refuses is for a test that calls the actions of a model itself. It wants the model to refuse a call of an action. The state s stays as it was before.
+func Refuses[S any](t *testing.T, s *S, call func()) {
+	t.Helper()
+	before := *s
+	defer func() {
+		t.Helper()
+		switch r := recover(); r {
+		case spec.Refused:
+			*s = before
+		case nil:
+			t.Error("the model allows this call")
+		default:
+			panic(r)
+		}
+	}()
+	call()
+}
+
 // Run tests real code against the model in a directory, in one of its Settings. start makes new real code for each run.
 //
 // For each action that Step calls, R has a method with the same name, the same parameters and the same results, and an error at the end, which says that the code refuses the call.
