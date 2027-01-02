@@ -300,12 +300,17 @@ type Mark struct {
 }
 
 // StrongFair is for Step: if this step is possible again and again, it happens again and again. That is so for each value of its arguments.
+//
+//go:noinline
 func StrongFair(of ...any) { mark(true, of) }
 
 // WeakFair is for Step: if this step is possible all the time, it happens again and again. That is so for each value of its arguments.
+//
+//go:noinline
 func WeakFair(of ...any) { mark(false, of) }
 
 func mark(strong bool, of []any) {
+	// The compiler gives two calls on one line the same place if it puts the code of the callers into Step, so they have go:noinline.
 	at, _, _, _ := runtime.Caller(2)
 	marks = append(marks, Mark{at, strong, ListOf(of...)})
 }

@@ -128,14 +128,15 @@ FunctionDecl = "func" [ Receiver ] identifier Parameters [ Result ] Block .
 Result       = Type | "(" Type { "," Type } [ "," ] ")" .
 Receiver     = "(" [ identifier ] [ "*" ] TypeName ")" .
 Parameters   = "(" [ ParameterDecl { "," ParameterDecl } [ "," ] ] ")" .
-ParameterDecl = [ IdentifierList ] ( Type | FunctionType ) .
+ParameterDecl = [ IdentifierList ] ( Type | FunctionType | "*" TypeName ) .   // "*" is only for a property of a step, see "Steps and the end".
 FunctionType = "func" Parameters Result .                         // See "Functions as values".
 
 TemporalDecl = "func" Receiver identifier "(" ")" TemporalBody .  // See "Steps and the end".
 TemporalBody = "spec.Temporal" "{" "return" Temporal [ ";" ] "}" .
-Temporal     = "spec.EventuallyAlways" "(" Argument [ "," ] ")"
-             | "spec.LeadsTo" "(" Argument "," Argument [ "," ] ")"
+Temporal     = "spec.EventuallyAlways" "(" Condition [ "," ] ")"
+             | "spec.LeadsTo" "(" Condition "," Condition [ "," ] ")"
              | "spec.ForEach" "(" Expression "," "func" "(" identifier Type ")" TemporalBody [ "," ] ")" .
+Condition    = FunctionLit | identifier "." identifier .
 ```
 
 There are no type parameters, no embedded fields, no fields with the name `_`, and no type has itself in it.
@@ -222,8 +223,8 @@ A program with this syntax is a model if it also follows these rules. Each of th
 
 **Names and types.** The grammar alone cannot say what a name is, so this rule is about what `go/types` finds:
 
-- Each name stands for one of these: a constant, a type, a field, a function or a method of this package, a parameter, a local variable, `_`, `bool`, `int`, `string`, `true`, `false`, `iota`, `min`, `max`, `nil` as the value of an interface, or something of the package `spec` that this document lists. So `len`, `append`, `make` and `panic` are not possible.
-- Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state, a call with several results, `x.All()` after `range`, and the maps of Go in `Settings` and `spec.MapOf`. A local variable or a parameter can also have [a function](#functions-as-values).
+- Each name stands for one of these: a constant, a type, a field, a function or a method of this package, an imported package, a parameter, a local variable, `_`, `bool`, `int`, `string`, `true`, `false`, `iota`, `min`, `max`, `nil` as the value of an interface, or something of the package `spec` that this document lists. So `len`, `append`, `make` and `panic` are not possible.
+- Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state, `next` in a [property of a step](#what-is-true-of-each-step), a call with several results, `x.All()` after `range`, and the maps of Go in `Settings` and `spec.MapOf`. A local variable or a parameter can also have [a function](#functions-as-values).
 - A type is not a function: there are no conversions, except in constants.
 - A constant string is valid UTF-8.
 
@@ -461,7 +462,7 @@ If somebody writes it as an invariant by mistake, it is mostly false in the firs
 
 ## Steps and the end
 
-An invariant is about one state. Two more kinds of methods are about what happens. Here, two people share a printer, and can wait for a page at the same time. [The whole model](../manual/examples/temporal/model/model.go) is next to [the one in Quint](https://ymmt2005.github.io/goint/temporal.html).
+An invariant is about one state. Other methods are about what happens. Here, two people share a printer, and can wait for a page at the same time. [The whole model](../manual/examples/temporal/model/model.go) is next to [the one in Quint](../manual/examples/temporal/printer.qnt), which [the manual](https://ymmt2005.github.io/goint/temporal.html) explains.
 
 ### What is true of each step
 
@@ -474,7 +475,7 @@ func (p *Printer) OneByOne(next *Printer) bool {
 
 A **property of a step** is an exported pure method of the state with the state after the step as its only parameter, and with the result `bool`. It must be true for each step from a reachable state, except for one that changes nothing. Such a method can say that a number never goes down, or that something is there forever.
 
-`next` is there for the same uses as the receiver, but only for fields and pure methods. Nothing else has such a parameter.
+`next` is there only to read its fields and to call its pure methods. Nothing else has such a parameter.
 
 ### What happens in the end
 
@@ -490,7 +491,7 @@ func (p *Printer) Served() spec.Temporal {
 }
 ```
 
-A **property of the end** is an exported method of the state without a parameter and with the result `spec.Temporal`:
+A **property of the end** is an exported method of the state without a parameter and with the result `spec.Temporal`. Nothing else has this result:
 
 | Go | Meaning |
 |---|---|
@@ -499,6 +500,8 @@ A **property of the end** is an exported method of the state without a parameter
 | `spec.ForEach(s, func(x T) spec.Temporal { ... })` | The property inside is true for each element of s |
 
 **Go shows what they mean**: the method runs once, in the first state. So s has its value from there. The functions f and g get called later, again and again, and see the state of that time. They are [functions](#functions-as-values) without a parameter, and a mistake in one of them is a mistake of the model in every reachable state.
+
+Each of them is a function literal, or a method of the state such as `p.IsBusy`. It cannot be `p.Server.IsUp`: Go would copy `p.Server` in the first state, and the function would never see another one. So write `func() bool { return p.Server.IsUp() }`.
 
 ### Fairness
 
@@ -588,7 +591,7 @@ All other comments mean nothing. The form of the lines, their order, and where t
 
 - **Code is compared as tokens of Go**, with the semicolons that Go adds at the end of a line. The one after the last line of `//@-` or `//@+` does not count. If a mutant takes out whole statements and puts nothing there, the semicolon after them is gone, too.
 - **With the mutant, the package must be a model again**, by the syntax and the rules above. But a name, an import or a function may be left without a use, and a change may be lost. Go refuses the first two, and an author should not have to repair this in a comment. A mutant without `s.Nodes.Set(i, n)` is a useful one.
-- **A mutant does not change what a function is.** The actions and the invariants are those of the model without it. So an action without its `RefuseIf` does not become an invariant, and a pure function must stay pure.
+- **A mutant does not change what a function is.** The actions, the invariants, the observations and the properties of steps and of the end are those of the model without it. So an action without its `RefuseIf` does not become an invariant, and a pure function must stay pure.
 - **`//@breaks` has names of invariants, and of [properties of steps and of the end](#steps-and-the-end).** With the mutant, each of them must be false in at least one [setting](#settings). Nobody has to say which one. A mistake, such as a division by zero, is not enough: then there is no answer, and the mutant fails.
 - **There is no `//@model`.** The package is the model, so it checks all mutants in it. One in a [helper package](#helper-packages) is for each model that imports the package, also through another one, and has all that `//@breaks` names. There must be at least one, so goint has to look at all models of the module. A mutant can also change a constant or an entry of `Settings`.
 - **A mutant must not touch the comment of a declaration.** Above anything at the top level of a file, it needs a blank line after it. It can stand above the comment of the declaration:
@@ -610,7 +613,7 @@ Without the blank line, the mutant would be a part of the documentation. `gofmt`
 **`//goint:refuses` and `//goint:answer` are errors**, and goint says what to write instead: a `RefuseIf` in the action, and a result.
 
 A mutant also counts for [the runs of a test](#testing-real-code). A call **notices** it if the same call in the same state is refused only with or only without the mutant, has another answer, or leads to another state.
-In Quint, a check that is gone can only be noticed if it has a `//goint:refuses`. Here, each `RefuseIf` does. No call can notice a mutant in `Init`, in `Step` itself or in an invariant, since the real code has nothing of these. goint lists the mutants that no call notices, except for those that only change a [promise](#fairness).
+In Quint, a check that is gone can only be noticed if it has a `//goint:refuses`. Here, each `RefuseIf` does. No call can notice a mutant in `Init`, in `Step` itself, or in what is only checked, such as an invariant, since the real code has nothing of these. goint lists the mutants that no call notices, except for those that only change a [promise](#fairness).
 
 In Lean, there is nothing new: a model with a mutant is another model.
 
@@ -650,7 +653,7 @@ func TestTooLate(t *testing.T) {
 - **A call that the model refuses panics**, with `the model refuses this call`. The stack shows the line of the test and the `RefuseIf`.
 - **`modeltest.Refuses(t, &s, f)`** is for a call that the model must refuse. The test fails if the model allows it. After a refusal, the state is the one before, as for goint, also if the action has assigned something before its `RefuseIf`.
 - **The state is an ordinary struct.** So the test looks at its fields, such as `s.Sold`, and asks an invariant with `if !s.NeverOversold()`. An [observation](#observations) panics if its condition is false in this state, so `s.SoldOut()` alone is enough.
-- **A [property of a step](#what-is-true-of-each-step)** needs two states: `before := s`, then a call, and then `before.OneByOne(&s)`. One [of the end](#what-happens-in-the-end) is not for a test, since a test has an end.
+- **A [property of a step](#what-is-true-of-each-step)** needs two states: `before := s`, then a call, and then `before.OneByOne(&s)`. A call that changes nothing does not count, so a test leaves it out if `s == before`. One [of the end](#what-happens-in-the-end) is not for a test, since a test has an end.
 - **`spec.OneOf` and `spec.Any` panic.** A test has to say what happens, and a choice at random would make another test each time. So it cannot call `Step`, or an action or an `Init` that chooses. To try several buyers, it has a loop.
 - **A `Require` in `Init` that is false** panics, too.
 
@@ -713,7 +716,7 @@ This is less than every call in every reachable state, which Theorem 3 needs. Th
 
 **How the runs run.** They do not depend on each other, so they run in parallel. A test can use a part of the real system again for the next run, such as a server with its connections, if nothing of the last run stays in it.
 
-**What the model must look like for this.** `Init` ends in exactly one way. `Step` has only `OneOf`, `Any`, `Require`, `if`, `switch`, local variables, and calls of actions. Each way through it has at most one call, and nothing after it. The actions are exported, and do not choose. What chance decides is an argument, so that the test can
+**What the model must look like for this.** `Init` ends in exactly one way. `Step` has only `OneOf`, `Any`, `Require`, `if`, `switch`, local variables, [promises](#fairness), and calls of actions. Each way through it has at most one call, and nothing after it. The actions are exported, and do not choose. What chance decides is an argument, so that the test can
 make it happen.
 
 **What a passing test says**, if it makes every call in every reachable state, is Theorem 3: for every sequence of calls that the world can make, and not only for those of the test, the real code gives the answers of the model, and `Same` finds no difference after them. This needs two assumptions about the real code, and no test can show them:
@@ -849,10 +852,11 @@ So the payments of several buyers overlap in every order, and each order gives t
 | Abstract syntax, and which functions are pure | `Stmt`, `Stmt.pure`, `Stmt.ok` | [Syntax.lean](../proofs/Goint/Model/Syntax.lean) |
 | The meaning | `Expr.eval`, `Stmt.run`, `Model.Right`, `Model.Ok`, and `Temporal.holds` with `Model.Fair` for [the end](#steps-and-the-end) | [Semantics.lean](../proofs/Goint/Model/Semantics.lean) |
 | **Theorem 1.** A pure body ends in exactly one way, and does not change the state | `pure_run` | [Search.lean](../proofs/Goint/Model/Search.lean) |
-| **Theorem 2.** If `Init` leads to a state, and a set of states has all that `Init` and `Step` lead to, and nothing is wrong in them, the model is right. If each of them is reachable, they have all observations, and the properties of the end are true, goint may say `[ok]` | `right_of_closed`, `ok_of_closed` | [Search.lean](../proofs/Goint/Model/Search.lean) |
+| **Theorem 2.** If `Init` leads to a state, and a set of states has all that `Init` and `Step` lead to, and nothing is wrong in them or in the steps from them, the model is right. If each of them is reachable, they have all observations, and the properties of the end are true, goint may say `[ok]` | `right_of_closed`, `ok_of_closed` | [Search.lean](../proofs/Goint/Model/Search.lean) |
 | **Theorem 3.** What a passing test says | `tested` | [Test.lean](../proofs/Goint/Model/Test.lean) |
 | The shop above is right in both settings, and facts about Go and the package `spec` in which a mistake is likely | `one_seat_ok`, `two_seats_ok` | [Examples.lean](../proofs/Goint/Model/Examples.lean) |
 | The printer above serves everybody, and does not without its `WeakFair` | `printer_ok`, `printer_can_stop` | [Examples.lean](../proofs/Goint/Model/Examples.lean) |
+| Ann can pay only while a door is open, and it opens and closes. With `StrongFair`, she pays at some time, and with `WeakFair`, she may not | `door_strong`, `door_weak` | [Examples.lean](../proofs/Goint/Model/Examples.lean) |
 
 That everything comes to an end needs no theorem, since Lean refuses a function if it cannot see this.
 
@@ -904,8 +908,8 @@ Lean begins with the abstract syntax, after `go/types`. What is not in this tabl
 | An invariant | A `call` of it in `invariants` |
 | An observation | What its `spec.MustObserve` has, in `observations` |
 | A property of a step | A `call` of it in `steps`, with the variable `next` as its argument. In a method that it calls for `next`, the receiver is an argument, too, and not `self` |
-| `spec.StrongFair(e, f)`, `spec.WeakFair(e, f)` | An assignment of a struct with the fields `1`, `2` and so on to a new variable. `fair` has this variable, and whether it is the strong one. Each of them in the source has a variable of its own |
-| A property of the end | What it returns, in `temporal`. The functions are `call`s without arguments |
+| `spec.StrongFair(e, f)`, `spec.WeakFair(e, f)` | An assignment of a struct with the fields `1`, `2` and so on to a new variable. `fair` has this variable, and whether it is the strong one. Each of them in the source has a variable of its own. In Lean, such a promise is called a mark |
+| A property of the end | What it returns, in `temporal`. Each condition is a `call` of its function, with the variables around it that it reads as arguments |
 
 ### How goint would be tested
 
@@ -943,7 +947,7 @@ But running the compiled model is the only way to find out whether goint agrees 
 | An observation | [A method with `spec.MustObserve(c)`](#observations) | A comment, or a prefix for the name. With a prefix, an invariant could be taken for an observation by mistake, and goint would say `[ok]` |
 | One certain order of steps | [An ordinary test of Go](#tests-of-a-model) | goint could have functions for it, as Quint has. But calls, `if` and `t.Error` say the same, and everybody knows them |
 | What is true of each step | [A method that gets the next state](#what-is-true-of-each-step) | In Quint, this needs `always`, `next` and `orKeep`. Here, it is an invariant about two states, and nothing new to learn |
-| Fairness | [`spec.StrongFair` and `spec.WeakFair` in `Step`](#fairness) | There, a promise is always about something that `Step` can do, so it can be kept. In a formula, as in Quint, one can promise a step that is never possible. Then no run is fair, and every property is true. A formula would also have to repeat the choices and conditions of `Step`. But a property does not show what it relies on, so `[ok]` has to. TLA+ also has the fairness next to the steps in most specs |
+| Fairness | [`spec.StrongFair` and `spec.WeakFair` in `Step`](#fairness) | There, a promise is always about something that `Step` can do, so it can be kept. In a formula, as in Quint, one can promise an action that `step` does not have. Then it can be that no run is fair, and every property is true. A formula would also have to repeat the choices and conditions of `Step`. But a property does not show what it relies on, so `[ok]` has to. TLA+ also has the fairness next to the steps in most specs |
 | What can be said about the end | [`LeadsTo`, `EventuallyAlways` and `ForEach`](#what-happens-in-the-end) | All that our designs need. Operators that can be put together in any way, as in Quint, would say more, but formulas with several of them are hard to read |
 | A rule that two models share | [A helper package](#helper-packages), without a state | A model inside another one would need an answer to whose invariants count, and who refuses |
 | Mutants | [The comments of Quint](#mutants), with a blank line above a declaration | One form for both languages. A form with `//goint:` in each line would not need the blank line, but would be a second one to learn, and would put mutants into the documentation |
@@ -1120,6 +1124,6 @@ We also ported [the model of MongoDB's storage](../oss/mongodb), and its test of
 - **The rules of this design are a [helper package](#helper-packages),** since in Quint, a table of cases has them as well. The table is not ported, and no other model imports the package yet. So how goint finds the models for a mutant there has not been tried.
 - **Methods are good for such rules.** In Quint, `take(draft, who, batch)` is a function with the draft as its first argument. Here, it is `draft.Take(who, batch)`, and the package says with the name of the type what it is about.
 
-### What is not known
+### What no port needed
 
 Every design with steps in this repository that has a test of real code is a model in Go now, and no port needed what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet).

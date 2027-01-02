@@ -1,4 +1,4 @@
-// Package model is one printer for two people, as ../printer.qnt. It is a port for an experiment with models in Go, see docs/gointml.md.
+// Package model is one printer for two people, as ../printer.qnt, which does not have OneByOne. It is a port for an experiment with models in Go, see docs/gointml.md.
 package model
 
 import "github.com/ymmt2005/goint/spec"

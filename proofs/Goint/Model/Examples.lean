@@ -255,6 +255,9 @@ def mutant : Int → Model := shop (.lit (.bool false))
 
 def people : List String := ["ann", "bob"]
 def waits (p : Expr) : Expr := op .has [state "Waiting", p]
+-- The functions in `Served`. They read the variable `person` around them, so it is their argument.
+def asks : Expr := .call (.cons "person" (var "person") .nil) (.give (waits (var "person")))
+def served : Expr := .call (.cons "person" (var "person") .nil) (.give (op .not [waits (var "person")]))
 
 /-- The printer, with a mark or without. The variable of `spec.WeakFair(person)` is `fair`. -/
 def printer (isFair : Bool) : Model where
@@ -268,11 +271,12 @@ def printer (isFair : Bool) : Model where
         set "fair" (.struct (.cons "1" (var "person") .nil)),
         .call "Print" (.cons "person" (var "person") .nil) (block [refuseIf (op .not [waits (var "person")]), put (.field .self "Waiting") (op .remove [state "Waiting", var "person"])])]]]
   invariants := []
-  -- OneByOne: in each step, somebody asks or gets a page, so the number of those who wait changes by one.
-  steps := [.or (op .eq [op .len [.field (var "next") "Waiting"], op .add [op .len [state "Waiting"], 1]])
-    (op .eq [op .len [state "Waiting"], op .add [op .len [.field (var "next") "Waiting"], 1]])]
+  -- return next.Waiting.Minus(p.Waiting).Len()+p.Waiting.Minus(next.Waiting).Len() == 1
+  steps := [.call (.cons "next" (var "next") .nil) (.give (op .eq [op .add [
+    op .len [op .minus [.field (var "next") "Waiting", state "Waiting"]],
+    op .len [op .minus [state "Waiting", .field (var "next") "Waiting"]]], 1]))]
   fair := if isFair then [("fair", false)] else []
-  temporal := [.forEach "person" (.lit (.set (people.map .string))) (.leadsTo (waits (var "person")) (op .not [waits (var "person")]))]
+  temporal := [.forEach "person" (.lit (.set (people.map .string))) (.leadsTo asks served)]
 
 -- goint finds as many states for manual/examples/temporal/printer.qnt.
 #guard ((printer true).states 2).length = 4
@@ -295,19 +299,19 @@ theorem printer_ok : (printer true).Ok := by
   subst ht
   have mem := printer_state b
   -- What follows is about all four states, or all steps between two of them.
-  have defined : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, (waits (var "person")).eval ⟨s, [("person", .string p)]⟩ ≠ none ∧
-      (op .not [waits (var "person")]).eval ⟨s, [("person", .string p)]⟩ ≠ none := by decide +kernel
-  have can : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, (op .not [waits (var "person")]).eval ⟨s, [("person", .string p)]⟩ ≠ some (.bool true) →
+  have defined : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, asks.eval ⟨s, [("person", .string p)]⟩ ≠ none ∧
+      served.eval ⟨s, [("person", .string p)]⟩ ≠ none := by decide +kernel
+  have can : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, served.eval ⟨s, [("person", .string p)]⟩ ≠ some (.bool true) →
       ∃ t ∈ (printer true).states 2, (printer true).marks "fair" (mark p) s t := by decide +kernel
   have prints : ∀ p ∈ people, ∀ s ∈ (printer true).states 2, ∀ t ∈ (printer true).states 2, (printer true).marks "fair" (mark p) s t →
-      (op .not [waits (var "person")]).eval ⟨t, [("person", .string p)]⟩ = some (.bool true) := by decide +kernel
+      served.eval ⟨t, [("person", .string p)]⟩ = some (.bool true) := by decide +kernel
   refine ⟨⟨_, rfl, fun v hv n => ?_⟩, fun fair elems he v hv n _ => ?_⟩
   · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hv
     exact defined p hp _ (mem n)
   · cases he
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hv
     apply Classical.byContradiction; intro never
-    have never : ∀ k, n ≤ k → (op .not [waits (var "person")]).eval ⟨b.state k, [("person", .string p)]⟩ ≠ some (.bool true) := fun k hk h => never ⟨k, hk, h⟩
+    have never : ∀ k, n ≤ k → served.eval ⟨b.state k, [("person", .string p)]⟩ ≠ some (.bool true) := fun k hk h => never ⟨k, hk, h⟩
     obtain ⟨k, hk, h⟩ := fair "fair" false (by simp [printer]) (mark p) (by
       simp only [Bool.false_eq_true, ite_false]
       exact ⟨n, fun k hk => let ⟨t, _, h⟩ := can p hp _ (mem k) (never k hk); ⟨t, h⟩⟩) n
@@ -328,5 +332,114 @@ theorem printer_can_stop : ¬ (printer false).Ok := by
   have : b.state k = waiting ["ann"] := by simp [b]; omega
   rw [Temporal.valueAt, this] at h
   exact absurd h (by decide +kernel)
+
+/-! ## A door, for which weak fairness is not enough -/
+
+section
+open Model
+
+/-- The door opens and closes. Ann can pay only while it is open, and then it stays open. -/
+def door (strong : Bool) : Model where
+  zero := (Ty.struct [("Open", .bool), ("Paid", .bool)]).zero
+  init := .skip
+  step := anyOf [
+    block [set "turn" (.struct .nil), .call "Turn" .nil (block [refuseIf (state "Paid"), put (.field .self "Open") (op .not [state "Open"])])],
+    block [set "pay" (.struct .nil), .call "Pay" .nil (block [refuseIf (op .not [state "Open"]), refuseIf (state "Paid"), put (.field .self "Paid") (.lit (.bool true))])]]
+  invariants := []
+  fair := [("turn", false), ("pay", strong)]
+  temporal := [.eventuallyAlways (state "Paid")]
+
+def doorIs (o p : Bool) : Value := .struct [("Open", .bool o), ("Paid", .bool p)]
+def doors : List Value := [doorIs false false, doorIs true false, doorIs true true]
+
+/-- With weak fairness, the door opens and closes forever. This run is fair, since nobody can pay all the time. -/
+theorem door_weak : ¬ (door false).Ok := by
+  intro ok
+  have turns : ∀ n, (door false).marks "turn" (.struct []) (doorIs (n % 2 = 1) false) (doorIs ((n + 1) % 2 = 1) false) := by
+    intro n
+    rcases Nat.mod_two_eq_zero_or_one n with h | h
+    · have h' : (n + 1) % 2 = 1 := by omega
+      rw [h, h']; decide +kernel
+    · have h' : (n + 1) % 2 = 0 := by omega
+      rw [h, h']; decide +kernel
+  let b : Behavior (door false) := {
+    state := fun n => doorIs (n % 2 = 1) false
+    init := by decide +kernel
+    step := fun n => by
+      right
+      rcases Nat.mod_two_eq_zero_or_one n with h | h
+      · have h' : (n + 1) % 2 = 1 := by omega
+        simp only [h, h']; decide +kernel
+      · have h' : (n + 1) % 2 = 0 := by omega
+        simp only [h, h']; decide +kernel }
+  have fair : (door false).Fair b := by
+    intro x strong hx v can
+    simp only [door, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hx
+    rcases hx with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp only [Bool.false_eq_true, ite_false] at can <;> obtain ⟨n, can⟩ := can
+    · -- Each step of this run has the mark of Turn, and v can only be the value of this mark.
+      obtain ⟨t, ht⟩ := can n (Nat.le_refl n)
+      have only : ∀ s ∈ doors, ((door false).step.run ⟨s, []⟩).all (fun | .next σ | .ret _ σ => σ.vars.lookup "turn" = none ∨ σ.vars.lookup "turn" = some (.struct []) | .mistake => true) := by decide +kernel
+      have mem : b.state n ∈ doors := by
+        rcases Nat.mod_two_eq_zero_or_one n with h | h <;> simp [b, h, doors]
+      simp only [marks, Bool.and_eq_true, List.any_eq_true] at ht
+      obtain ⟨_, e, he, h⟩ := ht
+      have := List.all_eq_true.mp (only _ mem) e he
+      have hv : v = .struct [] := by cases e <;> simp_all
+      subst hv
+      exact fun m => ⟨m, Nat.le_refl m, turns m⟩
+    · -- At every second time, it is closed.
+      exfalso
+      obtain ⟨t, ht⟩ := can (2 * n) (by omega)
+      have closed : b.state (2 * n) = doorIs false false := by simp [b]
+      rw [closed] at ht
+      have none_ : ((door false).step.run ⟨doorIs false false, []⟩).all (fun | .next σ | .ret _ σ => σ.vars.lookup "pay" = none | .mistake => true) := by decide +kernel
+      simp only [marks, Bool.and_eq_true, List.any_eq_true] at ht
+      obtain ⟨_, e, he, h⟩ := ht
+      have := List.all_eq_true.mp none_ e he
+      cases e <;> simp_all
+  obtain ⟨n, h⟩ := (ok.temporal _ (by simp [door]; rfl) b).2 fair
+  have h := h n (Nat.le_refl n)
+  revert h
+  simp only [Temporal.valueAt, b]
+  rcases Nat.mod_two_eq_zero_or_one n with h | h <;> rw [h] <;> decide +kernel
+
+/-- With strong fairness, Ann pays, and that stays. -/
+theorem door_strong : (door true).Ok := by
+  have closed : (door true).closed doors := by decide +kernel
+  refine ok_of_closed (states := doors) (fun s h => reachable_of_states 2 s (by revert s; decide +kernel)) closed (by decide +kernel) ?_
+  intro t ht b
+  simp only [door, List.mem_singleton] at ht
+  subst ht
+  have mem := fun n => all_of_closed closed _ (b.reachable n)
+  have defined : ∀ s ∈ doors, (state "Paid").eval ⟨s, []⟩ ≠ none := by decide +kernel
+  refine ⟨fun n => defined _ (mem n), fun fair => ?_⟩
+  apply Classical.byContradiction; intro never
+  have stays : ∀ s ∈ doors, ∀ t ∈ doors, (t = s ∨ some t ∈ (door true).step.after s) → (state "Paid").eval ⟨s, []⟩ = some (.bool true) →
+      (state "Paid").eval ⟨t, []⟩ = some (.bool true) := by decide +kernel
+  have later : ∀ n, (state "Paid").eval ⟨b.state n, []⟩ = some (.bool true) → ∀ i, (state "Paid").eval ⟨b.state (n + i), []⟩ = some (.bool true) := by
+    intro n h i
+    induction i with
+    | zero => exact h
+    | succ i ih => exact stays _ (mem (n + i)) _ (mem (n + i + 1)) (b.step (n + i)) ih
+  have unpaid : ∀ n, (state "Paid").eval ⟨b.state n, []⟩ ≠ some (.bool true) := fun n h => never ⟨n, fun k hk => by
+    have := later n h (k - n)
+    rwa [Nat.add_sub_cancel' hk] at this⟩
+  have canTurn : ∀ s ∈ doors, (state "Paid").eval ⟨s, []⟩ ≠ some (.bool true) → ∃ t ∈ doors, (door true).marks "turn" (.struct []) s t := by decide +kernel
+  have canPay : ∀ s ∈ doors, ∀ t ∈ doors, (door true).marks "turn" (.struct []) s t → (∃ u ∈ doors, (door true).marks "pay" (.struct []) s u) ∨ (∃ u ∈ doors, (door true).marks "pay" (.struct []) t u) := by decide +kernel
+  have pays : ∀ s ∈ doors, ∀ t ∈ doors, (door true).marks "pay" (.struct []) s t → (state "Paid").eval ⟨t, []⟩ = some (.bool true) := by decide +kernel
+  have turn := fair "turn" false (by simp [door]) (.struct []) (by
+    simp only [Bool.false_eq_true, ite_false]
+    exact ⟨0, fun k _ => let ⟨t, _, h⟩ := canTurn _ (mem k) (unpaid k); ⟨t, h⟩⟩)
+  obtain ⟨k, _, h⟩ := fair "pay" true (by simp [door]) (.struct []) (by
+    simp only [ite_true]
+    intro n
+    obtain ⟨k, hk, h⟩ := turn n
+    rcases canPay _ (mem k) _ (mem (k + 1)) h with ⟨u, _, h⟩ | ⟨u, _, h⟩
+    · exact ⟨k, hk, u, h⟩
+    · exact ⟨k + 1, by omega, u, h⟩) 0
+  exact unpaid (k + 1) (pays _ (mem k) _ (mem (k + 1)) h)
+
+
+end
 
 end Goint.Model.Examples

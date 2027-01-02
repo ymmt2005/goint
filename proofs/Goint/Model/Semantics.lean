@@ -314,7 +314,7 @@ structure Model where
   observations : List Expr := []
   /-- The properties of a step. They have the state before it as the state, and the one after it in the variable `next`. -/
   steps : List Expr := []
-  /-- The variables of `spec.StrongFair` and `spec.WeakFair` in `Step`, and whether it is the strong one. -/
+  /-- The marks, which are the variables of `spec.StrongFair` and `spec.WeakFair` in `Step`, and whether each is a strong one. The document calls them promises. -/
   fair : List (String × Bool) := []
   temporal : List Temporal := []
 
@@ -367,7 +367,7 @@ end Model
 
 namespace Temporal
 
-/-- The values of the conditions at the time n. -/
+/-- The value of a condition at the time n. -/
 def valueAt (p : Expr) (vars : List (String × Value)) (b : Nat → Value) (n : Nat) : Option Value := p.eval ⟨b n, vars⟩
 
 /-- No condition is a mistake at any time. -/
@@ -376,6 +376,7 @@ def defined : Temporal → List (String × Value) → (Nat → Value) → Prop
   | leadsTo p q, vars, b => ∀ n, valueAt p vars b n ≠ none ∧ valueAt q vars b n ≠ none
   | forEach x set body, vars, b => ∃ elems, set.eval ⟨b 0, vars⟩ = some (.set elems) ∧ ∀ v ∈ elems, body.defined (Value.update x v vars) b
 
+/-- What a property says about all that happens from the beginning on. The set of `forEach` has its value from the first state. -/
 def holds : Temporal → List (String × Value) → (Nat → Value) → Prop
   | eventuallyAlways p, vars, b => ∃ n, ∀ k, n ≤ k → valueAt p vars b k = some (.bool true)
   | leadsTo p q, vars, b => ∀ n, valueAt p vars b n = some (.bool true) → ∃ k, n ≤ k ∧ valueAt q vars b k = some (.bool true)

@@ -1,9 +1,9 @@
 package modeltest
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
-	"testing"
 
 	"github.com/ymmt2005/goint/spec"
 )
@@ -14,19 +14,20 @@ type change struct {
 	marks []spec.Mark
 }
 
-func (x *explorer[M]) checkSteps(t *testing.T, m reflect.Method) {
+// checkSteps returns what is wrong with a property of a step, or "".
+func (x *explorer[M]) checkSteps(m reflect.Method) string {
 	for from := range x.states {
 		for _, c := range x.changes[from] {
 			if !m.Func.Call([]reflect.Value{reflect.ValueOf(copyOf(x.states[from])), reflect.ValueOf(copyOf(x.states[c.to]))})[0].Bool() {
-				t.Errorf("%s is false for the step from %+v to %+v", m.Name, reflect.ValueOf(x.states[from]).Elem(), reflect.ValueOf(x.states[c.to]).Elem())
-				return
+				return fmt.Sprintf("%s is false for the step from %+v to %+v", m.Name, reflect.ValueOf(x.states[from]).Elem(), reflect.ValueOf(x.states[c.to]).Elem())
 			}
 		}
 	}
+	return ""
 }
 
-// checkTemporal asks the method in each initial state what must happen in the end, and then looks for a run without an end in which it does not.
-func (x *explorer[M]) checkTemporal(t *testing.T, m reflect.Method) {
+// checkTemporal asks the method in each initial state what must happen in the end, and then looks for a run without an end in which it does not. It returns what is wrong, or "".
+func (x *explorer[M]) checkTemporal(m reflect.Method) string {
 	for i, first := range x.first {
 		if first.call != nil {
 			continue // not an initial state
@@ -39,25 +40,31 @@ func (x *explorer[M]) checkTemporal(t *testing.T, m reflect.Method) {
 			return f()
 		}
 		all := x.from([]int{i}, func(int) bool { return true })
-		var check func(p spec.Temporal) bool
-		check = func(p spec.Temporal) bool {
+		var check func(p spec.Temporal) string
+		check = func(p spec.Temporal) string {
 			if p.All != nil {
-				return !slices.ContainsFunc(p.All, func(p spec.Temporal) bool { return !check(p) })
+				for _, p := range p.All {
+					if wrong := check(p); wrong != "" {
+						return wrong
+					}
+				}
+				return ""
 			}
 			never := make([]bool, len(x.states)) // where Then is false
 			for _, s := range all {
 				never[s] = !in(s, p.Then)
 			}
 			if p.If == nil {
-				return x.noEnd(t, m.Name, all, func(s int) bool { return never[s] })
+				return x.noEnd(m.Name, all, func(s int) bool { return never[s] })
 			}
-			begin := slices.DeleteFunc(slices.Clone(all), func(s int) bool { return !never[s] || !in(s, p.If) })
-			return x.noEnd(t, m.Name, x.from(begin, func(s int) bool { return never[s] }), func(int) bool { return true })
+			begin := slices.DeleteFunc(slices.Clone(all), func(s int) bool { return !in(s, p.If) || !never[s] }) // asks If in every state, since a mistake counts everywhere
+			return x.noEnd(m.Name, x.from(begin, func(s int) bool { return never[s] }), func(int) bool { return true })
 		}
-		if !check(property) {
-			return
+		if wrong := check(property); wrong != "" {
+			return wrong
 		}
 	}
+	return ""
 }
 
 // from returns the states to which steps lead from some states, all in states that are allowed.
@@ -76,8 +83,8 @@ func (x *explorer[M]) from(states []int, allowed func(int) bool) []int {
 	return out
 }
 
-// noEnd says that no fair run stays in these states forever and is in a bad one again and again.
-func (x *explorer[M]) noEnd(t *testing.T, name string, states []int, bad func(int) bool) bool {
+// noEnd looks for a fair run that stays in these states forever and is in a bad one again and again. It returns what is wrong, or "".
+func (x *explorer[M]) noEnd(name string, states []int, bad func(int) bool) string {
 	for _, part := range x.parts(states) {
 		if !slices.ContainsFunc(part, bad) {
 			continue
@@ -121,14 +128,13 @@ func (x *explorer[M]) noEnd(t *testing.T, name string, states []int, bad func(in
 		}
 		if len(left) == len(part) {
 			s := part[slices.IndexFunc(part, bad)]
-			t.Errorf("%s is false: a run can be in this state again and again, or stay there, among %d states: %+v", name, len(part), reflect.ValueOf(x.states[s]).Elem())
-			return false
+			return fmt.Sprintf("%s is false: a run can be in this state again and again, or stay there, among %d states: %+v", name, len(part), reflect.ValueOf(x.states[s]).Elem())
 		}
-		if !x.noEnd(t, name, left, bad) {
-			return false
+		if wrong := x.noEnd(name, left, bad); wrong != "" {
+			return wrong
 		}
 	}
-	return true
+	return ""
 }
 
 // parts returns the strongly connected parts of some states, by the algorithm of Tarjan. A state without a loop is a part, too, since nothing may happen any more.

@@ -48,12 +48,16 @@ func Check[M Model](t *testing.T, dir string) {
 			for i := range typ.NumMethod() {
 				m, seen := typ.Method(i), false
 				if m.Type.NumIn() == 2 && m.Type.In(1) == typ && m.Type.NumOut() == 1 {
-					x.checkSteps(t, m)
+					if wrong := x.checkSteps(m); wrong != "" {
+						t.Error(wrong)
+					}
 					continue
 				}
 				if m.Type.NumIn() == 1 && m.Type.NumOut() == 1 && m.Type.Out(0) == reflect.TypeFor[spec.Temporal]() {
 					if x.complete() {
-						x.checkTemporal(t, m)
+						if wrong := x.checkTemporal(m); wrong != "" {
+							t.Error(wrong)
+						}
 					}
 					continue
 				}

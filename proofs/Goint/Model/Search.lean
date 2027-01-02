@@ -100,7 +100,7 @@ theorem pure_run : (b : Stmt) → b.pure → ∀ σ, ∃ e, b.run σ = [e] ∧ e
 
 namespace Model
 
-/-- Whether these states are all, and nothing is wrong with any of them. -/
+/-- Whether these states are all, and nothing is wrong in them or in the steps from them. -/
 def closed (m : Model) (states : List Value) : Bool :=
   let known := fun | some s => decide (s ∈ states) | none => false
   !(m.init.after m.zero).isEmpty && (m.init.after m.zero).all known && states.all fun s =>
@@ -117,7 +117,7 @@ theorem all_of_closed {m : Model} {states : List Value} (h : m.closed states) : 
   | init h => simpa using hi _ h
   | step _ h ih => simpa using (hs _ ih).1.1 _ h
 
-/-- **Theorem 2.** If a set of states has the initial ones, and also each state that a step leads to from one of them, a model without a mistake in these states is right in all that it can reach. -/
+/-- **Theorem 2.** If a set of states has the initial ones, and also each state that a step leads to from one of them, and nothing is wrong in these states or in the steps from them, the model is right. -/
 theorem right_of_closed {m : Model} {states : List Value} (h : m.closed states) : m.Right := by
   have all := all_of_closed h
   simp only [closed, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
