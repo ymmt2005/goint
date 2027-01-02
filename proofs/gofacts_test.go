@@ -19,6 +19,8 @@ func (redeemed) isPhase() {}
 
 func (a approved) user() int { return a.User }
 
+func never(func() int) int { return 0 }
+
 func twice(n int, f func(int) int) int { return f(f(n)) }
 
 func user(from phase) int {
@@ -65,6 +67,11 @@ func TestGoFacts(t *testing.T) {
 		{"a function reads a variable when it is called", func() any { n := one; f := func(a int) int { return a + n }; n = 5; return f(2) }, "7"},
 		{"a function as an argument", func() any { n := 5; return twice(2, func(a int) int { return a + n }) }, "12"},
 		{"a method as a function", func() any { v := approved{1}; f := v.user; v.User = 2; _ = v; return f() }, "1"},
+		{"two active calls of a function", func() any {
+			p := func(g func(h func(int) int) int, n int) int { x := n; return g(func(y int) int { return x + y }) }
+			return p(func(h func(int) int) int { return p(func(k func(int) int) int { return h(10)*1000 + k(100) }, 2) }, one)
+		}, "11102"},
+		{"a method of nothing as an argument", func() any { var none []approved; return never(none[zero].user) }, mistake},
 		{"case nil", func() any {
 			var p phase
 			switch p.(type) {
@@ -98,11 +105,11 @@ func TestGoFacts(t *testing.T) {
 			}
 			return x
 		}, "18"},
+		{"the smallest number % -1", func() any { return math.MinInt64 % -int64(one) }, "0"},
 		// From here, Go goes on. For a model, these are mistakes.
 		{"a type switch without nil", func() any { return sign(nil) }, "0"},
 		{"the largest number + 1", func() any { return math.MaxInt64 + int64(one) }, fmt.Sprint(math.MinInt64)},
 		{"the smallest number / -1", func() any { return math.MinInt64 / -int64(one) }, fmt.Sprint(math.MinInt64)},
-		{"the smallest number % -1", func() any { return math.MinInt64 % -int64(one) }, "0"},
 	} {
 		got := func() (s string) {
 			defer func() {

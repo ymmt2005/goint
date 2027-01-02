@@ -5,8 +5,8 @@ import Goint.Model.Value
 
 The section "From Go to Lean" of docs/gointml.md has a table from Go to these trees. It is what is left of a model after `go/types` has found no mistake, with these changes:
 
-- Each name stands for one variable, so there are no scopes.
-- A call has the body of its function in it. No function calls itself, so this comes to an end.
+- Each name stands for one variable, so there are no scopes. Each copy of a body has variables of its own.
+- A call has the body of its function in it, also if a variable has the function. No function calls itself, so this comes to an end.
 - What can be written with something else is not here, such as `switch`, `x++` and `x.Append(1)`, which is an assignment to x here.
 -/
 
@@ -56,9 +56,9 @@ inductive Expr where
   | prim (op : Prim) (args : Args)
   | and (a b : Expr)
   | or (a b : Expr)
-  /-- The body is that of a function literal with the parameter x. -/
+  /-- The body is that of a function with the parameter x. -/
   | each (op : Each) (x : String) (set : Expr) (body : Stmt)
-  /-- A call of a function with a result. The names are its parameters. -/
+  /-- A call of a function with a result. The names are its parameters, its receiver, and the variables around a function literal that it reads. -/
   | call (args : Args) (body : Stmt)
 /-- Expressions with names, for which some uses have none. -/
 inductive Args where

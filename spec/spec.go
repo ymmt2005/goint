@@ -217,7 +217,7 @@ func Apply[T, U comparable](s Set[T], f func(T) U) Set[U] {
 
 // What follows makes the choices.
 
-// Settings are those of the model, and Actions has the names of the actions that Step calls. Package modeltest puts them here.
+// Settings are those of the model, and Actions has the names of the actions that Step or another action calls. Package modeltest puts them here.
 var (
 	Settings any
 	Actions  []string

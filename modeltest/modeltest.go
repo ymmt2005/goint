@@ -55,7 +55,8 @@ func Check[M Model](t *testing.T, dir string) {
 					continue
 				}
 				for _, s := range x.states {
-					out := m.Func.Call([]reflect.Value{reflect.ValueOf(s)})
+					spec.Observed = false
+					out := m.Func.Call([]reflect.Value{reflect.ValueOf(copyOf(s))})
 					if invariant && !out[0].Bool() {
 						t.Errorf("%s is false in %+v", m.Name, reflect.ValueOf(s).Elem())
 						break
@@ -218,9 +219,7 @@ func (x *explorer[M]) steps(from int) []step {
 	var s M
 	seen, out := map[callKey]step{}, []step{}
 	spec.Ways(func() {
-		p := reflect.New(reflect.TypeFor[M]().Elem())
-		p.Elem().Set(reflect.ValueOf(x.states[from]).Elem())
-		s = p.Interface().(M)
+		s = copyOf(x.states[from])
 		s.Step()
 	}, func(c *spec.Call, possible bool) {
 		if c == nil && possible {
@@ -245,6 +244,12 @@ func (x *explorer[M]) steps(from int) []step {
 	})
 	x.next[from] = out
 	return out
+}
+
+func copyOf[M Model](s M) M {
+	p := reflect.New(reflect.TypeFor[M]().Elem())
+	p.Elem().Set(reflect.ValueOf(s).Elem())
+	return p.Interface().(M)
 }
 
 // path has the steps from the initial state to another one.
@@ -283,7 +288,7 @@ func prepared(t *testing.T, dir string) bool {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text, has, err := mark(f, text)
+		text, has, called, err := mark(f, text)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -298,8 +303,9 @@ func prepared(t *testing.T, dir string) bool {
 		if err := os.WriteFile(replace[f], text, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range regexp.MustCompile(`spec\.Do\("(\w+)"`).FindAllSubmatch(text, -1) {
-			last, actions = replace[f], append(actions, string(m[1]))
+		actions = append(actions, called...)
+		if bytes.Contains(text, []byte("spec.Do(")) {
+			last = replace[f]
 		}
 	}
 	if last == "" {
@@ -319,7 +325,7 @@ func prepared(t *testing.T, dir string) bool {
 	if err := os.WriteFile(filepath.Join(tmp, "overlay.json"), overlay, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	name := "^" + strings.ReplaceAll(t.Name(), "/", "$/^") + "$"
+	name := "^" + strings.ReplaceAll(regexp.QuoteMeta(t.Name()), "/", "$/^") + "$"
 	args := []string{"test", "-v", "-count=1", "-failfast", "-overlay=" + filepath.Join(tmp, "overlay.json"), "-run=" + name}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
@@ -344,17 +350,17 @@ func prepared(t *testing.T, dir string) bool {
 	return false
 }
 
-// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x), and says whether the file has the Settings.
-func mark(name string, text []byte) ([]byte, bool, error) {
+// mark changes each call s.Action(x) in Step to spec.Do("Action", s.Action, x). It says whether the file has the Settings, and which methods of the state are called as statements, so they are actions.
+func mark(name string, text []byte) (marked []byte, settings bool, actions []string, err error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
 	}
 	out, at := []byte{}, 0
 	for _, d := range file.Decls {
 		f, ok := d.(*ast.FuncDecl)
-		if !ok || f.Recv == nil || f.Name.Name != "Step" {
+		if !ok || f.Recv == nil || len(f.Recv.List[0].Names) == 0 {
 			continue
 		}
 		for n := range ast.Preorder(f.Body) {
@@ -373,6 +379,10 @@ func mark(name string, text []byte) ([]byte, bool, error) {
 			if x, ok := action.X.(*ast.Ident); !ok || x.Name != f.Recv.List[0].Names[0].Name {
 				continue
 			}
+			actions = append(actions, action.Sel.Name)
+			if f.Name.Name != "Step" {
+				continue
+			}
 			from, to := fset.Position(call.Pos()).Offset, fset.Position(call.Lparen).Offset+1
 			out = append(out, text[at:from]...)
 			out = fmt.Appendf(out, "spec.Do(%q, %s, ", action.Sel.Name, text[from:to-1])
@@ -382,5 +392,5 @@ func mark(name string, text []byte) ([]byte, bool, error) {
 	return append(out, text[at:]...), slices.ContainsFunc(file.Decls, func(d ast.Decl) bool {
 		g, ok := d.(*ast.GenDecl)
 		return ok && g.Tok == token.VAR
-	}), nil
+	}), actions, nil
 }

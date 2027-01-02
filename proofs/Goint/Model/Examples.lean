@@ -51,10 +51,11 @@ def x (body : List Stmt) : List (Option Value) := ((block body).run ⟨.struct [
 #guard x [set "x" 0, .range "_" (neg 3) (set "x" 1)] = [some (.int 0)]
 -- for i := range n { n = 9; i += 5; x += i }
 #guard x [set "x" 0, set "n" 3, .range "i" (var "n") (block [set "n" 9, set "i" (op .add [var "i", 5]), set "x" (op .add [var "x", var "i"])])] = [some (.int 18)]
+-- The smallest number % -1
+#guard Prim.rem.apply [.int (-2 ^ 63), .int (-1)] = some (.int 0)
 -- Here, goint gives no answer, and Go goes on with the smallest number.
 #guard Prim.add.apply [.int (2 ^ 63 - 1), .int 1] = none
 #guard Prim.quo.apply [.int (-2 ^ 63), .int (-1)] = none
-#guard Prim.rem.apply [.int (-2 ^ 63), .int (-1)] = some (.int 0)
 -- min(7, -2) and max(7, -2)
 #guard [Prim.min, Prim.max].map (·.apply [.int 7, .int (-2)]) = [some (.int (-2)), some (.int 7)]
 -- "" < "B", "B" < "a", "a" < "ab", "ab" < "b", "z" < "é", "é" < "日"
@@ -73,6 +74,15 @@ def plusN (a : Expr) : Expr := .call (.cons "a" a (.cons "n" (var "n") .nil)) (.
 #guard x [set "n" 5, set "x" (.call (.cons "n'" 2 (.cons "n" (var "n") .nil)) (.give (plusN (plusN (var "n'")))))] = [some (.int 12)]
 -- v := approved{1}; f := v.user; v.User = 2; x := f(). The receiver gets its value with f.
 #guard x [set "v" (.lit (.struct [("User", .int 1)])), set "f.v" (var "v"), put (.field (.var "v") "User") 2, set "x" (.call (.cons "v" (var "f.v") .nil) (.give (.field (var "v") "User")))] = [some (.int 1)]
+-- p := func(g func(h func(int) int) int, n int) int { x := n; return g(func(y int) int { return x + y }) }
+-- x := p(func(h func(int) int) int { return p(func(k func(int) int) int { return h(10)*1000 + k(100) }, 2) }, 1)
+-- Both calls of p are active at once, so each has its own n and x.
+def plusX (x : String) (y : Expr) : Expr := .call (.cons "y" y (.cons x (var x) .nil)) (.give (op .add [var x, var "y"]))
+#guard x [set "x" (.call (.cons "n1" 1 .nil) (.seq (set "x1" (var "n1")) (.give
+    (.call (.cons "n2" 2 (.cons "x1" (var "x1") .nil)) (.seq (set "x2" (var "n2")) (.give (op .add [op .mul [plusX "x1" 10, 1000], plusX "x2" 100])))))))]
+  = [some (.int 11102)]
+-- never(none[0].user), for a list without an element, and never does not call its argument: func never(f func() int) int { return 0 }
+#guard value (.call (.cons "r" (op .elemAt [op .listOf [], 0]) .nil) (.give (.call .nil (.give 0)))) = none
 
 /-! ### Interfaces -/
 

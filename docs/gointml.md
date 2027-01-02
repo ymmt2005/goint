@@ -125,7 +125,7 @@ InterfaceType = "interface" "{" identifier "(" ")" ";" "}" .      // See "Interf
 FunctionDecl = "func" [ Receiver ] identifier Parameters [ Type ] Block .
 Receiver     = "(" [ identifier ] [ "*" ] TypeName ")" .
 Parameters   = "(" [ ParameterDecl { "," ParameterDecl } [ "," ] ] ")" .
-ParameterDecl = IdentifierList ( Type | FunctionType ) .
+ParameterDecl = [ IdentifierList ] ( Type | FunctionType ) .
 FunctionType = "func" Parameters Type .                           // See "Functions as values".
 ```
 
@@ -177,7 +177,7 @@ PrimaryExpr  = Constant | identifier | "(" Expression ")" | Literal | Call | Lib
 Literal      = TypeName LiteralValue .                           // The type is a struct.
 Call         = [ PrimaryExpr "." ] identifier "(" [ Argument { "," Argument } [ "," ] ] ")" .
 Argument     = Expression | Function .
-Function     = FunctionLit | [ PrimaryExpr "." ] identifier .       // A function literal, or the name of a function
+Function     = FunctionLit | [ PrimaryExpr "." ] identifier .       // The second form is short for a literal.
 FunctionLit  = "func" Parameters Type Block .
 Library      = ( "min" | "max" ) "(" ExpressionList [ "," ] ")" | "spec." identifier [ "[" Type "]" ] "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
 ```
@@ -220,8 +220,8 @@ A program with this syntax is a model if it also follows these rules. Each of th
 
 - An expression can only call pure functions. So it does not matter in which order Go evaluates the parts of an expression, which Go leaves open in some cases.
 - An action can be called only as a statement. What it returns is lost there, but [a test sees it](#testing-real-code).
-- A `Function` is pure. A literal changes only its own variables, and not those around it.
-- Only a pure function can have a function as a parameter. The arguments of an action are in a trace, and a function cannot be shown there.
+- A `Function` is pure. A literal changes only its own variables, and not those around it, for the same reason.
+- Only a pure function can have a function as a parameter. The arguments of the actions that `Step` calls are in a trace, and a function cannot be shown there. One rule for all actions is simpler.
 - Each action is `Init`, `Step` or an [observation](#observations), or another function calls it. So goint says if `Step` has forgotten one. This also finds an invariant that changes the state by mistake, which makes it an action.
 
 No function has the name `init`, since Go would call it before everything else.
@@ -276,10 +276,17 @@ func count(members spec.Set[int], is func(int) bool) int { return spec.Filter(me
 
 - **It is pure,** as each function that an expression calls. It reads the variables around it when it is called, so it sees what has changed since its declaration.
 - **Nothing assigns to it again.** So goint knows which function each call means. With `var f func(int) int` and `f = ...`, a function could also call itself, and never end.
-- **It is nowhere else,** such as in the state, in a struct or in a list. goint compares states with `==`, and Go has none for functions. No function returns one.
-- A function of the package, such as `isUp`, and a method, such as `m.isUp`, can be used in the same way. For a method, m gets its value at once, and not when the method is called. Only the state is the same one for both.
+- **It is nowhere else.** The state cannot have one, since goint compares states with `==`, and Go has none for functions. With one in another struct or as a result, goint could not see any more which function a call means.
 
-A type of a function has no name, so a function cannot be its own argument. Therefore the rule about [recursion](#rules) needs nothing more: what a function literal calls counts for the function in which it is, and a function whose name is an argument counts as called there.
+**Every other form is short for a function literal:**
+
+| Go | The same as |
+|---|---|
+| `isUp`, a function of the package or of `spec`, or a variable that has a function | `func(m Member) bool { return isUp(m) }` |
+| `x.Has`, a method of the package or of `spec` | `func(m Member) bool { return x.Has(m) }`, but x gets its value at once, also if nobody calls the function. Only the state is the same one for both |
+| `Member.isUp`, with a type | `func(m Member) bool { return m.isUp() }` |
+
+The rule about [recursion](#rules) looks at the source: what a function literal calls counts for the function in which it is, and a function whose name is a value counts as called there. This is enough, since a type of a function has no name, so a function cannot be its own argument.
 
 ### Interfaces
 
@@ -345,7 +352,7 @@ An expression has a value in a store, or it is a **mistake**. A **store** is the
 - `m.At(k)` is the value of V that is not set if m does not have the key. Two maps are different if one has a key with this value, and the other one does not have the key.
 - `l.At(i)` is a mistake if i is not from 0 to the length minus 1, and `l.Slice(i, j)` if not 0 ≤ i ≤ j ≤ the length. `l.Slice(i, j)` has the elements from i to before j, as in Go.
 - Two values of an interface are equal if both are nil, or if they have the same case with the same value. So `Approved{Victim}` is not `Redeemed{Victim}`.
-- A call evaluates the arguments, and then runs the body with only these as local variables. Its value is what the body returns.
+- A call evaluates the arguments, and then runs the body with only these as local variables. Its value is what the body returns. The body of a [function literal](#functions-as-values) also has the variables around it, with the values that they have at the time of the call.
 - `ForAll` and its relatives call f for every element, also if one of them decides already. So a mistake for one element is a mistake of the whole, and the order does not matter.
 
 ### What statements do
@@ -694,10 +701,11 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 
 | Go | In Lean |
 |---|---|
-| A name | One variable for each declaration, so there are no scopes |
+| A name | One variable for each declaration, so there are no scopes. Each copy of a body has variables of its own, since two calls of a function can be active at once |
 | A call | `call`, with the body of the function in it. The receiver of the state is `self` everywhere, and any other receiver is an argument |
-| A call of a variable or a parameter that has a function | `call` with the body of this function. The variables around it that it reads are further arguments, also of the functions through which it came there |
-| `f := x.Method` | An assignment of x to a new variable, which is the receiver in each call of f. The state needs none |
+| `isUp`, `x.Has` or `Member.isUp` as a value | The literal for which it [is short](#functions-as-values). Before this, x is assigned to a new variable. If the function is an argument, x is an argument of a `call` around that call |
+| A call of a function that is a value | `call` with the body of the literal. The variables around it that it reads are further arguments, also of the functions through which it came there |
+| `spec.Filter(s, f)` and its relatives | `each`, with the body of f |
 | `switch v { ... }` | An assignment of v to a new variable, and then `ite` for each case |
 | `x++`, `x op= e`, `>`, `>=`, `!=` | What they are the same as, see [What statements do](#what-statements-do) |
 | `m.Set(k, v)` and every other `Change` | An assignment to the same place |
@@ -765,21 +773,10 @@ Each row needs its meaning in Lean, and a port of a real design that uses it.
 
 ### All subsets, maps and lists
 
-There are no functions for `powerset`, `setOfMaps` and `allListsUpTo`, since loops can do the same, and no model in this repository needs them. This chooses any servers, from none to all, which a network cuts off at once:
+There are no functions for `powerset`, `setOfMaps` and `allListsUpTo`, since loops can do the same, and none of our models needs them:
 
 ```go
-var cut spec.Set[Server]
-for server := range s.Servers.All() {
-	isCut := spec.OneOf(spec.SetOf(true, false))
-	if isCut {
-		cut.Add(server)
-	}
-}
-```
-
-A map gets a value for each key in such a loop, and a list one element in each round, after a choice of its length. An invariant cannot choose, but it can ask about all subsets:
-
-```go
+// subsets has all subsets, from the empty one to servers itself.
 func subsets(servers spec.Set[Server]) spec.Set[spec.Set[Server]] {
 	all := spec.SetOf(spec.SetOf[Server]())
 	for server := range servers.All() {
@@ -791,6 +788,8 @@ func subsets(servers spec.Set[Server]) spec.Set[spec.Set[Server]] {
 	return all
 }
 ```
+
+An invariant can ask about each of them, and `cut := spec.OneOf(subsets(s.Servers))` chooses any servers, which a network cuts off at once. A loop can also choose for each server whether it is in the set, for each key which value it has, or a list one element after the other. But `Step` cannot have such a loop if the model is for [a test](#testing-real-code).
 
 Mostly there is a simpler model. If messages arrive one by one, one server in each step is enough. And whether a set is a majority needs only its size.
 
@@ -864,3 +863,5 @@ We ported [`device.qnt`](../examples/oauth/device.qnt) for its phases, which are
 ### What is not known
 
 Whether a model in Go is still good to read with what [Quint can do and GointML cannot yet](#what-quint-can-do-and-gointml-cannot-yet). No port needed any of it.
+
+No port has [functions as values](#functions-as-values) either. The example there is the rule by which [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt) shares partitions, so a port of it would show whether they are enough.
