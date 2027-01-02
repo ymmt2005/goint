@@ -62,6 +62,18 @@ def x (body : List Stmt) : List (Option Value) := ((block body).run ⟨.struct [
 -- switch 7 / zero { default: }, as v := 7 / zero and no if
 #guard x [set "zero" 0, set "v" (op .quo [7, var "zero"])] = [none]
 
+/-! ### Functions as values
+
+The body of a function stands where it is called, and the variables around it are further arguments. -/
+
+-- n := 1; f := func(a int) int { return a + n }; n = 5; x := f(2). It reads n when it is called.
+#guard x [set "n" 1, set "n" 5, set "x" (.call (.cons "a" 2 (.cons "n" (var "n") .nil)) (.give (op .add [var "a", var "n"])))] = [some (.int 7)]
+-- n := 5; x := twice(2, func(a int) int { return a + n }), and twice has a variable n of its own: func twice(n int, f func(int) int) int { return f(f(n)) }
+def plusN (a : Expr) : Expr := .call (.cons "a" a (.cons "n" (var "n") .nil)) (.give (op .add [var "a", var "n"]))
+#guard x [set "n" 5, set "x" (.call (.cons "n'" 2 (.cons "n" (var "n") .nil)) (.give (plusN (plusN (var "n'")))))] = [some (.int 12)]
+-- v := approved{1}; f := v.user; v.User = 2; x := f(). The receiver gets its value with f.
+#guard x [set "v" (.lit (.struct [("User", .int 1)])), set "f.v" (var "v"), put (.field (.var "v") "User") 2, set "x" (.call (.cons "v" (var "f.v") .nil) (.give (.field (var "v") "User")))] = [some (.int 1)]
+
 /-! ### Interfaces -/
 
 /-- `Approved{User: user}` as a `Phase`. Its only field is User. -/

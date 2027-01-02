@@ -125,7 +125,8 @@ InterfaceType = "interface" "{" identifier "(" ")" ";" "}" .      // See "Interf
 FunctionDecl = "func" [ Receiver ] identifier Parameters [ Type ] Block .
 Receiver     = "(" [ identifier ] [ "*" ] TypeName ")" .
 Parameters   = "(" [ ParameterDecl { "," ParameterDecl } [ "," ] ] ")" .
-ParameterDecl = IdentifierList Type .
+ParameterDecl = IdentifierList ( Type | FunctionType ) .
+FunctionType = "func" Parameters Type .                           // See "Functions as values".
 ```
 
 There are no type parameters, no embedded fields, no fields with the name `_`, and no type has itself in it.
@@ -138,7 +139,7 @@ Statement    = VarDecl | ShortVarDecl | Assignment | IncDecStmt | IfStmt | Switc
              | Call | Change | Require | RefuseIf | OneOf | Any | MustObserve .
 
 VarDecl      = "var" IdentifierList ( Type [ "=" ExpressionList ] | "=" ExpressionList ) .
-ShortVarDecl = IdentifierList ":=" ( ExpressionList | TypeAssertion ) .
+ShortVarDecl = IdentifierList ":=" ( ExpressionList | TypeAssertion ) | identifier ":=" Function .
 Assignment   = PlaceList ( "=" ( ExpressionList | TypeAssertion ) | ( "+=" | "-=" | "*=" | "/=" | "%=" ) Expression ) .
 TypeAssertion = PrimaryExpr "." "(" TypeName ")" .                // v, ok := x.(T)
 IncDecStmt   = Place ( "++" | "--" ) .
@@ -174,7 +175,10 @@ UnaryExpr    = PrimaryExpr | ( "!" | "-" ) UnaryExpr .
 PrimaryExpr  = Constant | identifier | "(" Expression ")" | Literal | Call | Library
              | PrimaryExpr "." identifier .
 Literal      = TypeName LiteralValue .                           // The type is a struct.
-Call         = [ PrimaryExpr "." ] identifier "(" [ ExpressionList [ "," ] ] ")" .
+Call         = [ PrimaryExpr "." ] identifier "(" [ Argument { "," Argument } [ "," ] ] ")" .
+Argument     = Expression | Function .
+Function     = FunctionLit | [ PrimaryExpr "." ] identifier .       // A function literal, or the name of a function
+FunctionLit  = "func" Parameters Type Block .
 Library      = ( "min" | "max" ) "(" ExpressionList [ "," ] ")" | "spec." identifier [ "[" Type "]" ] "(" ... ")" | PrimaryExpr "." identifier "(" ... ")" .
 ```
 
@@ -195,9 +199,9 @@ A `Constant` is any expression for which Go has a constant value of one of the t
 | `spec.ForAll(s, f)`, `spec.Exists(s, f)` | Whether f is true for all elements, or for some |
 | `spec.Filter(s, f)`, `spec.Apply(s, f)` | The elements for which f is true, or the set of all results |
 
-f is a function literal with one parameter. Go must know the type of the elements. So the empty set is `spec.SetOf[T]()`, and a set with several cases of an [interface](#interfaces) is `spec.SetOf[Phase](Waiting{}, Denied{})`.
+f is a [`Function`](#functions-as-values) with one parameter. Go must know the type of the elements. So the empty set is `spec.SetOf[T]()`, and a set with several cases of an [interface](#interfaces) is `spec.SetOf[Phase](Waiting{}, Denied{})`.
 
-Nothing in the column `Library` is a statement, so `s.Union(t)` alone in a line is refused: its value would be lost. A `Call` is of a function or a method of this package.
+Nothing in the column `Library` is a statement, so `s.Union(t)` alone in a line is refused: its value would be lost. A `Call` is of a function or a method of this package, or of a variable that has a function.
 
 ## Rules
 
@@ -206,7 +210,7 @@ A program with this syntax is a model if it also follows these rules. Each of th
 **Names and types.** The grammar alone cannot say what a name is, so this rule is about what `go/types` finds:
 
 - Each name stands for one of these: a constant, a type, a field, a function or a method of this package, a parameter or a local variable, `bool`, `int`, `string`, `true`, `false`, `iota`, `min`, `max`, `nil` as the value of an interface, or something of the package `spec` that this document lists. So `len`, `append`, `make` and `panic` are not possible.
-- Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state. So a function is not a value, except as an argument of `Any`, `ForAll` and the relatives of `ForAll`.
+- Each variable, and each expression that is not a constant, has one of the types above, except for the receiver of the state. A local variable or a parameter can also have [a function](#functions-as-values).
 - A type is not a function: there are no conversions, except in constants.
 - A constant string is valid UTF-8.
 
@@ -216,7 +220,8 @@ A program with this syntax is a model if it also follows these rules. Each of th
 
 - An expression can only call pure functions. So it does not matter in which order Go evaluates the parts of an expression, which Go leaves open in some cases.
 - An action can be called only as a statement. What it returns is lost there, but [a test sees it](#testing-real-code).
-- A function literal for `ForAll` and its relatives is pure. It changes only its own variables.
+- A `Function` is pure. A literal changes only its own variables, and not those around it.
+- Only a pure function can have a function as a parameter. The arguments of an action are in a trace, and a function cannot be shown there.
 - Each action is `Init`, `Step` or an [observation](#observations), or another function calls it. So goint says if `Step` has forgotten one. This also finds an invariant that changes the state by mistake, which makes it an action.
 
 No function has the name `init`, since Go would call it before everything else.
@@ -235,14 +240,46 @@ for _, e := range n.Log.All() { // e is a copy.
 }
 ```
 
-After a `Change` of a local variable, and after an assignment to one of its fields, there must be a way on which an expression reads the variable before it gets another value as a whole. A parameter, a receiver that is a value, and the variables of a loop are local variables as well. To read another field is enough, so this does not find every lost change.
+After a `Change` of a local variable, and after an assignment to one of its fields, there must be a way on which an expression reads the variable before it gets another value as a whole. A parameter, a receiver that is a value, and the variables of a loop are local variables as well. A [function](#functions-as-values) reads the variables around it where it is called. To read another field is enough, so this does not find every lost change.
 
-**There is one state.** Exactly one type has the methods `Init` and `Step`, and is a struct: the state. They return nothing, and only `Init` can have a parameter, which is the [setting](#settings). The name of this type appears only in its declaration and in receivers, as `*T`. So no variable, field or literal can be a second state. The receiver appears only in `s.Field`, in `s.Method()`, and as `s.Method` in an `Any`. No other type has methods with
+**There is one state.** Exactly one type has the methods `Init` and `Step`, and is a struct: the state. They return nothing, and only `Init` can have a parameter, which is the [setting](#settings). The name of this type appears only in its declaration and in receivers, as `*T`. So no variable, field or literal can be a second state. The receiver appears only in `s.Field`, in `s.Method()`, and as `s.Method` in an `Any` or where a function is wanted. No other type has methods with
 a pointer receiver.
 
 **Who says no.** `Require` is what the world cannot do, and is only in `Step` and `Init` themselves. `RefuseIf` is what the system refuses, and is only in the actions that `Step` calls, and in functions that only these call.
 
 **Invariants.** Each exported pure method of the state without a parameter and with the result `bool` is one. There must be at least one. Such a method with a small letter is an error if nothing calls it, since it is most likely an invariant that nobody checks.
+
+### Functions as values
+
+A function can be a local variable or a parameter, as the closures of Go. Here, members share partitions. If some are left over, those with the most may keep one more:
+
+```go
+// MayKeep says how many partitions each member may keep.
+func (g *Group) MayKeep(partitions int) spec.Map[int, int] {
+	members := g.Target.Keys()
+	size := func(m int) int { return g.Target.At(m).Len() }
+	more := func(a, b int) bool { return size(a) > size(b) || size(a) == size(b) && a < b }
+
+	var keep spec.Map[int, int]
+	for m := range members.All() {
+		share := partitions / members.Len()
+		if count(members, func(o int) bool { return more(o, m) }) < partitions%members.Len() {
+			share++
+		}
+		keep.Set(m, share)
+	}
+	return keep
+}
+
+func count(members spec.Set[int], is func(int) bool) int { return spec.Filter(members, is).Len() }
+```
+
+- **It is pure,** as each function that an expression calls. It reads the variables around it when it is called, so it sees what has changed since its declaration.
+- **Nothing assigns to it again.** So goint knows which function each call means. With `var f func(int) int` and `f = ...`, a function could also call itself, and never end.
+- **It is nowhere else,** such as in the state, in a struct or in a list. goint compares states with `==`, and Go has none for functions. No function returns one.
+- A function of the package, such as `isUp`, and a method, such as `m.isUp`, can be used in the same way. For a method, m gets its value at once, and not when the method is called. Only the state is the same one for both.
+
+A type of a function has no name, so a function cannot be its own argument. Therefore the rule about [recursion](#rules) needs nothing more: what a function literal calls counts for the function in which it is, and a function whose name is an argument counts as called there.
 
 ### Interfaces
 
@@ -646,7 +683,7 @@ That everything comes to an end needs no theorem, since Lean refuses a function 
 
 - **The way from Go to Lean.** All mistakes that a review found in the first version of this document were here, and none in the meaning of the trees. So tests have to begin with the source of a model, and not with a tree.
 - **That the package `spec` does what this says.** It has to show values to Go, also to `==`. So it has to keep each list, set and map only once. Only tests can show that it does.
-- **The rules and the grammar are not in Lean**, except for the pure functions, and there without the last rule about function literals.
+- **The rules and the grammar are not in Lean**, except for the pure functions, and there without the rule that a function literal does not change the variables around it.
 - **That Go does what this says.** The Go specification is prose, so only tests can show this. [One](../proofs/gofacts_test.go) asks Go for the facts about Go in Examples.lean, and not for those about the package `spec`.
 - **That what happens under a lock is one step.** Theorem 3 takes this for granted, and the race detector can only find some cases in which it is false.
 - **Theorem 3 is about machines in general.** That a model with the form above is one, and that the runs have all calls, is not proved.
@@ -659,6 +696,8 @@ Lean begins with the abstract syntax, after `go/types`. Statements that are the 
 |---|---|
 | A name | One variable for each declaration, so there are no scopes |
 | A call | `call`, with the body of the function in it. The receiver of the state is `self` everywhere, and any other receiver is an argument |
+| A call of a variable or a parameter that has a function | `call` with the body of this function. The variables around it that it reads are further arguments, also of the functions through which it came there |
+| `f := x.Method` | An assignment of x to a new variable, which is the receiver in each call of f. The state needs none |
 | `switch v { ... }` | An assignment of v to a new variable, and then `ite` for each case |
 | `x++`, `x op= e`, `>`, `>=`, `!=` | What they are the same as, see [What statements do](#what-statements-do) |
 | `m.Set(k, v)` and every other `Change` | An assignment to the same place |
@@ -698,6 +737,7 @@ But running the compiled model is the only way to find out whether goint agrees 
 | Lists, sets and maps | Values, with methods that change them in their place | Maps and slices of Go are shared, and have no `==`, so a set could not have a message with a list. With maps of Go only in the state, there would be two kinds of maps to learn |
 | One of several cases | [An interface with a struct for each](#interfaces) | This is how Go programs do it, such as `go/ast`. One struct with a field for the kind, and the fields of all cases, needs nothing new, and Raft has it. But then a case can have data that does not belong to it |
 | nil | The value of an interface that is not set | A key that is not in a map must have some value. To refuse nil would need a case for this in each interface |
+| A function | [A local variable or a parameter](#functions-as-values) | Go has it, and a rule against it would only surprise. Functions in the state are not possible, since states need `==` |
 | A change that is lost | An error, unless something reads the variable afterwards | This mistake is easy to make. To look at each field would find more, but would be hard to explain |
 | Choices inside an action | Allowed in a model, but not for a test | A test could follow what the real code did instead |
 | Which runs a test makes | Those that goint chooses for Quint | It is the same core. Every call in every state would be enough for Theorem 3, but is too much for most models |
@@ -713,8 +753,7 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 | In Quint | Idea for Go | What is hard |
 |---|---|---|
 | Tuples | Structs | Nothing |
-| Operators inside an operator, such as `more(a, b)` in [the spec of Kafka's consumer groups](../oss/kafka/consumergroup.qnt) | A function literal with a name, `more := func(a, b int) bool { ... }` | Functions are no values here |
-| Operators with operators as parameters, and polymorphic ones | Functions with a parameter such as `func(T) bool`, and type parameters | Functions are no values here |
+| Polymorphic operators | Type parameters, such as `[T comparable]` | Little, but no model here needs them |
 | Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
 | `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
 | `run`, `then`, `expect`, `fail` | A test of Go that calls the methods of the model | What `RefuseIf` and `OneOf` do in compiled Go |

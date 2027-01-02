@@ -17,6 +17,10 @@ type (
 func (approved) isPhase() {}
 func (redeemed) isPhase() {}
 
+func (a approved) user() int { return a.User }
+
+func twice(n int, f func(int) int) int { return f(f(n)) }
+
 func user(from phase) int {
 	v, ok := from.(approved)
 	if ok {
@@ -58,6 +62,9 @@ func TestGoFacts(t *testing.T) {
 			return []bool{phase(approved{5}) == approved{5}, phase(approved{5}) == phase(redeemed{5}), phase(approved{0}) == nil}
 		}, "[true false false]"},
 		{"a type switch", func() any { return []int{sign(approved{5}), sign(redeemed{5})} }, "[5 -5]"},
+		{"a function reads a variable when it is called", func() any { n := one; f := func(a int) int { return a + n }; n = 5; return f(2) }, "7"},
+		{"a function as an argument", func() any { n := 5; return twice(2, func(a int) int { return a + n }) }, "12"},
+		{"a method as a function", func() any { v := approved{1}; f := v.user; v.User = 2; _ = v; return f() }, "1"},
 		{"case nil", func() any {
 			var p phase
 			switch p.(type) {
