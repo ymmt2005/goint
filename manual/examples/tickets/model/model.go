@@ -25,13 +25,14 @@ type Shop struct {
 	Setting Setting
 	// Sold is how many tickets are sold.
 	Sold int
-	// Page is the one that each buyer is on.
+	// Page has the page that each buyer is on.
 	Page spec.Map[string, Page]
 }
 
 func (s *Shop) Init(setting Setting) {
 	s.Setting = setting
-	s.Page = spec.MapOf(map[string]Page{"ann": Choosing, "bob": Choosing})
+	s.Page.Set("ann", Choosing)
+	s.Page.Set("bob", Choosing)
 }
 
 func (s *Shop) Step() {
@@ -65,6 +66,8 @@ func (s *Shop) Pay(buyer string) bool {
 	return true
 }
 
+// NeverOversold: there is a seat for each ticket.
 func (s *Shop) NeverOversold() bool { return s.Sold <= s.Setting.Seats }
 
+// SoldOut: the last seat can be sold.
 func (s *Shop) SoldOut() { spec.MustObserve(s.Sold == s.Setting.Seats) }

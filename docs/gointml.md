@@ -500,6 +500,9 @@ func TestLastSeat(t *testing.T) {
 	if s.Pay("bob") {
 		t.Error("bob has got a ticket, too")
 	}
+	if s.Sold != 1 {
+		t.Errorf("%d tickets are sold, want 1", s.Sold)
+	}
 }
 
 func TestTooLate(t *testing.T) {
@@ -511,16 +514,29 @@ func TestTooLate(t *testing.T) {
 }
 ```
 
-The test is not a part of the model. So everything of Go is possible there, goint does not read it, and `go test` runs it. A test can also begin in another state, such as `s := Shop{Sold: 1}`, and call any function of the model.
+`modeltest` is the package of goint for tests. The test is not a part of the model, so everything of Go is possible there. goint looks there only for a [mutant](#mutants), which is an error in a test. `go test` runs it.
 
-- **A call that the model refuses panics**, with `the model refuses this call`. The stack shows the line of the test and the `RefuseIf`. So does a `Require` in `Init` that is false, with another text.
+- **A call that the model refuses panics**, with `the model refuses this call`. The stack shows the line of the test and the `RefuseIf`.
 - **`modeltest.Refuses(t, &s, f)`** is for a call that the model must refuse. The test fails if the model allows it. After a refusal, the state is the one before, as for goint, also if the action has assigned something before its `RefuseIf`.
-- **`spec.OneOf` and `spec.Any` panic.** A test has to say what happens, and a choice at random would make another test each time. So it cannot call `Step`, or an action that chooses.
+- **The state is an ordinary struct.** So the test looks at its fields, such as `s.Sold`, and asks an invariant with `if !s.NeverOversold()`. An [observation](#observations) panics if the state is none that it must reach, so `s.SoldOut()` alone is enough.
+- **`spec.OneOf` and `spec.Any` panic.** A test has to say what happens, and a choice at random would make another test each time. So it cannot call `Step`, or an action or an `Init` that chooses. To try several buyers, it has a loop.
+- **A `Require` in `Init` that is false** panics, too.
 
-Such a test does not notice these, and goint does:
+A test can also begin in a state of its own. It needs all that the actions look at, also the setting:
 
-- **A call that `Step` never makes**, such as `s.Choose("carl")` if there are only ann and bob. What the world cannot do is a `Require` or a choice in `Step`, which the test does not call.
-- **[What Go goes on with](#where-go-goes-on)**, such as a number that does not fit in an `int`.
+```go
+s := Shop{Setting: Settings["one seat"], Sold: 1, Page: spec.MapOf(map[string]Page{"bob": Paying})}
+if s.Pay("bob") {
+	t.Error("bob has got a ticket, and there was no seat")
+}
+```
+
+**Such a test can pass although something is wrong**, and the check of the model by goint does not find these either, since they are in the test:
+
+- **A refusal for another reason.** `Refuses` does not know which `RefuseIf` the author had in mind. With a name that is not in `Settings`, Go gives a shop with 0 seats, which refuses everybody.
+- **A call that `Step` never makes.** What the world cannot do is a `Require` in `Step`, which the test does not call. So in the [shop with a lock](#code-that-many-goroutines-use), a test can cancel a payment that nobody has begun.
+
+The test also does not notice [where Go goes on](#where-go-goes-on), such as with a number that does not fit in an `int`. But goint does when it checks the model.
 
 ## Testing real code
 
@@ -762,7 +778,7 @@ The reference is the definition in Lean, which can run, and not a second evaluat
 Go could be the meaning, and not only agree with it: `OneOf` and `Any` can try all ways by running the compiled `Step` again and again. goint would read the source only for the rules. Then no translation could be wrong, and goint would have no copy of the rules of Go. This is the strongest alternative. What speaks for reading the
 source:
 
-- **The calls and their arguments** are needed for a trace and for the test of real code, and also which `RefuseIf` was true. Compiled Go does not tell them.
+- **The calls and their arguments** are needed for a trace and for the test of real code, and also which `RefuseIf` was true. Compiled Go has no good way to ask for them.
 - **Mistakes that Go hides**, such as a number that does not fit.
 - **Speed.** Two-phase commit with 50,816 states took 3.6 s on one core as compiled Go, with states encoded by hand, and 0.1 s in the prototype on 16 cores. The program can also stay one file that needs no Go.
 
@@ -801,6 +817,7 @@ The aim is that a model in Go can say everything that a spec in Quint can, as fa
 | Modules, imports and instances | Models in several packages | Where the state is, and how one model has another in it |
 | `temporal`: `always`, `eventually`, `leadsTo`, fairness, `enabled`, `next` | Methods with the result `spec.Temporal` | **The most**: an action is a function that changes the state here, and a relation between two states there |
 | `assume` | A condition on the settings | Nothing |
+| `nondet` or `step` in a `run`, which goint repeats with other choices | Not planned. goint visits every state, and [a test](#tests-of-a-model) can have a loop over the choices | |
 | Numbers without a limit, `^` | Not planned. An `int` that does not fit is a mistake | |
 | `Int` and `Nat` as sets, for `goint run` | Not planned. `goint verify` cannot use them either | |
 
@@ -847,9 +864,9 @@ Another prototype, which is not in this repository, translates such models to [t
 **Rules that nobody had written down were wrong.** The prototype still had the maps of Go. It said nothing about a write to a nil map and about a division by zero whose result nobody uses, and it wrote `i, m[i] = 1, 5` to the wrong key. This showed only while writing this document. A review then found three more in the document itself: a key that is twice in a
 literal, a `switch` without a case, and a second value of the type of the state.
 
-**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test has 23 lines, without comments and empty lines, and the shop did not change. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec.
+**The connection with simple code is short.** For the shop in [the manual](../manual/examples/tickets), the test of the real code has 23 lines, without comments and empty lines, and the shop did not change. This test is not in the repository. Of these, none declares a type of the model or decodes a value. A model has about as many lines as a spec.
 
-**[Tests of a model](#tests-of-a-model) need only one function**, `modeltest.Refuses`. [The same shop](../manual/examples/tickets/model/shop.go) has [the two tests](../manual/examples/tickets/model/shop_test.go) of its spec in Quint. None of our other specs has any.
+**[Tests of a model](#tests-of-a-model) need only one function**, `modeltest.Refuses`. [The model of this shop](../manual/examples/tickets/model/model.go) has [the two tests](../manual/examples/tickets/model/model_test.go) of its spec in Quint. None of our other specs has any.
 
 **Mutants as comments work.** We put mutants into the shop above and gave each changed file to compiled Go: in a condition, over several lines, for a whole `if`, above an invariant, and in an expression that goes over two lines. Each broke the invariants that it named. `go vet` says nothing about the comments, and `go doc` does not show them if a blank line follows.
 

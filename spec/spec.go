@@ -1,6 +1,6 @@
 // Package spec is a throwaway for the experiment with models in Go, see docs/gointml.md. It is not what goint would have.
 //
-// It runs a model as compiled Go, with package modeltest. It refuses nothing that the document refuses, does not notice a number that does not fit, and is slow.
+// It runs a model as compiled Go, with package modeltest or in a test that calls the model itself. It refuses nothing that the document refuses, does not notice a number that does not fit, and is slow.
 package spec
 
 import (
@@ -290,11 +290,23 @@ func RefuseIf(c bool) {
 	}
 }
 
-// Observed is whether the last MustObserve saw what it must.
-var Observed bool
+var observing, observed bool
 
-// MustObserve is for a method of its own: it says what some state must reach.
-func MustObserve(c bool) { Observed = c }
+// MustObserve is for a method of its own: it says what some state must reach. If a test calls the method itself, its state must be one of these.
+func MustObserve(c bool) {
+	if !observing && !c {
+		panic("the state does not have this observation")
+	}
+	observed = c
+}
+
+// Observes asks whether the state of an observation is one that it must reach.
+func Observes(observation func()) bool {
+	observing, observed = true, false
+	defer func() { observing = false }()
+	observation()
+	return observed
+}
 
 // CallWith calls a function with arguments, of which those for interfaces can be nil.
 func CallWith(f reflect.Value, args []any) []reflect.Value {

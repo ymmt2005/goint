@@ -20,6 +20,9 @@ func TestLastSeat(t *testing.T) {
 	if s.Pay("bob") {
 		t.Error("bob has got a ticket, too")
 	}
+	if s.Sold != 1 {
+		t.Errorf("%d tickets are sold, want 1", s.Sold)
+	}
 }
 
 func TestTooLate(t *testing.T) {

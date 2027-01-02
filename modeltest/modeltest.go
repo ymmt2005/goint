@@ -1,6 +1,6 @@
 // Package modeltest is a throwaway for the experiment with models in Go, see docs/gointml.md. It is not what goint would have.
 //
-// It visits the states of a model as compiled Go. It does not choose its runs as goint does, and ignores mutants.
+// It visits the states of a model as compiled Go, and helps tests that call a model themselves. It does not choose its runs as goint does, and ignores mutants.
 package modeltest
 
 import (
@@ -55,13 +55,12 @@ func Check[M Model](t *testing.T, dir string) {
 					continue
 				}
 				for _, s := range x.states {
-					spec.Observed = false
-					out := m.Func.Call([]reflect.Value{reflect.ValueOf(copyOf(s))})
+					var out []reflect.Value
+					seen = spec.Observes(func() { out = m.Func.Call([]reflect.Value{reflect.ValueOf(copyOf(s))}) }) || seen
 					if invariant && !out[0].Bool() {
 						t.Errorf("%s is false in %+v", m.Name, reflect.ValueOf(s).Elem())
 						break
 					}
-					seen = seen || spec.Observed
 				}
 				if !invariant && !seen && x.complete() {
 					t.Errorf("no state has %s", m.Name)
@@ -72,22 +71,32 @@ func Check[M Model](t *testing.T, dir string) {
 	}
 }
 
-// Refuses is for a test that calls the actions of a model itself. It wants the model to refuse a call of an action. The state s stays as it was before.
-func Refuses[S any](t *testing.T, s *S, call func()) {
+// Refuses is for a test that calls the actions of a model itself. It wants the model to refuse a call of an action. After a refusal, s is as it was before.
+func Refuses[S any, M interface {
+	*S
+	Model
+}](t *testing.T, s M, call func()) {
 	t.Helper()
 	before := *s
+	if !refused(call) {
+		t.Error("the model allows this call")
+		return
+	}
+	*s = before
+}
+
+func refused(call func()) (yes bool) {
 	defer func() {
-		t.Helper()
 		switch r := recover(); r {
+		case nil: // The call has returned, or has ended the test.
 		case spec.Refused:
-			*s = before
-		case nil:
-			t.Error("the model allows this call")
+			yes = true
 		default:
 			panic(r)
 		}
 	}()
 	call()
+	return false
 }
 
 // Run tests real code against the model in a directory, in one of its Settings. start makes new real code for each run.
