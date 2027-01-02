@@ -1,7 +1,7 @@
 /-!
 # Values of GointML
 
-This is the section "Values" of docs/gointml.md. Nothing is shared, and `==` of Go is the equality of Lean.
+The files in this folder are the definition of what a model means. docs/gointml.md has the grammar and the rules, which come before this, and explains the rest. Nothing is shared, and `==` of Go is the equality of Lean.
 -/
 
 namespace Goint.Model
